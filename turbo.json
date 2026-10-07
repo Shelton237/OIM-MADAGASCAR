@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "agentGuidance": false,
   "globalEnv": ["NODE_ENV"],
   "tasks": {
     "dev": { "cache": false, "persistent": true },

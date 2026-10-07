@@ -118,4 +118,31 @@ describe("LoginForm", () => {
     renderWithProviders(<LoginForm />, { locale: "en" });
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
+
+  it("shows the subtitle, placeholders and links without any reset flow", () => {
+    renderWithProviders(<LoginForm />);
+    expect(screen.getByRole("heading", { level: 1, name: "Connexion" })).toBeInTheDocument();
+    expect(screen.getByText(/Accès réservé aux utilisateurs autorisés/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("votre@email.org")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mot de passe oublié ?" })).toHaveAttribute("href", "/login/info/forgot-password");
+    expect(screen.getByRole("link", { name: /Besoin d'un accès/ })).toHaveAttribute("href", "/login/info/request-access");
+  });
+
+  it("reveals and hides the password on request", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LoginForm />);
+    const field = screen.getByLabelText("Mot de passe");
+    expect(field).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Afficher le mot de passe" }));
+    expect(field).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Masquer le mot de passe" }));
+    expect(field).toHaveAttribute("type", "password");
+  });
+
+  it("keeps the password-change redirect safe for the next parameter", async () => {
+    server.use(http.post("*/api/core/auth/login", () => HttpResponse.json(okBody({ mustChangePassword: true }))));
+    renderWithProviders(<LoginForm next="/admin/users" />);
+    await fill();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/change-password?next=%2Fadmin%2Fusers"));
+  });
 });

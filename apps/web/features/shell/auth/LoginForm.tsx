@@ -1,14 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { loginInputSchema } from "@mdp/shared";
 import { apiFetch, isApiError } from "../lib/api";
 import { LOCALE_COOKIE, isLocale, safeNextPath, writePreference } from "../lib/preferences";
-import { Button } from "../ui/Button";
-import { FormError, TextField } from "../ui/Fields";
-import { Banner } from "../ui/Tags";
+import { ArrowRightIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon, NetworkIcon, ShieldIcon } from "./LoginIcons";
 
 interface LoginResponse {
   user: { locale: string };
@@ -31,7 +30,10 @@ export function LoginForm({ next, reason }: LoginFormProps) {
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const emailId = useId();
+  const passwordId = useId();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,35 +80,116 @@ export function LoginForm({ next, reason }: LoginFormProps) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate aria-labelledby="login-title">
-      <h1 id="login-title">{t("login.title")}</h1>
-      {reason === "expired" ? <Banner tone="warning">{t("login.reasons.expired")}</Banner> : null}
-      {reason === "signed_out" ? <Banner tone="info">{t("login.reasons.signedOut")}</Banner> : null}
-      {reason === "mfa" ? <Banner tone="warning">{t("login.reasons.mfa")}</Banner> : null}
-      {formError ? <FormError>{formError}</FormError> : null}
-      <TextField
-        label={t("login.email")}
-        type="email"
-        name="email"
-        autoComplete="username"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        error={fieldErrors.email}
-        required
-      />
-      <TextField
-        label={t("login.password")}
-        type="password"
-        name="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        error={fieldErrors.password}
-        required
-      />
-      <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>
-        {busy ? t("login.submitting") : t("login.submit")}
-      </Button>
+    <form className="lg-form" onSubmit={onSubmit} noValidate aria-labelledby="login-title">
+      <h1 id="login-title" className="lg-title">
+        {t("login.title")}
+      </h1>
+      <p className="lg-sub">{t("login.subtitle")}</p>
+      {reason === "expired" ? (
+        <p role="status" className="lg-notice lg-notice-warning">
+          {t("login.reasons.expired")}
+        </p>
+      ) : null}
+      {reason === "signed_out" ? (
+        <p role="status" className="lg-notice">
+          {t("login.reasons.signedOut")}
+        </p>
+      ) : null}
+      {reason === "mfa" ? (
+        <p role="status" className="lg-notice lg-notice-warning">
+          {t("login.reasons.mfa")}
+        </p>
+      ) : null}
+      {formError ? (
+        <p role="alert" className="lg-alert">
+          {formError}
+        </p>
+      ) : null}
+
+      <div className="lg-field">
+        <label className="lg-label" htmlFor={emailId}>
+          {t("login.email")}
+        </label>
+        <div className="lg-input" data-invalid={fieldErrors.email ? "true" : undefined}>
+          <MailIcon className="lg-input-icon" />
+          <input
+            id={emailId}
+            type="email"
+            name="email"
+            autoComplete="username"
+            placeholder={t("login.emailPlaceholder")}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={fieldErrors.email ? true : undefined}
+            aria-describedby={fieldErrors.email ? `${emailId}-error` : undefined}
+            required
+          />
+        </div>
+        {fieldErrors.email ? (
+          <p id={`${emailId}-error`} className="lg-error">
+            {fieldErrors.email}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="lg-field lg-field-password">
+        <label className="lg-label" htmlFor={passwordId}>
+          {t("login.password")}
+        </label>
+        <div className="lg-input" data-invalid={fieldErrors.password ? "true" : undefined}>
+          <LockIcon className="lg-input-icon" />
+          <input
+            id={passwordId}
+            type={showPassword ? "text" : "password"}
+            name="password"
+            autoComplete="current-password"
+            placeholder={t("login.passwordPlaceholder")}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            aria-invalid={fieldErrors.password ? true : undefined}
+            aria-describedby={fieldErrors.password ? `${passwordId}-error` : undefined}
+            required
+          />
+          <button
+            type="button"
+            className="lg-reveal"
+            aria-pressed={showPassword}
+            aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
+            onClick={() => setShowPassword((v) => !v)}
+          >
+            {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+          </button>
+        </div>
+        {fieldErrors.password ? (
+          <p id={`${passwordId}-error`} className="lg-error">
+            {fieldErrors.password}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="lg-forgot">
+        <Link href="/login/info/forgot-password">{t("login.forgot")}</Link>
+      </div>
+
+      <button type="submit" className="lg-submit" disabled={busy} aria-busy={busy}>
+        <span>{busy ? t("login.submitting") : t("login.submit")}</span>
+        <ArrowRightIcon className="lg-submit-arrow" />
+      </button>
+
+      <div className="lg-notes">
+        <div className="lg-note">
+          <ShieldIcon className="lg-note-icon lg-note-shield" />
+          <p>
+            {t("login.privacyLine1")}
+            <br />
+            {t("login.privacyLine2")}
+          </p>
+        </div>
+        <div className="lg-note lg-note-link">
+          <NetworkIcon className="lg-note-icon lg-note-network" />
+          <Link href="/login/info/request-access">{t("login.needAccess")}</Link>
+        </div>
+      </div>
     </form>
   );
 }

@@ -24,5 +24,58 @@
       "exportRule": "Only data in exportable states (by default Validated and Published) is sent to external systems. Reports that include provisional data carry a \"Draft\" mention.",
       "chipUnknown": "Provisional data"
     }
+  },
+  "auth": {
+    "login": {
+      "subtitle": "Access is restricted to authorised users of the mission and headquarters.",
+      "emailPlaceholder": "you@email.org",
+      "passwordPlaceholder": "Your password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "forgot": "Forgot your password?",
+      "privacyLine1": "Individual data is never published.",
+      "privacyLine2": "Only validated aggregates are shared.",
+      "needAccess": "Need access? Contact the DTM Madagascar administrator"
+    },
+    "hero": {
+      "mdpAlt": "MDP – Mobility Data Platform",
+      "iomAlt": "IOM – UN Migration",
+      "line1": "Data for",
+      "line2": "mobility that is",
+      "accent": "safer",
+      "body": "Tracking population movements at Madagascar's points of entry — airports, ports and bus stations — in support of health surveillance.",
+      "airports": "Airports",
+      "ports": "Ports",
+      "stations": "Bus stations",
+      "pointsLabel": "Types of points of entry tracked"
+    },
+    "footer": {
+      "copyright": "© {year} MDP – IOM Madagascar",
+      "privacy": "Privacy",
+      "terms": "Terms of use",
+      "help": "Help",
+      "label": "Information"
+    },
+    "info": {
+      "back": "Back to sign in",
+      "pending": "Content to be provided by IOM Madagascar.",
+      "forgotPassword": {
+        "title": "Forgot your password",
+        "body": "There is no self-service password reset. Contact the DTM Madagascar administrator of your mission: they will verify your identity and restore your access."
+      },
+      "requestAccess": {
+        "title": "Need access?",
+        "body": "Access is restricted to authorised users of the mission and headquarters. Contact the DTM Madagascar administrator to request a new account or a change to yours."
+      },
+      "privacy": {
+        "title": "Privacy"
+      },
+      "terms": {
+        "title": "Terms of use"
+      },
+      "help": {
+        "title": "Help"
+      }
+    }
   }
 }

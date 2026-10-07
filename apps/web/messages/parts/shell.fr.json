@@ -24,5 +24,58 @@
       "exportRule": "Seules les données aux états exportables (par défaut Validé et Publié) sont transmises aux systèmes externes. Les rapports qui incluent des données provisoires portent la mention « Brouillon ».",
       "chipUnknown": "Données provisoires"
     }
+  },
+  "auth": {
+    "login": {
+      "subtitle": "Accès réservé aux utilisateurs autorisés de la mission et du siège.",
+      "emailPlaceholder": "votre@email.org",
+      "passwordPlaceholder": "Votre mot de passe",
+      "showPassword": "Afficher le mot de passe",
+      "hidePassword": "Masquer le mot de passe",
+      "forgot": "Mot de passe oublié ?",
+      "privacyLine1": "Les données individuelles ne sont jamais publiées.",
+      "privacyLine2": "Seuls des agrégats validés sont partagés.",
+      "needAccess": "Besoin d'un accès ? Contactez l'administrateur DTM Madagascar"
+    },
+    "hero": {
+      "mdpAlt": "MDP – Mobility Data Platform",
+      "iomAlt": "IOM – OIM, Organisation internationale pour les migrations",
+      "line1": "Des données",
+      "line2": "pour une mobilité",
+      "accent": "plus sûre",
+      "body": "Suivi des mouvements de population aux points d'entrée de Madagascar — aéroports, ports et gares routières — au service de la surveillance sanitaire.",
+      "airports": "Aéroports",
+      "ports": "Ports",
+      "stations": "Gares routières",
+      "pointsLabel": "Types de points d'entrée suivis"
+    },
+    "footer": {
+      "copyright": "© {year} MDP – OIM Madagascar",
+      "privacy": "Confidentialité",
+      "terms": "Conditions d'utilisation",
+      "help": "Aide",
+      "label": "Informations"
+    },
+    "info": {
+      "back": "Retour à la connexion",
+      "pending": "Contenu à fournir par l'OIM Madagascar.",
+      "forgotPassword": {
+        "title": "Mot de passe oublié",
+        "body": "La réinitialisation du mot de passe en libre-service n'existe pas. Contactez l'administrateur DTM Madagascar de votre mission : il vérifiera votre identité et rétablira votre accès."
+      },
+      "requestAccess": {
+        "title": "Besoin d'un accès ?",
+        "body": "L'accès est réservé aux utilisateurs autorisés de la mission et du siège. Contactez l'administrateur DTM Madagascar pour demander la création ou la modification de votre compte."
+      },
+      "privacy": {
+        "title": "Confidentialité"
+      },
+      "terms": {
+        "title": "Conditions d'utilisation"
+      },
+      "help": {
+        "title": "Aide"
+      }
+    }
   }
 }

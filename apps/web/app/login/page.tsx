@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { LoginForm } from "@/features/shell/auth/LoginForm";
-import { LocaleSwitcher, ThemeToggle } from "@/features/shell/components/PreferenceControls";
+import { LoginFrame } from "@/features/shell/auth/LoginFrame";
 import { safeNextPath } from "@/features/shell/lib/preferences";
 import { getServerSession } from "@/features/shell/server/session";
 
@@ -22,19 +22,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { session } = await getServerSession();
   if (session && !reason) redirect(safeNextPath(next));
 
-  const t = await getTranslations("shell");
   return (
-    <div className="auth-page">
-      <div className="ui-card auth-card">
-        <div className="auth-tools">
-          <ThemeToggle />
-          <LocaleSwitcher />
-        </div>
-        {/* Blue logo on light surfaces, white logo on dark ones (00-design-system.md section 6). */}
-        <img className="auth-logo auth-logo-light" src="/brand/iom-logo-75-blue.svg" alt={t("brand.altPlain")} height={40} />
-        <img className="auth-logo auth-logo-dark" src="/brand/iom-logo-75-white.svg" alt={t("brand.altPlain")} height={40} />
-        <LoginForm next={next} reason={reason} />
-      </div>
-    </div>
+    <LoginFrame>
+      <LoginForm next={next} reason={reason} />
+    </LoginFrame>
   );
 }
