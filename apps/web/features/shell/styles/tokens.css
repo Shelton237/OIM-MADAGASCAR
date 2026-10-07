@@ -1,0 +1,106 @@
+/* Design tokens (00-design-system.md sections 2 to 4). Only this file changes if the brand guide changes. */
+:root {
+  --bg: #f2f2f2;
+  --surface: #ffffff;
+  --surface-2: #f5f6fa;
+  --line: #d9d9d9;
+  --line-2: #e9e9e9;
+  --field-border: #7e7e7e;
+  --ink: #444444;
+  --ink-2: #555555;
+  --ink-3: #656565;
+
+  --brand: #0033a0;
+  --brand-deep: #00105b;
+  --brand-soft: #d9e0f1;
+  --series-2: #2478cc;
+  --on-solid: #ffffff;
+  --topbar-bg: #0033a0;
+  --on-topbar: #ffffff;
+  --btn-hover: brightness(0.92);
+
+  --warn-soft: #fff1dc;
+  --warn-ink: #8a4b00;
+  --warn: #fa9d27;
+  --ok-soft: #dceef5;
+  --ok-ink: #005f85;
+  --ok: #00729e;
+  --danger-soft: #f8dee0;
+  --danger-ink: #850109;
+  --danger: #c5293d;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 14px;
+  --sp-5: 16px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --r: 10px;
+  --r-field: 8px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.06);
+  --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.18);
+  --font: var(--font-noto-sans), "Noto Sans", Arial, Verdana, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #000d29;
+  --surface: #0f2450;
+  --surface-2: #0a1d4a;
+  --line: #304969;
+  --line-2: #1b3166;
+  --field-border: #7e7e7e;
+  --ink: #f2f2f2;
+  --ink-2: #ced4da;
+  --ink-3: #b5b3b3;
+  --brand: #7cb3e9;
+  --brand-deep: #aec3e5;
+  --brand-soft: #1a2f66;
+  --series-2: #759ad4;
+  --on-solid: #000d29;
+  --topbar-bg: #00105b;
+  --btn-hover: brightness(1.1);
+  --warn-soft: #3a2a0f;
+  --warn-ink: #fa9d27;
+  --ok-soft: #0b3a4f;
+  --ok-ink: #5bc0e8;
+  --ok: #5bc0e8;
+  --danger-soft: #4a0f1a;
+  --danger-ink: #f2bec1;
+  --danger: #f08a93;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+/* Same values as the explicit dark theme, applied when the user has not chosen a theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #000d29;
+    --surface: #0f2450;
+    --surface-2: #0a1d4a;
+    --line: #304969;
+    --line-2: #1b3166;
+    --field-border: #7e7e7e;
+    --ink: #f2f2f2;
+    --ink-2: #ced4da;
+    --ink-3: #b5b3b3;
+    --brand: #7cb3e9;
+    --brand-deep: #aec3e5;
+    --brand-soft: #1a2f66;
+    --series-2: #759ad4;
+    --on-solid: #000d29;
+    --topbar-bg: #00105b;
+    --btn-hover: brightness(1.1);
+    --warn-soft: #3a2a0f;
+    --warn-ink: #fa9d27;
+    --ok-soft: #0b3a4f;
+    --ok-ink: #5bc0e8;
+    --ok: #5bc0e8;
+    --danger-soft: #4a0f1a;
+    --danger-ink: #f2bec1;
+    --danger: #f08a93;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
+  }
+}

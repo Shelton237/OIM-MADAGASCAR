@@ -1,0 +1,313 @@
+{
+  "common": {
+    "loading": "Chargement…",
+    "retry": "Réessayer",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "close": "Fermer",
+    "reset": "Réinitialiser",
+    "empty": "Aucune donnée pour cette sélection",
+    "error": "Impossible de charger ces données",
+    "accessDenied": "Accès non autorisé à ce projet",
+    "accessDeniedTitle": "Accès refusé",
+    "forbidden": "Vous n'avez pas les droits nécessaires pour consulter cette page.",
+    "backHome": "Retour à l'accueil",
+    "lastUpdate": "Données au {date}",
+    "provisionalShare": "{percent} de données provisoires",
+    "exportCsv": "Exporter en CSV",
+    "exportXlsx": "Exporter en XLSX",
+    "drillToData": "Voir les données sous-jacentes",
+    "skipToContent": "Aller au contenu",
+    "low": "faible",
+    "high": "fort"
+  },
+  "shell": {
+    "brand": {
+      "alt": "OIM — Organisation internationale pour les migrations, accueil",
+      "altPlain": "OIM — Organisation internationale pour les migrations"
+    },
+    "product": "Mobility Data Platform",
+    "productSub": "OIM Madagascar · DTM",
+    "project": "Projet",
+    "round": "Round",
+    "role": "Rôle",
+    "country": "Pays",
+    "language": "Langue",
+    "context": "Contexte",
+    "theme": {
+      "toggle": "Basculer le thème",
+      "light": "Thème clair",
+      "dark": "Thème sombre"
+    },
+    "userMenu": "Menu utilisateur",
+    "roleLine": "Rôle : {roles}",
+    "noRole": "aucun rôle attribué",
+    "changePassword": "Changer de mot de passe",
+    "signOut": "Se déconnecter",
+    "nav": {
+      "label": "Navigation principale",
+      "group": {
+        "monitoring": "Suivi",
+        "workflow": "Flux de travail",
+        "system": "Système"
+      },
+      "dashboard": "Tableau de bord",
+      "fmp": "Points de suivi",
+      "fms": "Enquête santé",
+      "validation": "Validation",
+      "reports": "Rapports",
+      "admin": "Administration"
+    },
+    "navShort": {
+      "dashboard": "Tableau",
+      "fmp": "Points",
+      "fms": "Enquête",
+      "validation": "Validation",
+      "reports": "Rapports",
+      "admin": "Admin"
+    },
+    "footer": "Version {version} · dernière synchronisation {datetime}",
+    "home": {
+      "title": "Tableau de bord",
+      "intro": "Les tableaux de bord seront disponibles dans une prochaine version. Utilisez la navigation pour accéder aux écrans actifs."
+    }
+  },
+  "state": {
+    "ingested": "Reçu",
+    "provisional": "Provisoire",
+    "underReview": "En revue",
+    "validated": "Validé",
+    "published": "Publié",
+    "rejected": "Rejeté",
+    "banner": {
+      "provisional": "<strong>Provisoire.</strong> Les chiffres proviennent directement de la collecte terrain et restent soumis à révision.",
+      "hq": "<strong>Vue siège.</strong> Vous consultez les données provisoires de la mission. Vos annotations sont visibles par l'équipe pays en temps réel.",
+      "sync": "Dernière synchronisation KoBo : il y a {minutes} min.",
+      "chip": "Données provisoires · {percent}"
+    }
+  },
+  "auth": {
+    "login": {
+      "title": "Connexion",
+      "email": "Adresse électronique",
+      "password": "Mot de passe",
+      "submit": "Se connecter",
+      "submitting": "Connexion en cours…",
+      "errors": {
+        "emailInvalid": "Saisissez une adresse électronique valide.",
+        "passwordRequired": "Saisissez votre mot de passe.",
+        "invalid": "Identifiants incorrects, ou compte temporairement verrouillé après plusieurs échecs. Réessayez ou contactez un administrateur.",
+        "rateLimited": "Trop de tentatives. Réessayez dans {minutes, plural, one {# minute} other {# minutes}}.",
+        "rateLimitedGeneric": "Trop de tentatives. Réessayez dans quelques minutes.",
+        "mfa": "Une seconde vérification est requise, mais elle n'est pas encore disponible. Contactez un administrateur.",
+        "generic": "La connexion a échoué. Réessayez.",
+        "network": "Le serveur est injoignable. Vérifiez votre connexion et réessayez."
+      },
+      "reasons": {
+        "expired": "Votre session a expiré. Reconnectez-vous pour continuer.",
+        "signedOut": "Vous avez été déconnecté.",
+        "mfa": "Une vérification supplémentaire est requise pour ce compte."
+      }
+    },
+    "changePassword": {
+      "title": "Changer de mot de passe",
+      "forced": "Vous devez choisir un nouveau mot de passe avant de continuer.",
+      "current": "Mot de passe actuel",
+      "new": "Nouveau mot de passe",
+      "confirm": "Confirmer le nouveau mot de passe",
+      "help": "Les règles de complexité sont définies par l'administrateur.",
+      "submit": "Changer le mot de passe",
+      "rules": "Règles non respectées",
+      "errors": {
+        "currentRequired": "Saisissez votre mot de passe actuel.",
+        "newRequired": "Saisissez un nouveau mot de passe.",
+        "mismatch": "Les deux mots de passe ne correspondent pas.",
+        "weak": "Le nouveau mot de passe ne respecte pas la politique de sécurité.",
+        "currentWrong": "Le mot de passe actuel est incorrect.",
+        "generic": "Le changement a échoué. Réessayez."
+      },
+      "issues": {
+        "too_short": "Il est trop court, ou identique à l'ancien.",
+        "too_long": "Il est trop long.",
+        "no_upper": "Il doit contenir une majuscule.",
+        "no_lower": "Il doit contenir une minuscule.",
+        "no_digit": "Il doit contenir un chiffre.",
+        "no_symbol": "Il doit contenir un symbole.",
+        "contains_identity": "Il ne doit pas contenir votre identifiant."
+      }
+    }
+  },
+  "adm": {
+    "title": "Administration",
+    "subtitle": "Connecteurs, référentiels, seuils, utilisateurs et journal.",
+    "banner": "<strong>Mode administration.</strong> Toute modification de seuil, de correspondance ou de rôle est journalisée.",
+    "nav": {
+      "label": "Sections de l'administration",
+      "kobo": "Connecteur KoBo",
+      "projects": "Projets et formulaires",
+      "geo": "Référentiel géographique",
+      "thresholds": "Seuils d'alerte",
+      "export": "Export sortant",
+      "reports": "Rapports et IA",
+      "users": "Utilisateurs et rôles",
+      "settings": "Paramètres",
+      "audit": "Journal d'audit"
+    },
+    "role": {
+      "analyst": "Analyste pays",
+      "reviewer": "Validateur siège",
+      "manager": "Chef de projet",
+      "admin": "Administrateur"
+    },
+    "errors": {
+      "generic": "L'opération a échoué.",
+      "network": "Le serveur est injoignable. Réessayez.",
+      "conflict": "Cette opération entre en conflit avec l'état actuel (doublon ou action sur votre propre compte).",
+      "last_administrator": "Il doit rester au moins un administrateur actif : opération refusée.",
+      "forbidden": "Vous n'avez pas le droit d'effectuer cette opération.",
+      "not_found": "Élément introuvable.",
+      "validation_failed": "Les données saisies sont invalides.",
+      "weak_password": "Le mot de passe ne respecte pas la politique de sécurité.",
+      "rate_limited": "Trop de requêtes. Réessayez dans un instant.",
+      "unauthenticated": "Votre session a expiré.",
+      "emailTaken": "Cette adresse électronique est déjà utilisée."
+    },
+    "users": {
+      "title": "Utilisateurs et rôles",
+      "create": "Créer un utilisateur",
+      "empty": "Aucun utilisateur.",
+      "emptyFiltered": "Aucun utilisateur ne correspond à ces filtres.",
+      "caption": "{count, plural, one {# utilisateur} other {# utilisateurs}}",
+      "noRole": "Aucun rôle",
+      "never": "Jamais",
+      "mustChangePending": "Doit changer son mot de passe",
+      "selfDisable": "Vous ne pouvez pas désactiver votre propre compte.",
+      "mfa": { "on": "Activée", "off": "Non" },
+      "status": { "active": "Actif", "disabled": "Désactivé", "locked": "Verrouillé" },
+      "filters": {
+        "label": "Filtres des utilisateurs",
+        "search": "Rechercher",
+        "searchPlaceholder": "Nom ou adresse électronique",
+        "status": "État",
+        "all": "Tous",
+        "project": "Projet",
+        "allProjects": "Tous les projets"
+      },
+      "col": {
+        "user": "Utilisateur",
+        "roles": "Rôles et projets",
+        "lastLogin": "Dernière connexion",
+        "mfa": "MFA",
+        "status": "État",
+        "actions": "Actions"
+      },
+      "actions": {
+        "edit": "Modifier {name}",
+        "editShort": "Modifier",
+        "memberships": "Rôles et projets de {name}",
+        "membershipsShort": "Rôles",
+        "reset": "Réinitialiser le mot de passe de {name}",
+        "resetShort": "Mot de passe",
+        "disable": "Désactiver {name}",
+        "disableShort": "Désactiver",
+        "enable": "Réactiver {name}",
+        "enableShort": "Réactiver"
+      },
+      "pagination": {
+        "label": "Pagination",
+        "range": "{from}–{to} sur {total}",
+        "previous": "Précédent",
+        "next": "Suivant"
+      },
+      "toast": {
+        "disabled": "Utilisateur désactivé, ses sessions sont fermées. Modification journalisée.",
+        "enabled": "Utilisateur réactivé. Modification journalisée.",
+        "created": "Utilisateur créé. Modification journalisée.",
+        "updated": "Modification enregistrée et journalisée",
+        "reset": "Mot de passe réinitialisé. Modification journalisée."
+      },
+      "confirm": {
+        "disableTitle": "Désactiver cet utilisateur ?",
+        "disable": "{name} ne pourra plus se connecter et ses sessions ouvertes seront fermées. Vous pourrez réactiver le compte plus tard.",
+        "resetTitle": "Réinitialiser le mot de passe ?",
+        "reset": "Un nouveau mot de passe sera généré pour {name}, ses sessions seront fermées et il devra le changer à sa prochaine connexion."
+      },
+      "secret": {
+        "createTitle": "Utilisateur créé",
+        "resetTitle": "Nouveau mot de passe",
+        "warning": "Ce mot de passe n'est affiché qu'une seule fois. Transmettez-le par un canal sûr : il ne pourra pas être consulté de nouveau.",
+        "account": "Compte : {email}",
+        "mustChange": "L'utilisateur devra le changer à sa première connexion.",
+        "copy": "Copier",
+        "copied": "Mot de passe copié.",
+        "done": "J'ai noté le mot de passe"
+      },
+      "form": {
+        "createTitle": "Créer un utilisateur",
+        "editTitle": "Modifier l'utilisateur",
+        "name": "Nom complet",
+        "email": "Adresse électronique",
+        "locale": "Langue de l'interface",
+        "password": "Mot de passe initial (facultatif)",
+        "passwordHelp": "Laissez vide pour générer un mot de passe conforme à la politique de sécurité.",
+        "mustChange": "Exiger un changement de mot de passe à la première connexion",
+        "create": "Créer",
+        "errors": {
+          "nameRequired": "Saisissez le nom.",
+          "emailInvalid": "Saisissez une adresse électronique valide."
+        }
+      },
+      "memberships": {
+        "title": "Rôles et projets de {name}",
+        "caption": "Rôles attribués à {name}",
+        "none": "Aucun rôle attribué.",
+        "role": "Rôle",
+        "project": "Projet",
+        "actions": "Actions",
+        "platformWide": "Toute la plateforme",
+        "revoke": "Retirer",
+        "revokeLabel": "Retirer le rôle {role} ({project})",
+        "ownAdmin": "Vous ne pouvez pas retirer votre propre rôle d'administrateur.",
+        "grantTitle": "Attribuer un rôle",
+        "chooseProject": "Choisir un projet",
+        "adminNote": "Le rôle d'administrateur s'applique à toute la plateforme.",
+        "grant": "Attribuer",
+        "confirmRevokeTitle": "Retirer ce rôle ?",
+        "confirmRevoke": "Le rôle {role} ({project}) sera retiré à {name}. Les droits sont par projet et ne se transmettent pas d'un projet à l'autre.",
+        "errors": { "projectRequired": "Choisissez un projet." }
+      }
+    },
+    "audit": {
+      "title": "Journal d'audit",
+      "export": "Exporter le journal (CSV)",
+      "readOnly": "Ce journal ne peut être ni modifié ni supprimé.",
+      "empty": "Aucun événement pour ces filtres.",
+      "caption": "Événements du journal d'audit",
+      "system": "Système",
+      "exportNote": "L'export CSV contient au plus 1 000 événements correspondant aux filtres. Chaque export est lui-même journalisé.",
+      "filters": {
+        "label": "Filtres du journal",
+        "from": "Du",
+        "to": "Au",
+        "action": "Action",
+        "allActions": "Toutes les actions",
+        "entityType": "Type d'objet"
+      },
+      "col": {
+        "when": "Date",
+        "actor": "Acteur",
+        "action": "Action",
+        "entity": "Objet",
+        "previous": "Ancienne valeur",
+        "next": "Nouvelle valeur",
+        "ip": "Adresse IP"
+      },
+      "pagination": {
+        "label": "Pagination du journal",
+        "range": "Événements {from}–{to}",
+        "previous": "Précédent",
+        "next": "Suivant"
+      }
+    }
+  }
+}

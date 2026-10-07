@@ -1,0 +1,313 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "save": "Save",
+    "close": "Close",
+    "reset": "Reset",
+    "empty": "No data for this selection",
+    "error": "Unable to load this data",
+    "accessDenied": "You do not have access to this project",
+    "accessDeniedTitle": "Access denied",
+    "forbidden": "You do not have the rights required to view this page.",
+    "backHome": "Back to home",
+    "lastUpdate": "Data as of {date}",
+    "provisionalShare": "{percent} provisional data",
+    "exportCsv": "Export as CSV",
+    "exportXlsx": "Export as XLSX",
+    "drillToData": "View underlying records",
+    "skipToContent": "Skip to content",
+    "low": "low",
+    "high": "high"
+  },
+  "shell": {
+    "brand": {
+      "alt": "IOM — International Organization for Migration, home",
+      "altPlain": "IOM — International Organization for Migration"
+    },
+    "product": "Mobility Data Platform",
+    "productSub": "IOM Madagascar · DTM",
+    "project": "Project",
+    "round": "Round",
+    "role": "Role",
+    "country": "Country",
+    "language": "Language",
+    "context": "Context",
+    "theme": {
+      "toggle": "Toggle theme",
+      "light": "Light theme",
+      "dark": "Dark theme"
+    },
+    "userMenu": "User menu",
+    "roleLine": "Role: {roles}",
+    "noRole": "no role granted",
+    "changePassword": "Change password",
+    "signOut": "Sign out",
+    "nav": {
+      "label": "Main navigation",
+      "group": {
+        "monitoring": "Monitoring",
+        "workflow": "Workflow",
+        "system": "System"
+      },
+      "dashboard": "Dashboard",
+      "fmp": "Monitoring points",
+      "fms": "Health survey",
+      "validation": "Validation",
+      "reports": "Reports",
+      "admin": "Administration"
+    },
+    "navShort": {
+      "dashboard": "Dashboard",
+      "fmp": "Points",
+      "fms": "Survey",
+      "validation": "Validation",
+      "reports": "Reports",
+      "admin": "Admin"
+    },
+    "footer": "Version {version} · last sync {datetime}",
+    "home": {
+      "title": "Dashboard",
+      "intro": "Dashboards will be available in a later release. Use the navigation to reach the active screens."
+    }
+  },
+  "state": {
+    "ingested": "Ingested",
+    "provisional": "Provisional",
+    "underReview": "Under review",
+    "validated": "Validated",
+    "published": "Published",
+    "rejected": "Rejected",
+    "banner": {
+      "provisional": "<strong>Provisional.</strong> Figures come directly from field collection and are subject to revision.",
+      "hq": "<strong>HQ view.</strong> You are viewing the mission's provisional data. Your comments are visible to the country team in real time.",
+      "sync": "Last KoBo sync: {minutes} min ago.",
+      "chip": "Provisional data · {percent}"
+    }
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "email": "E-mail address",
+      "password": "Password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "errors": {
+        "emailInvalid": "Enter a valid e-mail address.",
+        "passwordRequired": "Enter your password.",
+        "invalid": "Incorrect credentials, or the account is temporarily locked after several failures. Try again or contact an administrator.",
+        "rateLimited": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+        "rateLimitedGeneric": "Too many attempts. Try again in a few minutes.",
+        "mfa": "A second verification step is required but is not available yet. Contact an administrator.",
+        "generic": "Sign-in failed. Try again.",
+        "network": "The server cannot be reached. Check your connection and try again."
+      },
+      "reasons": {
+        "expired": "Your session has expired. Sign in again to continue.",
+        "signedOut": "You have been signed out.",
+        "mfa": "An additional verification is required for this account."
+      }
+    },
+    "changePassword": {
+      "title": "Change password",
+      "forced": "You must choose a new password before continuing.",
+      "current": "Current password",
+      "new": "New password",
+      "confirm": "Confirm new password",
+      "help": "Complexity rules are set by the administrator.",
+      "submit": "Change password",
+      "rules": "Rules not met",
+      "errors": {
+        "currentRequired": "Enter your current password.",
+        "newRequired": "Enter a new password.",
+        "mismatch": "The two passwords do not match.",
+        "weak": "The new password does not meet the security policy.",
+        "currentWrong": "The current password is incorrect.",
+        "generic": "The change failed. Try again."
+      },
+      "issues": {
+        "too_short": "It is too short, or identical to the old one.",
+        "too_long": "It is too long.",
+        "no_upper": "It must contain an upper-case letter.",
+        "no_lower": "It must contain a lower-case letter.",
+        "no_digit": "It must contain a digit.",
+        "no_symbol": "It must contain a symbol.",
+        "contains_identity": "It must not contain your user name."
+      }
+    }
+  },
+  "adm": {
+    "title": "Administration",
+    "subtitle": "Connectors, reference data, thresholds, users and log.",
+    "banner": "<strong>Administration mode.</strong> Any change to a threshold, mapping or role is logged.",
+    "nav": {
+      "label": "Administration sections",
+      "kobo": "KoBo connector",
+      "projects": "Projects and forms",
+      "geo": "Geographic reference",
+      "thresholds": "Alert thresholds",
+      "export": "Outbound export",
+      "reports": "Reports and AI",
+      "users": "Users and roles",
+      "settings": "Settings",
+      "audit": "Audit log"
+    },
+    "role": {
+      "analyst": "Country analyst",
+      "reviewer": "HQ reviewer",
+      "manager": "Project manager",
+      "admin": "Administrator"
+    },
+    "errors": {
+      "generic": "The operation failed.",
+      "network": "The server cannot be reached. Try again.",
+      "conflict": "This operation conflicts with the current state (duplicate, or action on your own account).",
+      "last_administrator": "At least one active administrator must remain: operation refused.",
+      "forbidden": "You are not allowed to perform this operation.",
+      "not_found": "Item not found.",
+      "validation_failed": "The submitted data is invalid.",
+      "weak_password": "The password does not meet the security policy.",
+      "rate_limited": "Too many requests. Try again in a moment.",
+      "unauthenticated": "Your session has expired.",
+      "emailTaken": "This e-mail address is already in use."
+    },
+    "users": {
+      "title": "Users and roles",
+      "create": "Create a user",
+      "empty": "No users.",
+      "emptyFiltered": "No user matches these filters.",
+      "caption": "{count, plural, one {# user} other {# users}}",
+      "noRole": "No role",
+      "never": "Never",
+      "mustChangePending": "Must change password",
+      "selfDisable": "You cannot disable your own account.",
+      "mfa": { "on": "Enabled", "off": "No" },
+      "status": { "active": "Active", "disabled": "Disabled", "locked": "Locked" },
+      "filters": {
+        "label": "User filters",
+        "search": "Search",
+        "searchPlaceholder": "Name or e-mail address",
+        "status": "Status",
+        "all": "All",
+        "project": "Project",
+        "allProjects": "All projects"
+      },
+      "col": {
+        "user": "User",
+        "roles": "Roles and projects",
+        "lastLogin": "Last login",
+        "mfa": "MFA",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "actions": {
+        "edit": "Edit {name}",
+        "editShort": "Edit",
+        "memberships": "Roles and projects of {name}",
+        "membershipsShort": "Roles",
+        "reset": "Reset the password of {name}",
+        "resetShort": "Password",
+        "disable": "Disable {name}",
+        "disableShort": "Disable",
+        "enable": "Re-enable {name}",
+        "enableShort": "Re-enable"
+      },
+      "pagination": {
+        "label": "Pagination",
+        "range": "{from}–{to} of {total}",
+        "previous": "Previous",
+        "next": "Next"
+      },
+      "toast": {
+        "disabled": "User disabled, their sessions are closed. Change logged.",
+        "enabled": "User re-enabled. Change logged.",
+        "created": "User created. Change logged.",
+        "updated": "Change saved and logged",
+        "reset": "Password reset. Change logged."
+      },
+      "confirm": {
+        "disableTitle": "Disable this user?",
+        "disable": "{name} will no longer be able to sign in and open sessions will be closed. You can re-enable the account later.",
+        "resetTitle": "Reset the password?",
+        "reset": "A new password will be generated for {name}, their sessions will be closed and they must change it at next sign-in."
+      },
+      "secret": {
+        "createTitle": "User created",
+        "resetTitle": "New password",
+        "warning": "This password is shown only once. Pass it on through a safe channel: it cannot be viewed again.",
+        "account": "Account: {email}",
+        "mustChange": "The user will have to change it at first sign-in.",
+        "copy": "Copy",
+        "copied": "Password copied.",
+        "done": "I have noted the password"
+      },
+      "form": {
+        "createTitle": "Create a user",
+        "editTitle": "Edit user",
+        "name": "Full name",
+        "email": "E-mail address",
+        "locale": "Interface language",
+        "password": "Initial password (optional)",
+        "passwordHelp": "Leave empty to generate a password that meets the security policy.",
+        "mustChange": "Require a password change at first sign-in",
+        "create": "Create",
+        "errors": {
+          "nameRequired": "Enter the name.",
+          "emailInvalid": "Enter a valid e-mail address."
+        }
+      },
+      "memberships": {
+        "title": "Roles and projects of {name}",
+        "caption": "Roles granted to {name}",
+        "none": "No role granted.",
+        "role": "Role",
+        "project": "Project",
+        "actions": "Actions",
+        "platformWide": "Whole platform",
+        "revoke": "Remove",
+        "revokeLabel": "Remove the {role} role ({project})",
+        "ownAdmin": "You cannot remove your own administrator role.",
+        "grantTitle": "Grant a role",
+        "chooseProject": "Choose a project",
+        "adminNote": "The administrator role applies to the whole platform.",
+        "grant": "Grant",
+        "confirmRevokeTitle": "Remove this role?",
+        "confirmRevoke": "The {role} role ({project}) will be removed from {name}. Rights are per project and are not passed on from one project to another.",
+        "errors": { "projectRequired": "Choose a project." }
+      }
+    },
+    "audit": {
+      "title": "Audit log",
+      "export": "Export log (CSV)",
+      "readOnly": "This log cannot be edited or deleted.",
+      "empty": "No events for these filters.",
+      "caption": "Audit log events",
+      "system": "System",
+      "exportNote": "The CSV export contains at most 1,000 events matching the filters. Each export is itself logged.",
+      "filters": {
+        "label": "Log filters",
+        "from": "From",
+        "to": "To",
+        "action": "Action",
+        "allActions": "All actions",
+        "entityType": "Object type"
+      },
+      "col": {
+        "when": "Date",
+        "actor": "Actor",
+        "action": "Action",
+        "entity": "Object",
+        "previous": "Previous value",
+        "next": "New value",
+        "ip": "IP address"
+      },
+      "pagination": {
+        "label": "Log pagination",
+        "range": "Events {from}–{to}",
+        "previous": "Previous",
+        "next": "Next"
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$MDP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Resolve every web replica through Docker DNS and balance between them.
+	reverse_proxy {
+		dynamic a web 3000 {
+			refresh 10s
+		}
+		lb_policy round_robin
+		health_uri /api/health
+		health_interval 10s
+		health_timeout 5s
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

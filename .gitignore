@@ -27,3 +27,13 @@ Thumbs.db
 
 # Office lock files
 ~$*
+
+# Build output / tooling
+.next/
+.turbo/
+*.tsbuildinfo
+coverage/
+next-env.d.ts
+
+# Tool-generated agent rule files
+AGENTS.md

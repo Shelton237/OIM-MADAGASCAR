@@ -1,0 +1,24 @@
+import type { ReactNode } from "react";
+import { getTranslations } from "next-intl/server";
+import { AdminNav } from "@/features/admin/AdminNav";
+import { Forbidden } from "@/features/shell/components/Forbidden";
+import { guard } from "@/features/shell/server/guard";
+import { Banner } from "@/features/shell/ui/Tags";
+
+export const dynamic = "force-dynamic";
+
+/** Administration is restricted on the server (R-NF-11); the navigation entry is only a convenience. */
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const { forbidden } = await guard({ permission: "user:manage" });
+  if (forbidden) return <Forbidden />;
+  const t = await getTranslations("adm");
+  return (
+    <>
+      <Banner>{t.rich("banner", { strong: (chunks) => <strong>{chunks}</strong> })}</Banner>
+      <div className="adm-layout">
+        <AdminNav />
+        <div>{children}</div>
+      </div>
+    </>
+  );
+}
