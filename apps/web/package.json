@@ -18,6 +18,7 @@
     "@mdp/shared": "workspace:*",
     "@tanstack/react-query": "^5.104.1",
     "drizzle-orm": "^0.45.3",
+    "echarts": "^6.1.0",
     "maplibre-gl": "^6.12.0",
     "next": "^16.4.0",
     "next-intl": "^4.14.9",
