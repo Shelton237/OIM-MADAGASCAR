@@ -16,8 +16,8 @@ for (const name of [".env.local", ".env"]) {
 const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: root,
-  transpilePackages: ["@mdp/shared", "@mdp/db"],
-  serverExternalPackages: ["@node-rs/argon2", "pg"],
+  transpilePackages: ["@mdp/shared", "@mdp/db", "@mdp/integrations", "@mdp/ingestion", "@mdp/analytics"],
+  serverExternalPackages: ["@node-rs/argon2", "pg", "exceljs", "pizzip", "docxtemplater", "pg-boss", "nodemailer"],
   poweredByHeader: false,
   async headers() {
     return [

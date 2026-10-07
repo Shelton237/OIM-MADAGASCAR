@@ -145,3 +145,8 @@ export type ProjectRow = typeof projects.$inferSelect;
 export type MembershipRow = typeof memberships.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type AuditEventRow = typeof auditEvents.$inferSelect;
+
+export * from "./schema-core";
+export * from "./schema-integrations";
+export * from "./schema-ingestion";
+export * from "./schema-analytics";

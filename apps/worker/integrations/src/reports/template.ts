@@ -1,0 +1,113 @@
+import Docxtemplater from "docxtemplater";
+import ExcelJS from "exceljs";
+import PizZip from "pizzip";
+import type { ReportFormat } from "@mdp/shared";
+import { fail } from "../errors";
+import { isOoxml } from "./zip";
+
+/**
+ * Placeholder grammar (R-RP-1). Placeholders are single-brace tags with a flat dotted name, identical in DOCX
+ * and XLSX templates:
+ *
+ *   {ind.CODE}            formatted value of indicator CODE for the whole selected scope
+ *   {ind.CODE.label}      indicator label            {ind.CODE.unit}   unit
+ *   {ind.CODE@GEO}        value of CODE for geography GEO
+ *   {#by_geo.CODE}...{/by_geo.CODE}   loop over geographies; inside: {geo_code} {geo_name} {value} {state}
+ *   {#series.CODE}...{/series.CODE}   loop over period slices; inside: {period_start} {period_end} {value}
+ *   {project.name} {project.code} {period.label} {period.start} {period.end} {geography.label}
+ *   {report.title} {report.version} {data.states} {data.as_of} {data.notice}
+ *   {ai.KEY}              AI narrative draft for section KEY, always inserted with a draft mark
+ *
+ * In XLSX a row holding {by_geo.CODE[].field} (or {series.CODE[].field}) is repeated once per element.
+ */
+
+export type PlaceholderKind = "value" | "loop" | "meta" | "narrative" | "other";
+export interface Placeholder {
+  name: string;
+  kind: PlaceholderKind;
+}
+
+const META = /^(project\.(name|code)|period\.(label|start|end)|geography\.label|report\.(title|version)|data\.(states|as_of|notice))$/;
+
+export function classifyTag(name: string): PlaceholderKind {
+  if (name.startsWith("ai.")) return "narrative";
+  if (/^(by_geo|series)\./.test(name)) return "loop";
+  if (name.startsWith("ind.")) return "value";
+  if (META.test(name)) return "meta";
+  return "other";
+}
+
+/** Resolves a tag by its full flat name, looking through the loop scopes from the innermost out. */
+export function flatParser(tag: string) {
+  const name = tag.trim();
+  return {
+    get(scope: unknown, context?: { scopeList?: unknown[] }): unknown {
+      const list = context?.scopeList?.length ? context.scopeList : [scope];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const s = list[i];
+        if (s && typeof s === "object" && name in (s as Record<string, unknown>)) return (s as Record<string, unknown>)[name];
+      }
+      return undefined;
+    },
+  };
+}
+
+function collectTagNames(node: unknown, out: Set<string>): void {
+  if (!node || typeof node !== "object") return;
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    out.add(k);
+    collectTagNames(v, out);
+  }
+}
+
+/** Parses a template and lists its named fields. Throws a 422 error when the file is unusable. */
+export async function inspectTemplate(format: ReportFormat, buf: Buffer): Promise<Placeholder[]> {
+  if (!isOoxml(buf)) throw fail("invalid_template", "validation_failed", "The file is not a valid Office document");
+  const names = new Set<string>();
+  if (format === "docx") {
+    let doc: Docxtemplater;
+    try {
+      doc = new Docxtemplater(new PizZip(buf), { parser: flatParser, paragraphLoop: true, linebreaks: true });
+    } catch (err) {
+      throw fail("invalid_template", "validation_failed", "The template contains malformed placeholders", describeDocxError(err));
+    }
+    const tags = (doc as unknown as { getTags(): unknown }).getTags() as Record<string, { tags?: unknown }>;
+    for (const part of Object.values(tags)) collectTagNames(part?.tags ?? part, names);
+  } else {
+    const wb = new ExcelJS.Workbook();
+    try {
+      await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    } catch {
+      throw fail("invalid_template", "validation_failed", "The file is not a valid Excel workbook");
+    }
+    wb.eachSheet((ws) =>
+      ws.eachRow((row) =>
+        row.eachCell((cell) => {
+          const text = cellText(cell.value);
+          if (text === null) return;
+          for (const m of text.matchAll(TAG_RE)) names.add(normaliseXlsxTag(m[1] as string));
+        }),
+      ),
+    );
+  }
+  return [...names].sort().map((name) => ({ name, kind: classifyTag(name) }));
+}
+
+function describeDocxError(err: unknown): unknown {
+  const e = err as { properties?: { errors?: { properties?: { explanation?: string } }[] } };
+  const list = e.properties?.errors;
+  return list ? list.slice(0, 10).map((x) => x.properties?.explanation ?? "invalid placeholder") : undefined;
+}
+
+export const TAG_RE = /\{([^{}]+)\}/g;
+
+/** "by_geo.CODE[].geo_name" and "ind.CODE" -> the loop tag, resolved against the data scope. */
+export function normaliseXlsxTag(tag: string): string {
+  return tag.trim().replace(/\[\]\..*$/, "");
+}
+
+export function cellText(v: ExcelJS.CellValue): string | null {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object" && "richText" in v) return v.richText.map((r) => r.text).join("");
+  return null;
+}

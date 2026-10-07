@@ -1,0 +1,28 @@
+{
+  "shell": {
+    "allRounds": "All rounds",
+    "noProject": "No project",
+    "loadingShort": "Loading…",
+    "alerts": {
+      "title": "Recent alerts",
+      "aria": "Alerts",
+      "ariaCount": "{count, plural, one {# open alert} other {# open alerts}}",
+      "loading": "Loading…",
+      "none": "No open alert.",
+      "loadFailed": "Unable to load alerts.",
+      "acknowledge": "Acknowledge",
+      "acknowledgeLabel": "Acknowledge alert: {title}",
+      "acknowledged": "Alert acknowledged",
+      "ackFailed": "Unable to acknowledge the alert.",
+      "history": "Alert history"
+    }
+  },
+  "state": {
+    "banner": {
+      "share": "{percent} of the submissions in this view are not validated yet.",
+      "more": "Learn more",
+      "exportRule": "Only data in exportable states (by default Validated and Published) is sent to external systems. Reports that include provisional data carry a \"Draft\" mention.",
+      "chipUnknown": "Provisional data"
+    }
+  }
+}

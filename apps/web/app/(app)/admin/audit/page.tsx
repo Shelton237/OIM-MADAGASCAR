@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { AdminGate } from "@/features/admin/AdminGate";
 import { AuditPage } from "@/features/admin/audit/AuditPage";
 
 export async function generateMetadata() {
@@ -7,5 +8,9 @@ export async function generateMetadata() {
 }
 
 export default function Page() {
-  return <AuditPage />;
+  return (
+    <AdminGate section="audit">
+      <AuditPage />
+    </AdminGate>
+  );
 }

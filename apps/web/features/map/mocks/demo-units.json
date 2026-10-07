@@ -1,0 +1,1098 @@
+{
+ "districts": [
+  {
+   "code": "DEMO-D-001",
+   "name": "D-001",
+   "regionCode": "DEMO-R-13",
+   "centroid": [
+    49.3215,
+    -12.3137
+   ],
+   "i": 6,
+   "j": 15
+  },
+  {
+   "code": "DEMO-D-002",
+   "name": "D-002",
+   "regionCode": "DEMO-R-12",
+   "centroid": [
+    49.1892,
+    -13.016
+   ],
+   "i": 6,
+   "j": 14
+  },
+  {
+   "code": "DEMO-D-003",
+   "name": "D-003",
+   "regionCode": "DEMO-R-12",
+   "centroid": [
+    49.6823,
+    -13.0582
+   ],
+   "i": 7,
+   "j": 14
+  },
+  {
+   "code": "DEMO-D-004",
+   "name": "D-004",
+   "regionCode": "DEMO-R-09",
+   "centroid": [
+    48.3664,
+    -13.9619
+   ],
+   "i": 5,
+   "j": 13
+  },
+  {
+   "code": "DEMO-D-005",
+   "name": "D-005",
+   "regionCode": "DEMO-R-12",
+   "centroid": [
+    49.05,
+    -13.85
+   ],
+   "i": 6,
+   "j": 13
+  },
+  {
+   "code": "DEMO-D-006",
+   "name": "D-006",
+   "regionCode": "DEMO-R-12",
+   "centroid": [
+    49.8093,
+    -13.8771
+   ],
+   "i": 7,
+   "j": 13
+  },
+  {
+   "code": "DEMO-D-007",
+   "name": "D-007",
+   "regionCode": "DEMO-R-09",
+   "centroid": [
+    47.4691,
+    -14.9903
+   ],
+   "i": 4,
+   "j": 12
+  },
+  {
+   "code": "DEMO-D-008",
+   "name": "D-008",
+   "regionCode": "DEMO-R-09",
+   "centroid": [
+    48.1686,
+    -14.7684
+   ],
+   "i": 5,
+   "j": 12
+  },
+  {
+   "code": "DEMO-D-009",
+   "name": "D-009",
+   "regionCode": "DEMO-R-12",
+   "centroid": [
+    49.05,
+    -14.75
+   ],
+   "i": 6,
+   "j": 12
+  },
+  {
+   "code": "DEMO-D-010",
+   "name": "D-010",
+   "regionCode": "DEMO-R-12",
+   "centroid": [
+    49.8692,
+    -14.7426
+   ],
+   "i": 7,
+   "j": 12
+  },
+  {
+   "code": "DEMO-D-011",
+   "name": "D-011",
+   "regionCode": "DEMO-R-04",
+   "centroid": [
+    45.6476,
+    -16.0036
+   ],
+   "i": 2,
+   "j": 11
+  },
+  {
+   "code": "DEMO-D-012",
+   "name": "D-012",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    46.4256,
+    -15.8475
+   ],
+   "i": 3,
+   "j": 11
+  },
+  {
+   "code": "DEMO-D-013",
+   "name": "D-013",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    47.259,
+    -15.6593
+   ],
+   "i": 4,
+   "j": 11
+  },
+  {
+   "code": "DEMO-D-014",
+   "name": "D-014",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    48.15,
+    -15.65
+   ],
+   "i": 5,
+   "j": 11
+  },
+  {
+   "code": "DEMO-D-015",
+   "name": "D-015",
+   "regionCode": "DEMO-R-11",
+   "centroid": [
+    49.05,
+    -15.65
+   ],
+   "i": 6,
+   "j": 11
+  },
+  {
+   "code": "DEMO-D-016",
+   "name": "D-016",
+   "regionCode": "DEMO-R-11",
+   "centroid": [
+    49.6625,
+    -15.5917
+   ],
+   "i": 7,
+   "j": 11
+  },
+  {
+   "code": "DEMO-D-017",
+   "name": "D-017",
+   "regionCode": "DEMO-R-04",
+   "centroid": [
+    44.7648,
+    -16.7431
+   ],
+   "i": 1,
+   "j": 10
+  },
+  {
+   "code": "DEMO-D-018",
+   "name": "D-018",
+   "regionCode": "DEMO-R-04",
+   "centroid": [
+    45.4602,
+    -16.5606
+   ],
+   "i": 2,
+   "j": 10
+  },
+  {
+   "code": "DEMO-D-019",
+   "name": "D-019",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    46.35,
+    -16.55
+   ],
+   "i": 3,
+   "j": 10
+  },
+  {
+   "code": "DEMO-D-020",
+   "name": "D-020",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    47.25,
+    -16.55
+   ],
+   "i": 4,
+   "j": 10
+  },
+  {
+   "code": "DEMO-D-021",
+   "name": "D-021",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    48.15,
+    -16.55
+   ],
+   "i": 5,
+   "j": 10
+  },
+  {
+   "code": "DEMO-D-022",
+   "name": "D-022",
+   "regionCode": "DEMO-R-11",
+   "centroid": [
+    49.05,
+    -16.55
+   ],
+   "i": 6,
+   "j": 10
+  },
+  {
+   "code": "DEMO-D-023",
+   "name": "D-023",
+   "regionCode": "DEMO-R-11",
+   "centroid": [
+    49.5917,
+    -16.4303
+   ],
+   "i": 7,
+   "j": 10
+  },
+  {
+   "code": "DEMO-D-024",
+   "name": "D-024",
+   "regionCode": "DEMO-R-04",
+   "centroid": [
+    44.6113,
+    -17.4807
+   ],
+   "i": 1,
+   "j": 9
+  },
+  {
+   "code": "DEMO-D-025",
+   "name": "D-025",
+   "regionCode": "DEMO-R-04",
+   "centroid": [
+    45.45,
+    -17.45
+   ],
+   "i": 2,
+   "j": 9
+  },
+  {
+   "code": "DEMO-D-026",
+   "name": "D-026",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    46.35,
+    -17.45
+   ],
+   "i": 3,
+   "j": 9
+  },
+  {
+   "code": "DEMO-D-027",
+   "name": "D-027",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    47.25,
+    -17.45
+   ],
+   "i": 4,
+   "j": 9
+  },
+  {
+   "code": "DEMO-D-028",
+   "name": "D-028",
+   "regionCode": "DEMO-R-08",
+   "centroid": [
+    48.15,
+    -17.45
+   ],
+   "i": 5,
+   "j": 9
+  },
+  {
+   "code": "DEMO-D-029",
+   "name": "D-029",
+   "regionCode": "DEMO-R-11",
+   "centroid": [
+    49.0334,
+    -17.4428
+   ],
+   "i": 6,
+   "j": 9
+  },
+  {
+   "code": "DEMO-D-030",
+   "name": "D-030",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    44.0523,
+    -18.383
+   ],
+   "i": 0,
+   "j": 8
+  },
+  {
+   "code": "DEMO-D-031",
+   "name": "D-031",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    44.55,
+    -18.35
+   ],
+   "i": 1,
+   "j": 8
+  },
+  {
+   "code": "DEMO-D-032",
+   "name": "D-032",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    45.45,
+    -18.35
+   ],
+   "i": 2,
+   "j": 8
+  },
+  {
+   "code": "DEMO-D-033",
+   "name": "D-033",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    46.35,
+    -18.35
+   ],
+   "i": 3,
+   "j": 8
+  },
+  {
+   "code": "DEMO-D-034",
+   "name": "D-034",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    47.25,
+    -18.35
+   ],
+   "i": 4,
+   "j": 8
+  },
+  {
+   "code": "DEMO-D-035",
+   "name": "D-035",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    48.15,
+    -18.35
+   ],
+   "i": 5,
+   "j": 8
+  },
+  {
+   "code": "DEMO-D-036",
+   "name": "D-036",
+   "regionCode": "DEMO-R-10",
+   "centroid": [
+    48.9681,
+    -18.3246
+   ],
+   "i": 6,
+   "j": 8
+  },
+  {
+   "code": "DEMO-D-037",
+   "name": "D-037",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    44.0523,
+    -19.2152
+   ],
+   "i": 0,
+   "j": 7
+  },
+  {
+   "code": "DEMO-D-038",
+   "name": "D-038",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    44.55,
+    -19.25
+   ],
+   "i": 1,
+   "j": 7
+  },
+  {
+   "code": "DEMO-D-039",
+   "name": "D-039",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    45.45,
+    -19.25
+   ],
+   "i": 2,
+   "j": 7
+  },
+  {
+   "code": "DEMO-D-040",
+   "name": "D-040",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    46.35,
+    -19.25
+   ],
+   "i": 3,
+   "j": 7
+  },
+  {
+   "code": "DEMO-D-041",
+   "name": "D-041",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    47.25,
+    -19.25
+   ],
+   "i": 4,
+   "j": 7
+  },
+  {
+   "code": "DEMO-D-042",
+   "name": "D-042",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    48.15,
+    -19.25
+   ],
+   "i": 5,
+   "j": 7
+  },
+  {
+   "code": "DEMO-D-043",
+   "name": "D-043",
+   "regionCode": "DEMO-R-10",
+   "centroid": [
+    48.8315,
+    -19.1979
+   ],
+   "i": 6,
+   "j": 7
+  },
+  {
+   "code": "DEMO-D-044",
+   "name": "D-044",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    44.5982,
+    -20.138
+   ],
+   "i": 1,
+   "j": 6
+  },
+  {
+   "code": "DEMO-D-045",
+   "name": "D-045",
+   "regionCode": "DEMO-R-03",
+   "centroid": [
+    45.45,
+    -20.15
+   ],
+   "i": 2,
+   "j": 6
+  },
+  {
+   "code": "DEMO-D-046",
+   "name": "D-046",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    46.35,
+    -20.15
+   ],
+   "i": 3,
+   "j": 6
+  },
+  {
+   "code": "DEMO-D-047",
+   "name": "D-047",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    47.25,
+    -20.15
+   ],
+   "i": 4,
+   "j": 6
+  },
+  {
+   "code": "DEMO-D-048",
+   "name": "D-048",
+   "regionCode": "DEMO-R-07",
+   "centroid": [
+    48.1491,
+    -20.1492
+   ],
+   "i": 5,
+   "j": 6
+  },
+  {
+   "code": "DEMO-D-049",
+   "name": "D-049",
+   "regionCode": "DEMO-R-10",
+   "centroid": [
+    48.6964,
+    -19.9689
+   ],
+   "i": 6,
+   "j": 6
+  },
+  {
+   "code": "DEMO-D-050",
+   "name": "D-050",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    43.9219,
+    -21.2566
+   ],
+   "i": 0,
+   "j": 5
+  },
+  {
+   "code": "DEMO-D-051",
+   "name": "D-051",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    44.5513,
+    -21.0513
+   ],
+   "i": 1,
+   "j": 5
+  },
+  {
+   "code": "DEMO-D-052",
+   "name": "D-052",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    45.45,
+    -21.05
+   ],
+   "i": 2,
+   "j": 5
+  },
+  {
+   "code": "DEMO-D-053",
+   "name": "D-053",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    46.35,
+    -21.05
+   ],
+   "i": 3,
+   "j": 5
+  },
+  {
+   "code": "DEMO-D-054",
+   "name": "D-054",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    47.25,
+    -21.05
+   ],
+   "i": 4,
+   "j": 5
+  },
+  {
+   "code": "DEMO-D-055",
+   "name": "D-055",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    48.0581,
+    -21.0153
+   ],
+   "i": 5,
+   "j": 5
+  },
+  {
+   "code": "DEMO-D-056",
+   "name": "D-056",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    43.748,
+    -21.9438
+   ],
+   "i": 0,
+   "j": 4
+  },
+  {
+   "code": "DEMO-D-057",
+   "name": "D-057",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    44.55,
+    -21.95
+   ],
+   "i": 1,
+   "j": 4
+  },
+  {
+   "code": "DEMO-D-058",
+   "name": "D-058",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    45.45,
+    -21.95
+   ],
+   "i": 2,
+   "j": 4
+  },
+  {
+   "code": "DEMO-D-059",
+   "name": "D-059",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    46.35,
+    -21.95
+   ],
+   "i": 3,
+   "j": 4
+  },
+  {
+   "code": "DEMO-D-060",
+   "name": "D-060",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    47.25,
+    -21.95
+   ],
+   "i": 4,
+   "j": 4
+  },
+  {
+   "code": "DEMO-D-061",
+   "name": "D-061",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    47.8995,
+    -21.8868
+   ],
+   "i": 5,
+   "j": 4
+  },
+  {
+   "code": "DEMO-D-062",
+   "name": "D-062",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    43.8332,
+    -22.8352
+   ],
+   "i": 0,
+   "j": 3
+  },
+  {
+   "code": "DEMO-D-063",
+   "name": "D-063",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    44.55,
+    -22.85
+   ],
+   "i": 1,
+   "j": 3
+  },
+  {
+   "code": "DEMO-D-064",
+   "name": "D-064",
+   "regionCode": "DEMO-R-02",
+   "centroid": [
+    45.45,
+    -22.85
+   ],
+   "i": 2,
+   "j": 3
+  },
+  {
+   "code": "DEMO-D-065",
+   "name": "D-065",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    46.35,
+    -22.85
+   ],
+   "i": 3,
+   "j": 3
+  },
+  {
+   "code": "DEMO-D-066",
+   "name": "D-066",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    47.247,
+    -22.8473
+   ],
+   "i": 4,
+   "j": 3
+  },
+  {
+   "code": "DEMO-D-067",
+   "name": "D-067",
+   "regionCode": "DEMO-R-06",
+   "centroid": [
+    47.778,
+    -22.6499
+   ],
+   "i": 5,
+   "j": 3
+  },
+  {
+   "code": "DEMO-D-068",
+   "name": "D-068",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    43.8879,
+    -23.7155
+   ],
+   "i": 0,
+   "j": 2
+  },
+  {
+   "code": "DEMO-D-069",
+   "name": "D-069",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    44.55,
+    -23.75
+   ],
+   "i": 1,
+   "j": 2
+  },
+  {
+   "code": "DEMO-D-070",
+   "name": "D-070",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    45.45,
+    -23.75
+   ],
+   "i": 2,
+   "j": 2
+  },
+  {
+   "code": "DEMO-D-071",
+   "name": "D-071",
+   "regionCode": "DEMO-R-05",
+   "centroid": [
+    46.35,
+    -23.75
+   ],
+   "i": 3,
+   "j": 2
+  },
+  {
+   "code": "DEMO-D-072",
+   "name": "D-072",
+   "regionCode": "DEMO-R-05",
+   "centroid": [
+    47.143,
+    -23.7135
+   ],
+   "i": 4,
+   "j": 2
+  },
+  {
+   "code": "DEMO-D-073",
+   "name": "D-073",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    43.9917,
+    -24.4664
+   ],
+   "i": 0,
+   "j": 1
+  },
+  {
+   "code": "DEMO-D-074",
+   "name": "D-074",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    44.5559,
+    -24.6443
+   ],
+   "i": 1,
+   "j": 1
+  },
+  {
+   "code": "DEMO-D-075",
+   "name": "D-075",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    45.45,
+    -24.65
+   ],
+   "i": 2,
+   "j": 1
+  },
+  {
+   "code": "DEMO-D-076",
+   "name": "D-076",
+   "regionCode": "DEMO-R-05",
+   "centroid": [
+    46.35,
+    -24.65
+   ],
+   "i": 3,
+   "j": 1
+  },
+  {
+   "code": "DEMO-D-077",
+   "name": "D-077",
+   "regionCode": "DEMO-R-05",
+   "centroid": [
+    46.9865,
+    -24.5715
+   ],
+   "i": 4,
+   "j": 1
+  },
+  {
+   "code": "DEMO-D-078",
+   "name": "D-078",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    44.6925,
+    -25.2708
+   ],
+   "i": 1,
+   "j": 0
+  },
+  {
+   "code": "DEMO-D-079",
+   "name": "D-079",
+   "regionCode": "DEMO-R-01",
+   "centroid": [
+    45.4011,
+    -25.3032
+   ],
+   "i": 2,
+   "j": 0
+  },
+  {
+   "code": "DEMO-D-080",
+   "name": "D-080",
+   "regionCode": "DEMO-R-05",
+   "centroid": [
+    46.1929,
+    -25.1798
+   ],
+   "i": 3,
+   "j": 0
+  }
+ ],
+ "regions": [
+  {
+   "code": "DEMO-R-01",
+   "name": "R-01",
+   "centroid": [
+    44.8919,
+    -24.3112
+   ]
+  },
+  {
+   "code": "DEMO-R-02",
+   "name": "R-02",
+   "centroid": [
+    44.7479,
+    -21.9969
+   ]
+  },
+  {
+   "code": "DEMO-R-03",
+   "name": "R-03",
+   "centroid": [
+    44.9834,
+    -19.2166
+   ]
+  },
+  {
+   "code": "DEMO-R-04",
+   "name": "R-04",
+   "centroid": [
+    45.1745,
+    -17.0649
+   ]
+  },
+  {
+   "code": "DEMO-R-05",
+   "name": "R-05",
+   "centroid": [
+    46.5998,
+    -24.1705
+   ]
+  },
+  {
+   "code": "DEMO-R-06",
+   "name": "R-06",
+   "centroid": [
+    47.0114,
+    -21.8555
+   ]
+  },
+  {
+   "code": "DEMO-R-07",
+   "name": "R-07",
+   "centroid": [
+    47.2497,
+    -19.2497
+   ]
+  },
+  {
+   "code": "DEMO-R-08",
+   "name": "R-08",
+   "centroid": [
+    47.3069,
+    -16.6168
+   ]
+  },
+  {
+   "code": "DEMO-R-09",
+   "name": "R-09",
+   "centroid": [
+    48.1073,
+    -14.5912
+   ]
+  },
+  {
+   "code": "DEMO-R-10",
+   "name": "R-10",
+   "centroid": [
+    48.8945,
+    -18.7861
+   ]
+  },
+  {
+   "code": "DEMO-R-11",
+   "name": "R-11",
+   "centroid": [
+    49.1308,
+    -16.4405
+   ]
+  },
+  {
+   "code": "DEMO-R-12",
+   "name": "R-12",
+   "centroid": [
+    49.3826,
+    -14.0361
+   ]
+  },
+  {
+   "code": "DEMO-R-13",
+   "name": "R-13",
+   "centroid": [
+    49.3308,
+    -12.3201
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "id": "DEMO-S-001",
+   "name": "Site 001",
+   "unitCode": "DEMO-D-012",
+   "lon": 46.25,
+   "lat": -15.75
+  },
+  {
+   "id": "DEMO-S-002",
+   "name": "Site 002",
+   "unitCode": "DEMO-D-012",
+   "lon": 46.5,
+   "lat": -15.6
+  },
+  {
+   "id": "DEMO-S-003",
+   "name": "Site 003",
+   "unitCode": "DEMO-D-012",
+   "lon": 46.1,
+   "lat": -15.9
+  },
+  {
+   "id": "DEMO-S-004",
+   "name": "Site 004",
+   "unitCode": "DEMO-D-012",
+   "lon": 46.4,
+   "lat": -15.8
+  },
+  {
+   "id": "DEMO-S-005",
+   "name": "Site 005",
+   "unitCode": "DEMO-D-004",
+   "lon": 48.3664,
+   "lat": -13.9619
+  },
+  {
+   "id": "DEMO-S-006",
+   "name": "Site 006",
+   "unitCode": "DEMO-D-011",
+   "lon": 45.6476,
+   "lat": -16.0036
+  },
+  {
+   "id": "DEMO-S-007",
+   "name": "Site 007",
+   "unitCode": "DEMO-D-018",
+   "lon": 45.4602,
+   "lat": -16.5606
+  },
+  {
+   "id": "DEMO-S-008",
+   "name": "Site 008",
+   "unitCode": "DEMO-D-025",
+   "lon": 45.45,
+   "lat": -17.45
+  },
+  {
+   "id": "DEMO-S-009",
+   "name": "Site 009",
+   "unitCode": "DEMO-D-032",
+   "lon": 45.45,
+   "lat": -18.35
+  },
+  {
+   "id": "DEMO-S-010",
+   "name": "Site 010",
+   "unitCode": "DEMO-D-039",
+   "lon": 45.45,
+   "lat": -19.25
+  },
+  {
+   "id": "DEMO-S-011",
+   "name": "Site 011",
+   "unitCode": "DEMO-D-046",
+   "lon": 46.35,
+   "lat": -20.15
+  },
+  {
+   "id": "DEMO-S-012",
+   "name": "Site 012",
+   "unitCode": "DEMO-D-053",
+   "lon": 46.35,
+   "lat": -21.05
+  },
+  {
+   "id": "DEMO-S-013",
+   "name": "Site 013",
+   "unitCode": "DEMO-D-060",
+   "lon": 47.25,
+   "lat": -21.95
+  },
+  {
+   "id": "DEMO-S-014",
+   "name": "Site 014",
+   "unitCode": "DEMO-D-067",
+   "lon": 47.778,
+   "lat": -22.6499
+  },
+  {
+   "id": "DEMO-S-015",
+   "name": "Site 015",
+   "unitCode": "DEMO-D-074",
+   "lon": 44.5559,
+   "lat": -24.6443
+  }
+ ],
+ "alertDistrictCode": "DEMO-D-012"
+}

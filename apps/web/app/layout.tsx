@@ -8,6 +8,7 @@ import { Providers } from "@/features/shell/components/Providers";
 import { THEME_COOKIE, isTheme } from "@/features/shell/lib/preferences";
 import "@/features/shell/styles/tokens.css";
 import "@/features/shell/styles/base.css";
+import "@/features/shell/styles/screens.css";
 
 // Noto Sans (SIL OFL), self-hosted: no request to a font CDN at runtime (R-CT-5).
 const notoSans = localFont({

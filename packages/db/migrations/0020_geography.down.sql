@@ -1,0 +1,10 @@
+DROP TRIGGER IF EXISTS sites_sync_geom ON sites;
+DROP TRIGGER IF EXISTS admin_units_sync_geom ON admin_units;
+DROP FUNCTION IF EXISTS sites_sync_geom();
+DROP FUNCTION IF EXISTS admin_units_sync_geom();
+DROP TABLE IF EXISTS location_aliases;
+DROP TABLE IF EXISTS sites;
+DROP TABLE IF EXISTS admin_units;
+DROP FUNCTION IF EXISTS admin_units_check_parent();
+DROP TABLE IF EXISTS boundary_sets;
+DROP FUNCTION IF EXISTS ingestion_reject_delete();

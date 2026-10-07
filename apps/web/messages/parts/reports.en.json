@@ -1,0 +1,86 @@
+{
+  "rep": {
+    "title": "Reports",
+    "subtitle": "Report generation from the template. The analysis text stays human; the platform prepares figures, tables and charts.",
+    "error": "Unable to load report templates.",
+    "export": {
+      "docx": "Export to Word",
+      "xlsx": "Export to Excel",
+      "running": "Generating file…",
+      "done": "File ready: {name}",
+      "error": "Generation failed: {reason}",
+      "startFailed": "Generation could not start. The previous version remains available.",
+      "needProject": "Choose a project in the context bar.",
+      "needPeriod": "Enter the round and the start and end dates to export.",
+      "noRight": "You are not allowed to generate a report for this project."
+    },
+    "versions": {
+      "open": "Version history",
+      "title": "Generated versions",
+      "none": "No version generated.",
+      "params": "Parameters: {template} · {period} · {states}",
+      "provisional": "{percent} provisional data",
+      "download": "Download {name}"
+    },
+    "params": {
+      "title": "Parameters",
+      "template": "Template",
+      "project": "Project",
+      "round": "Round or period",
+      "start": "Start",
+      "end": "End",
+      "endBeforeStart": "The end is before the start.",
+      "states": "Data included",
+      "validatedOnly": "Validated data only",
+      "includeProvisional": "Include provisional data",
+      "provisionalWarning": "The report will carry the mention \"Draft: provisional data\" ({percent} provisional data)."
+    },
+    "ai": {
+      "label": "AI-assisted drafting",
+      "off": "Off",
+      "on": "On",
+      "note": "Configurable provider · aggregated figures only",
+      "providerLine": "Provider: {provider} ({model})",
+      "disabledProject": "Disabled for this project",
+      "confirmTitle": "Send aggregated figures to the AI provider?",
+      "confirmBody": "Only aggregated indicator values will be sent to {provider} ({model}). No personal data leaves the platform. The transfer is logged.",
+      "confirmEnable": "Enable",
+      "viewPayload": "View payload",
+      "payloadTitle": "Payload sent to the provider",
+      "payloadIntro": "This is what would be transmitted. Viewing it sends nothing.",
+      "payloadTarget": "Destination: {provider} ({model})",
+      "payloadLoading": "Loading…",
+      "payloadError": "Unable to load the payload.",
+      "draftTag": "AI draft — to be reviewed",
+      "draftTagReviewed": "AI draft — reviewed",
+      "accept": "Accept",
+      "edit": "Edit",
+      "editLabel": "Draft text",
+      "reject": "Discard",
+      "reviewed": "Draft updated",
+      "reviewFailed": "Updating the draft failed.",
+      "enabledToast": "AI assistance enabled for this project",
+      "disabledToast": "AI assistance disabled",
+      "toggleFailed": "Unable to change this setting.",
+      "error": "The provider did not respond. The report remains generated without narrative."
+    },
+    "sections": { "title": "Sections" },
+    "section": { "generated": "Generated", "template": "Template", "manual": "To be written", "noData": "No data" },
+    "preview": {
+      "aria": "Preview of section {title}",
+      "page": "{current} / {total}",
+      "legend": "Highlighted passages are computed by the platform from the data; the rest comes from the template or from authors.",
+      "approx": "Indicative preview: final layout follows the IOM template.",
+      "watermark": "Draft: provisional data",
+      "generateFirst": "Generate the report (Word or Excel) to display the section preview.",
+      "error": "Unable to load the preview."
+    },
+    "manual": {
+      "label": "Section text",
+      "placeholder": "Write this section…",
+      "saved": "Saved at {time}",
+      "failed": "Automatic saving failed."
+    },
+    "empty": { "noTemplate": "No report template is available. An administrator must upload one.", "noData": "No data for this period." }
+  }
+}

@@ -1,0 +1,78 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useQuery } from "@tanstack/react-query";
+import { useDataState } from "../context/DataStateContext";
+import { fetchDisclaimer } from "../lib/context-api";
+
+export interface DataStateBannerProps {
+  /**
+   * Share of non-validated records in the view, between 0 and 1. `0` means the view is entirely validated or
+   * published: no banner is drawn (the page shows a Validated tag instead). Omit when unknown: the banner stays.
+   */
+  share?: number | null;
+}
+
+/**
+ * Provisional data banner (R-VW-1, 00-design-system.md 5.6 and 7). Not dismissible. Its text is the
+ * administrator's configurable disclaimer for the current language, falling back to the default wording.
+ */
+export function DataStateBanner({ share = null }: DataStateBannerProps) {
+  const t = useTranslations("state");
+  const locale = useLocale() as "fr" | "en";
+  const format = useFormatter();
+  const ref = useRef<HTMLDivElement>(null);
+  const { setPresence } = useDataState();
+  const hidden = share === 0;
+
+  const disclaimer = useQuery({
+    queryKey: ["settings", "disclaimer"],
+    queryFn: ({ signal }) => fetchDisclaimer(signal),
+    staleTime: 300_000,
+    retry: false,
+  });
+  const custom = disclaimer.data?.text?.[locale]?.trim();
+
+  useEffect(() => {
+    if (hidden) {
+      setPresence(null);
+      return;
+    }
+    setPresence({ share, offscreen: false });
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === "undefined") return () => setPresence(null);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setPresence({ share, offscreen: !entry.isIntersecting });
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      setPresence(null);
+    };
+  }, [hidden, share, setPresence]);
+
+  if (hidden) return null;
+
+  return (
+    <div ref={ref} className="ui-banner ui-provisional" data-tone="warning" role="note" data-testid="data-state-banner">
+      <span aria-hidden="true">▲</span>
+      <div>
+        {custom ? (
+          <p>
+            <strong>{t("provisional")}.</strong> {custom}
+          </p>
+        ) : (
+          <p>{t.rich("banner.provisional", { strong: (chunks) => <strong>{chunks}</strong> })}</p>
+        )}
+        {share !== null ? (
+          <p className="small">{t("banner.share", { percent: format.number(share, { style: "percent", maximumFractionDigits: 1 }) })}</p>
+        ) : null}
+        <details className="small">
+          <summary>{t("banner.more")}</summary>
+          <p>{t("banner.exportRule")}</p>
+        </details>
+      </div>
+    </div>
+  );
+}

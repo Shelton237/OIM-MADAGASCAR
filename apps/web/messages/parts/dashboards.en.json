@@ -1,0 +1,249 @@
+{
+  "dash": {
+    "title": "Dashboard",
+    "empty": {
+      "noProject": "No project is assigned to you. Contact an administrator."
+    }
+  },
+  "dsb": {
+    "frame": {
+      "menu": "Actions for widget \"{title}\"",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied",
+      "showTable": "Show as table",
+      "showChart": "Show as chart",
+      "localFilters": "Local filters: {filters}"
+    },
+    "drill": {
+      "title": "Underlying records: {title}",
+      "error": "Unable to load the records.",
+      "empty": "No records for this selection.",
+      "individual": "Individual-level view: restricted and audited access.",
+      "aggregated": "Data aggregated by day. No individual response is shown.",
+      "tableLabel": "Underlying records",
+      "count": "Rows {from} to {to} of {total}",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "widget": {
+      "type": {
+        "keyFigure": "Key figure",
+        "timeSeries": "Time series",
+        "bar": "Bars",
+        "stackedBar": "Stacked bars",
+        "donut": "Pie / donut",
+        "gauge": "Gauge",
+        "table": "Data table",
+        "text": "Free text",
+        "map": "Map"
+      },
+      "deltaUp": "Up {value}",
+      "deltaDown": "Down {value}",
+      "deltaFlat": "Unchanged",
+      "suppressed": "< {min}",
+      "suppressedLong": "Too few records to display",
+      "base": "Base: {count}",
+      "gaugeRange": "{value} (scale {min} to {max})",
+      "sortBy": ": sort",
+      "mapPending": "The map is displayed here as soon as the map module is available.",
+      "error": "Unable to load this widget.",
+      "notConfigured": "This widget is not configured yet: choose an indicator.",
+      "empty": "No data for this selection"
+    },
+    "filters": {
+      "key": {
+        "period": "period",
+        "adminUnitIds": "administrative unit",
+        "siteIds": "site",
+        "formId": "form",
+        "fields": "fields",
+        "validatedOnly": "validated data"
+      },
+      "override": "Override: {filter}",
+      "inherited": "Inherited from the dashboard",
+      "period": "Period",
+      "periodPreset": "Range",
+      "preset": {
+        "last7": "Last 7 days",
+        "last30": "Last 30 days",
+        "last90": "Last 90 days",
+        "last365": "Last 12 months",
+        "all": "Whole period",
+        "custom": "Custom dates"
+      },
+      "from": "From",
+      "to": "To",
+      "adminUnit": "Administrative unit",
+      "multiHelp": "No selection: all. Ctrl or Shift to pick several.",
+      "site": "Monitoring point",
+      "form": "Form",
+      "allForms": "All forms",
+      "fields": "Form fields",
+      "fieldsNeedForm": "Choose a form first.",
+      "field": "Field",
+      "operator": "Operator",
+      "op": {
+        "eq": "equals",
+        "neq": "differs from",
+        "in": "is one of"
+      },
+      "values": "Value",
+      "chooseValue": "Choose a value",
+      "removeField": "Remove field filter {n}",
+      "remove": "Remove",
+      "addField": "Add a field filter",
+      "validatedOnly": "Validated and published data only"
+    },
+    "editor": {
+      "title": "Configure widget",
+      "type": "Widget type",
+      "widgetTitle": "Title",
+      "titleHelp": "Leave empty to use the indicator name.",
+      "indicator": "Indicator",
+      "indicatorRequired": "Choose an indicator.",
+      "chooseIndicator": "Choose an indicator",
+      "groupBy": "Breakdown",
+      "step": "Time step",
+      "stepOption": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month"
+      },
+      "groupField": "Breakdown field",
+      "groupFieldNeedsForm": "Choose a form in the filters to list its fields.",
+      "chooseField": "Choose a field",
+      "text": "Text",
+      "textHelp": "Plain text. A blank line separates paragraphs.",
+      "gaugeMin": "Scale minimum",
+      "gaugeMax": "Scale maximum",
+      "favourable": "Favourable direction of change",
+      "favourableHelp": "Without a choice the change stays neutral.",
+      "favourableNone": "Neutral",
+      "favourableUp": "An increase is favourable",
+      "favourableDown": "A decrease is favourable",
+      "mapLayer": "Thematic layer",
+      "mapLayerHelp": "Layer code handed to the map module.",
+      "localFilters": "Filters specific to this widget",
+      "localFiltersHelp": "An overridden filter replaces the dashboard filter for this widget only."
+    },
+    "group": {
+      "none": "None",
+      "time": "By period",
+      "site": "By monitoring point",
+      "adminUnit": "By administrative unit",
+      "field": "By form field"
+    },
+    "builder": {
+      "controls": "Layout of \"{title}\"",
+      "edit": "Edit widget \"{title}\"",
+      "editShort": "Edit",
+      "moveEarlier": "Move \"{title}\" earlier",
+      "moveLater": "Move \"{title}\" later",
+      "narrower": "Make \"{title}\" narrower",
+      "wider": "Make \"{title}\" wider",
+      "remove": "Remove \"{title}\"",
+      "saved": "Dashboard saved",
+      "deleted": "Dashboard deleted",
+      "restored": "Default composition restored",
+      "saveError": "The operation failed. Try again.",
+      "loadError": "Unable to load the dashboards.",
+      "editing": "Editing: {name}",
+      "creating": "New dashboard",
+      "subtitle": "{visibility} · updated {date}",
+      "visibilityProject": "Shared with the project",
+      "visibilityPrivate": "Private",
+      "dashboard": "Dashboard",
+      "defaultTag": "default",
+      "new": "New dashboard",
+      "name": "Name",
+      "visibility": "Sharing",
+      "visibilityHelp": "A shared dashboard is visible to every user of the project.",
+      "addType": "Add a widget",
+      "addWidget": "Add",
+      "globalFilters": "Dashboard global filters",
+      "globalFiltersHelp": "They apply to every widget unless a widget overrides them.",
+      "save": "Save dashboard",
+      "cancel": "Discard changes",
+      "restoreDefault": "Restore default composition",
+      "delete": "Delete",
+      "filters": "View filters (not saved)",
+      "viewFiltersHelp": "These filters do not change the saved dashboard.",
+      "noDashboards": "No dashboard for this project.",
+      "emptyDashboard": "This dashboard has no widget.",
+      "deleteTitle": "Delete dashboard",
+      "deleteBody": "The dashboard \"{name}\" will be permanently deleted.",
+      "restoreTitle": "Restore default composition",
+      "restoreBody": "The widgets and filters of this dashboard will be replaced by the original composition."
+    }
+  },
+  "fmp": {
+    "title": "Flow monitoring points",
+    "subtitle": "{zone} · {count, plural, one {# active point} other {# active points}} · {enumerators, plural, one {# enumerator} other {# enumerators}}, {supervisors, plural, one {# supervisor} other {# supervisors}}",
+    "selector": { "aria": "Monitoring point" },
+    "kpi": {
+      "title": "Key figures — {site}",
+      "dailyAvg": "Individuals observed / day",
+      "entries": "Total entries",
+      "exits": "Total exits",
+      "entriesShare": "Share of entries"
+    },
+    "flow": { "title": "Flow at entry point — {site}" },
+    "about": {
+      "title": "About this point",
+      "form": "Form",
+      "schedule": "Collection",
+      "lastSubmission": "Last submission",
+      "lastSubmissionAgo": "{duration} ago",
+      "geocoding": "Geocoding",
+      "geocodingOk": "resolved",
+      "geocodingTodo": "{count, plural, one {# label to resolve} other {# labels to resolve}}",
+      "resolve": "Open the geographic mapping",
+      "seeOnMap": "View on map"
+    },
+    "origin": { "title": "Flow origin", "col": "Region of origin" },
+    "destination": { "title": "Flow destination", "col": "Destination" },
+    "table": { "count": "Interviews", "share": "Share" },
+    "base": "Base: {count} interviews",
+    "profile": {
+      "title": "Direction, profile, transport",
+      "transport": "Transport",
+      "directionAria": "Entries {entries}%, exits {exits}%",
+      "splitAria": "Women {female}%, men {male}%"
+    },
+    "empty": {
+      "noSite": "No monitoring point is configured for this project.",
+      "configure": "Open administration",
+      "noData": "No data for this point over the period.",
+      "noInterviews": "No interview recorded"
+    },
+    "lowSample": "Small sample ({count} interviews)",
+    "error": "Unable to load this monitoring point."
+  },
+  "fms": {
+    "title": "Individual survey",
+    "subtitle": "{form} · {count, plural, one {# respondent} other {# respondents}}",
+    "form": "Survey",
+    "filter": { "aria": "Monitoring point", "all": "All points" },
+    "card": {
+      "base": "Base: {count} respondents",
+      "count": "Respondents",
+      "share": "Share",
+      "choiceAria": "{label}: {count} respondents ({share}%)",
+      "multiple": "Multiple answers possible: total may exceed 100%",
+      "versionNote": "Question available since version {version}"
+    },
+    "yesno": {
+      "title": "Behaviours and risk factors",
+      "hint": "Share of respondents answering \"yes\"",
+      "aria": "{label}: yes {yes}%, no {no}%"
+    },
+    "suppressed": "Too few responses to display",
+    "lowSample": "Small sample (n = {count})",
+    "empty": {
+      "noForm": "No survey is linked to this project.",
+      "configure": "Open administration",
+      "noResponses": "No responses for this selection."
+    },
+    "error": "Unable to load survey results."
+  }
+}

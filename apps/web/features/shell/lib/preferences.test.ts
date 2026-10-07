@@ -30,8 +30,9 @@ describe("theme", () => {
 });
 
 describe("navigation entries", () => {
-  it("show administration to administrators only, and hide screens that do not exist yet", () => {
-    expect(visibleNav(ADMIN).map((i) => i.key)).toEqual(["dashboard", "admin"]);
-    expect(visibleNav(ANALYST).map((i) => i.key)).toEqual(["dashboard"]);
+  it("show administration only to users holding an administration right", () => {
+    expect(visibleNav(ADMIN).map((i) => i.key)).toContain("admin");
+    expect(visibleNav(ANALYST).map((i) => i.key)).not.toContain("admin");
+    expect(visibleNav(ANALYST).map((i) => i.key)).toEqual(expect.arrayContaining(["dashboard", "validation", "reports"]));
   });
 });

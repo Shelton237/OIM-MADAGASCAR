@@ -3,21 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { can, type Action } from "@mdp/shared";
 import { useSession } from "@/features/shell/auth/SessionProvider";
+import { canAnyOf } from "@/features/shell/lib/access";
+import { ADMIN_SECTIONS } from "./sections";
 
-interface Section {
-  key: "users" | "audit";
-  href: string;
-  permission: Action;
-}
-
-/** Sections that exist so far. Other sections of 06-administration.md are added by their own tickets. */
-const SECTIONS: readonly Section[] = [
-  { key: "users", href: "/admin/users", permission: "user:manage" },
-  { key: "audit", href: "/admin/audit", permission: "audit:read_all" },
-];
-
+/** Console navigation: only the sections the user can open. The server re-checks every section and API call. */
 export function AdminNav() {
   const t = useTranslations("adm");
   const pathname = usePathname();
@@ -25,7 +15,7 @@ export function AdminNav() {
   return (
     <nav className="adm-nav" aria-label={t("nav.label")}>
       <ul>
-        {SECTIONS.filter((s) => can(user, s.permission)).map((s) => (
+        {ADMIN_SECTIONS.filter((s) => canAnyOf(user, s.anyOf)).map((s) => (
           <li key={s.key}>
             <Link href={s.href} aria-current={pathname === s.href || pathname.startsWith(`${s.href}/`) ? "page" : undefined}>
               {t(`nav.${s.key}`)}

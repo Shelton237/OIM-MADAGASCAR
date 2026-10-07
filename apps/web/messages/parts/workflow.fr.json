@@ -1,0 +1,208 @@
+{
+  "val": {
+    "title": "Validation",
+    "subtitle": "Le siège annote ici, dans l'outil. Seules les données validées partent vers les systèmes nationaux.",
+    "pipeline": {
+      "aria": "Lots par état",
+      "submissions": "{count, plural, one {# soumission} other {# soumissions}}"
+    },
+    "cycle": {
+      "after": "Délai moyen réception → publication : {days} j"
+    },
+    "list": {
+      "title": "Lots à traiter",
+      "caption": "Lots à traiter"
+    },
+    "filter": {
+      "aria": "Filtrer par statut",
+      "all": "Tous les statuts",
+      "clear": "Effacer le filtre"
+    },
+    "col": {
+      "batch": "Lot",
+      "project": "Projet",
+      "period": "Période",
+      "submissions": "Soumissions",
+      "status": "Statut",
+      "lastAction": "Dernière action"
+    },
+    "pagination": {
+      "label": "Pagination des lots",
+      "range": "{from}–{to} sur {total}",
+      "previous": "Précédent",
+      "next": "Suivant"
+    },
+    "detail": {
+      "project": "Projet",
+      "submissions": "Soumissions",
+      "state": "État",
+      "select": "Sélectionnez un lot",
+      "locked": "Lot verrouillé : seules les corrections tracées sont possibles.",
+      "export": "Export",
+      "stateNote": {
+        "ingested": "Reçu de KoBo, pas encore relu.",
+        "provisional": "Consultable avec l'avertissement de données provisoires.",
+        "under_review": "Le siège relit et commente ; l'équipe pays peut répondre et corriger.",
+        "validated": "Approuvé par le siège. Peut être publié et exporté.",
+        "published": "Publié par le bureau pays.",
+        "rejected": "Rejeté ; exclu des indicateurs en attendant correction."
+      },
+      "blockers": "Blocage",
+      "exportable": "Exportable (états configurés pour l'export)",
+      "notExportable": "Pas encore exportable"
+    },
+    "tabs": {
+      "aria": "Contenu du lot"
+    },
+    "tab": {
+      "exchanges": "Échanges",
+      "records": "Enregistrements",
+      "history": "Historique"
+    },
+    "comment": {
+      "none": "Aucun commentaire pour l'instant.",
+      "placeholder": "Écrire un commentaire… @ pour mentionner",
+      "aria": "Commentaire",
+      "shortcut": "Ctrl ou Cmd + Entrée pour envoyer",
+      "send": "Envoyer",
+      "reply": "Répondre",
+      "replyLabel": "Réponse — {anchor}",
+      "resolve": "Marquer comme résolu",
+      "reopen": "Rouvrir le fil",
+      "resolvedBy": "Résolu par {name}",
+      "resolvedCount": "{count, plural, one {# fil résolu} other {# fils résolus}}",
+      "edited": "modifié",
+      "readOnly": "Vous pouvez lire les échanges mais pas commenter ce lot.",
+      "level": {
+        "dataset": "Lot",
+        "record": "Enregistrement",
+        "field": "Champ"
+      },
+      "anchor": {
+        "record": "Enregistrement {record}…",
+        "field": "Enregistrement {record}… · champ {field}"
+      },
+      "toast": {
+        "sent": "Commentaire envoyé",
+        "resolved": "Fil résolu",
+        "reopened": "Fil rouvert"
+      }
+    },
+    "records": {
+      "none": "Aucun enregistrement dans ce lot.",
+      "caption": "{count, plural, one {# enregistrement} other {# enregistrements}}",
+      "col": {
+        "record": "Enregistrement",
+        "comments": "Commentaires",
+        "actions": "Actions",
+        "openThreads": "Fils ouverts"
+      },
+      "comment": "Commenter l'enregistrement {record}",
+      "commentShort": "Commenter",
+      "commentLabel": "Commentaire sur l'enregistrement {record}",
+      "fieldName": "Champ concerné (facultatif)",
+      "fieldHelp": "Laissez vide pour commenter l'enregistrement entier.",
+      "pagination": "Pagination des enregistrements",
+      "range": "{from}–{to} sur {total}",
+      "previous": "Précédent",
+      "next": "Suivant"
+    },
+    "history": {
+      "aria": "Historique du lot",
+      "none": "Aucun événement enregistré.",
+      "error": "Impossible de charger l'historique.",
+      "system": "Système",
+      "event": "{actor} : {from} → {to}",
+      "reason": "Motif : {reason}"
+    },
+    "actions": {
+      "aria": "Actions sur le lot"
+    },
+    "action": {
+      "release": "Libérer en lecture",
+      "submit": "Soumettre au siège",
+      "validate": "Valider le lot",
+      "reject": "Rejeter",
+      "restore": "Remettre en provisoire",
+      "publish": "Publier",
+      "reopen": "Rouvrir pour correction",
+      "waitCountry": "En attente de l'équipe pays",
+      "waitHq": "En revue au siège",
+      "waitPublish": "En attente de publication",
+      "locked": "Lot verrouillé",
+      "none": "Aucune action disponible"
+    },
+    "dialog": {
+      "release": {
+        "title": "Libérer le lot {id} ?",
+        "body": "Les données deviennent consultables avec l'avertissement de données provisoires."
+      },
+      "validate": {
+        "title": "Valider le lot {id} ?",
+        "body": "Le lot devient éligible à la publication et à l'export. L'action est journalisée."
+      },
+      "reject": {
+        "title": "Rejeter le lot {id}"
+      },
+      "restore": {
+        "title": "Remettre le lot {id} en provisoire ?",
+        "body": "À utiliser après correction ou recollecte."
+      },
+      "publish": {
+        "title": "Publier le lot {id}",
+        "body": "La publication rend ces données visibles à tous les utilisateurs autorisés. Elle ne déclenche pas d'envoi externe.",
+        "noExport": "Aucun export n'est lié à ce lot ; les envois se pilotent depuis l'administration.",
+        "exportable": "Ce lot est exportable ; l'envoi reste une action distincte dans l'administration."
+      },
+      "reopen": {
+        "title": "Rouvrir le lot {id}"
+      },
+      "reason": {
+        "label": "Motif (obligatoire)",
+        "choice": "Motif type",
+        "choose": "Choisir un motif",
+        "required": "Indiquez un motif : il est enregistré dans l'historique."
+      }
+    },
+    "reasons": {
+      "incomplete": "Données incomplètes",
+      "inconsistent": "Valeurs incohérentes",
+      "location": "Lieu à corriger",
+      "duplicate": "Doublons",
+      "other": "Autre"
+    },
+    "toast": {
+      "submitted": "Lot soumis au siège",
+      "validated": "Lot validé",
+      "rejected": "Lot rejeté",
+      "published": "Lot publié",
+      "updated": "Lot mis à jour"
+    },
+    "conflict": "Ce lot a changé depuis votre dernière lecture.",
+    "conflictReload": "Actualiser",
+    "blocked": {
+      "threads": "{count, plural, one {# fil de commentaires non résolu} other {# fils de commentaires non résolus}}"
+    },
+    "empty": {
+      "none": "Aucun lot à traiter. Les lots apparaissent dès que les données arrivent de KoBo.",
+      "filter": "Aucun lot dans l'état « {state} »."
+    },
+    "error": "Impossible de charger les lots.",
+    "errors": {
+      "generic": "L'opération a échoué.",
+      "network": "Le serveur est injoignable. Réessayez.",
+      "conflict": "Le lot a été modifié par un autre utilisateur : actualisez.",
+      "forbidden": "Vous n'avez pas le droit d'effectuer cette action.",
+      "not_found": "Lot introuvable.",
+      "validation_failed": "Les données saisies sont invalides.",
+      "reason_required": "Un motif est obligatoire.",
+      "invalid_transition": "Cette transition n'est pas autorisée depuis l'état actuel.",
+      "open_threads": "Des fils de commentaires non résolus bloquent la validation.",
+      "unauthenticated": "Votre session a expiré.",
+      "rate_limited": "Trop de requêtes. Réessayez dans un instant.",
+      "detail": "Impossible de charger ce lot.",
+      "comments": "Impossible de charger les échanges.",
+      "records": "Impossible de charger les enregistrements."
+    }
+  }
+}

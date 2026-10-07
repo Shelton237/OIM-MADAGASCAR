@@ -1,0 +1,292 @@
+import { z } from "zod";
+
+/**
+ * Contracts of the ingestion zone (KoBo connector, forms, geography, quarantine). Owner: backend-ingestion.
+ * Used by the route handlers (apps/web/app/api/(ingestion)) and by the worker jobs (apps/worker/ingestion).
+ */
+
+// ---- Queues (pg-boss) ------------------------------------------------------------------------------------------
+
+export const INGESTION_QUEUES = {
+  /** One KoBo submission delivered by the REST Service webhook. Data: IngestSubmissionJob. */
+  submission: "ingestion.submission",
+  /** Reconciliation pull from KoBo. Data: CatchUpJob. */
+  catchUp: "ingestion.catch-up",
+  /** Periodic tick that decides which forms are due for a catch-up (cron). */
+  catchUpTick: "ingestion.catch-up-tick",
+  /** Re-read the schema of a form from KoBo. Data: SchemaSyncJob. */
+  schemaSync: "ingestion.schema-sync",
+  /** Re-normalise stored submissions from their raw payload. Data: ReprocessJob. */
+  reprocess: "ingestion.reprocess",
+  /** Monthly partition maintenance (cron). */
+  partitions: "ingestion.partitions",
+  /** E-mail alert request consumed by the notification worker. Data: IngestionAlertJob. */
+  notification: "notifications.email",
+} as const;
+
+export interface IngestSubmissionJob {
+  countryId: string;
+  payload: Record<string, unknown>;
+  /** KoBo asset uid when the webhook URL carries it (optional). */
+  assetUid?: string | null;
+  receivedAt: string;
+  source: "webhook" | "catchup" | "manual";
+}
+export interface CatchUpJob {
+  countryId: string;
+  formId?: string | null;
+  /** incremental: since the cursor minus the overlap; full: every submission of the form. */
+  mode: "incremental" | "full";
+  requestedBy?: string | null;
+}
+export interface SchemaSyncJob {
+  countryId: string;
+  formId?: string | null;
+  /** When true, also refresh the list of assets (discovery). */
+  discover?: boolean;
+}
+export interface ReprocessJob {
+  countryId: string;
+  formId: string;
+}
+export interface IngestionAlertJob {
+  kind: "ingestion.failure";
+  countryId: string;
+  to: string[];
+  subject: string;
+  text: string;
+  formId?: string | null;
+  consecutiveFailures: number;
+}
+
+// ---- Geography ------------------------------------------------------------------------------------------------
+
+export const ADMIN_LEVELS = ["region", "district", "commune"] as const;
+export type AdminLevel = (typeof ADMIN_LEVELS)[number];
+
+export const SITE_TYPES = ["point_of_entry", "flow_monitoring_point", "health_facility", "other"] as const;
+export type SiteType = (typeof SITE_TYPES)[number];
+
+const text = (max = 300) => z.string().trim().min(1).max(max);
+const optionalCode = z
+  .string()
+  .trim()
+  .max(100)
+  .transform((v) => (v === "" ? null : v))
+  .nullish();
+
+export const createUnitSchema = z.object({
+  level: z.enum(ADMIN_LEVELS),
+  parentId: z.uuid().nullish(),
+  name: text(),
+  nationalCode: optionalCode,
+  iomCode: optionalCode,
+  dhis2OrgUnitId: optionalCode,
+  aliases: z.array(text()).max(50).default([]),
+});
+export type CreateUnitInput = z.infer<typeof createUnitSchema>;
+
+export const updateUnitSchema = z
+  .object({
+    name: text(),
+    parentId: z.uuid().nullable(),
+    nationalCode: optionalCode,
+    iomCode: optionalCode,
+    dhis2OrgUnitId: optionalCode,
+    status: z.enum(["active", "retired"]),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "At least one field is required");
+
+export const listUnitsQuerySchema = z.object({
+  level: z.enum(ADMIN_LEVELS).optional(),
+  parentId: z.uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(["active", "retired"]).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+/** CSV or JSON import of the reference (R-GEO-1). Rows are matched on (level, nationalCode) when a code is given. */
+export const importUnitsSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        level: z.enum(ADMIN_LEVELS),
+        name: text(),
+        nationalCode: optionalCode,
+        iomCode: optionalCode,
+        dhis2OrgUnitId: optionalCode,
+        /** National code of the parent unit (district -> region, commune -> district). */
+        parentCode: optionalCode,
+        aliases: z.array(text()).max(50).optional(),
+      }),
+    )
+    .min(1)
+    .max(20_000),
+});
+export type ImportUnitsInput = z.infer<typeof importUnitsSchema>;
+
+export const addAliasSchema = z.object({ alias: text() });
+
+const geoJsonGeometry = z.object({ type: z.enum(["Polygon", "MultiPolygon"]), coordinates: z.array(z.unknown()).min(1) });
+export const importBoundariesSchema = z.object({
+  name: text(),
+  source: text(500),
+  vintage: text(50),
+  licence: z.string().trim().max(200).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  /** Feature property holding the national code used to attach each geometry to a unit. */
+  codeProperty: text(100).default("national_code"),
+  /** Level of the units the features belong to (required: the same code may exist at several levels). */
+  level: z.enum(ADMIN_LEVELS),
+  features: z
+    .array(z.object({ type: z.literal("Feature"), properties: z.record(z.string(), z.unknown()).nullable(), geometry: geoJsonGeometry }))
+    .min(1)
+    .max(5_000),
+  makeCurrent: z.boolean().default(true),
+});
+export type ImportBoundariesInput = z.infer<typeof importBoundariesSchema>;
+
+export const createSiteSchema = z.object({
+  code: text(100),
+  name: text(),
+  type: z.enum(SITE_TYPES).default("other"),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  /** Manual attachment, only for a site outside every polygon or when the boundaries are not loaded. */
+  unitId: z.uuid().nullish(),
+  iomCode: optionalCode,
+  dhis2OrgUnitId: optionalCode,
+});
+export type CreateSiteInput = z.infer<typeof createSiteSchema>;
+
+export const updateSiteSchema = z
+  .object({
+    name: text(),
+    type: z.enum(SITE_TYPES),
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    unitId: z.uuid().nullable(),
+    iomCode: optionalCode,
+    dhis2OrgUnitId: optionalCode,
+    active: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "At least one field is required");
+
+export const listSitesQuerySchema = z.object({
+  type: z.enum(SITE_TYPES).optional(),
+  unitId: z.uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+  unattached: z.stringbool().optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+// ---- Quarantine -----------------------------------------------------------------------------------------------
+
+export const listQuarantineQuerySchema = z.object({
+  status: z.enum(["open", "resolved", "all"]).default("open"),
+  projectId: z.uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const resolveQuarantineSchema = z.object({
+  unitId: z.uuid(),
+  /** Keep the mapping as a reusable name variant for the next imports (design 06, 5.2). */
+  createAlias: z.boolean().default(true),
+});
+export const resolveQuarantineBulkSchema = resolveQuarantineSchema.extend({ ids: z.array(z.uuid()).min(1).max(100) });
+
+export const unitSearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100),
+  level: z.enum(ADMIN_LEVELS).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+
+// ---- Connector and forms --------------------------------------------------------------------------------------
+
+export const updateConnectorSchema = z
+  .object({
+    baseUrl: z
+      .url()
+      .max(300)
+      .refine((u) => /^https?:\/\//i.test(u), "http(s) only")
+      .transform((u) => u.replace(/\/+$/, "")),
+    /** Write-only. Never returned after being saved. */
+    token: z.string().trim().min(8).max(500),
+    catchUpIntervalMin: z.number().int().min(1).max(1440),
+    alertAfterFailures: z.number().int().min(1).max(100),
+    alertRecipients: z.array(z.email()).max(20),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "At least one field is required");
+export type UpdateConnectorInput = z.infer<typeof updateConnectorSchema>;
+
+export const ATTACHMENT_POLICIES = ["reference", "copy"] as const;
+
+export const normalisationConfigSchema = z.object({
+  time: z
+    .object({
+      /** Question path holding the event date or datetime; falls back to end, start, then the submission time. */
+      field: z.string().max(300).optional(),
+      /** IANA zone applied to values without an offset. */
+      timezone: z.string().max(60).default("Indian/Antananarivo"),
+    })
+    .default({ timezone: "Indian/Antananarivo" }),
+  place: z
+    .object({
+      regionField: z.string().max(300).optional(),
+      districtField: z.string().max(300).optional(),
+      communeField: z.string().max(300).optional(),
+      /** Single free-text or select field holding any administrative unit name or code. */
+      labelField: z.string().max(300).optional(),
+      geopointField: z.string().max(300).optional(),
+      /** Field holding the monitoring site code or name. */
+      siteField: z.string().max(300).optional(),
+    })
+    .default({}),
+  subject: z
+    .object({
+      kind: z.enum(["individual", "household", "group", "aggregate"]).default("individual"),
+      /** Question holding the number of persons; 1 when absent. */
+      countField: z.string().max(300).optional(),
+      /** Attribute name -> question path (e.g. sex, ageGroup, nationality). Aggregated values only. */
+      attributes: z.record(z.string().max(60), z.string().max(300)).default({}),
+    })
+    .default({ kind: "individual", attributes: {} }),
+});
+export type NormalisationConfig = z.infer<typeof normalisationConfigSchema>;
+
+export const updateFormSchema = z
+  .object({
+    /** Maps the form to a project; null unmaps. Requires `form:map` on the project. */
+    projectId: z.uuid().nullable(),
+    attachmentsPolicy: z.enum(ATTACHMENT_POLICIES),
+    normalisation: normalisationConfigSchema,
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "At least one field is required");
+
+export const listFormsQuerySchema = z.object({
+  projectId: z.uuid().optional(),
+  mapped: z.stringbool().optional(),
+  q: z.string().trim().max(100).optional(),
+});
+
+export const runCatchUpSchema = z.object({ mode: z.enum(["incremental", "full"]).default("incremental") });
+
+export const listRunsQuerySchema = z.object({
+  formId: z.uuid().optional(),
+  projectId: z.uuid().optional(),
+  result: z.enum(["success", "duplicate", "failure", "quarantined", "ignored", "alert"]).optional(),
+  source: z.enum(["webhook", "catchup", "schema_sync", "discovery", "reprocess", "manual", "connector"]).optional(),
+  failuresOnly: z.stringbool().optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});

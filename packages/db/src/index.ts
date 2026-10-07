@@ -9,3 +9,8 @@ export * from "./settings";
 export * from "./auth";
 export * from "./users";
 export * from "./projects";
+export * from "./datasets";
+export * from "./workflow-config";
+export * from "./workflow";
+export * from "./comments";
+export * from "./notifications";

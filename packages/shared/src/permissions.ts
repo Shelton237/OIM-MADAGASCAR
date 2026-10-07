@@ -16,6 +16,12 @@ export const PROJECT_ACTIONS = [
   "form:map",
   "export:run",
   "audit:read",
+  // Validation workflow (R-VW-1..6)
+  "dataset:manage",
+  "dataset:transition",
+  "comment:write",
+  "comment:resolve",
+  "workflow:configure",
 ] as const;
 
 /** Actions that are not tied to a project; only the administrator role holds them. */
@@ -45,8 +51,20 @@ export const ROLE_PROJECT_ACTIONS: Record<Exclude<Role, "administrator">, readon
     "report:draft",
     "report:publish",
     "export:run",
+    "dataset:manage",
+    "dataset:transition",
+    "comment:write",
+    "comment:resolve",
   ],
-  hq_reviewer: ["project:read", "data:read", "data:comment", "data:validate"],
+  hq_reviewer: [
+    "project:read",
+    "data:read",
+    "data:comment",
+    "data:validate",
+    "dataset:transition",
+    "comment:write",
+    "comment:resolve",
+  ],
   project_manager: [
     "project:read",
     "project:update",
@@ -58,6 +76,11 @@ export const ROLE_PROJECT_ACTIONS: Record<Exclude<Role, "administrator">, readon
     "form:map",
     "export:run",
     "audit:read",
+    "dataset:manage",
+    "dataset:transition",
+    "comment:write",
+    "comment:resolve",
+    "workflow:configure",
   ],
 };
 
@@ -106,6 +129,22 @@ export function can(user: AuthUser | null | undefined, action: Action, project?:
     if (ROLE_PROJECT_ACTIONS[m.role].includes(action as ProjectAction)) return true;
   }
   return false;
+}
+
+/**
+ * Roles the user effectively holds on a project: the grants on that very project (country-bound roles
+ * only within their own country), plus "administrator" for platform administrators. Empty when disabled.
+ */
+export function rolesOnProject(user: AuthUser, project: ProjectRef): Role[] {
+  if (user.status !== "active") return [];
+  const roles = new Set<Role>();
+  if (isAdministrator(user)) roles.add("administrator");
+  for (const m of user.memberships) {
+    if (m.projectId !== project.id || m.role === "administrator") continue;
+    if (COUNTRY_BOUND_ROLES.includes(m.role) && user.countryId !== project.countryId) continue;
+    roles.add(m.role);
+  }
+  return [...roles];
 }
 
 /** Ids of the projects on which the user holds `action`; "all" for administrators. Use it to filter list queries. */

@@ -1,0 +1,10 @@
+{
+  "provisional": true,
+  "source": "Synthetic demonstration boundaries (hand-drawn outline cut by a grid)",
+  "vintage": "demo-2026",
+  "note": "Not an administrative dataset. Replace with the authoritative boundary file once question Q15 is answered (R-GEO-4).",
+  "levels": [
+    "region",
+    "district"
+  ]
+}

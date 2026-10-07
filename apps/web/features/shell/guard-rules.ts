@@ -1,4 +1,5 @@
 import { can, type Action } from "@mdp/shared";
+import { canAnyOf } from "./lib/access";
 import type { ClientUser } from "./types";
 
 /** What the server knows about the caller once the session cookie has been checked against the database. */
@@ -13,6 +14,8 @@ export interface AccessRule {
   allowPasswordChangePending?: boolean;
   /** Global permission required (checked with can(), the same function the API uses). */
   permission?: Action;
+  /** Alternative: at least one of these actions, globally or on some project (interface routing only). */
+  anyOf?: readonly Action[];
 }
 
 export interface AccessContext {
@@ -42,5 +45,6 @@ export function evaluateAccess(session: GuardSession | null, rule: AccessRule, c
     return { kind: "redirect", to: withNext("/change-password", ctx.path) };
   }
   if (rule.permission && !can(session.user, rule.permission)) return { kind: "forbidden" };
+  if (rule.anyOf && !canAnyOf(session.user, rule.anyOf)) return { kind: "forbidden" };
   return { kind: "ok" };
 }

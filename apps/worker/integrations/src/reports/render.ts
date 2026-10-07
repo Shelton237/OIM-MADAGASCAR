@@ -1,0 +1,127 @@
+import Docxtemplater from "docxtemplater";
+import ExcelJS from "exceljs";
+import PizZip from "pizzip";
+import type { ReportFormat } from "@mdp/shared";
+import { fail } from "../errors";
+import type { RenderModel } from "./data";
+import { cellText, flatParser, normaliseXlsxTag, TAG_RE } from "./template";
+import { FIXED_ZIP_DATE, normalizeZip } from "./zip";
+
+/**
+ * Deterministic document assembly (R-RP-3). Inputs: the template bytes and a render model computed from the data.
+ * Nothing here reads the clock, random values or the environment, and the archive is rewritten canonically, so
+ * the same inputs always give the same bytes. A language model never produces the file: AI text only enters as a
+ * string value of an `ai.KEY` placeholder, after human review.
+ */
+
+export interface RenderOutput {
+  file: Buffer;
+  /** Placeholders of the template without data (rendered empty). */
+  missing: string[];
+}
+
+export async function renderDocument(format: ReportFormat, template: Buffer, model: RenderModel): Promise<RenderOutput> {
+  return format === "docx" ? renderDocx(template, model) : renderXlsx(template, model);
+}
+
+export function renderDocx(template: Buffer, model: RenderModel): RenderOutput {
+  const missing = new Set<string>();
+  let doc: Docxtemplater;
+  try {
+    doc = new Docxtemplater(new PizZip(template), {
+      parser: flatParser,
+      paragraphLoop: true,
+      linebreaks: true,
+      nullGetter(part: { value?: string }) {
+        if (part.value) missing.add(part.value);
+        return "";
+      },
+    });
+    doc.render(model.data);
+  } catch (err) {
+    throw fail("render_failed", "validation_failed", "The template could not be filled", (err as Error).message);
+  }
+  const zip = doc.getZip() as unknown as PizZip;
+  // Fixed core properties date so no generation time leaks into the file.
+  const core = zip.file("docProps/core.xml");
+  if (core) {
+    const fixed = FIXED_ZIP_DATE.toISOString().replace(/\.\d{3}Z$/, "Z");
+    zip.file(
+      "docProps/core.xml",
+      core.asText().replace(/(<dcterms:(?:created|modified)[^>]*>)[^<]*(<\/dcterms:(?:created|modified)>)/g, `$1${fixed}$2`),
+    );
+  }
+  const out = zip.generate({ type: "nodebuffer", compression: "DEFLATE" });
+  return { file: normalizeZip(out), missing: [...missing].sort() };
+}
+
+type Row = Record<string, string | number>;
+
+export async function renderXlsx(template: Buffer, model: RenderModel): Promise<RenderOutput> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(template as unknown as ArrayBuffer);
+  const missing = new Set<string>();
+  const scalar = (tag: string): unknown => {
+    if (tag in model.data && !Array.isArray(model.data[tag])) return model.data[tag];
+    missing.add(tag);
+    return "";
+  };
+
+  for (const ws of wb.worksheets) {
+    // 1. Repeating rows, bottom-up so that row numbers above stay valid.
+    const loopRows: { index: number; tag: string }[] = [];
+    ws.eachRow((row, index) => {
+      row.eachCell((cell) => {
+        const text = cellText(cell.value);
+        const m = text ? /\{((?:by_geo|series)\.[^{}[\]]+)\[\]\.[^{}]+\}/.exec(text) : null;
+        if (m && !loopRows.some((r) => r.index === index)) loopRows.push({ index, tag: m[1] as string });
+      });
+    });
+    for (const { index, tag } of loopRows.sort((a, b) => b.index - a.index)) {
+      const items = (model.data[tag] as Row[] | undefined) ?? [];
+      if (!(tag in model.data)) missing.add(tag);
+      const templateRow = ws.getRow(index);
+      const cells = new Map<number, string>();
+      templateRow.eachCell((cell, col) => {
+        const t = cellText(cell.value);
+        if (t !== null) cells.set(col, t);
+      });
+      if (items.length === 0) {
+        ws.spliceRows(index, 1);
+        continue;
+      }
+      if (items.length > 1) ws.duplicateRow(index, items.length - 1, true);
+      items.forEach((item, i) => {
+        const row = ws.getRow(index + i);
+        for (const [col, text] of cells) {
+          const fieldOf = (raw: string) => /\[\]\.(.+)$/.exec(raw)?.[1]?.trim();
+          const whole = /^\{([^{}]+)\}$/.exec(text.trim());
+          const wholeField = whole ? fieldOf(whole[1] as string) : undefined;
+          if (wholeField && typeof item[wholeField] === "number") {
+            row.getCell(col).value = item[wholeField] as number;
+            continue;
+          }
+          row.getCell(col).value = text.replace(TAG_RE, (_m, raw: string) => {
+            const field = fieldOf(raw);
+            return field ? String(item[field] ?? "") : String(scalar(raw.trim()));
+          });
+        }
+      });
+    }
+    // 2. Scalar cells.
+    ws.eachRow((row) =>
+      row.eachCell((cell) => {
+        const text = cellText(cell.value);
+        if (text === null || !text.includes("{")) return;
+        const whole = /^{([^{}]+)}$/.exec(text.trim());
+        const single = whole ? scalar(normaliseXlsxTag(whole[1] as string)) : undefined;
+        cell.value = typeof single === "number" ? single : text.replace(TAG_RE, (_m, raw: string) => String(scalar(normaliseXlsxTag(raw))));
+      }),
+    );
+  }
+
+  wb.created = FIXED_ZIP_DATE;
+  wb.modified = FIXED_ZIP_DATE;
+  const out = (await wb.xlsx.writeBuffer()) as unknown as Buffer;
+  return { file: normalizeZip(Buffer.from(out)), missing: [...missing].sort() };
+}

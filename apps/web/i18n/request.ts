@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
+import { getMessages } from "@/messages";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from "@/features/shell/lib/preferences";
 
 function defaultLocale(): Locale {
@@ -13,7 +14,7 @@ export default getRequestConfig(async () => {
   const locale = isLocale(stored) ? stored : defaultLocale();
   return {
     locale,
-    messages: (await import(`../messages/${locale}.json`)).default,
+    messages: getMessages(locale),
     // Display time zone fixed by the design system; storage stays in UTC.
     timeZone: "Indian/Antananarivo",
   };

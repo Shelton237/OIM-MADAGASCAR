@@ -1,0 +1,727 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { requireProject, ServiceError, type Executor, type SessionUser } from "@mdp/db";
+import {
+  datasetStateSchema,
+  filterNodeSchema,
+  type AlertView,
+  type BreakdownResult,
+  type FilterNode,
+  type Grain,
+  type IndicatorView,
+  type LocalizedText,
+} from "@mdp/shared";
+import { largestRemainder } from "./classify";
+import { type FactRow } from "./facts";
+import { sitesById, siteIdsInUnit, unitsById, listSites } from "./geo";
+import { findIndicator, type IndicatorRecord } from "./indicators";
+import { addDays, diffDays, periodEnd, periodStart, todayInZone } from "./periods";
+import {
+  isNational,
+  minCellSize,
+  queryScopes,
+  readBreakdown,
+  readChoropleth,
+  readPanel,
+  readSeries,
+  readSymbols,
+  resolveFilters,
+  roundTo,
+  type ReadContext,
+  type ResolvedFilters,
+} from "./read";
+import { NIL_UUID, PRODUCTION_SOURCE, rel, rows, type SourceRelations } from "./source";
+import { valueOf, buildMeta, provisionalShare } from "./facts";
+
+/**
+ * Adapters between the engine and the wire contract used by the front-ends (docs/api/analytics.md): query-string
+ * parsing, label resolution by locale, and the response shapes of /query, /map/* , /sites/* and /survey/*.
+ */
+
+export type Locale = "fr" | "en";
+
+export interface ContractContext extends ReadContext {
+  countryId: string;
+  user: SessionUser;
+  locale: Locale;
+  src?: SourceRelations;
+}
+
+const src = (c: ContractContext) => c.src ?? PRODUCTION_SOURCE;
+
+export function pick(t: LocalizedText | Record<string, string> | null | undefined, locale: Locale): string | null {
+  if (!t) return null;
+  const r = t as Record<string, string | undefined>;
+  return r[locale] ?? r.fr ?? Object.values(r)[0] ?? null;
+}
+
+// --------------------------------------------------------------- query string
+
+const csv = z
+  .string()
+  .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean));
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const bool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
+
+export const contractQuerySchema = z.object({
+  projectId: z.uuid().optional(),
+  indicatorId: z.string().min(1).max(100).optional(),
+  indicator: z.string().min(1).max(100).optional(),
+  groupBy: z.enum(["none", "time", "site", "adminUnit", "field"]).optional(),
+  groupField: z.string().max(200).optional(),
+  step: z.enum(["day", "week", "month"]).optional(),
+  from: day.optional(),
+  to: day.optional(),
+  day: day.optional(),
+  lastDays: z.coerce.number().int().min(1).max(3660).optional(),
+  adminUnitIds: csv.optional(),
+  siteIds: csv.optional(),
+  siteId: z.uuid().optional(),
+  unitId: z.uuid().optional(),
+  formId: z.string().max(200).optional(),
+  fields: z.string().max(20_000).optional(),
+  validatedOnly: bool.optional(),
+  states: csv.pipe(z.array(datasetStateSchema)).optional(),
+  level: z.enum(["region", "district", "commune"]).optional(),
+  locale: z.enum(["fr", "en"]).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+  individual: bool.optional(),
+  format: z.enum(["csv", "xlsx"]).optional(),
+  content: z.enum(["widget", "aggregate", "records"]).optional(),
+  indicators: csv.optional(),
+});
+export type ContractQuery = z.infer<typeof contractQuerySchema>;
+
+interface FeFieldFilter {
+  field: string;
+  op: "eq" | "neq" | "in";
+  values: string[];
+}
+
+/** Accepts the dashboard format `[{ field, op, values }]` or a filter tree. */
+export function parseFieldsParam(raw: string | undefined): FilterNode | null {
+  if (!raw) return null;
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new ServiceError("validation_failed", "fields must be JSON");
+  }
+  if (Array.isArray(json)) {
+    const list = z
+      .array(z.object({ field: z.string().max(200), op: z.enum(["eq", "neq", "in"]), values: z.array(z.string().max(300)).min(1).max(100) }))
+      .max(20)
+      .parse(json) as FeFieldFilter[];
+    if (!list.length) return null;
+    const nodes = list.map((f): unknown =>
+      f.op === "in" ? { op: "in", field: f.field, values: f.values } : f.op === "neq" ? (f.values.length > 1 ? { op: "nin", field: f.field, values: f.values } : { op: "neq", field: f.field, value: f.values[0] }) : f.values.length > 1 ? { op: "in", field: f.field, values: f.values } : { op: "eq", field: f.field, value: f.values[0] },
+    );
+    return filterNodeSchema.parse(nodes.length === 1 ? nodes[0] : { op: "and", conditions: nodes });
+  }
+  return filterNodeSchema.parse(json);
+}
+
+export function filtersOf(q: ContractQuery, today: string = todayInZone()): ResolvedFilters {
+  const f = resolveFilters(
+    {
+      from: q.from,
+      to: q.to,
+      lastDays: q.lastDays,
+      grain: q.step,
+      validatedOnly: q.validatedOnly,
+      states: q.states,
+      formKey: q.formId,
+      fields: parseFieldsParam(q.fields) ?? undefined,
+      unitIds: q.adminUnitIds ?? (q.unitId ? [q.unitId] : undefined),
+      siteIds: q.siteIds ?? (q.siteId ? [q.siteId] : undefined),
+    } as never,
+    q.step ?? "day",
+    today,
+  );
+  return f;
+}
+
+// ----------------------------------------------------------------- indicators
+
+export type ContractKind = "count" | "rate";
+
+export function contractIndicator(v: IndicatorView, locale: Locale) {
+  const name = pick(v.name, locale) ?? v.code;
+  const kind: ContractKind = v.definition.kind === "ratio" ? "rate" : "count";
+  const dimensions = v.definition.kind === "breakdown" ? ["none", "field", "time"] : ["none", "time", "site", "adminUnit"];
+  return {
+    id: v.id,
+    projectId: v.projectId,
+    code: v.code,
+    name,
+    label: name,
+    unit: pick(v.unit, locale),
+    kind,
+    dimensions,
+    nameI18n: v.name,
+    unitI18n: v.unit,
+    description: v.description,
+    formKey: v.formKey,
+    definitionKind: v.kind,
+    definition: v.definition,
+    classification: v.classification,
+    display: v.display,
+    drilldownFields: v.drilldownFields,
+    status: v.status,
+    version: v.version,
+    rebuildPending: v.rebuildPending,
+    computedAt: v.computedAt,
+  };
+}
+
+export const kindOf = (ind: IndicatorRecord): ContractKind => (ind.definition.kind === "ratio" ? "rate" : "count");
+export const labelOf = (ind: IndicatorRecord, locale: Locale) => pick(ind.name, locale) ?? ind.code;
+export const unitOf = (ind: IndicatorRecord, locale: Locale) => pick(ind.unit, locale);
+
+// ------------------------------------------------------------------- /query
+
+interface SeriesOut {
+  key: string;
+  label: string;
+  points: { x: string; label?: string; y: number | null; suppressed?: boolean }[];
+}
+
+export interface QueryResult {
+  asOf: string | null;
+  provisionalShare: number;
+  stateBreakdown: Record<string, number | undefined>;
+  source: "aggregates" | "observations";
+  unit: string | null;
+  recordCount: number;
+  base?: number;
+  minCount: number;
+  suppressed?: boolean;
+  value?: number | null;
+  previousValue?: number | null;
+  deltaPct?: number | null;
+  series?: SeriesOut[];
+  columns?: { key: string; label: string; numeric?: boolean }[];
+  rows?: Record<string, string | number | null>[];
+}
+
+const dec = (ind: IndicatorRecord) => (ind.display?.decimals ?? 0) + 2;
+
+/** Sites of the selected units (any depth) when only units are filtered, for the by-site breakdown. */
+async function withSitesOfUnits(c: ContractContext, ind: IndicatorRecord, f: ResolvedFilters): Promise<ResolvedFilters> {
+  if (f.siteIds.length || !f.unitIds.length) return f;
+  const ids = new Set<string>();
+  for (const u of f.unitIds) for (const s of await siteIdsInUnit(c.db, src(c), c.countryId, ind.project_id, u)) ids.add(s);
+  return { ...f, siteIds: ids.size ? [...ids] : [NIL_UUID], siteId: null, unitIds: [], unitId: null };
+}
+
+export async function runQuery(c: ContractContext, ind: IndicatorRecord, f: ResolvedFilters, groupBy: NonNullable<ContractQuery["groupBy"]> | undefined, level: "region" | "district" | "commune" = "district"): Promise<QueryResult> {
+  const cfgMin = await minCellSize(c.db, ind.project_id);
+  const min = isNational(f) ? 0 : cfgMin;
+  const decimals = dec(ind);
+  const mode = groupBy ?? "none";
+  const head = (res: Parameters<typeof buildMeta>[1]) => {
+    const m = buildMeta(ind, res, f);
+    return { asOf: m.asOf, provisionalShare: m.provisionalShare, stateBreakdown: m.stateBreakdown as Record<string, number | undefined>, source: m.source, unit: unitOf(ind, c.locale), recordCount: res.nRecords, minCount: cfgMin };
+  };
+
+  if (ind.kind === "breakdown" && (mode === "none" || mode === "field")) {
+    const b = await readBreakdown(c, ind, f, choiceLabels(ind, c.locale));
+    return {
+      asOf: b.meta.asOf,
+      provisionalShare: b.meta.provisionalShare,
+      stateBreakdown: b.meta.stateBreakdown as Record<string, number | undefined>,
+      source: b.meta.source,
+      unit: unitOf(ind, c.locale),
+      recordCount: b.meta.nRecords,
+      base: b.data.base ?? 0,
+      minCount: cfgMin,
+      suppressed: b.data.suppressed,
+      series: [{ key: ind.code, label: labelOf(ind, c.locale), points: b.data.items.map((i) => ({ x: i.key, label: i.label, y: i.count, suppressed: b.data.suppressed || undefined })) }],
+      columns: [{ key: "label", label: "label" }, { key: "value", label: "value", numeric: true }, { key: "share", label: "share", numeric: true }],
+      rows: b.data.items.map((i) => ({ key: i.key, label: i.label, value: i.count, share: i.sharePct })),
+    };
+  }
+
+  if (mode === "time") {
+    if (ind.kind === "breakdown") {
+      const res = await queryScopes(c, ind, f, { groupBy: ["period", "category"] });
+      const cats = [...new Set(res.rows.map((r) => r.category as string))].sort();
+      const periods = [...new Set(res.rows.map((r) => r.period as string))].sort();
+      const labels = choiceLabels(ind, c.locale);
+      const series = cats.map((k) => ({ key: k, label: labels[k] ?? k, points: periods.map((t) => ({ x: t, y: res.rows.find((r) => r.period === t && r.category === k)?.value ?? 0 })) }));
+      return { ...head(res), series, columns: [{ key: "label", label: "label" }], rows: [] };
+    }
+    const s = await readSeries(c, ind, f);
+    const hide = min > 0 && s.meta.nRecords > 0 && s.meta.nRecords < min;
+    const points = s.data.points.map((p) => ({ x: p.t, y: hide ? null : p.value, ...(hide ? { suppressed: true } : {}) }));
+    return {
+      asOf: s.meta.asOf,
+      provisionalShare: s.meta.provisionalShare,
+      stateBreakdown: s.meta.stateBreakdown as Record<string, number | undefined>,
+      source: s.meta.source,
+      unit: unitOf(ind, c.locale),
+      recordCount: s.meta.nRecords,
+      minCount: cfgMin,
+      suppressed: hide || undefined,
+      series: [{ key: ind.code, label: labelOf(ind, c.locale), points }],
+      columns: [{ key: "label", label: "period" }, { key: "value", label: "value", numeric: true }],
+      rows: s.data.points.map((p) => ({ label: p.t, value: hide ? null : p.value })),
+    };
+  }
+
+  if (mode === "site" || mode === "adminUnit") {
+    const fs = mode === "site" ? await withSitesOfUnits(c, ind, f) : f;
+    const bySite = mode === "site";
+    const res = bySite
+      ? await queryScopes(c, ind, fs, { groupBy: ["site"], level: "site" })
+      : await queryScopes(c, ind, { ...fs, unitIds: [], unitId: null, siteIds: [], siteId: null }, { groupBy: ["unit"], level });
+    let list = res.rows;
+    const ids = list.map((r) => (bySite ? r.siteId : r.unitId)).filter((x): x is string => Boolean(x));
+    const names: Map<string, { name: string }> = bySite ? await sitesById(c.db, src(c), ids) : await unitsById(c.db, src(c), ids);
+    if (!bySite && f.unitIds.length) {
+      const allowed = await unitsById(c.db, src(c), ids);
+      list = list.filter((r) => f.unitIds.includes(r.unitId as string) || f.unitIds.includes(allowed.get(r.unitId as string)?.parentId as string));
+    }
+    const items = list
+      .map((r: FactRow) => {
+        const id = (bySite ? r.siteId : r.unitId) as string;
+        const small = cfgMin > 0 && r.nRecords > 0 && r.nRecords < cfgMin;
+        return { id, label: names.get(id)?.name ?? id, value: small ? null : roundTo(valueOf(ind, r), decimals), suppressed: small, nRecords: small ? null : r.nRecords };
+      })
+      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+    return {
+      ...head(res),
+      series: [{ key: ind.code, label: labelOf(ind, c.locale), points: items.map((i) => ({ x: i.id, label: i.label, y: i.value, ...(i.suppressed ? { suppressed: true } : {}) })) }],
+      columns: [{ key: "label", label: "label" }, { key: "value", label: "value", numeric: true }, { key: "nRecords", label: "records", numeric: true }],
+      rows: items.map((i) => ({ key: i.id, label: i.label, value: i.value, nRecords: i.nRecords })),
+    };
+  }
+
+  // groupBy none: one value with the change against the preceding window of the same length.
+  if (mode === "field") throw new ServiceError("validation_failed", "groupBy=field needs a breakdown indicator");
+  const cur = await queryScopes(c, ind, f, { groupBy: [] });
+  const row = cur.rows[0];
+  const small = min > 0 && cur.nRecords > 0 && cur.nRecords < min;
+  let previous: number | null = null;
+  let deltaPct: number | null = null;
+  if (f.from && f.to) {
+    const len = diffDays(f.to, f.from) + 1;
+    const prev = await queryScopes(c, ind, { ...f, from: addDays(f.from, -len), to: addDays(f.from, -1) }, { from: addDays(f.from, -len), to: addDays(f.from, -1), groupBy: [] });
+    const pr = prev.rows[0];
+    previous = pr ? valueOf(ind, pr) : ind.kind === "ratio" ? null : 0;
+    const v = row ? valueOf(ind, row) : ind.kind === "ratio" ? null : 0;
+    deltaPct = v !== null && previous !== null && previous !== 0 ? roundTo(((v - previous) / Math.abs(previous)) * 100, 1) : null;
+  }
+  const value = small ? null : roundTo(row ? valueOf(ind, row) : ind.kind === "ratio" ? null : 0, decimals);
+  return {
+    ...head(cur),
+    suppressed: small || undefined,
+    value,
+    previousValue: small ? null : roundTo(previous, decimals),
+    deltaPct: small ? null : deltaPct,
+    columns: [{ key: "label", label: "label" }, { key: "value", label: "value", numeric: true }],
+    rows: [{ label: labelOf(ind, c.locale), value }],
+  };
+}
+
+export function choiceLabels(ind: IndicatorRecord, locale: Locale): Record<string, string> {
+  const raw = (ind.display as { choiceLabels?: Record<string, LocalizedText | string> }).choiceLabels ?? {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) out[k] = typeof v === "string" ? v : (pick(v, locale) ?? k);
+  return out;
+}
+
+// ---------------------------------------------------------------------- map
+
+export function periodOf(dayStr: string, step: Grain): { from: string; to: string } {
+  const start = periodStart(dayStr, step);
+  return { from: start, to: periodEnd(start, step) };
+}
+
+export async function mapLayers(indicators: IndicatorView[], locale: Locale) {
+  const layers = new Map<string, { id: string; label: string; indicators: unknown[] }>();
+  for (const v of indicators) {
+    if (!v.display.mapLayer || v.definition.kind === "breakdown") continue;
+    const theme = v.display.theme ?? "default";
+    const layer = layers.get(theme) ?? { id: theme, label: theme === "default" ? "" : theme, indicators: [] };
+    layer.indicators.push({
+      id: v.id,
+      label: pick(v.name, locale) ?? v.code,
+      unit: pick(v.unit, locale) ?? "",
+      kind: v.definition.kind === "ratio" ? "rate" : "count",
+      classification: { method: v.classification.method, classes: v.classification.classes, ...(v.classification.breaks ? { breaks: v.classification.breaks } : {}) },
+      levels: ["region", "district", "commune"],
+    });
+    layers.set(theme, layer);
+  }
+  return [...layers.values()];
+}
+
+export async function mapTimeline(c: ContractContext, ind: IndicatorRecord, f: ResolvedFilters) {
+  const [range] = await rows<{ lo: string | null; hi: string | null }>(
+    c.db,
+    sql`SELECT min(period_start)::text AS lo, max(period_start)::text AS hi FROM indicator_aggregates WHERE indicator_id = ${ind.id}::uuid AND grain = 'day' AND unit_level = 'country'`,
+  );
+  const today = c.today ?? todayInZone();
+  const s = await readSeries(c, ind, { ...f, grain: "day", from: range?.lo ?? null, to: range?.hi ?? null });
+  return {
+    start: range?.lo ?? today,
+    end: range?.hi ?? today,
+    steps: ["day", "week", "month"],
+    valueByPeriod: s.data.points.map((p) => ({ date: p.t, value: p.value ?? 0 })),
+    asOf: s.meta.asOf,
+  };
+}
+
+const severityOf = (total: number, critical: number): "warning" | "critical" | undefined => (critical > 0 ? "critical" : total > 0 ? "warning" : undefined);
+
+export async function mapChoropleth(c: ContractContext, ind: IndicatorRecord, f: ResolvedFilters, dayStr: string, step: Grain, level: "region" | "district" | "commune") {
+  const p = periodOf(dayStr, step);
+  const r = await readChoropleth(c, ind, { ...f, grain: step, from: p.from, to: p.to }, { level, countryId: c.countryId });
+  return {
+    indicatorId: ind.id,
+    unit: unitOf(ind, c.locale) ?? "",
+    level,
+    day: p.from,
+    items: r.data.items.map((i) => ({
+      unitCode: i.unitCode ?? i.unitId,
+      unitId: i.unitId,
+      name: i.name,
+      value: i.value,
+      thresholdBreached: i.thresholdBreached,
+      alertCount: i.alertCount,
+      ...(severityOf(i.alertCount, i.criticalAlertCount) ? { alertSeverity: severityOf(i.alertCount, i.criticalAlertCount) } : {}),
+      state: i.nRecords > 0 && i.provisionalShare === 0 ? "validated" : "provisional",
+      provisionalShare: i.provisionalShare,
+    })),
+    classification: { method: r.data.legend.method, classes: r.data.legend.classes, breaks: r.data.legend.breaks },
+    legend: { min: r.data.legend.min, max: r.data.legend.max, breaks: r.data.legend.breaks, unit: unitOf(ind, c.locale) },
+    asOf: r.meta.asOf,
+    provisionalShare: r.meta.provisionalShare,
+    stateBreakdown: r.meta.stateBreakdown,
+  };
+}
+
+export async function mapSymbols(c: ContractContext, ind: IndicatorRecord, f: ResolvedFilters, dayStr: string, step: Grain) {
+  const p = periodOf(dayStr, step);
+  const r = await readSymbols(c, ind, { ...f, grain: step, from: p.from, to: p.to }, { countryId: c.countryId });
+  const units = await unitsById(c.db, src(c), r.data.map((s) => s.adminUnitId).filter((x): x is string => Boolean(x)));
+  return {
+    indicatorId: ind.id,
+    unit: unitOf(ind, c.locale) ?? "",
+    day: p.from,
+    items: r.data
+      .filter((s) => s.lon !== null && s.lat !== null && s.value !== null)
+      .map((s) => ({
+        siteId: s.siteId,
+        name: s.name,
+        unitCode: (s.adminUnitId ? (units.get(s.adminUnitId)?.code ?? s.adminUnitId) : "") as string,
+        lon: s.lon as number,
+        lat: s.lat as number,
+        value: s.value as number,
+        provisionalShare: s.provisionalShare,
+        alertCount: s.alertCount,
+        ...(severityOf(s.alertCount, s.criticalAlertCount) ? { alertSeverity: severityOf(s.alertCount, s.criticalAlertCount) } : {}),
+      })),
+    asOf: r.meta.asOf,
+  };
+}
+
+function alertSummary(list: AlertView[]) {
+  return { count: list.length, critical: list.filter((a) => a.severity === "critical").length };
+}
+
+/** Side panel of a unit (by code) or a site (by id) for the displayed period (R-MP-5). */
+export async function mapDetail(
+  c: ContractContext,
+  ind: IndicatorRecord,
+  target: { kind: "unit"; code: string; level?: "region" | "district" | "commune" } | { kind: "site"; id: string },
+  f: ResolvedFilters,
+  dayStr: string,
+  step: Grain,
+) {
+  let unitId: string | null = null;
+  let siteId: string | null = null;
+  let code = "";
+  if (target.kind === "unit") {
+    const [u] = await rows<{ id: string; code: string | null }>(
+      c.db,
+      sql`SELECT id, code FROM ${rel(src(c).units)} WHERE country_id = ${c.countryId}::uuid AND code = ${target.code}::text ${target.level ? sql`AND level = ${target.level}::text` : sql``} LIMIT 1`,
+    );
+    if (!u) throw new ServiceError("not_found", "Unit not found");
+    unitId = u.id;
+    code = u.code ?? target.code;
+  } else {
+    const s = (await sitesById(c.db, src(c), [target.id])).get(target.id);
+    if (!s) throw new ServiceError("not_found", "Site not found");
+    siteId = s.id;
+    code = s.code ?? s.id;
+  }
+  const p = periodOf(dayStr, step);
+  const base = { ...f, grain: step, unitIds: unitId ? [unitId] : [], siteIds: siteId ? [siteId] : [], unitId, siteId };
+  const panel = await readPanel(c, ind, { ...base, from: p.from, to: p.to }, { countryId: c.countryId });
+  const trend = await readSeries(c, ind, { ...base, from: null, to: p.to });
+  const suppressed = panel.data.suppressed;
+  return {
+    kind: target.kind,
+    code,
+    name: panel.data.scope.name,
+    ...(target.kind === "unit" ? { level: panel.data.scope.level } : {}),
+    indicator: { id: ind.id, label: labelOf(ind, c.locale), unit: unitOf(ind, c.locale) ?? "", kind: kindOf(ind) },
+    value: panel.data.value,
+    trend: suppressed ? [] : trend.data.points.slice(-30).map((q) => ({ date: q.t, value: q.value ?? 0 })),
+    latest: panel.data.latest.map((l) => ({ at: l.t, label: labelOf(ind, c.locale), value: l.value })),
+    recordCount: panel.data.nRecords,
+    stateBreakdown: panel.data.stateBreakdown,
+    lastUpdate: panel.data.lastUpdate,
+    alerts: alertSummary(panel.data.openAlerts),
+    minCount: await minCellSize(c.db, ind.project_id),
+    suppressed,
+    bySite: panel.data.bySite,
+    ...(target.kind === "site" ? { siteHref: `/fmp?site=${encodeURIComponent(siteId as string)}` } : {}),
+    asOf: panel.meta.asOf,
+    provisionalShare: panel.meta.provisionalShare,
+  };
+}
+
+// ------------------------------------------------------------ site screens
+
+export interface SitePagesConfig {
+  entries?: string;
+  exits?: string;
+  observed?: string;
+  origin?: string;
+  destination?: string;
+  transport?: string;
+  ageBands?: { key: string; label: LocalizedText; female: string; male: string }[];
+  silentAfterHours?: number;
+}
+
+export async function sitePagesConfig(db: Executor, projectId: string): Promise<SitePagesConfig | null> {
+  const [r] = await rows<{ cfg: SitePagesConfig | null }>(db, sql`SELECT settings #> '{analytics,sitePages}' AS cfg FROM projects WHERE id = ${projectId}::uuid`);
+  return r?.cfg ?? null;
+}
+
+async function indicatorByCode(db: Executor, projectId: string, code: string | undefined): Promise<IndicatorRecord | null> {
+  if (!code) return null;
+  const [r] = await rows<{ id: string }>(db, sql`SELECT id FROM indicators WHERE project_id = ${projectId}::uuid AND code = ${code} AND status = 'active'`);
+  return r ? findIndicator(db, r.id) : null;
+}
+
+const sitePct = (counts: number[], total: number) => largestRemainder(counts, total);
+
+export async function siteKpis(c: ContractContext, projectId: string, siteId: string, f: ResolvedFilters) {
+  const cfg = await sitePagesConfig(c.db, projectId);
+  const entriesInd = await indicatorByCode(c.db, projectId, cfg?.entries);
+  const exitsInd = await indicatorByCode(c.db, projectId, cfg?.exits);
+  const fs = { ...f, siteIds: [siteId], siteId, unitIds: [], unitId: null };
+  const min = await minCellSize(c.db, projectId);
+  const empty = { asOf: null as string | null, provisionalShare: 0, dailyAverageObserved: null, entriesTotal: null, exitsTotal: null, entriesShare: null, minCount: min };
+  if (!entriesInd && !exitsInd) return empty;
+  const parts = await Promise.all(
+    [entriesInd, exitsInd].map(async (ind) => (ind ? await queryScopes(c, ind, fs, { groupBy: [] }) : null)),
+  );
+  const [e, x] = parts;
+  const records = (e?.nRecords ?? 0) + (x?.nRecords ?? 0);
+  const eTot = entriesInd && e ? (e.rows[0] ? valueOf(entriesInd, e.rows[0]) : 0) : null;
+  const xTot = exitsInd && x ? (x.rows[0] ? valueOf(exitsInd, x.rows[0]) : 0) : null;
+  const total = (eTot ?? 0) + (xTot ?? 0);
+  // Average per day with data over the period.
+  const daily = entriesInd ? await queryScopes(c, entriesInd, { ...fs, grain: "day" }, { groupBy: ["period"] }) : null;
+  const days = daily ? daily.rows.length : 0;
+  const nProv = (e?.nProvisional ?? 0) + (x?.nProvisional ?? 0);
+  const low = min > 0 && records > 0 && records < min;
+  return {
+    asOf: (entriesInd ?? exitsInd)?.computed_at?.toISOString() ?? null,
+    provisionalShare: provisionalShare(records, nProv),
+    dailyAverageObserved: low || !days ? null : roundTo(total / days, 1),
+    entriesTotal: low ? null : eTot,
+    exitsTotal: low ? null : xTot,
+    entriesShare: low || !total || eTot === null ? null : roundTo((eTot / total) * 100, 1),
+    minCount: min,
+  };
+}
+
+export async function siteMeta(c: ContractContext, projectId: string, siteId: string) {
+  const cfg = await sitePagesConfig(c.db, projectId);
+  const obs = rel(src(c).observations);
+  const forms = await rows<{ form_key: string; last: Date | null }>(
+    c.db,
+    sql`SELECT o.form_key, max(o.observed_at) AS last FROM ${obs} o WHERE o.project_id = ${projectId}::uuid AND o.site_id = ${siteId}::uuid GROUP BY o.form_key ORDER BY o.form_key`,
+  );
+  let names = new Map<string, string>();
+  try {
+    const f = await rows<{ asset_uid: string; name: string }>(c.db, sql`SELECT asset_uid, name FROM forms WHERE asset_uid = ANY(${sql.raw(`ARRAY[${forms.map((x) => `'${x.form_key.replace(/'/g, "''")}'`).join(",") || "''"}]::text[]`)})`);
+    names = new Map(f.map((x) => [x.asset_uid, x.name]));
+  } catch {
+    /* forms table not available (synthetic source) */
+  }
+  const last = forms.reduce<Date | null>((a, x) => (x.last && (!a || x.last > a) ? x.last : a), null);
+  return {
+    description: null,
+    forms: forms.map((x) => ({ name: names.get(x.form_key) ?? x.form_key })),
+    collectionSchedule: null,
+    lastSubmissionAt: last ? last.toISOString() : null,
+    silentAfterHours: cfg?.silentAfterHours ?? 48,
+    unresolvedLabelCount: 0,
+  };
+}
+
+export async function shareTable(c: ContractContext, projectId: string, siteId: string, code: string | undefined, f: ResolvedFilters) {
+  const ind = await indicatorByCode(c.db, projectId, code);
+  const min = await minCellSize(c.db, projectId);
+  if (!ind || ind.kind !== "breakdown") return { asOf: null, provisionalShare: 0, base: 0, minCount: min, rows: [] };
+  const b = await readBreakdown(c, ind, { ...f, siteIds: [siteId], siteId, unitIds: [], unitId: null }, choiceLabels(ind, c.locale));
+  return {
+    asOf: b.meta.asOf,
+    provisionalShare: b.meta.provisionalShare,
+    base: b.data.base ?? 0,
+    minCount: min,
+    rows: b.data.items.map((i) => ({ key: i.key, label: i.label, count: i.count, share: i.sharePct, ...(b.data.suppressed ? { suppressed: true } : {}) })),
+  };
+}
+
+export async function siteProfile(c: ContractContext, projectId: string, siteId: string, f: ResolvedFilters) {
+  const cfg = await sitePagesConfig(c.db, projectId);
+  const min = await minCellSize(c.db, projectId);
+  const k = await siteKpis(c, projectId, siteId, f);
+  let direction: { entries: number; exits: number } | null = null;
+  if (k.entriesTotal !== null && k.exitsTotal !== null && k.entriesTotal + k.exitsTotal > 0) {
+    const [a, b] = sitePct([k.entriesTotal, k.exitsTotal], k.entriesTotal + k.exitsTotal);
+    direction = { entries: a as number, exits: b as number };
+  }
+  const bands = [];
+  for (const band of cfg?.ageBands ?? []) {
+    const fi = await indicatorByCode(c.db, projectId, band.female);
+    const mi = await indicatorByCode(c.db, projectId, band.male);
+    const fs = { ...f, siteIds: [siteId], siteId, unitIds: [], unitId: null };
+    const fv = fi ? ((await queryScopes(c, fi, fs, { groupBy: [] })).rows[0]?.value ?? 0) : 0;
+    const mv = mi ? ((await queryScopes(c, mi, fs, { groupBy: [] })).rows[0]?.value ?? 0) : 0;
+    const base = fv + mv;
+    const low = min > 0 && base > 0 && base < min;
+    const [pf, pm] = base ? sitePct([fv, mv], base) : [0, 0];
+    bands.push({ key: band.key, label: pick(band.label, c.locale) ?? band.key, female: low ? 0 : (pf as number), male: low ? 0 : (pm as number), base: low ? 0 : base });
+  }
+  const transport = await shareTable(c, projectId, siteId, cfg?.transport, f);
+  return {
+    asOf: k.asOf ?? transport.asOf,
+    provisionalShare: k.provisionalShare,
+    base: transport.base,
+    minCount: min,
+    directionShare: direction,
+    femaleShareByAgeBand: bands,
+    transportModes: transport.rows,
+  };
+}
+
+export async function siteSummary(c: ContractContext, projectId: string) {
+  const sites = await listSites(c.db, src(c), c.countryId, projectId);
+  return { zone: null, activeSites: sites.filter((s) => s.status === "active").length };
+}
+
+export async function seriesBySite(c: ContractContext, codes: string[], projectId: string, f: ResolvedFilters) {
+  const series = [];
+  let asOf = null as string | null;
+  let records = 0;
+  let prov = 0;
+  for (const code of codes) {
+    const ind = await indicatorByCode(c.db, projectId, code);
+    if (!ind) continue;
+    const s = await readSeries(c, ind, f);
+    const cur: string | null = s.meta.asOf;
+    asOf = asOf && cur ? (asOf < cur ? asOf : cur) : (asOf ?? cur);
+    records += s.meta.nRecords;
+    prov += s.meta.nRecords * s.meta.provisionalShare;
+    series.push({ key: ind.code, label: labelOf(ind, c.locale), points: s.data.points.map((p) => ({ x: p.t, y: p.value })) });
+  }
+  return { asOf, provisionalShare: records ? prov / records : 0, series, minCount: await minCellSize(c.db, projectId) };
+}
+
+/** Accessible project for a site-level call that does not carry `projectId`. */
+export async function projectForSite(db: Executor, user: SessionUser, projectId: string | undefined, siteId?: string, source: SourceRelations = PRODUCTION_SOURCE): Promise<{ id: string; countryId: string }> {
+  if (projectId) {
+    const p = await requireProject(db, user, projectId, "data:read");
+    return { id: p.id, countryId: p.countryId };
+  }
+  const list = await rows<{ id: string; country_id: string }>(
+    db,
+    sql`SELECT p.id, p.country_id FROM projects p WHERE p.settings #> '{analytics,sitePages}' IS NOT NULL AND p.status = 'active'
+        ${siteId ? sql`AND EXISTS (SELECT 1 FROM ${rel(source.observations)} o WHERE o.project_id = p.id AND o.site_id = ${siteId}::uuid)` : sql``} ORDER BY p.created_at`,
+  );
+  for (const p of list) {
+    try {
+      await requireProject(db, user, p.id, "data:read");
+      return { id: p.id, countryId: p.country_id };
+    } catch {
+      /* not readable: try the next one */
+    }
+  }
+  throw new ServiceError("not_found", "No readable project is configured for this site");
+}
+
+// ------------------------------------------------------------------- survey
+
+export async function surveyForms(c: ContractContext, projectId: string) {
+  const list = await rows<{ form_key: string }>(
+    c.db,
+    sql`SELECT DISTINCT form_key FROM indicators WHERE project_id = ${projectId}::uuid AND status = 'active' AND kind = 'breakdown' AND form_key IS NOT NULL ORDER BY form_key`,
+  );
+  const names = await formNames(c.db, list.map((x) => x.form_key));
+  return list.map((x) => ({ formId: x.form_key, name: names.get(x.form_key) ?? x.form_key }));
+}
+
+async function formNames(db: Executor, keys: string[]): Promise<Map<string, string>> {
+  if (!keys.length) return new Map();
+  try {
+    const r = await rows<{ asset_uid: string; name: string }>(db, sql`SELECT asset_uid, name FROM forms WHERE asset_uid = ANY(${sql.raw(`ARRAY[${keys.map((k) => `'${k.replace(/'/g, "''")}'`).join(",")}]::text[]`)})`);
+    return new Map(r.map((x) => [x.asset_uid, x.name]));
+  } catch {
+    return new Map();
+  }
+}
+
+const YES = new Set(["yes", "oui", "1", "true", "y"]);
+
+export async function surveyQuestions(c: ContractContext, projectId: string, formId: string, f: ResolvedFilters) {
+  const inds = await rows<{ id: string }>(
+    c.db,
+    sql`SELECT id FROM indicators WHERE project_id = ${projectId}::uuid AND status = 'active' AND kind = 'breakdown' AND form_key = ${formId} ORDER BY COALESCE((display->>'sortOrder')::int, 100), code`,
+  );
+  const items = [];
+  for (const r of inds) {
+    const ind = (await findIndicator(c.db, r.id))!;
+    const d = ind.display as { questionType?: "single" | "multiple" | "yesno"; favourable?: "up" | "down" };
+    const b: { data: BreakdownResult; meta: ReturnType<typeof buildMeta> } = await readBreakdown(c, ind, f, choiceLabels(ind, c.locale));
+    const type = d.questionType ?? (ind.definition.kind === "breakdown" && ind.definition.multiple ? "multiple" : "single");
+    const yes = b.data.items.find((i) => YES.has(i.key.toLowerCase()));
+    items.push({
+      questionKey: ind.code,
+      label: ind.name,
+      type,
+      base: b.data.base ?? 0,
+      ...(type === "yesno" ? { yesShare: b.data.suppressed || !b.data.base ? null : roundTo(((yes?.count ?? 0) / b.data.base) * 100, 1) } : {}),
+      ...(type !== "yesno"
+        ? { choices: b.data.items.map((i) => ({ choiceKey: i.key, label: i.label, count: i.count, share: i.sharePct, ...(b.data.suppressed ? { suppressed: true } : {}) })) }
+        : {}),
+      ...(d.favourable ? { favourable: d.favourable } : {}),
+      suppressed: b.data.suppressed,
+      asOf: b.meta.asOf,
+      provisionalShare: b.meta.provisionalShare,
+    });
+  }
+  return items;
+}
+
+export async function surveySummary(c: ContractContext, projectId: string, formId: string, f: ResolvedFilters) {
+  const qs = await surveyQuestions(c, projectId, formId, f);
+  const names = await formNames(c.db, [formId]);
+  const min = await minCellSize(c.db, projectId);
+  return {
+    form: { name: names.get(formId) ?? formId },
+    respondentCount: qs.reduce((a, q) => Math.max(a, q.base), 0),
+    asOf: qs[0]?.asOf ?? null,
+    provisionalShare: qs[0]?.provisionalShare ?? 0,
+    minCount: min,
+  };
+}

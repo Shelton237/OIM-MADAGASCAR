@@ -1,0 +1,103 @@
+import { getDefaultCountryId, hitRateLimit, type Db } from "@mdp/db";
+import { clientIp, errorResponse, json } from "@mdp/db/http";
+import { randomUUID } from "node:crypto";
+import { verifyWebhookSecret } from "./connector";
+import { extractKoboUuid } from "./ingest";
+import { enqueueSubmission, type JobSender } from "./queue";
+
+/**
+ * KoBo REST Services receiver (R-KB-3a). It does the minimum before answering: rate limit, shared secret, size and shape
+ * checks, then it enqueues one pg-boss job and returns 202. Everything else happens in the worker. The whole path is
+ * bounded to ~2 s (R-KB-3): the enqueue is abandoned after ENQUEUE_TIMEOUT_MS and answered with 503 so that KoBo retries;
+ * the scheduled catch-up recovers anything that still slips through.
+ */
+
+export const MAX_BODY_BYTES = 2 * 1024 * 1024;
+export const ENQUEUE_TIMEOUT_MS = 1500;
+
+export interface WebhookOptions {
+  rateLimitMax: number;
+  rateLimitWindowSeconds: number;
+  badSecretMax: number;
+}
+export const DEFAULT_WEBHOOK_OPTIONS: WebhookOptions = {
+  rateLimitMax: Number(process.env.WEBHOOK_RATE_LIMIT_MAX ?? 600),
+  rateLimitWindowSeconds: Number(process.env.WEBHOOK_RATE_LIMIT_WINDOW_SECONDS ?? 60),
+  badSecretMax: 20,
+};
+
+function presentedSecret(req: Request): string | null {
+  const h = req.headers.get("x-mdp-webhook-secret");
+  if (h) return h.trim();
+  const auth = req.headers.get("authorization");
+  const m = auth ? /^(?:Bearer|Token)\s+(.+)$/i.exec(auth) : null;
+  return m?.[1]?.trim() ?? null;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("enqueue_timeout")), ms);
+    p.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); },
+    );
+  });
+}
+
+export async function handleWebhook(
+  req: Request,
+  deps: { db: Db; sender: () => Promise<JobSender>; options?: Partial<WebhookOptions> },
+): Promise<Response> {
+  const requestId = req.headers.get("x-request-id")?.slice(0, 64) || randomUUID();
+  const opts = { ...DEFAULT_WEBHOOK_OPTIONS, ...deps.options };
+  const respond = (body: unknown, status: number, headers?: Record<string, string>) => {
+    const res = json(body, { status, ...(headers ? { headers } : {}) });
+    res.headers.set("x-request-id", requestId);
+    return res;
+  };
+  const fail = (code: string, message: string, status: number, headers?: Record<string, string>) => respond({ error: { code, message } }, status, headers);
+  try {
+    if (req.method !== "POST") return fail("method_not_allowed", "POST only", 405, { allow: "POST" });
+    const ip = clientIp(req) ?? "unknown";
+
+    const rl = await hitRateLimit(deps.db, `kobo-webhook:${ip}`, opts.rateLimitMax, opts.rateLimitWindowSeconds);
+    if (!rl.allowed) return fail("rate_limited", "Too many requests", 429, { "retry-after": String(rl.retryAfterSeconds) });
+
+    const countryId = await getDefaultCountryId(deps.db);
+    if (!(await verifyWebhookSecret(deps.db, countryId, presentedSecret(req)))) {
+      const bad = await hitRateLimit(deps.db, `kobo-webhook-bad:${ip}`, opts.badSecretMax, opts.rateLimitWindowSeconds);
+      if (!bad.allowed) return fail("rate_limited", "Too many requests", 429, { "retry-after": String(bad.retryAfterSeconds) });
+      return fail("unauthenticated", "Invalid webhook secret", 401);
+    }
+
+    const declared = Number(req.headers.get("content-length") ?? 0);
+    if (declared > MAX_BODY_BYTES) return fail("payload_too_large", "Payload too large", 413);
+    const text = await req.text();
+    if (text.length > MAX_BODY_BYTES) return fail("payload_too_large", "Payload too large", 413);
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      return fail("bad_request", "Body must be valid JSON", 400);
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return fail("bad_request", "Body must be a JSON object", 400);
+    const koboUuid = extractKoboUuid(payload as Record<string, unknown>);
+    if (!koboUuid) return fail("validation_failed", "Submission has no valid _uuid", 422);
+
+    const assetUid = new URL(req.url).searchParams.get("asset");
+    let jobId: string | null;
+    try {
+      const sender = await withTimeout(deps.sender(), ENQUEUE_TIMEOUT_MS);
+      jobId = await withTimeout(
+        enqueueSubmission(sender, { countryId, payload: payload as Record<string, unknown>, assetUid: assetUid && /^[A-Za-z0-9_-]{1,64}$/.test(assetUid) ? assetUid : null, receivedAt: new Date().toISOString(), source: "webhook" }, koboUuid),
+        ENQUEUE_TIMEOUT_MS,
+      );
+    } catch {
+      return fail("unavailable", "Could not queue the submission, please retry", 503, { "retry-after": "30" });
+    }
+    // A null job id means an identical submission is already queued: still an acknowledgement.
+    return respond({ status: "accepted", duplicate: jobId === null }, 202);
+  } catch (err) {
+    return errorResponse(err, requestId);
+  }
+}

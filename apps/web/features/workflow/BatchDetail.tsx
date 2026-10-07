@@ -1,0 +1,105 @@
+"use client";
+
+import { useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useQuery } from "@tanstack/react-query";
+import { StateTag } from "@/features/shell/ui/StateTag";
+import { Button } from "@/features/shell/ui/Button";
+import { Banner } from "@/features/shell/ui/Tags";
+import { ErrorState, LoadingState } from "@/features/shell/ui/States";
+import { Tabs } from "@/features/shell/ui/Tabs";
+import { fetchDataset } from "./api";
+import { ActionBar } from "./ActionBar";
+import { CommentsPanel } from "./CommentsPanel";
+import { isConflict } from "./errors";
+import { HistoryPanel } from "./HistoryPanel";
+import { RecordsPanel } from "./RecordsPanel";
+
+type TabId = "exchanges" | "records" | "history";
+
+export const datasetKey = (id: string) => ["workflow", "dataset", id] as const;
+
+/** Detail of one batch: state, message, discussion, records, history and the actions the server allows. */
+export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRefresh: () => void }) {
+  const t = useTranslations("val");
+  const format = useFormatter();
+  const [tab, setTab] = useState<TabId>("exchanges");
+  const [conflict, setConflict] = useState(false);
+
+  const detail = useQuery({
+    queryKey: datasetKey(datasetId),
+    queryFn: ({ signal }) => fetchDataset(datasetId, signal),
+    // The detail refreshes by itself so a change made by someone else shows up (04-validation.md 5).
+    refetchInterval: 30_000,
+  });
+
+  if (detail.isPending) return <LoadingState rows={6} />;
+  if (detail.isError) {
+    return <ErrorState message={isConflict(detail.error) ? t("conflict") : t("errors.detail")} onRetry={() => detail.refetch()} />;
+  }
+  const d = detail.data;
+  const locked = d.state === "published" || d.state === "rejected";
+
+  return (
+    <article className="ui-card val-detail" aria-labelledby="val-detail-title">
+      <header className="val-detail-head">
+        <h2 id="val-detail-title">{d.code}</h2>
+        <StateTag state={d.state} />
+        <span className="small">{d.periodLabel}</span>
+      </header>
+
+      {conflict ? (
+        <Banner tone="warning">
+          <p role="alert">{t("conflict")}</p>
+          <Button
+            size="sm"
+            onClick={async () => {
+              setConflict(false);
+              await detail.refetch();
+              onRefresh();
+            }}
+          >
+            {t("conflictReload")}
+          </Button>
+        </Banner>
+      ) : null}
+
+      <dl className="val-kv">
+        <dt>{t("detail.project")}</dt>
+        <dd>{d.projectName}</dd>
+        <dt>{t("detail.submissions")}</dt>
+        <dd className="num">{format.number(d.submissionCount)}</dd>
+        <dt>{t("detail.state")}</dt>
+        <dd>
+          {d.note ?? t(`detail.stateNote.${d.state}`)}
+          {locked ? <span className="small"> {t("detail.locked")}</span> : null}
+        </dd>
+        {d.blockers.map((b) => (
+          <div key={b.code} className="val-kv-row">
+            <dt>{t("detail.blockers")}</dt>
+            <dd>{t("blocked.threads", { count: b.count })}</dd>
+          </div>
+        ))}
+        <dt>{t("detail.export")}</dt>
+        <dd>{d.exportable ? t("detail.exportable") : t("detail.notExportable")}</dd>
+      </dl>
+
+      <ActionBar dataset={d} onConflict={() => setConflict(true)} />
+
+      <Tabs
+        label={t("tabs.aria")}
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "exchanges", label: t("tab.exchanges") },
+          { id: "records", label: t("tab.records") },
+          { id: "history", label: t("tab.history") },
+        ]}
+      >
+        {tab === "exchanges" ? <CommentsPanel datasetId={d.id} projectId={d.projectId} /> : null}
+        {tab === "records" ? <RecordsPanel datasetId={d.id} projectId={d.projectId} /> : null}
+        {tab === "history" ? <HistoryPanel datasetId={d.id} /> : null}
+      </Tabs>
+    </article>
+  );
+}

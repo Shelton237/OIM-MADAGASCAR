@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS comments;
+DROP FUNCTION IF EXISTS comments_guard();

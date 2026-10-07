@@ -1,6 +1,12 @@
 import { createServer } from "node:http";
 import { PgBoss } from "pg-boss";
+import { createDb } from "@mdp/db";
 import { loadRootEnv } from "@mdp/db/env-file";
+import { registerAnalyticsJobs } from "@mdp/analytics/jobs";
+import { registerAnalyticsProviders } from "@mdp/analytics/providers";
+import { startIntegrationsWorker } from "@mdp/integrations";
+import { registerCoreJobs } from "../core";
+import { registerIngestionJobs } from "@mdp/ingestion";
 
 loadRootEnv();
 
@@ -19,6 +25,15 @@ const boss = new PgBoss({ connectionString: databaseUrl, application_name: "mdp-
 boss.on("error", (err: Error) => log("error", "pg-boss error", { err: err.message }));
 
 await boss.start();
+await registerCoreJobs(boss, createDb(databaseUrl, { max: 3 }), log);
+// KoBo ingestion: webhook jobs, scheduled catch-up, schema sync, reprocessing, partitions (backend-ingestion).
+await registerIngestionJobs(boss, createDb(databaseUrl, { max: 5 }), log);
+// Indicators, aggregates, thresholds and alerts (backend-analytics), then the data providers of reports and exports.
+const analyticsDb = createDb(databaseUrl, { max: 4 });
+await registerAnalyticsJobs(boss, analyticsDb, log);
+registerAnalyticsProviders(analyticsDb);
+// Reports, exports and DHIS2 (backend-integrations): the tables report_runs / export_jobs are the queues.
+const integrations = startIntegrationsWorker({ db: createDb(databaseUrl, { max: 3 }), log });
 log("info", "worker started");
 
 // Minimal liveness endpoint for container health checks.
@@ -33,6 +48,7 @@ async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
   log("info", "worker stopping", { signal });
+  await integrations.stop();
   await boss.stop({ graceful: true, timeout: 20_000 });
   process.exit(0);
 }

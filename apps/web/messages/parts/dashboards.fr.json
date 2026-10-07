@@ -1,0 +1,249 @@
+{
+  "dash": {
+    "title": "Tableau de bord",
+    "empty": {
+      "noProject": "Aucun projet ne vous est attribué. Contactez un administrateur."
+    }
+  },
+  "dsb": {
+    "frame": {
+      "menu": "Actions du widget « {title} »",
+      "copyLink": "Copier le lien",
+      "linkCopied": "Lien copié",
+      "showTable": "Afficher en tableau",
+      "showChart": "Afficher en graphique",
+      "localFilters": "Filtres locaux : {filters}"
+    },
+    "drill": {
+      "title": "Données sous-jacentes : {title}",
+      "error": "Impossible de charger les enregistrements.",
+      "empty": "Aucun enregistrement pour cette sélection.",
+      "individual": "Vue au niveau individuel : accès réservé et audité.",
+      "aggregated": "Données agrégées par jour. Aucune réponse individuelle n'est affichée.",
+      "tableLabel": "Enregistrements sous-jacents",
+      "count": "Lignes {from} à {to} sur {total}",
+      "previous": "Précédent",
+      "next": "Suivant"
+    },
+    "widget": {
+      "type": {
+        "keyFigure": "Chiffre clé",
+        "timeSeries": "Série temporelle",
+        "bar": "Barres",
+        "stackedBar": "Barres empilées",
+        "donut": "Secteurs / anneau",
+        "gauge": "Jauge",
+        "table": "Tableau de données",
+        "text": "Texte libre",
+        "map": "Carte"
+      },
+      "deltaUp": "En hausse de {value}",
+      "deltaDown": "En baisse de {value}",
+      "deltaFlat": "Stable",
+      "suppressed": "< {min}",
+      "suppressedLong": "Effectif insuffisant pour être affiché",
+      "base": "Base : {count}",
+      "gaugeRange": "{value} (échelle de {min} à {max})",
+      "sortBy": " : trier",
+      "mapPending": "La carte s'affiche ici dès que le module cartographique est disponible.",
+      "error": "Impossible de charger ce widget.",
+      "notConfigured": "Ce widget n'est pas encore configuré : choisissez un indicateur.",
+      "empty": "Aucune donnée pour cette sélection"
+    },
+    "filters": {
+      "key": {
+        "period": "période",
+        "adminUnitIds": "unité administrative",
+        "siteIds": "site",
+        "formId": "formulaire",
+        "fields": "champs",
+        "validatedOnly": "données validées"
+      },
+      "override": "Surcharger : {filter}",
+      "inherited": "Hérité du tableau de bord",
+      "period": "Période",
+      "periodPreset": "Plage",
+      "preset": {
+        "last7": "7 derniers jours",
+        "last30": "30 derniers jours",
+        "last90": "90 derniers jours",
+        "last365": "12 derniers mois",
+        "all": "Toute la période",
+        "custom": "Dates personnalisées"
+      },
+      "from": "Du",
+      "to": "Au",
+      "adminUnit": "Unité administrative",
+      "multiHelp": "Aucune sélection : tout. Ctrl ou Maj pour en choisir plusieurs.",
+      "site": "Point de suivi",
+      "form": "Formulaire",
+      "allForms": "Tous les formulaires",
+      "fields": "Champs du formulaire",
+      "fieldsNeedForm": "Choisissez d'abord un formulaire.",
+      "field": "Champ",
+      "operator": "Opérateur",
+      "op": {
+        "eq": "est égal à",
+        "neq": "est différent de",
+        "in": "est parmi"
+      },
+      "values": "Valeur",
+      "chooseValue": "Choisir une valeur",
+      "removeField": "Retirer le filtre de champ {n}",
+      "remove": "Retirer",
+      "addField": "Ajouter un filtre de champ",
+      "validatedOnly": "Données validées et publiées uniquement"
+    },
+    "editor": {
+      "title": "Configurer le widget",
+      "type": "Type de widget",
+      "widgetTitle": "Titre",
+      "titleHelp": "Laissez vide pour utiliser le nom de l'indicateur.",
+      "indicator": "Indicateur",
+      "indicatorRequired": "Choisissez un indicateur.",
+      "chooseIndicator": "Choisir un indicateur",
+      "groupBy": "Ventilation",
+      "step": "Pas de temps",
+      "stepOption": {
+        "day": "Jour",
+        "week": "Semaine",
+        "month": "Mois"
+      },
+      "groupField": "Champ de ventilation",
+      "groupFieldNeedsForm": "Choisissez un formulaire dans les filtres pour lister ses champs.",
+      "chooseField": "Choisir un champ",
+      "text": "Texte",
+      "textHelp": "Texte brut. Une ligne vide sépare les paragraphes.",
+      "gaugeMin": "Minimum de l'échelle",
+      "gaugeMax": "Maximum de l'échelle",
+      "favourable": "Sens favorable de la variation",
+      "favourableHelp": "Sans choix, la variation reste neutre.",
+      "favourableNone": "Neutre",
+      "favourableUp": "Une hausse est favorable",
+      "favourableDown": "Une baisse est favorable",
+      "mapLayer": "Couche thématique",
+      "mapLayerHelp": "Code de la couche transmis au module cartographique.",
+      "localFilters": "Filtres propres à ce widget",
+      "localFiltersHelp": "Un filtre surchargé remplace celui du tableau de bord pour ce widget seulement."
+    },
+    "group": {
+      "none": "Aucune",
+      "time": "Par période",
+      "site": "Par point de suivi",
+      "adminUnit": "Par unité administrative",
+      "field": "Par champ du formulaire"
+    },
+    "builder": {
+      "controls": "Mise en page de « {title} »",
+      "edit": "Modifier le widget « {title} »",
+      "editShort": "Modifier",
+      "moveEarlier": "Déplacer « {title} » vers le début",
+      "moveLater": "Déplacer « {title} » vers la fin",
+      "narrower": "Réduire la largeur de « {title} »",
+      "wider": "Élargir « {title} »",
+      "remove": "Retirer « {title} »",
+      "saved": "Tableau de bord enregistré",
+      "deleted": "Tableau de bord supprimé",
+      "restored": "Composition par défaut rétablie",
+      "saveError": "L'opération a échoué. Réessayez.",
+      "loadError": "Impossible de charger les tableaux de bord.",
+      "editing": "Modification : {name}",
+      "creating": "Nouveau tableau de bord",
+      "subtitle": "{visibility} · mis à jour le {date}",
+      "visibilityProject": "Partagé avec le projet",
+      "visibilityPrivate": "Privé",
+      "dashboard": "Tableau de bord",
+      "defaultTag": "par défaut",
+      "new": "Nouveau tableau de bord",
+      "name": "Nom",
+      "visibility": "Partage",
+      "visibilityHelp": "Un tableau partagé est visible par tous les utilisateurs du projet.",
+      "addType": "Ajouter un widget",
+      "addWidget": "Ajouter",
+      "globalFilters": "Filtres globaux du tableau de bord",
+      "globalFiltersHelp": "Ils s'appliquent à tous les widgets, sauf s'ils sont surchargés dans un widget.",
+      "save": "Enregistrer le tableau de bord",
+      "cancel": "Annuler les modifications",
+      "restoreDefault": "Rétablir la composition par défaut",
+      "delete": "Supprimer",
+      "filters": "Filtres de la vue (non enregistrés)",
+      "viewFiltersHelp": "Ces filtres ne modifient pas le tableau de bord enregistré.",
+      "noDashboards": "Aucun tableau de bord pour ce projet.",
+      "emptyDashboard": "Ce tableau de bord ne contient aucun widget.",
+      "deleteTitle": "Supprimer le tableau de bord",
+      "deleteBody": "Le tableau de bord « {name} » sera supprimé définitivement.",
+      "restoreTitle": "Rétablir la composition par défaut",
+      "restoreBody": "Les widgets et filtres de ce tableau de bord seront remplacés par la composition d'origine."
+    }
+  },
+  "fmp": {
+    "title": "Points de suivi des flux",
+    "subtitle": "{zone} · {count, plural, one {# point actif} other {# points actifs}} · {enumerators, plural, one {# enquêteur} other {# enquêteurs}}, {supervisors, plural, one {# superviseur} other {# superviseurs}}",
+    "selector": { "aria": "Point de suivi" },
+    "kpi": {
+      "title": "Indicateurs clés — {site}",
+      "dailyAvg": "Individus observés / jour",
+      "entries": "Total des entrées",
+      "exits": "Total des sorties",
+      "entriesShare": "Part des entrées"
+    },
+    "flow": { "title": "Flux au point d'entrée — {site}" },
+    "about": {
+      "title": "Présentation du point",
+      "form": "Formulaire",
+      "schedule": "Collecte",
+      "lastSubmission": "Dernière soumission",
+      "lastSubmissionAgo": "il y a {duration}",
+      "geocoding": "Géocodage",
+      "geocodingOk": "résolu",
+      "geocodingTodo": "{count, plural, one {# libellé à résoudre} other {# libellés à résoudre}}",
+      "resolve": "Ouvrir la correspondance géographique",
+      "seeOnMap": "Voir sur la carte"
+    },
+    "origin": { "title": "Origine des flux", "col": "Région d'origine" },
+    "destination": { "title": "Destination des flux", "col": "Destination" },
+    "table": { "count": "Entretiens", "share": "Part" },
+    "base": "Base : {count} entretiens",
+    "profile": {
+      "title": "Direction, profil, transport",
+      "transport": "Transport",
+      "directionAria": "Entrées {entries} %, sorties {exits} %",
+      "splitAria": "Femmes {female} %, hommes {male} %"
+    },
+    "empty": {
+      "noSite": "Aucun point de suivi n'est configuré pour ce projet.",
+      "configure": "Ouvrir l'administration",
+      "noData": "Aucune donnée pour ce point sur la période.",
+      "noInterviews": "Aucun entretien enregistré"
+    },
+    "lowSample": "Échantillon faible ({count} entretiens)",
+    "error": "Impossible de charger ce point de suivi."
+  },
+  "fms": {
+    "title": "Enquête individuelle",
+    "subtitle": "{form} · {count, plural, one {# répondant} other {# répondants}}",
+    "form": "Enquête",
+    "filter": { "aria": "Point de suivi", "all": "Tous les points" },
+    "card": {
+      "base": "Base : {count} répondants",
+      "count": "Répondants",
+      "share": "Part",
+      "choiceAria": "{label} : {count} répondants ({share} %)",
+      "multiple": "Plusieurs réponses possibles : le total peut dépasser 100 %",
+      "versionNote": "Question présente depuis la version {version}"
+    },
+    "yesno": {
+      "title": "Comportements et facteurs de risque",
+      "hint": "Part de répondants ayant répondu « oui »",
+      "aria": "{label} : oui {yes} %, non {no} %"
+    },
+    "suppressed": "Effectif insuffisant pour être affiché",
+    "lowSample": "Échantillon faible (n = {count})",
+    "empty": {
+      "noForm": "Aucune enquête n'est associée à ce projet.",
+      "configure": "Ouvrir l'administration",
+      "noResponses": "Aucune réponse pour cette sélection."
+    },
+    "error": "Impossible de charger les résultats de l'enquête."
+  }
+}

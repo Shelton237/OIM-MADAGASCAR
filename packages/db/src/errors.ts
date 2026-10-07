@@ -8,6 +8,7 @@ export type ErrorCode =
   | "forbidden"
   | "not_found"
   | "conflict"
+  | "invalid_transition"
   | "last_administrator"
   | "weak_password"
   | "rate_limited"
@@ -24,6 +25,7 @@ const STATUS: Record<ErrorCode, number> = {
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  invalid_transition: 409,
   last_administrator: 409,
   weak_password: 422,
   rate_limited: 429,

@@ -1,0 +1,97 @@
+import { sql } from "drizzle-orm";
+import type { PgBoss } from "pg-boss";
+import type { Db } from "@mdp/db";
+import { INGESTION_QUEUES, type CatchUpJob, type IngestionAlertJob, type IngestSubmissionJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
+import { dueCatchUps, runCatchUp } from "./catchup";
+import { getKoboClient } from "./connector";
+import { logIngestion, type AlertSink } from "./failures";
+import { discoverForms, syncFormSchema } from "./forms";
+import { ingestSubmission } from "./ingest";
+import { ensureQueues, SUBMISSION_RETRY_LIMIT } from "./queue";
+import { reprocessForm } from "./reprocess";
+import { forms } from "@mdp/db";
+import { and, eq, isNotNull } from "drizzle-orm";
+
+type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void;
+
+/** Alerts go to the notification queue; the e-mail worker (backend-core / devops) consumes `notifications.email`. */
+export function queueAlertSink(boss: PgBoss): AlertSink {
+  return async (alert: IngestionAlertJob) => {
+    await boss.send(INGESTION_QUEUES.notification, alert);
+  };
+}
+
+/** Months of partitions kept ahead of time. */
+const PARTITION_MONTHS_AHEAD = 3;
+
+export async function ensurePartitions(db: Db, from: Date = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  for (let i = -1; i <= PARTITION_MONTHS_AHEAD; i++) {
+    const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, 1));
+    try {
+      const r = await db.execute<{ p: string }>(sql`SELECT mdp_ensure_submission_partition(${d.toISOString().slice(0, 10)}::date) AS p`);
+      out.push(r.rows[0]!.p);
+    } catch {
+      // Rows already in the default partition for that month: the partition cannot be attached; the default keeps serving.
+    }
+  }
+  return out;
+}
+
+/** Registers every ingestion queue consumer and cron schedule on the worker's pg-boss instance. */
+export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Promise<void> {
+  await ensureQueues(boss);
+  const alert = queueAlertSink(boss);
+  const deps = { db, alert };
+
+  await boss.work<IngestSubmissionJob>(INGESTION_QUEUES.submission, { localConcurrency: 4 }, async (jobs) => {
+    for (const job of jobs) {
+      await ingestSubmission(deps, job.data, { retryCount: job.retryCount, finalAttempt: job.retryCount >= SUBMISSION_RETRY_LIMIT });
+    }
+  });
+
+  await boss.work<CatchUpJob>(INGESTION_QUEUES.catchUp, async (jobs) => {
+    for (const job of jobs) {
+      const r = await runCatchUp(deps, job.data);
+      log("info", "catch-up done", { forms: r.forms.length, skipped: r.skipped });
+    }
+  });
+
+  await boss.work(INGESTION_QUEUES.catchUpTick, async () => {
+    for (const countryId of await dueCatchUps(db)) {
+      await boss.send(INGESTION_QUEUES.catchUp, { countryId, mode: "incremental" } satisfies CatchUpJob, { singletonKey: `${countryId}:all:incremental` });
+    }
+  });
+
+  await boss.work<SchemaSyncJob>(INGESTION_QUEUES.schemaSync, async (jobs) => {
+    for (const { data } of jobs) {
+      const kobo = await getKoboClient(db, data.countryId);
+      if (!kobo) continue;
+      if (data.discover || !data.formId) await discoverForms(db, kobo, data.countryId);
+      const targets = data.formId
+        ? await db.select().from(forms).where(and(eq(forms.id, data.formId), eq(forms.countryId, data.countryId)))
+        : await db.select().from(forms).where(and(eq(forms.countryId, data.countryId), isNotNull(forms.projectId)));
+      for (const f of targets) {
+        try {
+          const r = await syncFormSchema(db, kobo, f);
+          await logIngestion(db, { countryId: data.countryId, formId: f.id, source: "schema_sync", result: "success", details: { versionNumber: r.versionNumber, created: r.created, changes: r.changes } });
+        } catch (err) {
+          await logIngestion(db, { countryId: data.countryId, formId: f.id, source: "schema_sync", result: "failure", error: (err as Error).message });
+        }
+      }
+    }
+  });
+
+  await boss.work<ReprocessJob>(INGESTION_QUEUES.reprocess, async (jobs) => {
+    for (const job of jobs) log("info", "reprocess done", { ...(await reprocessForm(db, job.data)) });
+  });
+
+  await boss.work(INGESTION_QUEUES.partitions, async () => {
+    log("info", "submission partitions ensured", { partitions: (await ensurePartitions(db)).length });
+  });
+
+  await boss.schedule(INGESTION_QUEUES.catchUpTick, "* * * * *");
+  await boss.schedule(INGESTION_QUEUES.partitions, "17 2 * * *");
+  await ensurePartitions(db);
+  log("info", "ingestion jobs registered");
+}

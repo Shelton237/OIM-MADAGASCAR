@@ -1,0 +1,346 @@
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import type { Db, RequestContext, SessionUser } from "@mdp/db";
+import { dashboardDraftSchema, createDashboardSchema } from "@mdp/shared";
+import { refreshProject } from "../src/compute";
+import {
+  contractIndicator,
+  contractQuerySchema,
+  filtersOf,
+  mapChoropleth,
+  mapDetail,
+  mapLayers,
+  mapSymbols,
+  mapTimeline,
+  parseFieldsParam,
+  projectForSite,
+  runQuery,
+  seriesBySite,
+  shareTable,
+  siteKpis,
+  siteMeta,
+  sitePagesConfig,
+  siteProfile,
+  siteSummary,
+  surveyForms,
+  surveyQuestions,
+  surveySummary,
+  type ContractContext,
+} from "../src/contract";
+import { createDashboard, deleteDashboard, getDashboard, listDashboards, replaceDashboard, resetDashboard } from "../src/dashboards";
+import { clearFactCache } from "../src/facts";
+import { contractContext, runExport, runRecords } from "../src/http";
+import { indicatorView, listIndicators, findIndicator, createIndicator, updateIndicator } from "../src/indicators";
+import { createAnalyticsProviders } from "../src/providers";
+import { addObservations, closeDb, describeDb, makeIndicator, makeUser, makeWorld, openDb, SRC, type ObsInput, type World } from "./helpers";
+
+describeDb("front-end contract (query, map, dashboards, sites, survey, providers)", () => {
+  let db: Db;
+  let w: World;
+  let analyst: SessionUser;
+  let manager: SessionUser;
+  let reviewer: SessionUser;
+  let c: ContractContext;
+  const TODAY = "2026-03-20";
+  const ctx = (u: SessionUser): RequestContext => ({ actor: u, ip: "203.0.113.7", requestId: "req-c" });
+  const q = (extra: Record<string, unknown> = {}) => contractQuerySchema.parse({ projectId: w.projectId, ...extra });
+  const f = (extra: Record<string, unknown> = {}) => filtersOf(q(extra), TODAY);
+  const ids: Record<string, string> = {};
+
+  beforeAll(async () => {
+    db = openDb();
+    w = await makeWorld(db);
+    analyst = await makeUser(db, w.countryId, [{ role: "country_analyst", projectId: w.projectId }]);
+    manager = await makeUser(db, w.countryId, [{ role: "project_manager", projectId: w.projectId }]);
+    reviewer = await makeUser(db, w.countryId, [{ role: "hq_reviewer", projectId: w.projectId }]);
+    c = { db, src: SRC, today: TODAY, countryId: w.countryId, user: analyst, locale: "fr" };
+
+    const eq = (field: string, value: string) => ({ op: "eq" as const, field, value });
+    ids.movements = await makeIndicator(db, w, "movements", { kind: "count" }, { formKey: "frm", unit: { fr: "mouvements", en: "movements" }, display: { kpi: true, mapLayer: true, theme: "Mobility", direction: "higher_is_worse" } });
+    ids.entries = await makeIndicator(db, w, "entries", { kind: "count", filter: eq("dir", "in") });
+    ids.exits = await makeIndicator(db, w, "exits", { kind: "count", filter: eq("dir", "out") });
+    ids.share = await makeIndicator(db, w, "entries_share", { kind: "ratio", numerator: { kind: "count", filter: eq("dir", "in") }, denominator: { kind: "count" }, scale: 100 }, { formKey: "frm", display: { mapLayer: true, theme: "Mobility", decimals: 1 } });
+    ids.origin = await makeIndicator(db, w, "origin", { kind: "breakdown", field: "origin" });
+    ids.destination = await makeIndicator(db, w, "destination", { kind: "breakdown", field: "dest" });
+    ids.transport = await makeIndicator(db, w, "transport", { kind: "breakdown", field: "transport" });
+    ids.f30 = await makeIndicator(db, w, "female_u30", { kind: "count", filter: { op: "and", conditions: [eq("sex", "f"), { op: "lt", field: "age", value: 30 }] } });
+    ids.m30 = await makeIndicator(db, w, "male_u30", { kind: "count", filter: { op: "and", conditions: [eq("sex", "m"), { op: "lt", field: "age", value: 30 }] } });
+    ids.aware = await makeIndicator(
+      db,
+      w,
+      "aware",
+      { kind: "breakdown", field: "aware" },
+      { formKey: "survey", display: { questionType: "yesno", favourable: "up", sortOrder: 1 } },
+    );
+    ids.source = await makeIndicator(db, w, "info_source", { kind: "breakdown", field: "source", multiple: true }, { formKey: "survey", display: { sortOrder: 2, choiceLabels: { radio: { fr: "Radio", en: "Radio" } } } });
+
+    await db.execute(sql`UPDATE projects SET settings = ${JSON.stringify({
+      analytics: {
+        sitePages: {
+          entries: "entries",
+          exits: "exits",
+          origin: "origin",
+          destination: "destination",
+          transport: "transport",
+          silentAfterHours: 24,
+          ageBands: [{ key: "u30", label: { fr: "Moins de 30 ans", en: "Under 30" }, female: "female_u30", male: "male_u30" }],
+        },
+      },
+    })}::jsonb WHERE id = ${w.projectId}::uuid`);
+
+    const list: ObsInput[] = [];
+    const mv = (day: string, district: string, site: string, dir: string, n: number, extra: Record<string, unknown> = {}) => {
+      for (let k = 0; k < n; k++) list.push({ day, district, site, state: day < "2026-03-05" ? "validated" : "provisional", data: { dir, sex: k % 2 ? "m" : "f", age: 20 + k, origin: k % 2 ? "Toamasina" : "Antananarivo", dest: "Mahajanga", transport: k % 2 ? "bus" : "air", ...extra } });
+    };
+    mv("2026-03-02", w.districts.a1, w.sites.s1, "in", 4);
+    mv("2026-03-03", w.districts.a1, w.sites.s1, "in", 2);
+    mv("2026-03-03", w.districts.a1, w.sites.s1, "out", 4);
+    mv("2026-03-10", w.districts.a1, w.sites.s2, "in", 3);
+    mv("2026-03-10", w.districts.b1, w.sites.s3, "out", 2);
+    // Survey form records at site 1.
+    for (let k = 0; k < 8; k++) list.push({ day: "2026-03-11", district: w.districts.a1, site: w.sites.s1, form: "survey", state: "provisional", data: { aware: k < 6 ? "yes" : "no", source: k % 2 ? "radio tv" : "radio" } });
+    for (let k = 0; k < 2; k++) list.push({ day: "2026-03-11", district: w.districts.b1, site: w.sites.s3, form: "survey", state: "provisional", data: { aware: "yes", source: "tv" } });
+    await addObservations(db, w, list);
+    await refreshProject(db, w.projectId, { src: SRC });
+    clearFactCache();
+  });
+  afterAll(async () => {
+    await closeDb(db);
+  });
+
+  const ind = async (code: string) => (await findIndicator(db, ids[code] as string))!;
+
+  it("lists indicators with contract fields: kind count|rate, resolved label and unit, dimensions", async () => {
+    const list = (await listIndicators(db, analyst, w.projectId)).map((v) => contractIndicator(v, "en"));
+    const mv = list.find((i) => i.code === "movements")!;
+    expect(mv).toMatchObject({ kind: "count", name: "movements", label: "movements", unit: "movements", dimensions: ["none", "time", "site", "adminUnit"] });
+    expect(list.find((i) => i.code === "entries_share")?.kind).toBe("rate");
+    expect(list.find((i) => i.code === "origin")?.dimensions).toEqual(["none", "field", "time"]);
+    expect(contractIndicator(indicatorView(await ind("movements")), "fr").unit).toBe("mouvements");
+  });
+
+  it("answers /query for every grouping with as-of, provisional share and small-cell floor", async () => {
+    const movements = await ind("movements");
+    const total = await runQuery(c, movements, f({ from: "2026-03-01", to: "2026-03-10" }), "none");
+    expect(total.value).toBe(15);
+    expect(total.previousValue).toBe(0);
+    expect(total.asOf).not.toBeNull();
+    expect(total.provisionalShare).toBeCloseTo(5 / 15, 5);
+    expect(total.minCount).toBe(5);
+    const time = await runQuery(c, movements, f({ step: "day", from: "2026-03-02", to: "2026-03-04" }), "time");
+    expect(time.series?.[0]?.points.map((p) => [p.x, p.y])).toEqual([["2026-03-02", 4], ["2026-03-03", 6], ["2026-03-04", 0]]);
+    const bySite = await runQuery(c, movements, f(), "site");
+    const pts = bySite.series?.[0]?.points ?? [];
+    expect(pts[0]).toMatchObject({ label: "Site 1", y: 10 });
+    expect(pts.slice(1).map((p) => [p.y, p.suppressed])).toEqual([[null, true], [null, true]]);
+    const byUnit = await runQuery(c, movements, f(), "adminUnit", "district");
+    expect(byUnit.rows?.[0]).toMatchObject({ label: "District A1", value: 13 });
+    expect(byUnit.rows?.find((r) => r.key === w.districts.b1)).toMatchObject({ value: null });
+    const scoped = await runQuery(c, movements, f({ adminUnitIds: w.districts.a1 }), "none");
+    expect(scoped.value).toBe(13);
+    const twoUnits = await runQuery(c, movements, f({ adminUnitIds: `${w.districts.a1},${w.districts.b1}` }), "none");
+    expect(twoUnits.value).toBe(15);
+    const validated = await runQuery(c, movements, f({ validatedOnly: "true" }), "none");
+    expect(validated.value).toBe(10);
+    const rate = await runQuery(c, await ind("share"), f(), "none");
+    expect(rate.value).toBeCloseTo((9 / 15) * 100, 1);
+    const cats = await runQuery(c, await ind("origin"), f(), "field");
+    expect(cats.base).toBe(15);
+    expect(cats.series?.[0]?.points.map((p) => p.x).sort()).toEqual(["Antananarivo", "Toamasina"]);
+    const stacked = await runQuery(c, await ind("transport"), f(), "time");
+    expect(stacked.series?.map((s) => s.key).sort()).toEqual(["air", "bus"]);
+    await expect(runQuery(c, movements, f(), "field")).rejects.toThrow();
+  });
+
+  it("filters on form fields in the dashboard format", async () => {
+    const node = parseFieldsParam(JSON.stringify([{ field: "sex", op: "eq", values: ["f"] }, { field: "dir", op: "in", values: ["in"] }]));
+    expect(node).toMatchObject({ op: "and" });
+    const r = await runQuery(c, await ind("movements"), f({ fields: JSON.stringify([{ field: "dir", op: "eq", values: ["out"] }]) }), "none");
+    expect(r.value).toBe(6);
+    expect(r.source).toBe("observations");
+    expect(parseFieldsParam(JSON.stringify({ op: "exists", field: "sex" }))).toEqual({ op: "exists", field: "sex" });
+    expect(() => parseFieldsParam("not json")).toThrow();
+  });
+
+  it("builds the map contract: layers, timeline, choropleth by unit code, symbols, side panels", async () => {
+    const layers = await mapLayers(await listIndicators(db, analyst, w.projectId), "fr");
+    expect(layers).toHaveLength(1);
+    expect(layers[0]).toMatchObject({ id: "Mobility" });
+    expect((layers[0]!.indicators as { kind: string }[]).map((i) => i.kind).sort()).toEqual(["count", "rate"]);
+
+    const movements = await ind("movements");
+    const tl = await mapTimeline(c, movements, f());
+    expect(tl).toMatchObject({ start: "2026-03-02", end: "2026-03-10", steps: ["day", "week", "month"] });
+    expect(tl.valueByPeriod.find((p) => p.date === "2026-03-03")?.value).toBe(6);
+
+    const ch = await mapChoropleth(c, movements, f(), "2026-03-03", "week", "district");
+    expect(ch.day).toBe("2026-03-02");
+    const a1 = ch.items.find((i) => i.unitId === w.districts.a1)!;
+    expect(a1).toMatchObject({ unitCode: "DISTRICT A1", value: 10, thresholdBreached: false, state: "validated" });
+    expect(ch.classification.breaks).toEqual(ch.legend.breaks);
+    expect(ch.asOf).not.toBeNull();
+
+    const sy = await mapSymbols(c, movements, f(), "2026-03-02", "month");
+    expect(sy.items.map((s) => [s.name, s.value, s.unitCode])).toEqual([["Site 1", 10, "DISTRICT A1"], ["Site 2", 3, "DISTRICT A1"], ["Site 3", 2, "DISTRICT B1"]]);
+
+    const unit = await mapDetail(c, movements, { kind: "unit", code: "DISTRICT A1", level: "district" }, f(), "2026-03-02", "month");
+    expect(unit).toMatchObject({ kind: "unit", name: "District A1", level: "district", value: 13, recordCount: 13, minCount: 5, suppressed: false });
+    expect(unit.indicator).toMatchObject({ id: movements.id, kind: "count", unit: "mouvements" });
+    expect(unit.trend.length).toBeGreaterThan(0);
+    expect(unit.stateBreakdown).toMatchObject({ validated: 10, provisional: 3 });
+    const site = await mapDetail(c, movements, { kind: "site", id: w.sites.s3 }, f(), "2026-03-10", "day");
+    expect(site.suppressed).toBe(true);
+    expect(site.siteHref).toBe(`/fmp?site=${w.sites.s3}`);
+    await expect(mapDetail(c, movements, { kind: "unit", code: "NOPE" }, f(), "2026-03-02", "day")).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("serves the monitoring point screens from project configuration", async () => {
+    const cfg = await sitePagesConfig(db, w.projectId);
+    expect(cfg?.entries).toBe("entries");
+    const kpis = await siteKpis(c, w.projectId, w.sites.s1, f());
+    expect(kpis).toMatchObject({ entriesTotal: 6, exitsTotal: 4, entriesShare: 60, minCount: 5 });
+    expect(kpis.dailyAverageObserved).toBe(5);
+    const small = await siteKpis(c, w.projectId, w.sites.s3, f());
+    expect(small.entriesTotal).toBeNull();
+    const origins = await shareTable(c, w.projectId, w.sites.s1, cfg?.origin, f());
+    expect(origins.base).toBe(10);
+    expect(origins.rows.map((r) => r.share).reduce((a: number, b) => a + (b ?? 0), 0)).toBe(100);
+    const profile = await siteProfile(c, w.projectId, w.sites.s1, f());
+    expect(profile.directionShare).toEqual({ entries: 60, exits: 40 });
+    expect(profile.femaleShareByAgeBand[0]).toMatchObject({ key: "u30", label: "Moins de 30 ans", base: 10 });
+    expect(profile.transportModes.length).toBe(2);
+    const meta = await siteMeta(c, w.projectId, w.sites.s1);
+    expect(meta.forms.map((x) => x.name).sort()).toEqual(["frm", "survey"]);
+    expect(meta.silentAfterHours).toBe(24);
+    expect(await siteSummary(c, w.projectId)).toMatchObject({ activeSites: 3 });
+    const series = await seriesBySite(c, ["entries", "exits"], w.projectId, f({ siteIds: w.sites.s1, from: "2026-03-02", to: "2026-03-03" }));
+    expect(series.series.map((s) => s.key)).toEqual(["entries", "exits"]);
+    expect(series.series[0]?.points).toEqual([{ x: "2026-03-02", y: 4 }, { x: "2026-03-03", y: 2 }]);
+    expect((await projectForSite(db, analyst, undefined, w.sites.s1, SRC)).id).toBe(w.projectId);
+    await expect(projectForSite(db, await makeUser(db, w.countryId, []), undefined, w.sites.s1, SRC)).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("serves the health survey screen: forms, questions on their own base, yes share", async () => {
+    const forms = await surveyForms(c, w.projectId);
+    expect(forms).toEqual([{ formId: "survey", name: "survey" }]);
+    const qs = await surveyQuestions(c, w.projectId, "survey", f());
+    expect(qs.map((x) => [x.questionKey, x.type, x.base])).toEqual([["aware", "yesno", 10], ["info_source", "multiple", 10]]);
+    expect(qs[0]).toMatchObject({ yesShare: 80, favourable: "up" });
+    const src = qs[1]!;
+    expect(src.choices?.find((x) => x.choiceKey === "radio")).toMatchObject({ label: "Radio", count: 8 });
+    const bySite = await surveyQuestions(c, w.projectId, "survey", f({ siteIds: w.sites.s3 }));
+    expect(bySite[0]?.suppressed).toBe(true);
+    const sum = await surveySummary(c, w.projectId, "survey", f());
+    expect(sum).toMatchObject({ respondentCount: 10, minCount: 5 });
+  });
+
+  it("restricts records to permitted roles, audits record access and aggregates, exports CSV and XLSX", async () => {
+    const agg = await runRecords(db, ctx(manager), q({ indicatorId: "movements", limit: 50 }), SRC);
+    expect(agg).toMatchObject({ individualLevel: false, minCount: 5 });
+    expect(agg.total).toBeGreaterThan(0);
+    await expect(runRecords(db, ctx(manager), q({ indicatorId: "movements", individual: "true" }), SRC)).rejects.toMatchObject({ code: "forbidden" });
+    const rec = await runRecords(db, ctx(analyst), q({ indicatorId: "movements", individual: "true", limit: 5 }), SRC);
+    expect(rec.individualLevel).toBe(true);
+    expect(rec.rows).toHaveLength(5);
+    const [ev] = (await db.execute(sql`SELECT action, actor_id FROM audit_events WHERE action = 'analytics.drilldown_records' AND project_id = ${w.projectId}::uuid`)).rows as { action: string; actor_id: string }[];
+    expect(ev?.actor_id).toBe(analyst.id);
+
+    await expect(runExport(db, ctx(reviewer), q({ indicatorId: "movements" }), SRC)).rejects.toMatchObject({ code: "forbidden" });
+    const csv = await runExport(db, ctx(analyst), q({ indicatorId: "movements", format: "csv", groupBy: "time" }), SRC);
+    expect(csv.contentType).toContain("text/csv");
+    expect(String(csv.body)).toContain("# Data as of");
+    expect(String(csv.body)).toContain("2026-03-03");
+    const xlsx = await runExport(db, ctx(analyst), q({ indicatorId: "movements", format: "xlsx", content: "aggregate" }), SRC);
+    expect(xlsx.filename.endsWith(".xlsx")).toBe(true);
+    expect(Buffer.isBuffer(xlsx.body) && xlsx.body.subarray(0, 2).toString()).toBe("PK");
+    const audited = (await db.execute(sql`SELECT count(*)::int AS n FROM audit_events WHERE action = 'analytics.export' AND project_id = ${w.projectId}::uuid`)).rows[0] as { n: number };
+    expect(audited.n).toBe(2);
+  });
+
+  it("manages dashboards: default per project, visibility, replace, reset, delete rules", async () => {
+    const list = await listDashboards(db, analyst, w.projectId);
+    expect(list).toHaveLength(1);
+    const def = list[0]!;
+    expect(def).toMatchObject({ isDefault: true, visibility: "project", ownerId: null });
+    const full = await getDashboard(db, analyst, def.id);
+    expect(full.widgets.map((x) => x.type)).toEqual(["keyFigure", "map", "timeSeries"]);
+    expect(full.widgets[1]?.options.mapLayer).toBe("movements");
+    expect(full.filters).toEqual({ period: { kind: "preset", preset: "last30" } });
+
+    const draft = dashboardDraftSchema.parse({
+      name: "Mine",
+      visibility: "private",
+      widgets: [{ type: "keyFigure", title: "Total", layout: { w: 3, h: 1 }, indicatorId: "movements", filters: { validatedOnly: true } }],
+    });
+    const mine = await createDashboard(db, ctx(analyst), createDashboardSchema.parse({ ...draft, projectId: w.projectId }));
+    expect(mine).toMatchObject({ visibility: "private", ownerId: analyst.id, isDefault: false });
+    expect(mine.widgets[0]).toMatchObject({ indicatorId: ids.movements, filters: { validatedOnly: true } });
+    expect((await listDashboards(db, reviewer, w.projectId)).map((d) => d.name)).toEqual(["Default"]);
+    expect((await listDashboards(db, manager, w.projectId)).map((d) => d.name).sort()).toEqual(["Default", "Mine"]);
+    await expect(getDashboard(db, reviewer, mine.id)).rejects.toMatchObject({ code: "not_found" });
+
+    const shared = await replaceDashboard(db, ctx(analyst), mine.id, dashboardDraftSchema.parse({ ...draft, visibility: "project", widgets: [...draft.widgets, { type: "text", title: "Note", layout: { w: 12, h: 1 }, options: { text: "hello" } }] }));
+    expect(shared.visibility).toBe("project");
+    expect(shared.widgets).toHaveLength(2);
+    expect((await getDashboard(db, reviewer, mine.id)).name).toBe("Mine");
+    await expect(replaceDashboard(db, ctx(reviewer), mine.id, draft)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(replaceDashboard(db, ctx(analyst), mine.id, dashboardDraftSchema.parse({ ...draft, widgets: [{ type: "keyFigure", title: "x", layout: { w: 3, h: 1 }, indicatorId: "unknown_code" }] }))).rejects.toMatchObject({ code: "validation_failed" });
+
+    await replaceDashboard(db, ctx(manager), def.id, dashboardDraftSchema.parse({ name: "Default", visibility: "project", widgets: [] }));
+    expect((await getDashboard(db, analyst, def.id)).widgets).toHaveLength(0);
+    const restored = await resetDashboard(db, ctx(manager), def.id);
+    expect(restored.widgets.map((x) => x.type)).toEqual(["keyFigure", "map", "timeSeries"]);
+    await expect(resetDashboard(db, ctx(manager), mine.id)).rejects.toMatchObject({ code: "conflict" });
+    await expect(deleteDashboard(db, ctx(manager), def.id)).rejects.toMatchObject({ code: "conflict" });
+    await deleteDashboard(db, ctx(analyst), mine.id);
+    const actions = (await db.execute(sql`SELECT action FROM audit_events WHERE entity_type = 'dashboard' AND project_id = ${w.projectId}::uuid ORDER BY id`)).rows.map((r) => (r as { action: string }).action);
+    expect(actions).toEqual(["dashboard.create", "dashboard.update", "dashboard.update", "dashboard.update", "dashboard.delete"]);
+  });
+
+  it("changing an indicator definition increments its version and queues a rebuild, audited", async () => {
+    const base = {
+      projectId: w.projectId,
+      code: "extra",
+      name: { fr: "Extra" },
+      formKey: null,
+      definition: { kind: "count" as const },
+      classification: { method: "quantile" as const, classes: 6 },
+      display: { decimals: 0, kpi: false, sortOrder: 100, direction: "neutral" as const, mapLayer: false },
+      drilldownFields: [],
+    };
+    const created = await createIndicator(db, ctx(manager), base);
+    expect(created.rebuildPending).toBe(true);
+    await refreshProject(db, w.projectId, { src: SRC });
+    expect((await findIndicator(db, created.id))!.rebuild_pending).toBe(false);
+    const upd = await updateIndicator(db, ctx(manager), created.id, { definition: { kind: "sum", field: "age" } });
+    expect(upd).toMatchObject({ version: 2, rebuildPending: true, kind: "sum" });
+    const plain = await updateIndicator(db, ctx(manager), created.id, { name: { fr: "Extra bis" } });
+    expect(plain.version).toBe(2);
+    await expect(createIndicator(db, ctx(analyst), { ...base, code: "nope" })).rejects.toMatchObject({ code: "forbidden" });
+    const actions = (await db.execute(sql`SELECT action FROM audit_events WHERE entity_id = ${created.id} ORDER BY id`)).rows.map((r) => (r as { action: string }).action);
+    expect(actions).toEqual(["indicator.create", "indicator.update", "indicator.update"]);
+  });
+
+  it("feeds reports and exports with aggregates only, honouring states and the data cut-off", async () => {
+    const { indicators, batches } = createAnalyticsProviders(db, SRC);
+    const period = { start: "2026-03-01", end: "2026-03-31", label: "March", type: "monthly" as const };
+    const all = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published", "provisional", "ingested", "under_review"] });
+    const national = all.values.find((v) => v.geographyCode === "*")!;
+    expect(national).toMatchObject({ value: 15, dataState: "provisional" });
+    expect(all.values.find((v) => v.geographyCode === "DISTRICT A1")?.value).toBe(13);
+    const validated = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published"] });
+    expect(validated.values.find((v) => v.geographyCode === "*")).toMatchObject({ value: 10, dataState: "validated" });
+    expect(validated.dataAsOf).toBe(all.dataAsOf);
+    expect(new Date(all.dataAsOf).getTime()).toBeLessThanOrEqual(Date.now());
+    const one = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], geographyCodes: ["DISTRICT B1"], states: ["validated", "published", "provisional"] });
+    expect(one.values.map((v) => v.geographyCode)).toEqual(["DISTRICT B1"]);
+    const rows = await batches.getRows({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published"] });
+    expect(rows.every((r) => r.dataState === "validated" || r.dataState === "published")).toBe(true);
+    expect(rows.map((r) => r.unitCode)).toEqual(["DISTRICT A1"]);
+    expect(await batches.getProjectExportableStates?.(w.projectId)).toEqual(["validated", "published"]);
+  });
+
+  it("builds a contract context only for readable projects", async () => {
+    await expect(contractContext(db, await makeUser(db, w.countryId, []), w.projectId, {})).rejects.toMatchObject({ code: "not_found" });
+  });
+});

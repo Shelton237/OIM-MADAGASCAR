@@ -1,0 +1,37 @@
+import { json, parseQuery, route } from "@mdp/db/http";
+import { requireProject } from "@mdp/db";
+import { z } from "zod";
+import { authed, idParam, requireAdminAction } from "../_lib";
+
+export const dynamic = "force-dynamic";
+import { listTemplates, uploadTemplate } from "@mdp/integrations";
+import { ServiceError } from "@mdp/db";
+
+
+const MAX = 10 * 1024 * 1024;
+
+/** Active templates for the project's users; administrators see all versions, including inactive ones. */
+export const GET = route(async (args) => {
+  const { user, ctx } = await authed(args);
+  const q = parseQuery(args.req, z.object({ projectId: idParam.optional(), includeInactive: z.enum(["true", "false"]).optional() }));
+  if (q.projectId) await requireProject(args.db, user, q.projectId, "report:draft");
+  else requireAdminAction(user, "settings:manage");
+  const all = q.projectId ? await listTemplates(args.db, user.countryId, { activeOnly: true }) : await listTemplates(args.db, user.countryId, { activeOnly: q.includeInactive !== "true" });
+  void ctx;
+  return json({ items: all });
+});
+
+/** multipart/form-data: file (docx or xlsx), name (optional, defaults to the file name). Administrator only. */
+export const POST = route(async (args) => {
+  const { user, ctx } = await authed(args);
+  requireAdminAction(user, "settings:manage");
+  const declared = Number(args.req.headers.get("content-length") ?? 0);
+  if (declared > MAX + 1024 * 64) throw new ServiceError("validation_failed", "File too large");
+  const form = await args.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) throw new ServiceError("validation_failed", "Field \"file\" is required");
+  if (file.size > MAX) throw new ServiceError("validation_failed", "File too large");
+  const name = z.string().trim().min(1).max(200).parse(form.get("name") || file.name.replace(/\.[^.]+$/, ""));
+  const created = await uploadTemplate(args.db, ctx, { name, fileName: file.name, content: Buffer.from(await file.arrayBuffer()) });
+  return json(created, { status: 201 });
+});

@@ -1,0 +1,519 @@
+"use client";
+
+import type * as GeoJSON from "geojson";
+import "./map.css";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { NextIntlClientProvider, useFormatter, useLocale, useMessages, useTimeZone, useTranslations } from "next-intl";
+import { useQuery } from "@tanstack/react-query";
+import { Banner } from "@/features/shell/ui/Tags";
+import { ErrorState, LoadingState } from "@/features/shell/ui/States";
+import { createHttpMapDataSource } from "./api/http";
+import { ADMIN_LEVELS, type AdminLevel, type Classification, type MapDataSource, type GeoProvider, type Selection, type TimeStep } from "./api/types";
+import { DetailPanel, type NationalSummary } from "./components/DetailPanel";
+import type { AlertBadge, MapCanvasHandle, MapCanvasProps } from "./components/MapCanvas";
+import { MapLegend } from "./components/MapLegend";
+import { MapTable } from "./components/MapTable";
+import { TimeSlider } from "./components/TimeSlider";
+import { createDefaultGeoProvider } from "./geo/providers";
+import { useFullscreen, useMapTheme, usePrefersReducedMotion } from "./hooks";
+import { classIndex } from "./lib/classify";
+import { canvasToBlob, composeExportCanvas, downloadBlob, exportFileName } from "./lib/export";
+import { formatPercent, formatValue, provisionalShareOf } from "./lib/format";
+import type { MapKeyAction } from "./lib/keynav";
+import { cycleFocus } from "./lib/keynav";
+import { prepareChoropleth, prepareSymbols, resolveClassification } from "./lib/prepare";
+import type { TableRow } from "./lib/table";
+import { buildPeriods, nextPlayIndex, periodIndexFor, periodLabel, playbackInterval, type Speed } from "./lib/timeline";
+import { MAP_MESSAGES } from "./messages";
+
+const DynamicCanvas = dynamic(() => import("./components/MapCanvas"), {
+  ssr: false,
+  loading: () => <LoadingState rows={6} />,
+}) as ComponentType<MapCanvasProps>;
+
+export interface MapPanelProps {
+  /** Country label for titles (business value; defaults to Madagascar). */
+  country?: string;
+  /** Project whose layers are offered (the server still enforces permissions). */
+  projectId?: string;
+  /** Replaceable data source (tests, mocks); defaults to the analytics HTTP API. */
+  dataSource?: MapDataSource;
+  /** Replaceable boundary provider; defaults to the demonstration GeoJSON or PMTiles (NEXT_PUBLIC_MAP_PMTILES_URL). */
+  geoProvider?: GeoProvider;
+  /** Rendering component of the map itself; replaced by a stub in unit tests (no WebGL in jsdom). */
+  canvas?: ComponentType<MapCanvasProps>;
+  /** Content shown under the detail panel in the side column (for example the data quality card). */
+  aside?: ReactNode;
+  /** Set to false when the page already shows the provisional data banner. */
+  showProvisionalBanner?: boolean;
+  initialLayerId?: string;
+}
+
+/** Entry point of the map feature: wraps the content with the feature's messages (namespace "map"). */
+export function MapPanel(props: MapPanelProps) {
+  const locale = useLocale() as "fr" | "en";
+  const parent = useMessages();
+  const timeZone = useTimeZone();
+  const messages = useMemo(() => ({ ...parent, ...MAP_MESSAGES[locale === "en" ? "en" : "fr"] }), [parent, locale]);
+  return (
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone={timeZone}>
+      <MapPanelContent {...props} />
+    </NextIntlClientProvider>
+  );
+}
+
+const DEFAULT_COUNTRY = "Madagascar";
+
+function MapPanelContent({
+  country = DEFAULT_COUNTRY,
+  projectId,
+  dataSource,
+  geoProvider,
+  canvas,
+  aside,
+  showProvisionalBanner = true,
+  initialLayerId,
+}: MapPanelProps) {
+  const t = useTranslations("map");
+  const locale = useLocale();
+  const f = useFormatter();
+  const id = useId();
+  const source = useMemo(() => dataSource ?? createHttpMapDataSource({ projectId }), [dataSource, projectId]);
+  const geo = useMemo(() => geoProvider ?? createDefaultGeoProvider(), [geoProvider]);
+  const Canvas = canvas ?? DynamicCanvas;
+
+  const theme = useMapTheme();
+  const reducedMotion = usePrefersReducedMotion();
+  const cardRef = useRef<HTMLElement>(null);
+  const handleRef = useRef<MapCanvasHandle | null>(null);
+  const fullscreen = useFullscreen(cardRef);
+
+  const [layerId, setLayerId] = useState<string | undefined>(initialLayerId);
+  const [indicatorId, setIndicatorId] = useState<string | undefined>();
+  const [level, setLevel] = useState<AdminLevel>("district");
+  const [step, setStep] = useState<TimeStep>("day");
+  const [index, setIndex] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<Speed>(1);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [focusCode, setFocusCode] = useState<string | null>(null);
+  const [validatedOnly, setValidatedOnly] = useState(false);
+  const [userClassification, setUserClassification] = useState<Classification | null>(null);
+  const [view, setView] = useState<"map" | "table">("map");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const [mapError, setMapError] = useState(false);
+
+  const layersQ = useQuery({ queryKey: ["map", "layers", projectId], queryFn: ({ signal }) => source.getLayers(signal), });
+  const layers = layersQ.data;
+  const layer = layers?.find((l) => l.id === layerId) ?? layers?.[0];
+  const indicator = layer?.indicators.find((i) => i.id === indicatorId) ?? layer?.indicators[0];
+
+  const geoMetaQ = useQuery({ queryKey: ["map", "geo-meta"], queryFn: () => geo.getMeta(), staleTime: Infinity });
+  const geoMeta = geoMetaQ.data ?? null;
+  const availableLevels = useMemo(
+    () => ADMIN_LEVELS.filter((l) => (geoMeta ? geoMeta.levels.includes(l) : l === "district") && (indicator?.levels ? indicator.levels.includes(l) : true)),
+    [geoMeta, indicator],
+  );
+  const activeLevel: AdminLevel = availableLevels.includes(level) ? level : (availableLevels[0] ?? "district");
+
+  const geoSourceQ = useQuery({ queryKey: ["map", "geo-source", activeLevel], queryFn: () => geo.getSource(activeLevel), staleTime: Infinity });
+  const unitsQ = useQuery({ queryKey: ["map", "geo-units", activeLevel], queryFn: () => geo.getUnits(activeLevel), staleTime: Infinity });
+  const units = useMemo(() => unitsQ.data ?? [], [unitsQ.data]);
+
+  const timelineQ = useQuery({
+    queryKey: ["map", "timeline", projectId, indicator?.id],
+    queryFn: ({ signal }) => source.getTimeline(indicator!.id, signal),
+    enabled: !!indicator,
+  });
+  const timeline = timelineQ.data;
+  const steps = timeline?.steps?.length ? timeline.steps : (["day"] as TimeStep[]);
+  const activeStep = steps.includes(step) ? step : (steps[0] as TimeStep);
+  const periods = useMemo(() => (timeline ? buildPeriods(timeline.start, timeline.end, activeStep) : []), [timeline, activeStep]);
+  const activeIndex = periods.length === 0 ? 0 : Math.min(index ?? periods.length - 1, periods.length - 1);
+  const period = periods[activeIndex];
+
+  const params = useMemo(
+    () => (indicator && period ? { indicatorId: indicator.id, day: period.start, step: activeStep, validatedOnly } : null),
+    [indicator, period, activeStep, validatedOnly],
+  );
+
+  const choroQ = useQuery({
+    queryKey: ["map", "choropleth", projectId, params, activeLevel],
+    queryFn: ({ signal }) => source.getChoropleth({ ...params!, level: activeLevel }, signal),
+    enabled: !!params,
+    placeholderData: (previous) => previous,
+  });
+  const symbolsQ = useQuery({
+    queryKey: ["map", "symbols", projectId, params],
+    queryFn: ({ signal }) => source.getSymbols(params!, signal),
+    enabled: !!params,
+    placeholderData: (previous) => previous,
+  });
+
+  const classification = resolveClassification(userClassification, choroQ.data, indicator);
+  const model = useMemo(() => prepareChoropleth(choroQ.data, units, classification), [choroQ.data, units, classification]);
+  const symbols = useMemo(() => prepareSymbols(symbolsQ.data?.items ?? [], model.states), [symbolsQ.data, model.states]);
+
+  // Playback: one timer per step, stopped at the end and under reduced motion.
+  useEffect(() => {
+    if (reducedMotion && playing) setPlaying(false);
+  }, [reducedMotion, playing]);
+  useEffect(() => {
+    if (!playing || periods.length < 2) return;
+    const timer = setTimeout(() => {
+      const next = nextPlayIndex(activeIndex, periods.length);
+      setIndex(next.index);
+      if (next.done) setPlaying(false);
+    }, playbackInterval(speed));
+    return () => clearTimeout(timer);
+  }, [playing, activeIndex, periods.length, speed]);
+
+  const togglePlay = () => {
+    if (playing) return setPlaying(false);
+    if (activeIndex >= periods.length - 1) setIndex(0);
+    setPlaying(true);
+  };
+
+  const changeStep = (next: TimeStep) => {
+    const keepDate = period?.start;
+    setStep(next);
+    if (keepDate && timeline) setIndex(periodIndexFor(buildPeriods(timeline.start, timeline.end, next), keepDate));
+  };
+
+  const kind = indicator?.kind ?? "count";
+  const unitName = useCallback((code: string) => units.find((u) => u.code === code)?.name ?? code, [units]);
+  const periodText = period ? periodLabel(period, activeStep, locale) : "";
+
+  const provisional = useMemo(() => provisionalShareOf(choroQ.data?.stateBreakdown ?? {}), [choroQ.data]);
+
+  const badges = useMemo<AlertBadge[]>(() => {
+    const out: AlertBadge[] = [];
+    for (const row of model.rows) {
+      const unit = units.find((u) => u.code === row.code);
+      if (row.alert > 0 && unit) {
+        out.push({ id: row.code, kind: "unit", lon: unit.centroid[0], lat: unit.centroid[1], count: Math.max(1, row.alertCount), critical: row.alert === 2, label: t("alertBadge", { count: Math.max(1, row.alertCount), name: row.name }) });
+      }
+    }
+    for (const s of symbolsQ.data?.items ?? []) {
+      if ((s.alertCount ?? 0) > 0) {
+        out.push({ id: s.siteId, kind: "site", lon: s.lon, lat: s.lat, count: s.alertCount ?? 1, critical: s.alertSeverity === "critical", label: t("alertBadge", { count: s.alertCount ?? 1, name: s.name }) });
+      }
+    }
+    return out;
+  }, [model.rows, units, symbolsQ.data, locale]);
+
+  const tableRows = useMemo<TableRow[]>(() => {
+    const unitRows: TableRow[] = model.rows.map((r) => ({
+      kind: "unit",
+      id: r.code,
+      name: r.name,
+      value: r.value,
+      classIndex: classIndex(r.value, model.breaks),
+      state: r.state,
+      alert: r.alert,
+      provisionalShare: r.provisionalShare,
+    }));
+    const siteRows: TableRow[] = (symbolsQ.data?.items ?? []).map((s) => ({
+      kind: "site",
+      id: s.siteId,
+      name: s.name,
+      value: s.value,
+      classIndex: null,
+      alert: s.alertCount && s.alertCount > 0 ? (s.alertSeverity === "critical" ? 2 : 1) : 0,
+      provisionalShare: s.provisionalShare ?? 0,
+    }));
+    return [...unitRows, ...siteRows];
+  }, [model, symbolsQ.data]);
+
+  const national = useMemo<NationalSummary | null>(() => {
+    if (!indicator) return null;
+    const top = model.rows
+      .filter((r): r is typeof r & { value: number } => r.value !== null)
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 6)
+      .map((r) => ({ code: r.code, name: r.name, value: r.value }));
+    return { top, indicatorLabel: indicator.label, unit: indicator.unit, kind };
+  }, [model.rows, indicator, kind]);
+
+  const tooltipFor = useCallback(
+    (target: { kind: "unit" | "site"; id: string }) => {
+      if (target.kind === "unit") {
+        const row = model.rows.find((r) => r.code === target.id);
+        return row ? t("tooltip", { name: row.name, value: row.value === null ? t("noValue") : `${formatValue(row.value, kind, locale)} ${indicator?.unit ?? ""}` }) : null;
+      }
+      const site = symbolsQ.data?.items.find((s) => s.siteId === target.id);
+      return site ? t("tooltip", { name: site.name, value: `${formatValue(site.value, kind, locale)} ${indicator?.unit ?? ""}` }) : null;
+    },
+    [model.rows, symbolsQ.data, kind, locale, indicator],
+  );
+
+  const sortedCodes = useMemo(() => [...units].sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true })).map((u) => u.code), [units, locale]);
+  const [announcement, setAnnouncement] = useState("");
+
+  const onAction = (action: MapKeyAction) => {
+    if (action.type === "focusNext" || action.type === "focusPrevious") {
+      const next = cycleFocus(sortedCodes, focusCode, action.type === "focusNext" ? 1 : -1);
+      setFocusCode(next);
+      const row = model.rows.find((r) => r.code === next);
+      if (row) setAnnouncement(t("focused", { name: row.name, value: row.value === null ? t("noValue") : formatValue(row.value, kind, locale) }));
+    } else if (action.type === "select" && focusCode) {
+      setSelection({ kind: "unit", code: focusCode });
+      setAnnouncement(t("selected", { name: unitName(focusCode) }));
+    } else if (action.type === "clear") {
+      setSelection(null);
+      setFocusCode(null);
+    } else if (action.type === "reset") {
+      setSelection(null);
+      setFocusCode(null);
+      handleRef.current?.resetView();
+    }
+  };
+
+  const resetView = () => {
+    setSelection(null);
+    setFocusCode(null);
+    handleRef.current?.resetView();
+  };
+
+  const exportPng = async () => {
+    if (!handleRef.current || !indicator || !period) return;
+    setExporting(true);
+    setExportError(false);
+    try {
+      const snapshot = await handleRef.current.capture();
+      if (!snapshot) throw new Error("no canvas");
+      const composed = await composeExportCanvas(snapshot, {
+        title: t("title", { country }),
+        subtitle: `${indicator.label} — ${periodText}`,
+        unit: indicator.unit,
+        legend: model.legend,
+        references: symbols.references,
+        noDataLabel: t("legend.noData"),
+        circlesLabel: t("legend.circles", { indicator: indicator.label }),
+        provisionalLabel: provisional.share > 0 ? `${t("provisional")} ${t("provisionalText", { percent: formatPercent(provisional.share, locale) })}` : null,
+        boundariesLabel: geoMeta ? t("legend.boundaries", { source: geoMeta.source, vintage: geoMeta.vintage }) : "",
+        generatedLabel: f.dateTime(new Date(), { dateStyle: "short", timeStyle: "short" }),
+        formatNumber: (n) => f.number(n, { maximumFractionDigits: 2 }),
+      });
+      const blob = await canvasToBlob(composed);
+      if (!blob) throw new Error("no blob");
+      downloadBlob(blob, exportFileName(indicator.id, period.start));
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const helpId = `${id}-help`;
+  const loadingMap = layersQ.isPending || geoSourceQ.isPending || unitsQ.isPending;
+  const hasData = !model.noData;
+
+  if (layersQ.isError) return <ErrorState message={t("error")} onRetry={() => void layersQ.refetch()} />;
+  if (layers && layers.length === 0) return <ErrorState message={t("noLayers")} />;
+
+  return (
+    <div className="map-layout">
+      <section ref={cardRef} className="ui-card map-card" aria-labelledby={`${id}-title`}>
+        <header className="map-head">
+          <div>
+            <h2 id={`${id}-title`} className="map-title">
+              {t("title", { country })}
+            </h2>
+            <p className="small">{t("hint")}</p>
+          </div>
+          {layers && layers.length > 0 ? (
+            <div className="map-layers">
+              <div role="group" aria-label={t("layerAria")} className="map-chips">
+                {layers.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    className="map-chip"
+                    aria-pressed={l.id === layer?.id}
+                    onClick={() => {
+                      setLayerId(l.id);
+                      setIndicatorId(undefined);
+                      setSelection(null);
+                      setUserClassification(null);
+                    }}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+              {layer && layer.indicators.length > 1 ? (
+                <div className="ui-field">
+                  <label className="ui-label" htmlFor={`${id}-indicator`}>
+                    {t("indicator")}
+                  </label>
+                  <select
+                    id={`${id}-indicator`}
+                    className="ui-input"
+                    value={indicator?.id}
+                    onChange={(e) => {
+                      setIndicatorId(e.target.value);
+                      setUserClassification(null);
+                    }}
+                  >
+                    {layer.indicators.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </header>
+
+        {showProvisionalBanner && provisional.share > 0 ? (
+          <Banner tone="warning">
+            <strong>{t("provisional")}</strong> {t("provisionalText", { percent: formatPercent(provisional.share, locale) })}
+          </Banner>
+        ) : null}
+
+        <div className="map-toolbar" role="toolbar" aria-label={t("title", { country })}>
+          <div className="ui-field">
+            <label className="ui-label" htmlFor={`${id}-level`}>
+              {t("level.label")}
+            </label>
+            <select id={`${id}-level`} className="ui-input" value={activeLevel} onChange={(e) => setLevel(e.target.value as AdminLevel)}>
+              {ADMIN_LEVELS.map((l) => (
+                <option key={l} value={l} disabled={!availableLevels.includes(l)}>
+                  {t(`level.${l}`)}
+                  {availableLevels.includes(l) ? "" : ` (${t("level.unavailable")})`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="map-check">
+            <input type="checkbox" checked={validatedOnly} onChange={(e) => setValidatedOnly(e.target.checked)} /> {t("validatedOnly")}
+          </label>
+          <span className="map-toolbar-spacer" />
+          <button type="button" className="ui-btn map-iconbtn" onClick={() => handleRef.current?.zoomIn()} aria-label={t("zoomIn")} title={t("zoomIn")} disabled={view !== "map"}>
+            <span aria-hidden="true">+</span>
+          </button>
+          <button type="button" className="ui-btn map-iconbtn" onClick={() => handleRef.current?.zoomOut()} aria-label={t("zoomOut")} title={t("zoomOut")} disabled={view !== "map"}>
+            <span aria-hidden="true">−</span>
+          </button>
+          <button type="button" className="ui-btn" onClick={resetView}>
+            {t("resetView")}
+          </button>
+          <button type="button" className="ui-btn" onClick={fullscreen.toggle} aria-pressed={fullscreen.active}>
+            {fullscreen.active ? t("exitFullscreen") : t("fullscreen")}
+          </button>
+          <button type="button" className="ui-btn" onClick={() => void exportPng()} disabled={view !== "map" || exporting || loadingMap}>
+            {exporting ? t("exporting") : t("exportPng")}
+          </button>
+          <button type="button" className="ui-btn" aria-pressed={view === "table"} onClick={() => setView(view === "map" ? "table" : "map")}>
+            {view === "map" ? t("showTable") : t("showMap")}
+          </button>
+        </div>
+        {exportError ? (
+          <p role="alert" className="map-error">
+            {t("exportFailed")}
+          </p>
+        ) : null}
+
+        {view === "map" ? (
+          <div className="map-stage">
+            {geoSourceQ.isError || unitsQ.isError ? (
+              <ErrorState message={t("geoError")} onRetry={() => { void geoSourceQ.refetch(); void unitsQ.refetch(); }} />
+            ) : loadingMap || !geoSourceQ.data ? (
+              <LoadingState rows={6} />
+            ) : (
+              <Canvas
+                theme={theme}
+                source={geoSourceQ.data}
+                basemapUrl={geoMeta?.basemapUrl}
+                units={units}
+                states={model.states}
+                sites={symbols.collection}
+                maxSiteValue={symbols.maxValue}
+                selection={selection}
+                focusCode={focusCode}
+                badges={badges}
+                tooltipFor={tooltipFor}
+                onSelect={(s) => {
+                  setSelection(s);
+                  if (s?.kind === "unit") setFocusCode(s.code);
+                }}
+                onBadge={(b) => setSelection(b.kind === "unit" ? { kind: "unit", code: b.id } : { kind: "site", id: b.id })}
+                onAction={onAction}
+                onError={() => setMapError(true)}
+                ariaLabel={t("aria", { country })}
+                helpId={helpId}
+                handleRef={handleRef}
+              />
+            )}
+            {mapError ? <p className="tiny map-warning">{t("error")}</p> : null}
+            <p id={helpId} className="tiny map-help">
+              {t("keyboardHelp")}
+            </p>
+            <p className="sr-only" role="status" aria-live="polite">
+              {announcement}
+            </p>
+          </div>
+        ) : (
+          <MapTable
+            caption={t("table.caption", { indicator: indicator?.label ?? "", period: periodText })}
+            rows={tableRows}
+            kind={kind}
+            selection={selection}
+            onSelect={setSelection}
+          />
+        )}
+
+        {indicator ? (
+          <MapLegend
+            theme={theme}
+            legend={model.legend}
+            unit={indicator.unit}
+            indicatorLabel={indicator.label}
+            references={symbols.references}
+            geoMeta={geoMeta}
+            hasAlerts={badges.length > 0}
+            hasProvisionalDistricts={model.rows.some((r) => r.provisionalShare >= 1)}
+            hasProvisionalSites={symbols.collection.features.some((ft: GeoJSON.Feature<GeoJSON.Point>) => ft.properties?.provHigh === 1)}
+            noData={!hasData}
+            classification={classification}
+            onClassification={setUserClassification}
+          />
+        ) : null}
+
+        <TimeSlider
+          periods={periods}
+          index={activeIndex}
+          onIndex={(i) => {
+            setIndex(i);
+            setPlaying(false);
+          }}
+          step={activeStep}
+          steps={steps}
+          onStep={changeStep}
+          playing={playing}
+          onTogglePlay={togglePlay}
+          speed={speed}
+          onSpeed={setSpeed}
+          reducedMotion={reducedMotion}
+          disabled={periods.length === 0}
+        />
+      </section>
+
+      <div className="map-side">
+        {indicator && params ? (
+          <DetailPanel source={source} selection={selection} params={params} level={activeLevel} country={country} national={national} onClose={() => setSelection(null)} />
+        ) : (
+          <div className="ui-card map-panel">
+            <LoadingState rows={4} />
+          </div>
+        )}
+        {aside}
+      </div>
+    </div>
+  );
+}

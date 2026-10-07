@@ -10,6 +10,10 @@ import { apiFetch } from "../lib/api";
 import { ROLE_LABEL_KEY } from "../lib/roles";
 import { isActive, visibleNav, type NavItem } from "../nav";
 import type { ClientUser } from "../types";
+import { DataStateProvider } from "../context/DataStateContext";
+import { ProjectContextProvider } from "../context/ProjectContext";
+import { AlertsBell } from "./AlertsBell";
+import { ContextBar } from "./ContextBar";
 import { LocaleSwitcher, ThemeToggle } from "./PreferenceControls";
 
 const GROUPS = ["monitoring", "workflow", "system"] as const;
@@ -143,11 +147,13 @@ function ShellFrame({ children }: { children: ReactNode }) {
         </div>
         <div className="shell-spacer" />
         <div className="shell-actions">
+          <AlertsBell />
           <ThemeToggle />
           <LocaleSwitcher onPersist={persistLocale} />
           <UserMenu />
         </div>
       </header>
+      <ContextBar />
       <div className="shell-body">
         <nav className="shell-sidenav" aria-label={t("nav.label")}>
           {GROUPS.map((group) => {
@@ -175,7 +181,11 @@ function ShellFrame({ children }: { children: ReactNode }) {
 export function Shell({ user, expiresAt, children }: { user: ClientUser; expiresAt: string; children: ReactNode }) {
   return (
     <SessionProvider user={user} expiresAt={expiresAt}>
-      <ShellFrame>{children}</ShellFrame>
+      <ProjectContextProvider>
+        <DataStateProvider>
+          <ShellFrame>{children}</ShellFrame>
+        </DataStateProvider>
+      </ProjectContextProvider>
     </SessionProvider>
   );
 }

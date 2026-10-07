@@ -12,13 +12,18 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@mdp/analytics": "workspace:*",
     "@mdp/db": "workspace:*",
+    "@mdp/ingestion": "workspace:*",
+    "@mdp/integrations": "workspace:*",
     "@mdp/shared": "workspace:*",
+    "nodemailer": "^10.0.15",
     "pg-boss": "^12.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
     "eslint": "^9.0.0",
     "tsup": "^8.5.0",
     "tsx": "^4.20.0",

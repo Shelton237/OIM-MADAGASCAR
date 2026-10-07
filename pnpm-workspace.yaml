@@ -1,5 +1,8 @@
 packages:
   - "apps/*"
+  - "apps/worker/integrations"
+  - "apps/worker/analytics"
+  - "apps/worker/ingestion"
   - "packages/*"
 allowBuilds:
   esbuild: true

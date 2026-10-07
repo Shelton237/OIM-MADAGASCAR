@@ -1,0 +1,127 @@
+import { configure, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ANALYST, renderWithProviders } from "@/test-utils/render";
+import { server } from "@/test-utils/server";
+import { PROJECT_ID } from "../mocks/fixtures";
+import { dashboardsHandlers } from "../mocks/handlers";
+import { ProjectFmp } from "./FmpPage";
+import { ProjectFms } from "./FmsPage";
+
+// Page-level tests mount many queries; give them headroom when the whole suite runs in parallel.
+vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 6000 });
+
+vi.mock("@/features/dashboards/charts/EChart", () => ({
+  EChart: ({ label }: { label: string }) => <div role="img" aria-label={label} />,
+}));
+
+beforeEach(() => window.history.replaceState(null, "", "/"));
+
+describe("ProjectFmp (02 Points de suivi)", () => {
+  it("lists sites from the API, shows KPIs, share tables and the profile with accessible labels", async () => {
+    server.use(...dashboardsHandlers());
+    renderWithProviders(<ProjectFmp projectId={PROJECT_ID} />, { user: ANALYST });
+    expect(await screen.findByRole("heading", { level: 1, name: "Points de suivi des flux" })).toBeInTheDocument();
+    const group = await screen.findByRole("group", { name: "Point de suivi" });
+    const chips = within(group).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["Aéroport", "Gare"]);
+    expect(chips[0]).toHaveAttribute("aria-pressed", "true");
+
+    expect(await screen.findByText("Total des entrées")).toBeInTheDocument();
+    expect(screen.getByText(/2 points actifs/)).toBeInTheDocument();
+    // Suppressed cell and low sample warning (R-NF-13).
+    expect(await screen.findByText("Région Alpha")).toBeInTheDocument();
+    expect(screen.getAllByText("< 5").length).toBeGreaterThan(0);
+    expect(await screen.findByText("Échantillon faible (20 entretiens)")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Femmes 38 %, hommes 62 %" })).toBeInTheDocument();
+    // Silent collection and unresolved geocoding are written, not only coloured.
+    expect(await screen.findByText(/il y a \d+ h/)).toBeInTheDocument();
+    expect(screen.getByText(/1 libellé à résoudre/)).toBeInTheDocument();
+    // Every card is timestamped.
+    expect((await screen.findAllByText(/Données au/)).length).toBeGreaterThan(3);
+  });
+
+  it("keeps the selected site in the URL and reloads the data for it", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/analytics/sites/:id/kpis", ({ params }) => {
+        asked.push(String(params.id));
+        return HttpResponse.json({ asOf: "2026-03-16T08:30:00Z", provisionalShare: 0, dailyAverageObserved: 1, entriesTotal: 1, exitsTotal: 1, entriesShare: 50 });
+      }),
+      ...dashboardsHandlers(),
+    );
+    const u = userEvent.setup();
+    renderWithProviders(<ProjectFmp projectId={PROJECT_ID} />, { user: ANALYST });
+    await u.click(await screen.findByRole("button", { name: "Gare" }));
+    await waitFor(() => expect(asked).toContain("s2"));
+    expect(window.location.search).toBe("?site=s2");
+  });
+
+  it("shows the empty state when no site is configured", async () => {
+    server.use(http.get("*/api/geo/sites", () => HttpResponse.json({ items: [] })), ...dashboardsHandlers());
+    renderWithProviders(<ProjectFmp projectId={PROJECT_ID} />, { user: ANALYST });
+    expect(await screen.findByText("Aucun point de suivi n'est configuré pour ce projet.")).toBeInTheDocument();
+  });
+});
+
+describe("ProjectFms (03 Enquete sante)", () => {
+  it("builds the cards from the API questions, with no hard-coded wording", async () => {
+    server.use(...dashboardsHandlers());
+    renderWithProviders(<ProjectFms projectId={PROJECT_ID} />, { user: ANALYST });
+    expect(await screen.findByRole("heading", { level: 2, name: "Canal d'information" })).toBeInTheDocument();
+    expect(screen.getByText("Radio")).toBeInTheDocument();
+    expect(screen.getByText("60 %")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Comportements et facteurs de risque" })).toBeInTheDocument();
+    // Yes/no donut carries the value in its accessible name.
+    expect(screen.getByRole("img", { name: "Connaît le signalement : oui 46 %, non 54 %" })).toBeInTheDocument();
+    // Base is displayed.
+    expect(screen.getAllByText("Base : 120 répondants").length).toBeGreaterThan(0);
+    // Small base: values hidden.
+    const small = screen.getByRole("region", { name: "Question à petit effectif" });
+    expect(within(small).getByText("Effectif insuffisant pour être affiché")).toBeInTheDocument();
+    expect(await screen.findByText("Enquête test · 120 répondants")).toBeInTheDocument();
+  });
+
+  it("switches a card between bars and a table", async () => {
+    server.use(...dashboardsHandlers());
+    const u = userEvent.setup();
+    renderWithProviders(<ProjectFms projectId={PROJECT_ID} />, { user: ANALYST });
+    const card = await screen.findByRole("region", { name: "Canal d'information" });
+    await u.click(within(card).getByRole("button", { name: "Afficher en tableau" }));
+    expect(within(card).getByRole("table")).toBeInTheDocument();
+    expect(within(card).getByText("72")).toBeInTheDocument();
+  });
+
+  it("applies the site filter to every request and to the URL", async () => {
+    const sites: (string | null)[] = [];
+    server.use(
+      http.get("*/api/analytics/survey/:id/questions", ({ request }) => {
+        sites.push(new URL(request.url).searchParams.get("siteId"));
+        return HttpResponse.json({ items: [] });
+      }),
+      ...dashboardsHandlers(),
+    );
+    const u = userEvent.setup();
+    renderWithProviders(<ProjectFms projectId={PROJECT_ID} />, { user: ANALYST });
+    await u.click(await screen.findByRole("button", { name: "Gare" }));
+    await waitFor(() => expect(sites).toContain("s2"));
+    expect(window.location.search).toBe("?site=s2");
+    expect(screen.getByRole("button", { name: "Gare" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("explains when no survey is linked to the project", async () => {
+    server.use(http.get("*/api/analytics/survey", () => HttpResponse.json({ items: [] })), ...dashboardsHandlers());
+    renderWithProviders(<ProjectFms projectId={PROJECT_ID} />, { user: ANALYST });
+    expect(await screen.findByText("Aucune enquête n'est associée à ce projet.")).toBeInTheDocument();
+  });
+
+  it("renders in English", async () => {
+    server.use(...dashboardsHandlers());
+    renderWithProviders(<ProjectFms projectId={PROJECT_ID} />, { user: ANALYST, locale: "en" });
+    expect(await screen.findByRole("heading", { level: 2, name: "Information channel" })).toBeInTheDocument();
+    expect(screen.getByText("Social media")).toBeInTheDocument();
+    expect(screen.getByText("All points")).toBeInTheDocument();
+  });
+});

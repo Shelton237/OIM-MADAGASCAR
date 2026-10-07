@@ -1,0 +1,283 @@
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { auditEvents, exportJobs, exportTargets } from "@mdp/db";
+import {
+  createExportJob,
+  createTarget,
+  enqueueDueScheduledExports,
+  getJob,
+  processNextExportJob,
+  putMappings,
+  putUnitMappings,
+  retryExportJob,
+  testTargetConnection,
+  updateTarget,
+  type ExportDeps,
+} from "../src";
+import { FakeDhis2 } from "./fake-dhis2";
+import { describeDb, rawQuery, useWorld } from "./db-helpers";
+import { PERIOD } from "./fixtures";
+
+const PASSWORD = "pw-synthetic-0001";
+let seq = 0;
+
+describeDb("export layer and DHIS2 connector", () => {
+  const world = useWorld("XA");
+  let dhis2: FakeDhis2;
+  let clock: Date;
+  let deps: ExportDeps;
+  let targetId: string;
+
+  beforeEach(async () => {
+    const w = world();
+    dhis2 = new FakeDhis2();
+    await w.db.delete(exportJobs);
+    clock = new Date(Date.now() + 3_600_000);
+    deps = { fetch: dhis2.fetch, now: () => clock };
+    w.batches.rows = (await import("./fixtures")).defaultRows();
+    const t = await createTarget(w.db, w.admin, {
+      name: `DHIS2 test ${++seq}`,
+      kind: "dhis2",
+      projectId: w.projectId,
+      config: { baseUrl: "https://dhis2.example.test", username: "svc" },
+      secret: PASSWORD,
+      liveEnabled: true,
+    });
+    targetId = t.id;
+    await putMappings(w.db, w.admin, targetId, [
+      { indicatorCode: "arrivals", targetElement: "DEarrivals1", targetOptions: {}, transform: { scale: 1, integer: true }, enabled: true },
+      { indicatorCode: "share_women", targetElement: "DEwomen001", targetOptions: { categoryOptionCombo: "COC1" }, transform: { scale: 1, integer: false }, enabled: true },
+    ]);
+    await putUnitMappings(w.db, w.admin, targetId, [
+      { unitCode: "MG-ANA", targetUnit: "OUanalamanga" },
+      { unitCode: "MG-ATS", targetUnit: "OUatsimo001" },
+      { unitCode: "MG-VAK", targetUnit: "OUvakinank01" },
+    ]);
+  });
+
+  const job = (over: Record<string, unknown> = {}) =>
+    createExportJob(world().db, world().analyst, { targetId, projectId: world().projectId, period: PERIOD, mode: "live", force: false, ...over } as never);
+
+  it("stores the secret encrypted and never returns it (R-NF-10)", async () => {
+    const w = world();
+    const [raw] = await rawQuery<{ secret_encrypted: string; secret_hint: string }>(w.db, sql`SELECT secret_encrypted, secret_hint FROM export_targets WHERE id = ${targetId}`);
+    expect(raw!.secret_encrypted).toMatch(/^v1:/);
+    expect(raw!.secret_encrypted).not.toContain(PASSWORD);
+    const view = await updateTarget(w.db, w.admin, targetId, { name: `renamed ${seq}` });
+    expect(JSON.stringify(view)).not.toContain(PASSWORD);
+    expect(view.secretSet).toBe(true);
+    expect(view).not.toHaveProperty("secretEncrypted");
+    const audit = await w.db.select().from(auditEvents).where(eq(auditEvents.entityId, targetId));
+    expect(JSON.stringify(audit)).not.toContain(PASSWORD);
+    expect(JSON.stringify(audit)).not.toContain("v1:");
+  });
+
+  it("tests the connection with the decrypted credential", async () => {
+    expect(await testTargetConnection(world().db, world().admin, targetId, deps)).toEqual({ ok: true, detail: "DHIS2 2.41.1" });
+    dhis2.validCredential = "other";
+    expect((await testTargetConnection(world().db, world().admin, targetId, deps)).ok).toBe(false);
+  });
+
+  it("dry-run builds the payload without sending anything (R-IO-4)", async () => {
+    const { job: j } = await job({ mode: "dry_run" });
+    await processNextExportJob(world().db, deps);
+    const done = await getJob(world().db, world().countryId, j.id);
+    expect(done.status).toBe("dry_run");
+    expect(dhis2.requests).toHaveLength(0);
+    const payload = done.payload as { dataValues: Record<string, string>[] };
+    expect(payload.dataValues).toEqual(
+      expect.arrayContaining([
+        { dataElement: "DEarrivals1", orgUnit: "OUanalamanga", period: "2026W2", value: "600" },
+        { dataElement: "DEwomen001", orgUnit: "OUanalamanga", period: "2026W2", value: "52", categoryOptionCombo: "COC1" },
+      ]),
+    );
+    expect(done.payloadSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(dhis2.values.size).toBe(0);
+  });
+
+  it("refuses a state that is not exportable and never transmits it (R-VW-4)", async () => {
+    await expect(job({ states: ["provisional"] })).rejects.toMatchObject({ code: "state_not_exportable", status: 422 });
+    await expect(job({ states: ["validated", "under_review"] })).rejects.toMatchObject({ code: "state_not_exportable" });
+    // Even if the provider leaks a provisional row, it is excluded from the payload.
+    const { job: j } = await job({ mode: "dry_run" });
+    world().batches.calls.length = 0;
+    await processNextExportJob(world().db, deps);
+    expect(world().batches.calls[0]!.states.sort()).toEqual(["published", "validated"]);
+    const done = await getJob(world().db, world().countryId, j.id);
+    expect(JSON.stringify(done.payload)).not.toContain("OUvakinank01");
+  });
+
+  it("excludes rows whose state is outside the list even when a provider ignores the filter", async () => {
+    const w = world();
+    const leaky = { ...w.batches, calls: [], getProjectExportableStates: async () => null, getRows: async () => (await import("./fixtures")).defaultRows() };
+    const { registerProviders } = await import("../src/providers");
+    registerProviders({ batches: leaky as never });
+    try {
+      const { job: j } = await job({ mode: "dry_run" });
+      await processNextExportJob(w.db, deps);
+      const done = await getJob(w.db, w.countryId, j.id);
+      expect(JSON.stringify(done.payload)).not.toContain("OUvakinank01");
+      expect(done.excludedCount).toBeGreaterThan(0);
+    } finally {
+      registerProviders({ batches: w.batches });
+    }
+  });
+
+  it("refuses live sends until the target is validated", async () => {
+    await updateTarget(world().db, world().admin, targetId, { liveEnabled: false });
+    await expect(job()).rejects.toMatchObject({ code: "live_disabled" });
+    expect((await job({ mode: "dry_run" })).job.status).toBe("queued");
+  });
+
+  it("sends a period, then re-sends it without creating duplicates (R-DH-4)", async () => {
+    const w = world();
+    const first = await job();
+    await processNextExportJob(w.db, deps);
+    const j1 = await getJob(w.db, w.countryId, first.job.id);
+    expect(j1.status).toBe("succeeded");
+    expect((j1.summary as { counts: { imported: number } }).counts.imported).toBe(3);
+    expect(dhis2.values.size).toBe(3);
+    expect(dhis2.requests.every((r) => r.url.includes("dryRun=false"))).toBe(true);
+
+    // Same period again: unchanged values are not re-sent.
+    const requestsBefore = dhis2.requests.length;
+    const second = await job();
+    await processNextExportJob(w.db, deps);
+    const j2 = await getJob(w.db, w.countryId, second.job.id);
+    expect(j2.status).toBe("succeeded");
+    expect((j2.summary as { sent: number; skippedUnchanged: number }).sent).toBe(0);
+    expect((j2.summary as { skippedUnchanged: number }).skippedUnchanged).toBe(3);
+    expect(dhis2.requests.length).toBe(requestsBefore);
+
+    // Forced full re-send: DHIS2 sees the same keys again, nothing is duplicated.
+    const third = await job({ force: true });
+    await processNextExportJob(w.db, deps);
+    const j3 = await getJob(w.db, w.countryId, third.job.id);
+    expect(j3.status).toBe("succeeded");
+    expect((j3.summary as { counts: { imported: number; ignored: number } }).counts).toMatchObject({ imported: 0, ignored: 3 });
+    expect(dhis2.values.size).toBe(3);
+
+    // A corrected value is sent as an update of the same key.
+    w.batches.rows = w.batches.rows.map((r) => (r.unitCode === "MG-ANA" && r.indicatorCode === "arrivals" ? { ...r, value: 650 } : r));
+    const fourth = await job();
+    await processNextExportJob(w.db, deps);
+    const j4 = await getJob(w.db, w.countryId, fourth.job.id);
+    expect((j4.summary as { counts: { updated: number } }).counts.updated).toBe(1);
+    expect(dhis2.values.size).toBe(3);
+    expect(dhis2.values.get("DEarrivals1|OUanalamanga|2026W2||")).toBe("650");
+  });
+
+  it("does not queue a second identical job while one is in flight", async () => {
+    const a = await job();
+    const b = await job();
+    expect(b.duplicateOf).toBe(a.job.id);
+    const count = await world().db.select().from(exportJobs).where(eq(exportJobs.targetId, targetId));
+    expect(count).toHaveLength(1);
+  });
+
+  it("retries transient failures with backoff, then succeeds (R-IO-1)", async () => {
+    const w = world();
+    dhis2.failNext = { status: 503, times: 1 };
+    const { job: j } = await job();
+    await processNextExportJob(w.db, deps);
+    let row = await getJob(w.db, w.countryId, j.id);
+    expect(row.status).toBe("retry_wait");
+    expect(row.attempts).toBe(1);
+    expect(row.nextAttemptAt.getTime()).toBeGreaterThan(clock.getTime());
+    expect(await processNextExportJob(w.db, deps)).toBeNull(); // not due yet
+    clock = new Date(clock.getTime() + 60_000);
+    await processNextExportJob(w.db, deps);
+    row = await getJob(w.db, w.countryId, j.id);
+    expect(row.status).toBe("succeeded");
+    expect(row.attempts).toBe(2);
+  });
+
+  it("fails after the attempts are exhausted and can be retried by hand", async () => {
+    const w = world();
+    dhis2.networkDown = true;
+    const { job: j } = await job();
+    await w.db.update(exportJobs).set({ maxAttempts: 2 }).where(eq(exportJobs.id, j.id));
+    await processNextExportJob(w.db, deps);
+    clock = new Date(clock.getTime() + 3_600_000);
+    await processNextExportJob(w.db, deps);
+    const failed = await getJob(w.db, w.countryId, j.id);
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toContain("attempts exhausted");
+    dhis2.networkDown = false;
+    const retry = await retryExportJob(w.db, w.analyst, j.id);
+    expect(retry.retryOf).toBe(j.id);
+    clock = new Date(clock.getTime() + 3_600_000);
+    await processNextExportJob(w.db, deps);
+    expect((await getJob(w.db, w.countryId, retry.id)).status).toBe("succeeded");
+  });
+
+  it("does not retry refused credentials and keeps secrets out of the job and audit", async () => {
+    const w = world();
+    dhis2.validCredential = "something else";
+    const { job: j } = await job();
+    await processNextExportJob(w.db, deps);
+    const row = await getJob(w.db, w.countryId, j.id);
+    expect(row.status).toBe("failed");
+    expect(row.attempts).toBe(1);
+    const audit = await w.db.select().from(auditEvents).where(eq(auditEvents.entityId, j.id));
+    expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(["export.job.request", "export.job.complete"]));
+    expect(JSON.stringify([row, audit])).not.toContain(PASSWORD);
+    expect(JSON.stringify([row, audit])).not.toContain(Buffer.from(`svc:${PASSWORD}`).toString("base64"));
+  });
+
+  it("stores the import summary with DHIS2 conflicts (R-DH-3)", async () => {
+    const w = world();
+    dhis2.knownOrgUnits = new Set(["OUanalamanga", "OUatsimo001"]);
+    w.batches.rows = (await import("./fixtures")).defaultRows().map((r) => (r.unitCode === "MG-VAK" ? { ...r, dataState: "validated" as const } : r));
+    const { job: j } = await job();
+    await processNextExportJob(w.db, deps);
+    const row = await getJob(w.db, w.countryId, j.id);
+    expect(row.status).toBe("partial");
+    expect((row.summary as { conflicts: unknown[] }).conflicts).toHaveLength(1);
+    expect(row.error).toContain("conflict");
+  });
+
+  it("queues scheduled exports when due, once per schedule slot", async () => {
+    const w = world();
+    clock = new Date("2026-01-12T10:00:00Z");
+    await updateTarget(w.db, w.admin, targetId, { trigger: "scheduled", schedule: { frequency: "weekly", weekday: 1, hour: 2, minute: 0, periodType: "weekly" } }, deps);
+    const [t] = await w.db.select().from(exportTargets).where(eq(exportTargets.id, targetId));
+    expect(t!.nextRunAt!.toISOString()).toBe("2026-01-19T02:00:00.000Z");
+    expect(await enqueueDueScheduledExports(w.db, deps)).toHaveLength(0);
+    clock = new Date("2026-01-19T02:05:00Z");
+    const ids = await enqueueDueScheduledExports(w.db, deps);
+    expect(ids).toHaveLength(1);
+    expect(await enqueueDueScheduledExports(w.db, deps)).toHaveLength(0);
+    const queued = await getJob(w.db, w.countryId, ids[0]!);
+    expect((queued.scope as { period: { label: string } }).period.label).toBe("2026-W03".replace("W03", "W03"));
+    expect(queued.trigger).toBe("scheduled");
+  });
+
+  it("flat file connector produces a downloadable CSV", async () => {
+    const w = world();
+    const t = await createTarget(w.db, w.admin, { name: `csv ${++seq}`, kind: "flatfile", projectId: w.projectId, config: { format: "csv", delimiter: ";" }, liveEnabled: true });
+    await putMappings(w.db, w.admin, t.id, [{ indicatorCode: "arrivals", targetElement: "arrivals", targetOptions: {}, transform: { scale: 1, integer: false }, enabled: true }]);
+    await putUnitMappings(w.db, w.admin, t.id, [{ unitCode: "MG-ANA", targetUnit: "=HYPERLINK(1)" }, { unitCode: "MG-ATS", targetUnit: "ATS" }]);
+    const { job: j } = await createExportJob(w.db, w.analyst, { targetId: t.id, projectId: w.projectId, period: PERIOD, mode: "live", force: false });
+    await processNextExportJob(w.db, deps);
+    const row = (await w.db.select().from(exportJobs).where(eq(exportJobs.id, j.id)))[0]!;
+    expect(row.status).toBe("succeeded");
+    const csv = row.artifact!.toString("utf8");
+    expect(csv.startsWith("﻿element;org_unit")).toBe(true);
+    expect(csv).toContain("'=HYPERLINK(1)");
+    expect(csv).not.toContain("MG-VAK");
+  });
+});
+
+describe("export period helpers", () => {
+  it("formats DHIS2 period ids", async () => {
+    const { formatPeriodId, lastCompletePeriod, nextRunAfter } = await import("../src/export/periods");
+    expect(formatPeriodId({ start: "2026-01-05", end: "2026-01-11", label: "x", type: "weekly" })).toBe("2026W2");
+    expect(formatPeriodId({ start: "2026-01-01", end: "2026-01-31", label: "x", type: "monthly" })).toBe("202601");
+    expect(formatPeriodId({ start: "2026-04-01", end: "2026-06-30", label: "x", type: "quarterly" })).toBe("2026Q2");
+    expect(formatPeriodId({ start: "2026-01-05", end: "2026-01-11", label: "x", type: "weekly" }, "monthly")).toBe("202601");
+    expect(lastCompletePeriod("weekly", new Date("2026-01-14T00:00:00Z"))).toMatchObject({ start: "2026-01-05", end: "2026-01-11", label: "2026-W02" });
+    expect(lastCompletePeriod("monthly", new Date("2026-01-14T00:00:00Z"))).toMatchObject({ start: "2025-12-01", end: "2025-12-31" });
+    expect(nextRunAfter({ frequency: "daily", hour: 2, minute: 0, periodType: "weekly" }, new Date("2026-01-12T03:00:00Z")).toISOString()).toBe("2026-01-13T02:00:00.000Z");
+  });
+});

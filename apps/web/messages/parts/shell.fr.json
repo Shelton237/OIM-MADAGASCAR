@@ -1,0 +1,28 @@
+{
+  "shell": {
+    "allRounds": "Tous les rounds",
+    "noProject": "Aucun projet",
+    "loadingShort": "Chargement…",
+    "alerts": {
+      "title": "Alertes récentes",
+      "aria": "Alertes",
+      "ariaCount": "{count, plural, one {# alerte ouverte} other {# alertes ouvertes}}",
+      "loading": "Chargement…",
+      "none": "Aucune alerte ouverte.",
+      "loadFailed": "Impossible de charger les alertes.",
+      "acknowledge": "Prendre en compte",
+      "acknowledgeLabel": "Prendre en compte l'alerte : {title}",
+      "acknowledged": "Alerte prise en compte",
+      "ackFailed": "Impossible de prendre l'alerte en compte.",
+      "history": "Historique des alertes"
+    }
+  },
+  "state": {
+    "banner": {
+      "share": "{percent} des soumissions de cette vue ne sont pas encore validées.",
+      "more": "En savoir plus",
+      "exportRule": "Seules les données aux états exportables (par défaut Validé et Publié) sont transmises aux systèmes externes. Les rapports qui incluent des données provisoires portent la mention « Brouillon ».",
+      "chipUnknown": "Données provisoires"
+    }
+  }
+}

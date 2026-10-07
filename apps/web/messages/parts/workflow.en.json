@@ -1,0 +1,208 @@
+{
+  "val": {
+    "title": "Validation",
+    "subtitle": "HQ reviews here, inside the platform. Only validated data is sent to national systems.",
+    "pipeline": {
+      "aria": "Batches by state",
+      "submissions": "{count, plural, one {# submission} other {# submissions}}"
+    },
+    "cycle": {
+      "after": "Average time from receipt to publication: {days} d"
+    },
+    "list": {
+      "title": "Batches to process",
+      "caption": "Batches to process"
+    },
+    "filter": {
+      "aria": "Filter by status",
+      "all": "All statuses",
+      "clear": "Clear filter"
+    },
+    "col": {
+      "batch": "Batch",
+      "project": "Project",
+      "period": "Period",
+      "submissions": "Submissions",
+      "status": "Status",
+      "lastAction": "Last action"
+    },
+    "pagination": {
+      "label": "Batch pagination",
+      "range": "{from}–{to} of {total}",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "detail": {
+      "project": "Project",
+      "submissions": "Submissions",
+      "state": "State",
+      "select": "Select a batch",
+      "locked": "Locked batch: only traced corrections are possible.",
+      "export": "Export",
+      "stateNote": {
+        "ingested": "Received from KoBo, not reviewed yet.",
+        "provisional": "Viewable with the provisional data disclaimer.",
+        "under_review": "HQ is reviewing and commenting; the country team may respond and amend.",
+        "validated": "Approved by HQ. Can be published and exported.",
+        "published": "Published by the country office.",
+        "rejected": "Rejected; excluded from indicators pending correction."
+      },
+      "blockers": "Blocker",
+      "exportable": "Exportable (states configured for export)",
+      "notExportable": "Not exportable yet"
+    },
+    "tabs": {
+      "aria": "Batch content"
+    },
+    "tab": {
+      "exchanges": "Discussion",
+      "records": "Records",
+      "history": "History"
+    },
+    "comment": {
+      "none": "No comments yet.",
+      "placeholder": "Write a comment… @ to mention",
+      "aria": "Comment",
+      "shortcut": "Ctrl or Cmd + Enter to send",
+      "send": "Send",
+      "reply": "Reply",
+      "replyLabel": "Reply — {anchor}",
+      "resolve": "Mark as resolved",
+      "reopen": "Reopen thread",
+      "resolvedBy": "Resolved by {name}",
+      "resolvedCount": "{count, plural, one {# resolved thread} other {# resolved threads}}",
+      "edited": "edited",
+      "readOnly": "You can read the discussion but not comment on this batch.",
+      "level": {
+        "dataset": "Batch",
+        "record": "Record",
+        "field": "Field"
+      },
+      "anchor": {
+        "record": "Record {record}…",
+        "field": "Record {record}… · field {field}"
+      },
+      "toast": {
+        "sent": "Comment sent",
+        "resolved": "Thread resolved",
+        "reopened": "Thread reopened"
+      }
+    },
+    "records": {
+      "none": "No records in this batch.",
+      "caption": "{count, plural, one {# record} other {# records}}",
+      "col": {
+        "record": "Record",
+        "comments": "Comments",
+        "actions": "Actions",
+        "openThreads": "Open threads"
+      },
+      "comment": "Comment on record {record}",
+      "commentShort": "Comment",
+      "commentLabel": "Comment on record {record}",
+      "fieldName": "Field concerned (optional)",
+      "fieldHelp": "Leave empty to comment on the whole record.",
+      "pagination": "Records pagination",
+      "range": "{from}–{to} of {total}",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "history": {
+      "aria": "Batch history",
+      "none": "No event recorded.",
+      "error": "Unable to load the history.",
+      "system": "System",
+      "event": "{actor}: {from} → {to}",
+      "reason": "Reason: {reason}"
+    },
+    "actions": {
+      "aria": "Batch actions"
+    },
+    "action": {
+      "release": "Release for viewing",
+      "submit": "Submit to HQ",
+      "validate": "Validate batch",
+      "reject": "Reject",
+      "restore": "Back to provisional",
+      "publish": "Publish",
+      "reopen": "Reopen for correction",
+      "waitCountry": "Waiting for the country team",
+      "waitHq": "Under review at HQ",
+      "waitPublish": "Waiting for publication",
+      "locked": "Locked batch",
+      "none": "No action available"
+    },
+    "dialog": {
+      "release": {
+        "title": "Release batch {id}?",
+        "body": "The data becomes viewable with the provisional data disclaimer."
+      },
+      "validate": {
+        "title": "Validate batch {id}?",
+        "body": "The batch becomes eligible for publication and export. This action is logged."
+      },
+      "reject": {
+        "title": "Reject batch {id}"
+      },
+      "restore": {
+        "title": "Return batch {id} to provisional?",
+        "body": "Use after correction or re-collection."
+      },
+      "publish": {
+        "title": "Publish batch {id}",
+        "body": "Publication makes this data visible to all authorised users. It does not trigger an external export.",
+        "noExport": "No export is linked to this batch; transfers are managed from the administration.",
+        "exportable": "This batch is exportable; sending remains a separate action in the administration."
+      },
+      "reopen": {
+        "title": "Reopen batch {id}"
+      },
+      "reason": {
+        "label": "Reason (required)",
+        "choice": "Standard reason",
+        "choose": "Choose a reason",
+        "required": "Enter a reason: it is recorded in the history."
+      }
+    },
+    "reasons": {
+      "incomplete": "Incomplete data",
+      "inconsistent": "Inconsistent values",
+      "location": "Location to fix",
+      "duplicate": "Duplicates",
+      "other": "Other"
+    },
+    "toast": {
+      "submitted": "Batch submitted to HQ",
+      "validated": "Batch validated",
+      "rejected": "Batch rejected",
+      "published": "Batch published",
+      "updated": "Batch updated"
+    },
+    "conflict": "This batch has changed since you last loaded it.",
+    "conflictReload": "Refresh",
+    "blocked": {
+      "threads": "{count, plural, one {# unresolved comment thread} other {# unresolved comment threads}}"
+    },
+    "empty": {
+      "none": "No batches to process. Batches appear as soon as data arrives from KoBo.",
+      "filter": "No batch in state \"{state}\"."
+    },
+    "error": "Unable to load batches.",
+    "errors": {
+      "generic": "The operation failed.",
+      "network": "The server cannot be reached. Try again.",
+      "conflict": "The batch was changed by another user: refresh.",
+      "forbidden": "You are not allowed to perform this action.",
+      "not_found": "Batch not found.",
+      "validation_failed": "The data entered is invalid.",
+      "reason_required": "A reason is required.",
+      "invalid_transition": "This transition is not allowed from the current state.",
+      "open_threads": "Unresolved comment threads block validation.",
+      "unauthenticated": "Your session has expired.",
+      "rate_limited": "Too many requests. Try again in a moment.",
+      "detail": "Unable to load this batch.",
+      "comments": "Unable to load the discussion.",
+      "records": "Unable to load the records."
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "rep": {
+    "title": "Rapports",
+    "subtitle": "Génération du rapport à partir du modèle. Le texte d'analyse reste humain ; la plateforme prépare les chiffres, tableaux et graphiques.",
+    "error": "Impossible de charger les modèles de rapport.",
+    "export": {
+      "docx": "Exporter en Word",
+      "xlsx": "Exporter en Excel",
+      "running": "Génération du fichier en cours…",
+      "done": "Fichier prêt : {name}",
+      "error": "La génération a échoué : {reason}",
+      "startFailed": "La génération n'a pas pu démarrer. La version précédente reste disponible.",
+      "needProject": "Choisissez un projet dans la barre de contexte.",
+      "needPeriod": "Renseignez le round et les dates de début et de fin pour exporter.",
+      "noRight": "Vous n'avez pas le droit de générer un rapport pour ce projet."
+    },
+    "versions": {
+      "open": "Historique des versions",
+      "title": "Versions générées",
+      "none": "Aucune version générée.",
+      "params": "Paramètres : {template} · {period} · {states}",
+      "provisional": "{percent} de données provisoires",
+      "download": "Télécharger {name}"
+    },
+    "params": {
+      "title": "Paramètres",
+      "template": "Modèle",
+      "project": "Projet",
+      "round": "Round ou période",
+      "start": "Début",
+      "end": "Fin",
+      "endBeforeStart": "La fin précède le début.",
+      "states": "Données incluses",
+      "validatedOnly": "Données validées uniquement",
+      "includeProvisional": "Inclure les données provisoires",
+      "provisionalWarning": "Le rapport portera la mention « Brouillon : données provisoires » ({percent} de données provisoires)."
+    },
+    "ai": {
+      "label": "Génération assistée par IA",
+      "off": "Désactivée",
+      "on": "Activée",
+      "note": "Fournisseur paramétrable · agrégats uniquement",
+      "providerLine": "Fournisseur : {provider} ({model})",
+      "disabledProject": "Désactivée pour ce projet",
+      "confirmTitle": "Envoyer des agrégats au fournisseur IA ?",
+      "confirmBody": "Seules des valeurs agrégées d'indicateurs seront transmises à {provider} ({model}). Aucune donnée personnelle ne quitte la plateforme. L'envoi est journalisé.",
+      "confirmEnable": "Activer",
+      "viewPayload": "Voir la charge utile",
+      "payloadTitle": "Charge utile envoyée au fournisseur",
+      "payloadIntro": "Voici ce qui serait transmis. Cette consultation n'envoie rien.",
+      "payloadTarget": "Destination : {provider} ({model})",
+      "payloadLoading": "Chargement…",
+      "payloadError": "Impossible de charger la charge utile.",
+      "draftTag": "Brouillon IA — à relire",
+      "draftTagReviewed": "Brouillon IA — relu",
+      "accept": "Accepter",
+      "edit": "Modifier",
+      "editLabel": "Texte du brouillon",
+      "reject": "Rejeter",
+      "reviewed": "Brouillon mis à jour",
+      "reviewFailed": "La mise à jour du brouillon a échoué.",
+      "enabledToast": "Assistance IA activée pour ce projet",
+      "disabledToast": "Assistance IA désactivée",
+      "toggleFailed": "Impossible de modifier ce réglage.",
+      "error": "Le fournisseur n'a pas répondu. Le rapport reste généré sans narration."
+    },
+    "sections": { "title": "Sections" },
+    "section": { "generated": "Généré", "template": "Modèle", "manual": "À rédiger", "noData": "Aucune donnée" },
+    "preview": {
+      "aria": "Aperçu de la section {title}",
+      "page": "{current} / {total}",
+      "legend": "Les passages surlignés sont calculés par la plateforme à partir des données ; le reste provient du modèle ou de la rédaction.",
+      "approx": "Aperçu indicatif : la mise en page finale suit le modèle OIM.",
+      "watermark": "Brouillon : données provisoires",
+      "generateFirst": "Générez le rapport (Word ou Excel) pour afficher l'aperçu des sections.",
+      "error": "Impossible de charger l'aperçu."
+    },
+    "manual": {
+      "label": "Texte de la section",
+      "placeholder": "Rédiger cette section…",
+      "saved": "Enregistré à {time}",
+      "failed": "L'enregistrement automatique a échoué."
+    },
+    "empty": { "noTemplate": "Aucun modèle de rapport n'est disponible. Un administrateur doit en déposer un.", "noData": "Aucune donnée pour cette période." }
+  }
+}

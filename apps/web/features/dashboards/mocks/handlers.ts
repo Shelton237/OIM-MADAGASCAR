@@ -1,0 +1,133 @@
+import { http, HttpResponse, type RequestHandler } from "msw";
+import {
+  AS_OF,
+  BAR_BY_SITE,
+  FORMS,
+  FORM_FIELDS,
+  INDICATORS,
+  KEY_FIGURE,
+  SITES,
+  SURVEY_QUESTIONS,
+  TABLE_RESULT,
+  TIME_SERIES,
+  UNITS,
+  buildDashboard,
+} from "./fixtures";
+import type { DashboardConfig } from "../types";
+
+/**
+ * MSW handlers for the dashboards feature, conforming to the proposals of docs/design/01 to 03 until
+ * docs/api/analytics.md is published. Used by the tests; `dashboardsHandlers()` returns a fresh in-memory store.
+ */
+export function dashboardsHandlers(initial: DashboardConfig[] = [buildDashboard()]): RequestHandler[] {
+  const store = new Map(initial.map((d) => [d.id, d]));
+  let seq = 100;
+
+  return [
+    // Shell endpoint read by the provisional banner; no custom text in tests.
+    http.get("*/api/core/settings/disclaimer", () => HttpResponse.json({ text: {} })),
+    http.get("*/api/analytics/indicators", () => HttpResponse.json({ items: INDICATORS })),
+    http.get("*/api/geo/sites", () => HttpResponse.json({ items: SITES })),
+    http.get("*/api/geo/admin-units", () => HttpResponse.json({ items: UNITS })),
+    http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: FORMS })),
+    http.get("*/api/ingestion/forms/:id/schema", () => HttpResponse.json({ fields: FORM_FIELDS })),
+
+    http.get("*/api/analytics/query", ({ request }) => {
+      const p = new URL(request.url).searchParams;
+      const group = p.get("groupBy");
+      if (group === "time") return HttpResponse.json(TIME_SERIES);
+      if (group === "site") return HttpResponse.json(p.get("indicatorId") === "ind-table" ? TABLE_RESULT : BAR_BY_SITE);
+      return HttpResponse.json(KEY_FIGURE);
+    }),
+    http.get("*/api/analytics/records", () =>
+      HttpResponse.json({
+        columns: [
+          { key: "date", label: "Date" },
+          { key: "count", label: "Count", numeric: true },
+        ],
+        rows: [{ date: "2026-03-01", count: 12 }],
+        total: 1,
+        asOf: AS_OF,
+      }),
+    ),
+    http.get("*/api/analytics/export", () => new HttpResponse("a,b\n1,2\n", { headers: { "content-type": "text/csv" } })),
+
+    http.get("*/api/analytics/dashboards", () =>
+      HttpResponse.json({
+        items: [...store.values()].map(({ widgets: _w, filters: _f, description: _d, ...summary }) => summary),
+      }),
+    ),
+    http.get("*/api/analytics/dashboards/:id", ({ params }) => {
+      const found = store.get(String(params.id));
+      return found
+        ? HttpResponse.json(found)
+        : HttpResponse.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
+    }),
+    http.post("*/api/analytics/dashboards", async ({ request }) => {
+      const body = (await request.json()) as Partial<DashboardConfig>;
+      const created = buildDashboard({ ...body, id: `d${++seq}`, isDefault: false, ownerId: "22222222-2222-4222-8222-222222222222" });
+      store.set(created.id, created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.put("*/api/analytics/dashboards/:id", async ({ request, params }) => {
+      const current = store.get(String(params.id));
+      if (!current) return HttpResponse.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
+      const updated = { ...current, ...((await request.json()) as Partial<DashboardConfig>) };
+      store.set(updated.id, updated);
+      return HttpResponse.json(updated);
+    }),
+    http.delete("*/api/analytics/dashboards/:id", ({ params }) => {
+      store.delete(String(params.id));
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    // Monitoring points (docs/design/02)
+    http.get("*/api/analytics/site-summary", () =>
+      HttpResponse.json({ zone: { fr: "Zone test", en: "Test zone" }, activeSites: 2, enumeratorCount: 6, supervisorCount: 1 }),
+    ),
+    http.get("*/api/analytics/sites/:id/kpis", () =>
+      HttpResponse.json({ asOf: AS_OF, provisionalShare: 0.2, dailyAverageObserved: 250, entriesTotal: 3959, exitsTotal: 2800, entriesShare: 59 }),
+    ),
+    http.get("*/api/analytics/sites/:id/meta", () =>
+      HttpResponse.json({
+        description: { fr: "Point de test", en: "Test point" },
+        forms: [{ name: "FMR", version: "v3" }],
+        collectionSchedule: "8 h - 17 h",
+        lastSubmissionAt: "2026-03-14T08:00:00Z",
+        silentAfterHours: 24,
+        unresolvedLabelCount: 1,
+      }),
+    ),
+    http.get("*/api/analytics/sites/:id/origins", () =>
+      HttpResponse.json({
+        asOf: AS_OF,
+        provisionalShare: 0,
+        base: 153,
+        rows: [
+          { key: "o1", label: "Région Alpha", count: 90, share: 59 },
+          { key: "o2", label: "Région Beta", count: null, share: null, suppressed: true },
+        ],
+      }),
+    ),
+    http.get("*/api/analytics/sites/:id/destinations", () =>
+      HttpResponse.json({ asOf: AS_OF, provisionalShare: 0, base: 0, rows: [] }),
+    ),
+    http.get("*/api/analytics/sites/:id/profile", () =>
+      HttpResponse.json({
+        asOf: AS_OF,
+        provisionalShare: 0,
+        base: 20,
+        directionShare: { entries: 58, exits: 42 },
+        femaleShareByAgeBand: [{ key: "30p", label: "30 ans et plus", female: 38, male: 62, base: 20 }],
+        transportModes: [{ key: "bus", label: "Bus", count: 12, share: 60 }],
+      }),
+    ),
+    http.get("*/api/analytics/series", () => HttpResponse.json({ asOf: AS_OF, provisionalShare: 0.2, series: TIME_SERIES.series })),
+
+    http.get("*/api/analytics/survey", () => HttpResponse.json({ items: [{ formId: "f1", name: { fr: "Enquête test", en: "Test survey" } }] })),
+    http.get("*/api/analytics/survey/:id/summary", () =>
+      HttpResponse.json({ form: { name: { fr: "Enquête test", en: "Test survey" } }, respondentCount: 120, asOf: AS_OF, provisionalShare: 0.1 }),
+    ),
+    http.get("*/api/analytics/survey/:id/questions", () => HttpResponse.json({ items: SURVEY_QUESTIONS })),
+  ];
+}
