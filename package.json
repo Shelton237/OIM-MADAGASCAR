@@ -14,7 +14,8 @@
     "typecheck": "turbo run typecheck",
     "db:migrate": "pnpm --filter @mdp/db run db:migrate",
     "db:rollback": "pnpm --filter @mdp/db run db:rollback",
-    "db:seed": "pnpm --filter @mdp/db run db:seed"
+    "db:seed": "pnpm --filter @mdp/db run db:seed",
+    "db:bootstrap-admin": "pnpm --filter @mdp/db run db:bootstrap-admin"
   },
   "devDependencies": {
     "turbo": "^2.11.7",

@@ -7,7 +7,7 @@ ARG NODE_VERSION=22
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
-RUN corepack enable
+RUN npm install -g pnpm@12.9.1
 WORKDIR /repo
 
 FROM base AS deps
@@ -36,3 +36,9 @@ EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "apps/web/server.js"]
+
+# One-shot tooling image: database migrations and bootstrap scripts (needs dev tooling such as tsx).
+FROM deps AS tools
+COPY . .
+USER root
+CMD ["pnpm", "db:migrate"]

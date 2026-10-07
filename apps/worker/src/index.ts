@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { PgBoss } from "pg-boss";
 import { loadRootEnv } from "@mdp/db/env-file";
 
@@ -19,6 +20,13 @@ boss.on("error", (err: Error) => log("error", "pg-boss error", { err: err.messag
 
 await boss.start();
 log("info", "worker started");
+
+// Minimal liveness endpoint for container health checks.
+const healthPort = Number(process.env.WORKER_HEALTH_PORT ?? 3001);
+createServer((req, res) => {
+  res.statusCode = req.url === "/health" ? 200 : 404;
+  res.end(req.url === "/health" ? "ok" : "not found");
+}).listen(healthPort, "0.0.0.0");
 
 let stopping = false;
 async function shutdown(signal: string): Promise<void> {

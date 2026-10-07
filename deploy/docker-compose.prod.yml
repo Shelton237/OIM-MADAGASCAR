@@ -1,4 +1,4 @@
-# Production skeleton. NOT executed by the repository tooling.
+# Production stack. TLS and public routing are handled by the host reverse proxy (Apache), see deploy/apache/.
 # Every value comes from the environment (.env on the server, supplied by the operator).
 # No secret is stored in this file or in the repository.
 name: mdp
@@ -25,6 +25,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?}
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    mem_limit: ${DB_MEM_LIMIT:-512m}
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks: [backend]
@@ -58,10 +59,10 @@ services:
       retries: 10
 
   migrate:
-    image: ${WEB_IMAGE:?}
+    build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: tools }
+    image: mdp-tools:${IMAGE_TAG:-local}
     restart: "no"
-    # TODO(devops, backend-core): confirm the migration entry point shipped in the image.
-    command: ${MIGRATE_COMMAND:?}
+    command: ["pnpm", "db:migrate"]
     environment:
       <<: *app-env
       DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
@@ -70,11 +71,32 @@ services:
         condition: service_healthy
     networks: [backend]
 
+  bootstrap-admin:
+    build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: tools }
+    image: mdp-tools:${IMAGE_TAG:-local}
+    profiles: ["bootstrap"]
+    restart: "no"
+    command: ["pnpm", "db:bootstrap-admin"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Administrator}
+      BOOTSTRAP_PASSWORD_FILE: /secrets/initial-admin-password
+    volumes:
+      - ${BOOTSTRAP_SECRETS_DIR:?}:/secrets
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [backend]
+
   web:
-    image: ${WEB_IMAGE:?}
+    build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: runtime }
+    image: mdp-web:${IMAGE_TAG:-local}
     restart: unless-stopped
-    deploy:
-      replicas: ${WEB_REPLICAS:-2}
+    # Host port bound to loopback only; the host Apache proxies to it. One replica per host port.
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3210}:3000"
+    mem_limit: ${WEB_MEM_LIMIT:-512m}
     environment:
       <<: *app-env
       DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@pgbouncer:5432/${POSTGRES_DB:?}
@@ -87,10 +109,10 @@ services:
     # The image HEALTHCHECK probes /api/health.
 
   worker:
-    image: ${WORKER_IMAGE:?}
+    build: { context: .., dockerfile: deploy/docker/worker.Dockerfile, target: runtime }
+    image: mdp-worker:${IMAGE_TAG:-local}
     restart: unless-stopped
-    deploy:
-      replicas: ${WORKER_REPLICAS:-2}
+    mem_limit: ${WORKER_MEM_LIMIT:-256m}
     environment:
       <<: *app-env
       # pg-boss needs a direct connection (LISTEN/NOTIFY), not PgBouncer transaction mode.
@@ -103,23 +125,6 @@ services:
         condition: service_completed_successfully
     networks: [backend]
 
-  caddy:
-    image: ${CADDY_IMAGE:-caddy:2-alpine}
-    restart: unless-stopped
-    depends_on:
-      - web
-    environment:
-      MDP_DOMAIN: ${MDP_DOMAIN:?} # oim-madagascar.carebusinessconsulting.com
-      ACME_EMAIL: ${ACME_EMAIL:?}
-    volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    ports:
-      - "${CADDY_HTTP_PORT:-80}:80"
-      - "${CADDY_HTTPS_PORT:-443}:443"
-    networks: [frontend]
-
 networks:
   backend:
     internal: true
@@ -127,5 +132,3 @@ networks:
 
 volumes:
   pgdata:
-  caddy_data:
-  caddy_config:
