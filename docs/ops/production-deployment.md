@@ -33,3 +33,11 @@ Toute la configuration passe par l'environnement (R-NF-1/2). Les variables oblig
 - Registre d'images, versions, analyse de vulnérabilités ; job de déploiement manuel avec approbation.
 - Définition de la commande de migration de production avec backend-core.
 - Réplica de lecture PostgreSQL (option) et réglage PgBouncer.
+
+## Déploiement réalisé sur le serveur partagé (7 oct. 2026)
+
+- Emplacement : `/opt/oim-madagascar` (code extrait d'une archive du dépôt, images construites sur place avec `docker compose ... build`).
+- Pile : `db` (PostGIS 16), `pgbouncer`, `migrate` (one-shot), `web` (127.0.0.1:3210), `worker`. Limites mémoire : web 512 Mo, worker 256 Mo, db 512 Mo.
+- Point d'entrée public : Apache du serveur (vhosts `oim-madagascar` et `oim-madagascar-le-ssl`, certificat Let's Encrypt via certbot, renouvellement automatique). Modèle : `deploy/apache/oim-madagascar.conf` ; le vhost TLS doit envoyer `X-Forwarded-Proto "https"`.
+- Secrets : `deploy/.env` sur le serveur uniquement (mode 600). Premier administrateur : profil `bootstrap` ; mot de passe initial dans `/opt/oim-madagascar/secrets/initial-admin-password`, à changer à la première connexion puis à supprimer.
+- Mise à jour : envoyer une nouvelle archive, `docker compose -f docker-compose.prod.yml --env-file .env build`, puis `up -d`.
