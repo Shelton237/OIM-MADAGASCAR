@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MDP — Mobility Data Platform · OIM Madagascar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#F3F5F8; --surface:#FFFFFF; --surface-2:#F8FAFC; --line:#DDE3EA; --line-2:#EDF1F5;
+  --ink:#0E1B2E; --ink-2:#44556B; --ink-3:#7A8A9E;
+  --navy:#0B2B5B; --cobalt:#1F4FD8; --cobalt-soft:#E6ECFB; --sky:#9FB6EA;
+  --amber:#B8751A; --amber-soft:#FBF1DF; --green:#1E7A4A; --green-soft:#E3F3EA; --red:#B3382B; --red-soft:#F9E6E3;
+  --sea:#E4ECF5; --land:#F6F3EC; --coast:#8DA3C0;
+  --c0:#EEF2F8; --c1:#D5DFF4; --c2:#AEC0EA; --c3:#7F98DD; --c4:#4A6BCB; --c5:#1F4FD8; --c6:#0B2B5B;
+  --shadow:0 1px 2px rgba(14,27,46,.06),0 4px 14px rgba(14,27,46,.05);
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B1420; --surface:#13203A; --surface-2:#0F1A2E; --line:#263650; --line-2:#1C2A42;
+    --ink:#E9EEF6; --ink-2:#AEBBCF; --ink-3:#7E8DA5;
+    --navy:#CFDCF6; --cobalt:#7FA0F0; --cobalt-soft:#1B2E55; --sky:#3E5A90;
+    --amber:#E0A450; --amber-soft:#3A2B14; --green:#5FC78F; --green-soft:#153A27; --red:#F08A7C; --red-soft:#3F1F1A;
+    --sea:#0E1A2C; --land:#1A2740; --coast:#4D6B93;
+    --c0:#162440; --c1:#1E3360; --c2:#29468A; --c3:#3B5EB4; --c4:#5A7FD6; --c5:#86A6EE; --c6:#C4D4F6;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B1420; --surface:#13203A; --surface-2:#0F1A2E; --line:#263650; --line-2:#1C2A42;
+  --ink:#E9EEF6; --ink-2:#AEBBCF; --ink-3:#7E8DA5;
+  --navy:#CFDCF6; --cobalt:#7FA0F0; --cobalt-soft:#1B2E55; --sky:#3E5A90;
+  --amber:#E0A450; --amber-soft:#3A2B14; --green:#5FC78F; --green-soft:#153A27; --red:#F08A7C; --red-soft:#3F1F1A;
+  --sea:#0E1A2C; --land:#1A2740; --coast:#4D6B93;
+  --c0:#162440; --c1:#1E3360; --c2:#29468A; --c3:#3B5EB4; --c4:#5A7FD6; --c5:#86A6EE; --c6:#C4D4F6;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+}
+*,*::before,*::after{box-sizing:inherit}
+html{height:100%;-webkit-text-size-adjust:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:Manrope,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14.5px;line-height:1.5}
+h1,h2,h3,h4{margin:0;font-weight:700;letter-spacing:-.01em}
+h2{font-size:17px}h3{font-size:14px}
+.num{font-family:"Source Serif 4",Georgia,serif;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+button{font:inherit}
+a{color:var(--cobalt)}
+.muted{color:var(--ink-2)}.faint{color:var(--ink-3)}.small{font-size:12.5px}.tiny{font-size:11.5px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ===== shell ===== */
+.shell{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;min-height:100%}
+@media(min-width:1024px){.shell{grid-template-columns:232px minmax(0,1fr);grid-template-rows:auto 1fr}}
+.topbar{grid-column:1/-1;position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:8px 14px;min-height:56px}
+.logo{display:flex;align-items:center;gap:10px;margin-right:6px}
+.logo .mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--navy),var(--cobalt));color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;letter-spacing:.02em}
+.logo b{display:block;font-size:15px;line-height:1.1;white-space:nowrap}.logo span{font-size:11.5px;color:var(--ink-3)}
+.sel{display:inline-flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 10px;min-height:40px;color:var(--ink);cursor:pointer;max-width:100%}
+.sel select{appearance:none;border:0;background:none;font:inherit;color:inherit;padding-right:12px;cursor:pointer;max-width:260px;min-width:0;width:100%;text-overflow:ellipsis}
+.sel .lbl{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.spacer{flex:1}
+.icon-btn{flex:none;position:relative;width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;color:var(--ink-2)}
+.icon-btn:hover{border-color:var(--sky);color:var(--ink)}
+.badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px}
+.avatar{flex:none;width:34px;height:34px;border-radius:50%;background:var(--cobalt-soft);color:var(--cobalt);display:grid;place-items:center;font-weight:700;font-size:12.5px}
+.hide-m{display:none!important}@media(min-width:720px){.hide-m{display:inline-flex!important}.logo .hide-m{display:block!important}}
+.hide-d{display:inline-flex}@media(min-width:1024px){.hide-d{display:none}}
+
+/* nav */
+.sidenav{display:none}
+@media(min-width:1024px){
+  .sidenav{display:block;position:sticky;top:calc(56px + env(safe-area-inset-top,0px));align-self:start;height:calc(100vh - 56px - env(safe-area-inset-top,0px));background:var(--surface);border-right:1px solid var(--line);padding:14px 10px;overflow:auto}
+}
+.sidenav button,.bottomnav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;color:var(--ink-2);padding:10px 12px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13.5px;min-height:44px}
+.sidenav button:hover{background:var(--surface-2);color:var(--ink)}
+.sidenav button[aria-current="page"]{background:var(--cobalt-soft);color:var(--cobalt)}
+.sidenav .grp{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);padding:14px 12px 6px}
+.sidenav svg,.bottomnav svg{width:18px;height:18px;flex:none}
+.sidenav .cnt{margin-left:auto;font-size:11px;background:var(--amber-soft);color:var(--amber);padding:1px 7px;border-radius:9px;font-weight:700}
+.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--surface);border-top:1px solid var(--line);display:flex;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
+@media(min-width:1024px){.bottomnav{display:none}}
+.bottomnav button{flex-direction:column;gap:3px;font-size:10.5px;padding:6px 2px;justify-content:center;text-align:center;min-height:52px;position:relative}
+.bottomnav button[aria-current="page"]{color:var(--cobalt)}
+.bottomnav .cnt{position:absolute;top:4px;right:calc(50% - 20px);font-size:10px;background:var(--amber);color:#fff;border-radius:8px;padding:0 5px;font-weight:700}
+
+main{padding:16px 16px 84px;max-width:1480px;width:100%;margin:0 auto;min-width:0}
+@media(min-width:1024px){main{padding:20px 24px 40px}}
+.screen{display:none}.screen.on{display:block}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.ph h1{font-size:22px;letter-spacing:-.02em}
+.ph p{margin:2px 0 0;color:var(--ink-2)}
+
+.provisoire{display:flex;gap:10px;align-items:flex-start;background:var(--amber-soft);border:1px solid color-mix(in srgb,var(--amber) 35%,transparent);border-radius:var(--r);padding:10px 14px;margin-bottom:14px;font-size:13px}
+.provisoire .dot{width:8px;height:8px;border-radius:50%;background:var(--amber);flex:none;margin-top:6px}
+.provisoire b{font-weight:700}
+
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.card .ch{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line-2);flex-wrap:wrap}
+.card .ch h2{font-size:15px}
+.card .cb{padding:14px 16px}
+.grid{display:grid;gap:14px}
+.kpis{grid-template-columns:repeat(2,1fr)}
+@media(min-width:720px){.kpis{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1180px){.kpis{grid-template-columns:repeat(6,1fr)}}
+.kpis.four{grid-template-columns:repeat(2,1fr)}@media(min-width:900px){.kpis.four{grid-template-columns:repeat(4,1fr)}}
+.kpi{padding:14px 16px}
+.kpi .l{font-size:12px;color:var(--ink-2);font-weight:600;display:flex;align-items:center;gap:6px}
+.kpi .v{font-size:26px;margin:4px 0 2px;line-height:1.1}
+.kpi .d{font-size:12px;color:var(--ink-3)}
+.kpi .d b{font-weight:700}
+.up{color:var(--green)}.down{color:var(--red)}.warn{color:var(--amber)}
+.two{grid-template-columns:1fr}
+@media(min-width:1024px){.two{grid-template-columns:minmax(0,1fr) 360px}}
+.two-eq{grid-template-columns:1fr}
+@media(min-width:900px){.two-eq{grid-template-columns:1fr 1fr}}
+.three{grid-template-columns:1fr}
+@media(min-width:900px){.three{grid-template-columns:repeat(3,1fr)}}
+
+/* controls */
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600;color:var(--ink-2);cursor:pointer;min-height:34px;white-space:nowrap}
+.chip:hover{border-color:var(--sky)}
+.chip[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+:root[data-theme="dark"] .chip[aria-pressed="true"]{color:var(--bg)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .chip[aria-pressed="true"]{color:var(--bg)}}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:9px 14px;font-weight:600;font-size:13.5px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--sky)}
+.btn.primary{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 50%,transparent)}
+.btn.sm{padding:6px 10px;min-height:32px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],textarea,select.plain{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-height:40px}
+textarea{min-height:120px;resize:vertical;line-height:1.5}
+:where(button,select,input,textarea,[tabindex]):focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+.field{display:block;font-size:12px;color:var(--ink-2);font-weight:600;margin-bottom:5px}
+
+/* map */
+.mapcard{overflow:hidden}
+.maptop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line-2)}
+.mapbox{position:relative;background:var(--sea);display:flex;justify-content:center}
+svg.map{display:block;width:100%;height:auto;max-height:min(72vh,640px);margin:0 auto}
+.cell{fill:var(--land);stroke:var(--surface);stroke-width:.8;transition:fill .25s;cursor:pointer}
+.cell.pri{stroke:var(--navy);stroke-width:1.8;stroke-dasharray:5 3}
+.cell:hover{filter:brightness(.93)}
+.cell.sel{stroke:var(--amber);stroke-width:2.2;stroke-dasharray:none}
+.coast{fill:none;stroke:var(--coast);stroke-width:1.6;stroke-linejoin:round}
+.arc{fill:none;stroke:var(--cobalt);stroke-linecap:round;opacity:.55}
+.arc.out{stroke:var(--amber)}
+.fmp{fill:var(--cobalt);fill-opacity:.25;stroke:var(--cobalt);stroke-width:1.5;cursor:pointer}
+.fmp.hub{fill:var(--amber);stroke:var(--amber);fill-opacity:.3}
+.lab{font-family:Manrope,sans-serif;font-size:15px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px;pointer-events:none}
+.lab.soft{font-weight:600;fill:var(--ink-2);font-size:12.5px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:6px 9px;border-radius:6px;transform:translate(-50%,calc(-100% - 10px));white-space:nowrap;opacity:0;transition:opacity .12s;z-index:5;box-shadow:var(--shadow)}
+.tip.on{opacity:1}
+.legend{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line-2);flex-wrap:wrap;font-size:12px;color:var(--ink-2)}
+.ramp{display:flex;height:10px;border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.ramp i{width:22px;height:100%}
+.inset{position:absolute;right:10px;bottom:10px;width:150px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);overflow:hidden;cursor:pointer}
+.inset .t{font-size:10.5px;font-weight:700;padding:5px 8px;border-bottom:1px solid var(--line-2);display:flex;justify-content:space-between}
+.inset svg{display:block;width:100%}
+.timeline{padding:12px 14px;border-top:1px solid var(--line-2);background:var(--surface)}
+.tl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.tl .day{font-size:16px}
+.tl .r{margin-left:auto;font-size:12.5px;color:var(--ink-2)}
+input[type=range]{width:100%;accent-color:var(--cobalt);height:30px}
+.ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-3);padding:0 2px}
+
+/* detail panel */
+.stat{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line-2);gap:10px}
+.stat:last-child{border-bottom:0}
+.stat .num{font-size:20px}
+.spark{display:block;width:100%;height:56px;margin:8px 0 2px}
+.bar{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}
+.bar .tr{height:8px;background:var(--line-2);border-radius:4px;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--cobalt);border-radius:4px}
+.bar .tr i.a{background:var(--amber)}.bar .tr i.g{background:var(--green)}
+.bar .pc{font-variant-numeric:tabular-nums;font-weight:700;min-width:36px;text-align:right}
+.split{display:flex;height:22px;border-radius:5px;overflow:hidden;font-size:11.5px;font-weight:700;color:#fff}
+.split i{display:grid;place-items:center}
+.split .f{background:#4FA3A0}.split .m{background:var(--navy)}
+:root[data-theme="dark"] .split .m{background:#4A6BCB}
+.donut{display:flex;align-items:center;gap:14px}
+.donut svg{width:84px;height:84px;flex:none}
+.lg{font-size:12.5px}.lg div{display:flex;align-items:center;gap:7px;padding:2px 0}
+.lg i{width:10px;height:10px;border-radius:2px;flex:none}
+
+/* line chart */
+.lc{display:block;width:100%;height:auto}
+.lc .grid{stroke:var(--line-2);stroke-width:1}
+.lc .ax{font-size:10px;fill:var(--ink-3);font-family:Manrope,sans-serif}
+.lc .l1{fill:none;stroke:var(--navy);stroke-width:2;stroke-linejoin:round}
+.lc .l2{fill:none;stroke:var(--sky);stroke-width:2;stroke-linejoin:round}
+.lc .cur{stroke:var(--amber);stroke-width:1.5;stroke-dasharray:3 3}
+.lgd{display:flex;gap:14px;font-size:12px;color:var(--ink-2);padding:0 0 6px}
+.lgd i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+
+/* tables */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);font-weight:700;white-space:nowrap}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover{background:var(--surface-2)}
+tbody tr.rowsel{background:var(--cobalt-soft)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.t-ing{background:var(--line-2);color:var(--ink-2)}
+.t-prov{background:var(--amber-soft);color:var(--amber)}
+.t-rev{background:var(--cobalt-soft);color:var(--cobalt)}
+.t-val{background:var(--green-soft);color:var(--green)}
+.t-pub{background:var(--green);color:#fff}
+.t-rej{background:var(--red-soft);color:var(--red)}
+.t-pub::before{background:#fff}
+
+/* validation */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(min-width:720px){.flow{grid-template-columns:repeat(6,1fr)}}
+.flow div{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);text-align:center;font-size:12px;color:var(--ink-2);font-weight:600}
+.flow b{display:block;font-size:20px;color:var(--ink)}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(90deg,var(--red-soft),var(--green-soft));border-radius:8px;margin-top:12px}
+.cmp .n{font-size:28px}
+.cmp .ar{font-size:22px;color:var(--ink-2)}
+.cmp small{display:block;font-size:12px;color:var(--ink-2)}
+.comment{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line-2)}
+.comment:last-child{border-bottom:0}
+.comment .av{width:30px;height:30px;border-radius:50%;background:var(--cobalt-soft);color:var(--cobalt);display:grid;place-items:center;font-size:11px;font-weight:800;flex:none}
+.comment .av.hq{background:var(--navy);color:#fff}
+.comment .m{font-size:12px;color:var(--ink-3)}
+.comment p{margin:3px 0 0;font-size:13.5px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:7px 14px;font-size:13px}
+.kv dt{color:var(--ink-3);font-weight:600}.kv dd{margin:0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:var(--surface-2);border:1px solid var(--line-2);padding:1px 5px;border-radius:4px}
+.ok::before{content:"● ";color:var(--green)}
+.ko::before{content:"● ";color:var(--amber)}
+
+/* report */
+.rep{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:1024px){.rep{grid-template-columns:300px 1fr}}
+.sec{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer;background:var(--surface)}
+.sec:hover{border-color:var(--sky)}
+.sec.on{border-color:var(--cobalt);background:var(--cobalt-soft)}
+.sec .st{margin-left:auto}
+.page{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:28px 32px;font-family:Georgia,"Times New Roman",serif;font-size:13.5px;line-height:1.6;color:var(--ink);max-width:720px;box-shadow:var(--shadow)}
+.page .hd{font-family:Manrope,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--navy);border-bottom:2px solid var(--navy);padding-bottom:6px;margin-bottom:14px;display:flex;justify-content:space-between;font-weight:700}
+.page h3{font-family:Manrope,sans-serif;color:var(--navy);font-size:16px;margin:0 0 10px;text-transform:uppercase}
+.page .fig{font-family:Manrope,sans-serif;font-size:11px;color:var(--cobalt);font-weight:700;margin:14px 0 4px}
+.page mark{background:var(--amber-soft);color:inherit;padding:0 2px}
+
+/* misc */
+.toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;box-shadow:var(--shadow);opacity:0;transition:opacity .2s;z-index:60;pointer-events:none;max-width:90vw;text-align:center}
+@media(min-width:1024px){.toast{bottom:28px}}
+.toast.on{opacity:1}
+.drop{position:absolute;right:14px;top:calc(100% + 6px);width:min(360px,calc(100vw - 28px));background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);display:none;z-index:60;overflow:hidden}
+.drop.on{display:block}
+.drop .h{padding:10px 14px;border-bottom:1px solid var(--line-2);font-weight:700;font-size:13px}
+.drop .i{padding:10px 14px;border-bottom:1px solid var(--line-2);font-size:13px;cursor:pointer}
+.drop .i:hover{background:var(--surface-2)}
+.drop .i:last-child{border-bottom:0}
+.drop .i small{display:block;color:var(--ink-3);font-size:11.5px;margin-top:2px}
+.audit{font-size:12.5px}
+.audit div{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-2)}
+.audit div:last-child{border-bottom:0}
+.audit time{color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mini{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:720px){.mini{grid-template-columns:repeat(4,1fr)}}
+.mini div{padding:10px 12px;background:var(--surface-2);border-radius:8px}
+.mini .num{font-size:20px}
+.mini .l{font-size:11.5px;color:var(--ink-2);font-weight:600}
+.ring{width:100%;height:5px;background:var(--line-2);border-radius:3px;margin-top:6px;overflow:hidden}
+.ring i{display:block;height:100%;background:var(--green);border-radius:3px}
+.ring i.w{background:var(--amber)}
+.foot{text-align:center;font-size:11.5px;color:var(--ink-3);padding:18px 0 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header class="topbar">
+  <div class="logo"><div class="mark">MDP</div><div class="hide-m" style="display:none"><b>Mobility Data Platform</b><span>OIM Madagascar · DTM</span></div></div>
+  <label class="sel hide-m"><span class="lbl">Projet</span>
+    <select id="proj">
+      <option value="mpox">Surveillance Mpox — points d'entrée (Pandemic Fund)</option>
+      <option value="sec">Déplacements sécheresse — Grand Sud</option>
+      <option value="vih">Mobilité et accès aux soins VIH</option>
+    </select></label>
+  <label class="sel hide-m"><span class="lbl">Round</span>
+    <select id="round">
+      <option value="r2">Round 2 · juin–sept. 2026 · provisoire</option>
+      <option value="r1" selected>Round 1 · 2 mars–2 juin 2026 · publié</option>
+    </select></label>
+  <div class="spacer"></div>
+  <label class="sel"><span class="lbl hide-m">Rôle</span>
+    <select id="role">
+      <option value="ana">Analyste · Antananarivo</option>
+      <option value="hq">Validateur · Siège Genève</option>
+      <option value="com">Chef de mission</option>
+      <option value="adm">Administrateur</option>
+    </select></label>
+  <button class="icon-btn" id="bell" aria-label="Alertes" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+    <span class="badge" id="bellcnt">2</span>
+  </button>
+  <div class="drop" id="alerts" role="menu"></div>
+  <button class="icon-btn" id="theme" aria-label="Basculer le thème">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
+  <div class="avatar" id="av">HR</div>
+</header>
+
+<nav class="sidenav" aria-label="Navigation principale">
+  <div class="grp">Suivi</div>
+  <button data-s="dash" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Tableau de bord</button>
+  <button data-s="fmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Points de suivi</button>
+  <button data-s="fms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Enquête santé</button>
+  <div class="grp">Flux de travail</div>
+  <button data-s="val"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Validation<span class="cnt">2</span></button>
+  <button data-s="rep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>Rapports</button>
+  <div class="grp">Système</div>
+  <button data-s="adm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Administration</button>
+</nav>
+
+<main>
+<div class="provisoire" id="banner"><span class="dot"></span><div id="bannertxt"></div></div>
+
+<!-- ===================== TABLEAU DE BORD ===================== -->
+<section class="screen on" id="s-dash">
+  <div class="ph"><div><h1>Tableau de bord</h1><p id="dash-sub"></p></div>
+    <div class="chips" id="dash-layers">
+      <button class="chip" data-l="orig" aria-pressed="true">Origine des flux</button>
+      <button class="chip" data-l="dest" aria-pressed="false">Destinations</button>
+      <button class="chip" data-l="none" aria-pressed="false">Points seuls</button>
+    </div></div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <div class="grid two" style="margin-top:14px">
+    <div class="card mapcard">
+      <div class="maptop">
+        <strong style="font-size:13.5px">Carte des flux — Madagascar</strong>
+        <span class="faint small">Cliquez une région ou un point de suivi</span>
+        <div class="spacer"></div>
+        <button class="btn sm" id="reset-sel">Vue nationale</button>
+      </div>
+      <div class="mapbox" id="mapbox"><div class="tip" id="tip"></div>
+        <div class="inset" id="inset" title="Voir les 4 points de suivi de Mahajanga"></div>
+      </div>
+      <div class="legend"><span id="leg-lab">Flux d'origine vers Mahajanga</span><div class="ramp" id="ramp"></div><span class="tiny">faible</span><span class="tiny">fort</span>
+        <span class="spacer"></span><span class="tiny">Régions prioritaires en pointillé · découpage indicatif</span></div>
+      <div class="timeline">
+        <div class="tl"><button class="btn sm primary" id="play">▶ Rejouer la période</button><span class="num day" id="daylab"></span><span class="r" id="dayinfo"></span></div>
+        <input type="range" id="day" min="0" max="92" value="92" aria-label="Jour affiché">
+        <div class="ticks"><span>02/03</span><span>23/03</span><span>13/04</span><span>04/05</span><span>25/05</span><span>02/06</span></div>
+      </div>
+    </div>
+
+    <div class="grid" style="align-content:start">
+      <div class="card"><div class="ch"><h2 id="d-title">Madagascar</h2><span class="tag t-prov" id="d-tag" style="margin-left:auto">Provisoire</span></div><div class="cb" id="d-body"></div></div>
+      <div class="card"><div class="ch"><h2>Qualité des données</h2><span class="faint small" style="margin-left:auto">Plan AQD SIS 2024-2027</span></div>
+        <div class="cb"><div class="mini">
+          <div><div class="l">Complétude</div><div class="num">97,8 %</div><div class="ring"><i style="width:97.8%"></i></div></div>
+          <div><div class="l">Promptitude &lt; 24 h</div><div class="num">91,2 %</div><div class="ring"><i style="width:91%"></i></div></div>
+          <div><div class="l">Doublons détectés</div><div class="num">14</div><div class="ring"><i class="w" style="width:12%"></i></div></div>
+          <div><div class="l">Lieux non résolus</div><div class="num">11</div><div class="ring"><i class="w" style="width:18%"></i></div></div>
+        </div></div></div>
+    </div>
+  </div>
+
+  <div class="grid two-eq" style="margin-top:14px">
+    <div class="card"><div class="ch"><h2>Flux enregistrés aux points d'entrée</h2><span class="faint small" style="margin-left:auto">2 mars – 2 juin 2026</span></div>
+      <div class="cb"><div class="lgd"><span><i style="background:var(--navy)"></i>Entrées</span><span><i style="background:var(--sky)"></i>Sorties</span></div><div id="chart-all"></div></div></div>
+    <div class="card"><div class="ch"><h2>Profil des voyageurs</h2><span class="faint small" style="margin-left:auto">2 709 entretiens</span></div>
+      <div class="cb" id="profile-all"></div></div>
+  </div>
+</section>
+
+<!-- ===================== POINTS DE SUIVI ===================== -->
+<section class="screen" id="s-fmp">
+  <div class="ph"><div><h1>Points de suivi des flux</h1><p>Mahajanga, région Boeny · 4 points actifs · 6 enquêteurs, 1 superviseur</p></div>
+    <div class="chips" id="fmp-chips"></div></div>
+  <div class="grid kpis four" id="fmp-kpis"></div>
+  <div class="grid two-eq" style="margin-top:14px">
+    <div class="card"><div class="ch"><h2 id="fmp-ct">Flux au point d'entrée</h2></div><div class="cb"><div class="lgd"><span><i style="background:var(--navy)"></i>Entrées</span><span><i style="background:var(--sky)"></i>Sorties</span></div><div id="chart-fmp"></div></div></div>
+    <div class="card"><div class="ch"><h2>Présentation du point</h2></div><div class="cb" id="fmp-desc"></div></div>
+  </div>
+  <div class="grid three" style="margin-top:14px">
+    <div class="card"><div class="ch"><h2>Origine des flux</h2></div><div class="cb" id="fmp-orig"></div></div>
+    <div class="card"><div class="ch"><h2>Destination des flux</h2></div><div class="cb" id="fmp-dest"></div></div>
+    <div class="card"><div class="ch"><h2>Direction, profil, transport</h2></div><div class="cb" id="fmp-prof"></div></div>
+  </div>
+</section>
+
+<!-- ===================== ENQUÊTE SANTÉ ===================== -->
+<section class="screen" id="s-fms">
+  <div class="ph"><div><h1>Enquête individuelle — profil santé</h1><p>Flow Monitoring Survey · 2 709 répondants · approche One Health</p></div>
+    <div class="chips"><button class="chip" aria-pressed="true">Tous les points</button><button class="chip" aria-pressed="false">Aéroport</button><button class="chip" aria-pressed="false">Parcage Aranta</button><button class="chip" aria-pressed="false">Port Be</button><button class="chip" aria-pressed="false">Quai Orange</button></div></div>
+  <div class="grid three" id="fms-grid"></div>
+</section>
+
+<!-- ===================== VALIDATION ===================== -->
+<section class="screen" id="s-val">
+  <div class="ph"><div><h1>Validation</h1><p>Le siège annote ici, dans l'outil. Seules les données validées partent vers les systèmes nationaux.</p></div></div>
+  <div class="card" style="margin-bottom:14px"><div class="cb">
+    <div class="flow" id="flow"></div>
+    <div class="cmp"><div><span class="num n">119 j</span><small>Round 1 par courriel : collecte close le 2 juin, publication le 29 septembre</small></div><span class="ar">→</span><div><span class="num n up">3,4 j</span><small>Round 2 dans la plateforme : délai moyen réception → publication</small></div></div>
+  </div></div>
+  <div class="grid two" style="grid-template-columns:1fr">
+    <div class="card"><div class="ch"><h2>Lots à traiter</h2><div class="spacer"></div><select class="plain" id="v-filter" style="width:auto;min-height:36px"><option value="">Tous les statuts</option><option>Provisoire</option><option>En revue</option><option>Validé</option><option>Publié</option><option>Rejeté</option></select></div>
+      <div class="tw"><table id="v-table"><thead><tr><th>Lot</th><th>Projet</th><th>Période</th><th class="r">Soumissions</th><th>Statut</th><th>Dernière action</th></tr></thead><tbody></tbody></table></div></div>
+    <div class="card" id="v-detail"></div>
+  </div>
+</section>
+
+<!-- ===================== RAPPORTS ===================== -->
+<section class="screen" id="s-rep">
+  <div class="ph"><div><h1>Rapports</h1><p>Le classeur Excel est remplacé par la plateforme. Le rapport narratif reste humain — la plateforme en prépare le premier jet.</p></div>
+    <div class="chips"><button class="btn" id="exp-docx">Exporter en Word</button><button class="btn" id="exp-pdf">Exporter en PDF</button></div></div>
+  <div class="rep">
+    <div>
+      <div class="card" style="margin-bottom:14px"><div class="cb">
+        <label class="field" for="rep-round">Round</label><select class="plain" id="rep-round"><option>Round 1 · Mahajanga, Boeny · 2 mars – 2 juin 2026</option><option>Round 2 · Mahajanga, Boeny · juin – sept. 2026</option></select>
+        <label class="field" style="margin-top:12px">Génération assistée par IA</label>
+        <div style="display:flex;align-items:center;gap:10px"><button class="chip" id="ai" aria-pressed="false">Désactivée</button><span class="tiny faint">Fournisseur paramétrable · agrégats uniquement</span></div>
+      </div></div>
+      <div id="secs"></div>
+    </div>
+    <div id="preview"></div>
+  </div>
+</section>
+
+<!-- ===================== ADMINISTRATION ===================== -->
+<section class="screen" id="s-adm">
+  <div class="ph"><div><h1>Administration</h1><p>Connecteurs, référentiels, seuils, utilisateurs et journal.</p></div></div>
+  <div class="grid two-eq">
+    <div class="card"><div class="ch"><h2>Connecteur KoboToolbox</h2><span class="tag t-val" style="margin-left:auto">Connecté</span></div><div class="cb">
+      <dl class="kv"><dt>Serveur</dt><dd><code>eu.kobotoolbox.org</code></dd><dt>Authentification</dt><dd>Jeton de service · <span class="ok">valide</span></dd>
+      <dt>Formulaires</dt><dd>FMR — Registre de flux <code>v3</code><br>FMS — Enquête individuelle <code>v3</code><br><span class="faint small">v1 et v2 archivées, données conservées</span></dd>
+      <dt>Lecture</dt><dd><code>GET /api/v2/assets/{uid}/data/</code></dd>
+      <dt>Temps réel</dt><dd><span class="ok">REST Service actif</span> — dernière soumission il y a 6 min</dd>
+      <dt>Rattrapage</dt><dd>Toutes les 15 min, si une notification est manquée</dd></dl></div></div>
+    <div class="card"><div class="ch"><h2>Export sortant</h2></div><div class="cb">
+      <dl class="kv"><dt>DHIS2</dt><dd><span class="tag t-prov">Instance de test en attente</span><br><span class="small faint">Instance cible à confirmer : surveillance ou communautaire</span></dd>
+      <dt>Déclencheur</dt><dd>À la publication d'un lot validé</dd>
+      <dt>Contenu</dt><dd>Agrégats par unité d'organisation et par semaine — aucune donnée individuelle</dd>
+      <dt>Éléments mappés</dt><dd>Entrées · Sorties · Voyageurs interrogés · Cas symptomatiques référés</dd>
+      <dt>Fichier plat</dt><dd>CSV, Excel — <span class="ok">disponible</span></dd><dt>MIDAS</dt><dd class="faint">Phase 2</dd></dl></div></div>
+  </div>
+  <div class="grid two-eq" style="margin-top:14px">
+    <div class="card"><div class="ch"><h2>Correspondance géographique</h2><span class="tag t-prov" style="margin-left:auto">11 à résoudre</span></div><div class="cb">
+      <p class="small muted" style="margin:0 0 10px">KoBo renvoie des libellés saisis à la main. Chaque libellé doit pointer vers une unité d'organisation avant tout envoi.</p>
+      <div class="tw"><table id="geo"><thead><tr><th>Libellé KoBo</th><th class="r">Occ.</th><th>Unité DHIS2</th><th>État</th></tr></thead><tbody></tbody></table></div></div></div>
+    <div class="card"><div class="ch"><h2>Seuils d'alerte</h2><button class="btn sm" style="margin-left:auto">Ajouter</button></div><div class="cb">
+      <div class="tw"><table id="al"><thead><tr><th>Indicateur</th><th>Règle</th><th>Destinataires</th><th>Canal</th></tr></thead><tbody></tbody></table></div>
+      <p class="small faint" style="margin:10px 0 0">Courriel en phase 1 · WhatsApp Business en phase 2 · chaque modification est journalisée.</p></div></div>
+  </div>
+  <div class="grid two-eq" style="margin-top:14px">
+    <div class="card"><div class="ch"><h2>Utilisateurs et rôles</h2><button class="btn sm" style="margin-left:auto">Inviter</button></div><div class="cb">
+      <div class="tw"><table id="users"><thead><tr><th>Utilisateur</th><th>Rôle</th><th>Projets</th><th>Dernière connexion</th></tr></thead><tbody></tbody></table></div></div></div>
+    <div class="card"><div class="ch"><h2>Journal d'audit</h2><span class="faint small" style="margin-left:auto">Conservé 5 ans</span></div><div class="cb"><div class="audit" id="audit"></div></div></div>
+  </div>
+</section>
+
+<div class="foot">Maquette de démonstration · Données du Round 1 FMP Mahajanga (OIM, sept. 2026), séries journalières reconstituées · MDP-SRS-001 · Care Business Consulting</div>
+</main>
+
+<nav class="bottomnav" aria-label="Navigation">
+  <button data-s="dash" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Tableau</button>
+  <button data-s="fmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Points</button>
+  <button data-s="fms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Enquête</button>
+  <button data-s="val"><span class="cnt">2</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Validation</button>
+  <button data-s="rep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Rapports</button>
+  <button data-s="adm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/></svg>Admin</button>
+</nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s);};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
+var fmt=function(n){return Math.round(n).toLocaleString('fr-FR');};
+var pct=function(n){return n.toLocaleString('fr-FR')+' %';};
+function rng(seed){var a=seed>>>0;return function(){a+=0x6D2B79F5;var t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._x);t._x=setTimeout(function(){t.classList.remove('on');},2600);}
+
+/* ================= DONNÉES RÉELLES — FMP MAHAJANGA ROUND 1 ================= */
+var DAYS=93; // 02/03 → 02/06/2026
+var D0=new Date(2026,2,2);
+function dlab(i){var d=new Date(D0);d.setDate(d.getDate()+i);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'});}
+function dlong(i){var d=new Date(D0);d.setDate(d.getDate()+i);return d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+
+var FMPS=[
+ {id:'air',name:"Aéroport Philbert Tsiranana",short:'Aéroport',lon:46.43,lat:-15.67,avg:124,ent:3959,ex:2905,
+  desc:"Observe les flux aériens quittant Mahajanga vers Mayotte puis les pays européens. Un enquêteur et un superviseur.",
+  orig:[['Analamanga',51],['Boeny',70],['Sofia',1],['Autres pays',31]],dest:[['Analamanga',39],['Boeny',86],['Autres pays',28]],
+  f:39,a30:[38,62],a15:[50,50],tr:[['Avion',100]],spikes:[[14,2.4],[20,1.2],[30,1.6],[44,1.3]]},
+ {id:'ara',name:"Parcage Aranta",short:'Parcage Aranta',lon:46.345,lat:-15.715,avg:218,ent:11247,ex:2948,
+  desc:"Gare routière des taxis-brousse : flux terrestres partant ou arrivant à Mahajanga. Trois enquêteurs.",
+  orig:[['Analamanga',463],['Boeny',180],['Diana',128],['Autres régions',46]],dest:[['Analamanga',109],['Boeny',639],['Diana',41],['Autres régions',27],['Autres pays',2]],
+  f:45,a30:[56,44],a15:[50,50],tr:[['Bus / taxi-brousse',99],['Voiture',1]],spikes:[[14,1.6],[49,1.5],[70,1.8],[77,1.6]]},
+ {id:'port',name:"Port international (Port Be)",short:'Port Be',lon:46.31,lat:-15.72,avg:197,ent:8157,ex:4649,
+  desc:"Flux maritimes quittant Mahajanga vers les Comores puis les pays européens. Deux enquêteurs.",
+  orig:[['Boeny',684],['Melaky',21],['Autres pays',6]],dest:[['Boeny',708],['Melaky',1],['Autres pays',2]],
+  f:41,a30:[41,59],a15:[44,56],tr:[['Ferry',51],['Voilier',28],['Moto',20],['Bus',1]],spikes:[[9,3.2],[42,1.6],[63,1.4]]},
+ {id:'quai',name:"Quai Orange",short:'Quai Orange',lon:46.32,lat:-15.74,avg:38,ent:643,ex:38,
+  desc:"Flux maritimes vers Katsepy (district de Mitsinjo) puis Soalala. Enquêteurs partagés avec le port.",
+  orig:[['Analamanga',2],['Boeny',23],['Melaky',28],['Sofia',1],['Autres pays',1]],dest:[['Boeny',54],['Melaky',1]],
+  f:30,a30:[42,58],a15:[47,53],tr:[['Voilier',76],['Ferry',16],['Avion',4],['Moto',2],['Bus',2]],spikes:[[24,1.9],[56,2.3]]}
+];
+var TOT={obs:34546,int:2709,ent:24006,ex:10540,fem:1157};
+
+// séries journalières reconstituées (totaux exacts)
+FMPS.forEach(function(f,i){
+  var r=rng(1000+i*77),e=[],x=[],d,w;
+  for(d=0;d<DAYS;d++){ w=(d%7===6)?0.55:(d%7===5?0.8:1); var s=1; f.spikes.forEach(function(sp){ var dd=Math.abs(d-sp[0]); if(dd<3) s+= (sp[1]-1)*(1-dd/3); });
+    e.push(w*s*(0.7+r()*0.6)); x.push(w*(0.7+r()*0.6)*(1+(s-1)*0.3)); }
+  var se=e.reduce(function(a,b){return a+b;},0),sx=x.reduce(function(a,b){return a+b;},0);
+  f.e=e.map(function(v){return Math.round(v*f.ent/se);}); f.x=x.map(function(v){return Math.round(v*f.ex/sx);});
+  f.e[DAYS-1]+=f.ent-f.e.reduce(function(a,b){return a+b;},0); f.x[DAYS-1]+=f.ex-f.x.reduce(function(a,b){return a+b;},0);
+  f.cumE=[];f.cumX=[];var ce=0,cx=0;for(d=0;d<DAYS;d++){ce+=f.e[d];cx+=f.x[d];f.cumE.push(ce);f.cumX.push(cx);}
+});
+var ALL={e:[],x:[]};for(var d=0;d<DAYS;d++){ALL.e.push(FMPS.reduce(function(a,f){return a+f.e[d];},0));ALL.x.push(FMPS.reduce(function(a,f){return a+f.x[d];},0));}
+
+// flux agrégés par région (somme des 4 FMP)
+function agg(key){var m={};FMPS.forEach(function(f){f[key].forEach(function(p){m[p[0]]=(m[p[0]]||0)+p[1];});});return m;}
+var ORIG=agg('orig'),DEST=agg('dest');
+
+/* ================= GÉOGRAPHIE ================= */
+var COAST=[[49.26,-11.95],[49.42,-12.15],[49.35,-12.28],[49.60,-12.45],[49.90,-12.75],[50.00,-13.00],[50.00,-13.37],[50.17,-13.80],[50.20,-14.27],[50.28,-14.65],[50.35,-14.90],[50.48,-15.27],[50.40,-15.60],[50.15,-15.98],[49.95,-15.85],[49.80,-15.60],[49.74,-15.45],[49.70,-15.70],[49.78,-16.00],[49.77,-16.17],[49.70,-16.50],[49.58,-16.92],[49.42,-17.38],[49.40,-17.80],[49.40,-18.15],[49.20,-18.70],[49.00,-19.30],[48.80,-19.90],[48.60,-20.50],[48.34,-21.23],[48.15,-21.70],[48.02,-22.13],[47.90,-22.50],[47.83,-22.82],[47.60,-23.35],[47.35,-23.90],[47.10,-24.40],[47.00,-24.80],[47.00,-25.03],[46.70,-25.17],[46.30,-25.25],[45.80,-25.45],[45.16,-25.58],[44.90,-25.35],[44.60,-25.20],[44.10,-25.02],[43.90,-24.70],[43.75,-24.30],[43.67,-23.80],[43.67,-23.35],[43.50,-22.90],[43.35,-22.40],[43.25,-22.00],[43.37,-21.75],[43.60,-21.30],[43.90,-20.80],[44.28,-20.28],[44.40,-19.80],[44.30,-19.30],[44.03,-18.70],[44.03,-18.06],[44.20,-17.50],[44.48,-16.74],[44.30,-16.40],[43.98,-16.18],[44.40,-16.05],[44.90,-16.10],[45.36,-16.10],[45.70,-15.95],[46.00,-16.05],[46.30,-16.25],[46.45,-15.95],[46.33,-15.72],[46.60,-15.60],[47.00,-15.50],[47.40,-15.30],[47.76,-14.63],[48.00,-14.30],[48.20,-13.90],[48.45,-13.68],[48.60,-13.40],[48.99,-13.19],[49.10,-12.80],[49.20,-12.40]];
+var REG=[['Diana',48.95,-12.90],['Sava',49.80,-14.30],['Analanjirofo',49.60,-16.30],['Sofia',47.70,-15.10],['Boeny',46.30,-16.30],['Melaky',44.60,-17.80],['Betsiboka',46.70,-17.20],['Alaotra-Mangoro',48.40,-18.20],['Analamanga',47.55,-18.75],['Atsinanana',48.95,-19.20],['Bongolava',46.00,-18.50],['Itasy',46.80,-19.15],['Vakinankaratra',47.05,-19.90],['Menabe',44.90,-20.20],["Amoron'i Mania",47.05,-20.60],['Vatovavy',48.00,-21.30],['Haute Matsiatra',46.95,-21.70],['Atsimo-Atsinanana',47.40,-23.10],['Ihorombe',45.90,-22.60],['Atsimo-Andrefana',44.20,-23.00],['Anosy',46.60,-24.50],['Androy',45.40,-25.00]].map(function(r,i){return{i:i,name:r[0],lon:r[1],lat:r[2]};});
+var PRI=['Analamanga','Atsinanana','Boeny','Diana','Atsimo-Andrefana'];
+var LON0=42.9,LON1=50.8,LAT0=-11.7;var K=Math.cos(-19*Math.PI/180);var W=620;
+function sx(lon){return (lon-LON0)/(LON1-LON0)*W;} function sy(lat){return (LAT0-lat)/((LON1-LON0)*K)*W;}
+var H=Math.round(sy(-25.9));
+function hash(str){var h=2166136261;for(var i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function displace(a,b,seed,amp,depth){ // points intermédiaires déterministes entre a et b (exclus)
+  var r=rng(seed),out=[];
+  function rec(p,q,d,am){ if(d===0)return; var mx=(p.x+q.x)/2,my=(p.y+q.y)/2,dx=q.x-p.x,dy=q.y-p.y,len=Math.sqrt(dx*dx+dy*dy)||1,off=(r()-0.5)*2*am*len;
+    var m={x:mx-dy/len*off,y:my+dx/len*off}; rec(p,m,d-1,am*0.55); out.push(m); rec(m,q,d-1,am*0.55); }
+  rec(a,b,depth,amp); return out; }
+// trait de côte densifié (identique pour la côte et pour les cellules)
+var raw=COAST.map(function(c){return{x:sx(c[0]),y:sy(c[1])};});
+var outline=[];
+raw.forEach(function(p,i){var q=raw[(i+1)%raw.length];outline.push({x:p.x,y:p.y,t:['coast']});displace(p,q,7000+i,0.09,2).forEach(function(m){outline.push({x:m.x,y:m.y,t:['coast']});});});
+function inter(a,b){return a.filter(function(x){return b.indexOf(x)>=0;});}
+function clipHalf(poly,a,b,key){var mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=b.x-a.x,dy=b.y-a.y,o=[],i,P,Q,fp,fq,t;
+  function f(p){return(p.x-mx)*dx+(p.y-my)*dy;}
+  for(i=0;i<poly.length;i++){P=poly[i];Q=poly[(i+1)%poly.length];fp=f(P);fq=f(Q);if(fp<=0)o.push(P);
+    if((fp<0&&fq>0)||(fp>0&&fq<0)){t=fp/(fp-fq);o.push({x:P.x+t*(Q.x-P.x),y:P.y+t*(Q.y-P.y),t:inter(P.t,Q.t).concat([key])});}}return o;}
+var sites=REG.map(function(r){return{x:sx(r.lon),y:sy(r.lat)};});
+var CELLS=sites.map(function(a,i){var p=outline.slice();for(var j=0;j<sites.length;j++){if(j!==i&&p.length>2)p=clipHalf(p,a,sites[j],Math.min(i,j)+'-'+Math.max(i,j));}return p;});
+function edgeKey(P,Q){var c=inter(P.t,Q.t).filter(function(x){return x!=='coast';});return c.length?c.sort()[0]:null;}
+function pathOf(p){ // frontières internes rendues organiques, de façon identique pour les deux cellules voisines
+  var pts=[];for(var i=0;i<p.length;i++){var P=p[i],Q=p[(i+1)%p.length];pts.push(P);var k=edgeKey(P,Q);
+    if(k){var a=P,b=Q,sw=(a.x>b.x||(a.x===b.x&&a.y>b.y));if(sw){a=Q;b=P;}
+      var seed=hash(k+':'+a.x.toFixed(0)+','+a.y.toFixed(0)+'-'+b.x.toFixed(0)+','+b.y.toFixed(0));var mid=displace(a,b,seed,0.11,3);if(sw)mid.reverse();pts=pts.concat(mid);}}
+  return pts.map(function(q,i){return(i?'L':'M')+q.x.toFixed(1)+' '+q.y.toFixed(1);}).join('')+'Z';}
+function centroid(p){var x=0,y=0;p.forEach(function(q){x+=q.x;y+=q.y;});return{x:x/p.length,y:y/p.length};}
+var HUB={x:sx(46.33),y:sy(-15.72)};
+var ABROAD={x:sx(43.4),y:sy(-12.9)};
+var RAMP=['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)'];
+function el(t,a,txt){var e=document.createElementNS('http://www.w3.org/2000/svg',t);for(var k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e;}
+
+/* ================= ÉTAT ================= */
+var st={layer:'orig',day:DAYS-1,sel:null,selType:null,role:'ana',fmp:0,vsel:1,sec:0,screen:'dash'};
+
+/* ================= TOPBAR ================= */
+var ROLES={ana:{name:'Hanta R.',ini:'HR',ban:'<b>Données provisoires.</b> Les chiffres proviennent directement de la collecte terrain. Validation en cours par le siège — dernière synchronisation KoBo : il y a 6 min.'},
+ hq:{name:'M. Keller',ini:'MK',ban:'<b>Vue siège.</b> Vous consultez les données provisoires de la mission Madagascar. Vos annotations sont visibles par l\'équipe pays en temps réel.'},
+ com:{name:'Chef de mission',ini:'CM',ban:'<b>Données provisoires.</b> 2 lots attendent la publication. Seules les données validées sont transmises aux systèmes nationaux.'},
+ adm:{name:'Administrateur',ini:'AD',ban:'<b>Mode administration.</b> Toute modification de seuil, de correspondance ou de rôle est journalisée.'}};
+function applyRole(){var r=ROLES[st.role];$('#av').textContent=r.ini;$('#bannertxt').innerHTML=r.ban;renderLotDetail();}
+$('#role').addEventListener('change',function(){st.role=this.value;applyRole();toast('Rôle : '+this.options[this.selectedIndex].text);});
+$('#theme').addEventListener('click',function(){var h=document.documentElement,cur=h.getAttribute('data-theme');var dark=cur?cur==='dark':matchMedia('(prefers-color-scheme: dark)').matches;h.setAttribute('data-theme',dark?'light':'dark');});
+$('#proj').addEventListener('change',function(){toast('Projet : '+this.options[this.selectedIndex].text.split('—')[0]+'— maquette limitée au Mpox');this.value='mpox';});
+$('#round').addEventListener('change',function(){toast('Round 2 : données en cours de collecte — la maquette affiche le Round 1');this.value='r1';});
+
+var ALERTS=[{t:'Hausse de +183 % des entrées à l\'aéroport',s:'Semaine du 16 mars · seuil +50 % / 7 j · courriel envoyé au point focal',day:14},
+ {t:'Pic de 800 entrées au Port Be',s:'11 mars · 4 fois la moyenne journalière',day:9},
+ {t:'Aucune soumission depuis 48 h — Quai Orange',s:'10 mai · vérification terrain demandée',day:69}];
+$('#alerts').innerHTML='<div class="h">Alertes récentes</div>'+ALERTS.map(function(a,i){return '<div class="i" data-a="'+i+'"><b>'+a.t+'</b><small>'+a.s+'</small></div>';}).join('');
+$('#bell').addEventListener('click',function(e){e.stopPropagation();var d=$('#alerts');d.classList.toggle('on');this.setAttribute('aria-expanded',d.classList.contains('on'));});
+document.addEventListener('click',function(){$('#alerts').classList.remove('on');});
+$$('#alerts .i').forEach(function(x){x.addEventListener('click',function(){var a=ALERTS[+this.getAttribute('data-a')];go('dash');setDay(a.day);st.sel=null;draw();toast('Positionné au '+dlab(a.day));});});
+
+/* ================= NAVIGATION ================= */
+function go(s){st.screen=s;$$('.screen').forEach(function(x){x.classList.toggle('on',x.id==='s-'+s);});
+  $$('[data-s]').forEach(function(b){if(b.getAttribute('data-s')===s)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});window.scrollTo(0,0);}
+$$('[data-s]').forEach(function(b){b.addEventListener('click',function(){go(b.getAttribute('data-s'));});});
+
+/* ================= DASHBOARD ================= */
+$('#ramp').innerHTML=RAMP.map(function(c){return '<i style="background:'+c+'"></i>';}).join('');
+$$('#dash-layers .chip').forEach(function(c){c.addEventListener('click',function(){$$('#dash-layers .chip').forEach(function(x){x.setAttribute('aria-pressed','false');});c.setAttribute('aria-pressed','true');st.layer=c.getAttribute('data-l');draw();});});
+$('#reset-sel').addEventListener('click',function(){st.sel=null;st.selType=null;draw();});
+
+function cum(arr,d){var s=0;for(var i=0;i<=d;i++)s+=arr[i];return s;}
+function renderKpis(){
+  var d=st.day,ce=cum(ALL.e,d),cx=cum(ALL.x,d),obs=ce+cx,pr=d>6?cum(ALL.e,d)-cum(ALL.e,d-7):0,pp=d>13?cum(ALL.e,d-7)-cum(ALL.e,d-14):0;
+  var ev=pp?Math.round((pr-pp)/pp*100):0;
+  var intv=Math.round(TOT.int*obs/(TOT.ent+TOT.ex));
+  $('#kpis').innerHTML=[
+   ['Voyageurs observés',fmt(obs),'cumul au '+dlab(d)],
+   ['Entretiens réalisés',fmt(intv),Math.round(intv*0.427)+' femmes · 43 %'],
+   ['Entrées',fmt(ce),'<b class="'+(ev>=0?'up':'down')+'">'+(ev>=0?'+':'')+ev+' %</b> sur 7 j'],
+   ['Sorties',fmt(cx),Math.round(cx/(obs||1)*100)+' % des mouvements'],
+   ['Points de suivi actifs','4','Mahajanga · Boeny'],
+   ['Alertes ouvertes','2','<span class="warn">1 critique</span>']
+  ].map(function(k){return '<div class="card kpi"><div class="l">'+k[0]+'</div><div class="num v">'+k[1]+'</div><div class="d">'+k[2]+'</div></div>';}).join('');
+  $('#dash-sub').textContent='Surveillance Mpox aux points d\'entrée · Round 1 · Mahajanga, région Boeny · '+dlong(d);
+}
+
+function drawMap(){
+  var box=$('#mapbox'),old=$('svg.map',box);if(old)old.remove();
+  var svg=el('svg',{viewBox:'0 0 '+W+' '+H,class:'map',role:'img','aria-label':'Carte des flux de Madagascar'});
+  var src=st.layer==='orig'?ORIG:st.layer==='dest'?DEST:{};
+  var vals=REG.map(function(r){return src[r.name]||0;}),mx=Math.max.apply(null,vals.concat([1]));
+  // cellules
+  CELLS.forEach(function(c,i){var v=vals[i],k=v?Math.min(5,1+Math.floor(Math.sqrt(v/mx)*5)):0;
+    var p=el('path',{d:pathOf(c),class:'cell'+(PRI.indexOf(REG[i].name)>=0?' pri':'')+(st.selType==='reg'&&st.sel===i?' sel':''),tabindex:'0',role:'button','aria-label':REG[i].name});
+    if(st.layer!=='none'&&v)p.style.fill=RAMP[k];
+    p.addEventListener('click',function(){st.sel=i;st.selType='reg';draw();});
+    p.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();st.sel=i;st.selType='reg';draw();}});
+    p.addEventListener('mousemove',function(e){tip(e,REG[i].name+(v?' · '+fmt(v)+' flux':''));});p.addEventListener('mouseleave',hideTip);
+    svg.appendChild(p);});
+  svg.appendChild(el('path',{d:pathOf(outline),class:'coast'}));
+  // labels régions prioritaires + quelques autres
+  REG.forEach(function(r,i){if(PRI.indexOf(r.name)>=0||vals[i]>0){var c=centroid(CELLS[i]);svg.appendChild(el('text',{x:c.x.toFixed(1),y:(c.y+3).toFixed(1),class:'lab'+(PRI.indexOf(r.name)>=0?'':' soft'),'text-anchor':'middle'},r.name));}});
+  // arcs
+  if(st.layer!=='none'){var tot=Object.keys(src).reduce(function(a,k){return a+src[k];},0);
+    Object.keys(src).forEach(function(k){if(k==='Boeny'||k==='Autres régions')return;var v=src[k],from;
+      if(k==='Autres pays')from=ABROAD;else{var r=REG.filter(function(x){return x.name===k;})[0];if(!r)return;from=centroid(CELLS[r.i]);}
+      var a=st.layer==='orig'?from:HUB,b=st.layer==='orig'?HUB:from;
+      var cx=(a.x+b.x)/2+(b.y-a.y)*0.25,cy=(a.y+b.y)/2-(b.x-a.x)*0.25,wdt=1+Math.sqrt(v/tot)*9;
+      var arc=el('path',{d:'M'+a.x.toFixed(1)+' '+a.y.toFixed(1)+' Q'+cx.toFixed(1)+' '+cy.toFixed(1)+' '+b.x.toFixed(1)+' '+b.y.toFixed(1),class:'arc'+(st.layer==='dest'?' out':''),'stroke-width':wdt.toFixed(1)});
+      arc.addEventListener('mousemove',function(e){tip(e,(st.layer==='orig'?k+' → Mahajanga':'Mahajanga → '+k)+' · '+fmt(v));});arc.addEventListener('mouseleave',hideTip);
+      svg.appendChild(arc);
+      if(k==='Autres pays')svg.appendChild(el('text',{x:ABROAD.x.toFixed(1),y:(ABROAD.y-8).toFixed(1),class:'lab soft','text-anchor':'middle'},'Autres pays'));
+    });}
+  // hub Mahajanga (4 FMP regroupés)
+  var dayv=FMPS.reduce(function(a,f){return a+f.e[st.day]+f.x[st.day];},0),mxd=1400;
+  var hub=el('circle',{cx:HUB.x.toFixed(1),cy:HUB.y.toFixed(1),r:(5+Math.sqrt(dayv/mxd)*20).toFixed(1),class:'fmp hub',tabindex:'0',role:'button','aria-label':'Mahajanga, 4 points de suivi'});
+  hub.addEventListener('click',function(){st.sel=null;st.selType='hub';draw();});hub.addEventListener('mousemove',function(e){tip(e,'Mahajanga · 4 points · '+fmt(dayv)+' mouvements le '+dlab(st.day));});hub.addEventListener('mouseleave',hideTip);
+  svg.appendChild(hub);
+  svg.appendChild(el('text',{x:(HUB.x-8).toFixed(1),y:(HUB.y-14).toFixed(1),class:'lab','text-anchor':'end'},'Mahajanga · 4 points'));
+  box.insertBefore(svg,box.firstChild);
+  $('#leg-lab').textContent=st.layer==='orig'?'Flux d\'origine vers Mahajanga':st.layer==='dest'?'Destinations depuis Mahajanga':'Points de suivi';
+  $('#daylab').textContent=dlab(st.day);
+  $('#dayinfo').textContent=fmt(ALL.e[st.day])+' entrées · '+fmt(ALL.x[st.day])+' sorties ce jour';
+  drawInset();
+}
+function tip(e,t){var tp=$('#tip'),b=$('#mapbox').getBoundingClientRect();tp.textContent=t;tp.style.left=(e.clientX-b.left)+'px';tp.style.top=(e.clientY-b.top)+'px';tp.classList.add('on');}
+function hideTip(){$('#tip').classList.remove('on');}
+function drawInset(){var mx=Math.max.apply(null,FMPS.map(function(f){return Math.max.apply(null,f.e);}));
+  var s='<div class="t"><span>Mahajanga</span><span class="faint">'+dlab(st.day)+'</span></div><svg viewBox="0 0 150 96" aria-hidden="true">'+
+   '<rect width="150" height="96" fill="var(--sea)"/><path d="M0 60 L18 48 L40 44 L70 40 L95 30 L150 22 L150 0 L0 0 Z" fill="var(--land)" stroke="var(--coast)" stroke-width="1"/><path d="M0 60 L20 70 L45 78 L80 86 L150 90 L150 96 L0 96 Z" fill="var(--land)" stroke="var(--coast)" stroke-width="1"/>';
+  var P={air:[118,24],ara:[62,36],port:[22,46],quai:[38,55]};
+  FMPS.forEach(function(f,i){var p=P[f.id],r=2+Math.sqrt(f.e[st.day]/mx)*9;s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+r.toFixed(1)+'" class="fmp"/><text x="'+(p[0]+r+2)+'" y="'+(p[1]+3)+'" class="lab soft" style="font-size:7px">'+f.short+'</text>';});
+  $('#inset').innerHTML=s+'</svg>';}
+$('#inset').addEventListener('click',function(){go('fmp');});
+
+function spark(series,cur,color){var w=300,h=56,mx=Math.max.apply(null,series)||1;
+  var d=series.map(function(v,i){return(i?'L':'M')+(i/(series.length-1)*w).toFixed(1)+' '+(h-v/mx*(h-6)-3).toFixed(1);}).join('');
+  var cx=(cur/(series.length-1)*w).toFixed(1);
+  return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><path d="'+d+' L'+w+' '+h+' L0 '+h+' Z" fill="'+(color||'var(--cobalt)')+'" opacity=".12"/><path d="'+d+'" fill="none" stroke="'+(color||'var(--cobalt)')+'" stroke-width="2"/><line x1="'+cx+'" y1="0" x2="'+cx+'" y2="'+h+'" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>';}
+function bars(arr,cls){var mx=Math.max.apply(null,arr.map(function(a){return a[1];}))||1;
+  return arr.map(function(a){return '<div class="bar"><span class="small">'+a[0]+'</span><div class="tr"><i class="'+(cls||'')+'" style="width:'+(a[1]/mx*100).toFixed(0)+'%"></i></div><span class="pc">'+(a[2]||fmt(a[1]))+'</span></div>';}).join('');}
+
+function renderDetail(){var t=$('#d-title'),b=$('#d-body'),tag=$('#d-tag');
+  if(st.selType==='reg'){var r=REG[st.sel],o=ORIG[r.name]||0,de=DEST[r.name]||0;t.textContent='Région '+r.name;tag.className='tag '+(PRI.indexOf(r.name)>=0?'t-rev':'t-ing');tag.textContent=PRI.indexOf(r.name)>=0?'Région prioritaire':'Hors périmètre';
+    var html='<div class="stat"><span>Voyageurs venant de cette région</span><span class="num">'+fmt(o)+'</span></div><div class="stat"><span>Voyageurs s\'y rendant</span><span class="num">'+fmt(de)+'</span></div>';
+    if(o||de){html+='<p class="small muted" style="margin:12px 0 4px">Par point de suivi (origine)</p>'+bars(FMPS.map(function(f){var p=f.orig.filter(function(x){return x[0]===r.name;})[0];return [f.short,p?p[1]:0];}));}
+    else html+='<p class="small faint" style="margin:12px 0 0">Aucun flux enregistré vers Mahajanga pendant le Round 1. Un point de suivi dans cette région est prévu au Round 3.</p>';
+    html+='<p style="margin:14px 0 0"><button class="btn sm" id="back">Vue nationale</button></p>';b.innerHTML=html;}
+  else if(st.selType==='hub'){t.textContent='Mahajanga — 4 points de suivi';tag.className='tag t-prov';tag.textContent='Provisoire';
+    b.innerHTML=bars(FMPS.map(function(f){return[f.short,f.cumE[st.day]+f.cumX[st.day]];}))+'<p class="small faint" style="margin:10px 0 0">Mouvements cumulés au '+dlab(st.day)+'</p><p style="margin:14px 0 0"><button class="btn sm primary" id="gofmp">Détail des points</button> <button class="btn sm" id="back">Vue nationale</button></p>';}
+  else{t.textContent='Madagascar — vue nationale';tag.className='tag t-prov';tag.textContent='Provisoire';
+    var src=st.layer==='dest'?DEST:ORIG,top=Object.keys(src).map(function(k){return[k,src[k]];}).sort(function(a,b){return b[1]-a[1];}).slice(0,6);
+    var tot=top.reduce(function(a,x){return a+x[1];},0);
+    b.innerHTML='<div class="stat"><span>Mouvements le '+dlab(st.day)+'</span><span class="num">'+fmt(ALL.e[st.day]+ALL.x[st.day])+'</span></div>'+spark(ALL.e,st.day,'var(--navy)')+
+      '<p class="small muted" style="margin:6px 0 4px">'+(st.layer==='dest'?'Principales destinations':'Principales régions d\'origine')+'</p>'+bars(top.map(function(x){return[x[0],x[1],Math.round(x[1]/tot*100)+' %'];}));}
+  var bk=$('#back');if(bk)bk.addEventListener('click',function(){st.sel=null;st.selType=null;draw();});
+  var gf=$('#gofmp');if(gf)gf.addEventListener('click',function(){go('fmp');});}
+
+function lineChart(e,x,cur,h){var w=560;h=h||200;var pad={l:34,r:8,t:10,b:22},iw=w-pad.l-pad.r,ih=h-pad.t-pad.b,mx=Math.max.apply(null,e.concat(x))*1.08||1;
+  var n=e.length,px=function(i){return pad.l+i/(n-1)*iw;},py=function(v){return pad.t+ih-v/mx*ih;};
+  var s='<svg class="lc" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Flux journaliers">';
+  for(var g=0;g<=4;g++){var y=pad.t+ih*g/4;s+='<line class="grid" x1="'+pad.l+'" y1="'+y.toFixed(1)+'" x2="'+(w-pad.r)+'" y2="'+y.toFixed(1)+'"/><text class="ax" x="'+(pad.l-5)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end">'+fmt(mx*(1-g/4))+'</text>';}
+  for(var k=0;k<n;k+=14)s+='<text class="ax" x="'+px(k).toFixed(1)+'" y="'+(h-6)+'" text-anchor="middle">'+dlab(k)+'</text>';
+  var p1=e.map(function(v,i){return(i?'L':'M')+px(i).toFixed(1)+' '+py(v).toFixed(1);}).join(''),p2=x.map(function(v,i){return(i?'L':'M')+px(i).toFixed(1)+' '+py(v).toFixed(1);}).join('');
+  s+='<path class="l2" d="'+p2+'"/><path class="l1" d="'+p1+'"/>';
+  if(cur!=null)s+='<line class="cur" x1="'+px(cur).toFixed(1)+'" y1="'+pad.t+'" x2="'+px(cur).toFixed(1)+'" y2="'+(pad.t+ih)+'"/><circle cx="'+px(cur).toFixed(1)+'" cy="'+py(e[cur]).toFixed(1)+'" r="3.5" fill="var(--navy)"/>';
+  return s+'</svg>';}
+function donut(parts){var r=34,c=2*Math.PI*r,off=0,s='<div class="donut"><svg viewBox="0 0 84 84">';
+  parts.forEach(function(p){var len=c*p[1]/100;s+='<circle cx="42" cy="42" r="'+r+'" fill="none" stroke="'+p[2]+'" stroke-width="12" stroke-dasharray="'+len.toFixed(1)+' '+(c-len).toFixed(1)+'" stroke-dashoffset="'+(-off).toFixed(1)+'" transform="rotate(-90 42 42)"/>';off+=len;});
+  s+='</svg><div class="lg">'+parts.map(function(p){return '<div><i style="background:'+p[2]+'"></i>'+p[0]+' <b>'+p[1]+' %</b></div>';}).join('')+'</div></div>';return s;}
+function split(f){return '<div class="split"><i class="f" style="width:'+f+'%">'+f+' %</i><i class="m" style="width:'+(100-f)+'%">'+(100-f)+' %</i></div>';}
+
+function renderProfileAll(){var ent=TOT.ent,ex=TOT.ex;
+  $('#profile-all').innerHTML='<div class="grid two-eq" style="gap:16px"><div><h3 class="muted small" style="margin-bottom:8px">Direction des flux</h3>'+donut([['Entrées',69,'var(--navy)'],['Sorties',31,'var(--sky)']])+'</div>'+
+   '<div><h3 class="muted small" style="margin-bottom:8px">Profil démographique</h3><div class="small muted">Femmes · Hommes</div>'+split(43)+'<div class="small muted" style="margin-top:8px">30 ans et plus</div>'+split(42)+'<div class="small muted" style="margin-top:8px">15 – 30 ans</div>'+split(46)+'</div></div>'+
+   '<h3 class="muted small" style="margin:14px 0 6px">Méthodes de transport</h3>'+bars([['Bus / taxi-brousse',45,'45 %'],['Bateau',35,'35 %'],['Avion',11,'11 %'],['Moto',9,'9 %']]);}
+
+function draw(){renderKpis();drawMap();renderDetail();$('#chart-all').innerHTML=lineChart(ALL.e,ALL.x,st.day);}
+function setDay(d){st.day=d;$('#day').value=d;}
+$('#day').addEventListener('input',function(){st.day=+this.value;draw();});
+var timer=null;$('#play').addEventListener('click',function(){var b=this;if(timer){clearInterval(timer);timer=null;b.textContent='▶ Rejouer la période';return;}
+  setDay(0);b.textContent='❚❚ Pause';timer=setInterval(function(){st.day++;if(st.day>=DAYS){st.day=DAYS-1;clearInterval(timer);timer=null;b.textContent='▶ Rejouer la période';}$('#day').value=st.day;draw();},70);});
+
+/* ================= FMP ================= */
+$('#fmp-chips').innerHTML=FMPS.map(function(f,i){return '<button class="chip" data-f="'+i+'" aria-pressed="'+(i===0)+'">'+f.short+'</button>';}).join('');
+$$('#fmp-chips .chip').forEach(function(c){c.addEventListener('click',function(){$$('#fmp-chips .chip').forEach(function(x){x.setAttribute('aria-pressed','false');});c.setAttribute('aria-pressed','true');st.fmp=+c.getAttribute('data-f');renderFmp();});});
+function tbl(rows,h){return '<div class="tw"><table><thead><tr><th>'+h+'</th><th class="r">Nombre de flux</th><th class="r">Part</th></tr></thead><tbody>'+(function(){var t=rows.reduce(function(a,r){return a+r[1];},0);return rows.map(function(r){return '<tr><td>'+r[0]+'</td><td class="r">'+fmt(r[1])+'</td><td class="r">'+Math.round(r[1]/t*100)+' %</td></tr>';}).join('');})()+'</tbody></table></div>';}
+function renderFmp(){var f=FMPS[st.fmp],tot=f.ent+f.ex;
+  $('#fmp-kpis').innerHTML=[['Individus observés / jour',fmt(f.avg)],['Total des entrées',fmt(f.ent)],['Total des sorties',fmt(f.ex)],['Part des entrées',Math.round(f.ent/tot*100)+' %']].map(function(k){return '<div class="card kpi"><div class="l">'+k[0]+'</div><div class="num v">'+k[1]+'</div></div>';}).join('');
+  $('#fmp-ct').textContent='Flux au point d\'entrée — '+f.name;$('#chart-fmp').innerHTML=lineChart(f.e,f.x,null);
+  $('#fmp-desc').innerHTML='<p style="margin:0 0 10px">'+f.desc+'</p><dl class="kv"><dt>Formulaire</dt><dd>FMR v3 · FMS v3</dd><dt>Collecte</dt><dd>Quotidienne, 8 h – 17 h</dd><dt>Dernière soumission</dt><dd class="ok">il y a 6 min</dd><dt>Géocodage</dt><dd>'+(f.id==='quai'?'<span class="ko">1 libellé à résoudre</span>':'<span class="ok">résolu</span>')+'</dd></dl>';
+  $('#fmp-orig').innerHTML=tbl(f.orig,'Région d\'origine');$('#fmp-dest').innerHTML=tbl(f.dest,'Destination');
+  $('#fmp-prof').innerHTML=donut([['Entrées',Math.round(f.ent/tot*100),'var(--navy)'],['Sorties',Math.round(f.ex/tot*100),'var(--sky)']])+'<div class="small muted" style="margin-top:12px">Femmes · Hommes</div>'+split(f.f)+'<div class="small muted" style="margin-top:8px">30 ans et plus</div>'+split(f.a30[0])+'<div class="small muted" style="margin-top:8px">15 – 30 ans</div>'+split(f.a15[0])+'<h3 class="muted small" style="margin:12px 0 4px">Transport</h3>'+bars(f.tr.map(function(t){return[t[0],t[1],t[1]+' %'];}));}
+
+/* ================= FMS ================= */
+var FMS=[
+ ['Canal d\'information sur le Mpox',[['Réseaux sociaux',38],['Télévision',26],['Radio',17],['Famille / ami',12],['Agent communautaire',5],['Centre de santé',2]]],
+ ['Connaissance du mode de transmission',[['Contact direct',72],['Voie aérienne',14],['Transmission sexuelle',9],['Ne sait pas',3],['Objets contaminés',2],['Animaux infectés',0]]],
+ ['Symptômes connus du Mpox',[['Éruptions cutanées',43],['Douleurs musculaires',18],['Ganglions enflés',16],['Maux de tête',16],['Ne sait pas',8]]],
+ ['Raison du voyage',[['Rejoindre la famille / se marier',29],['Travailler, chercher du travail',25],['Visite temporaire, commerce',25],['Retour au lieu d\'origine',12],['Études',5],['Accéder à des services',2]]],
+ ['Niveau d\'éducation',[['Secondaire',35],['Licence',29],['Secondaire incomplet',15],['Primaire',11],['Formation technique',6],['Master',2]]],
+ ['Durée du séjour',[['1 jour à 1 semaine',34],['Moins de 3 mois',25],['Ne sait pas',13],['Plus de 5 ans',12],['3 à 12 mois',9],['2 à 5 ans',3]]]
+];
+var YN=[['Conscient du mécanisme de signalement',46],['A effectué un test VIH',15],['Évite le contact avec des malades',39],['Utilise des mesures de protection',22],['Dort sous moustiquaire imprégnée',83],['Épisode de toux récent',9],['Chasse, vend ou consomme viande sauvage',30],['Voyage avec du bétail',7]];
+$('#fms-grid').innerHTML=FMS.map(function(s){return '<div class="card"><div class="ch"><h2 style="font-size:13.5px">'+s[0]+'</h2></div><div class="cb">'+bars(s[1].map(function(x){return[x[0],x[1],x[1]+' %'];}))+'</div></div>';}).join('')+
+ '<div class="card" style="grid-column:1/-1"><div class="ch"><h2>Comportements et facteurs de risque</h2><span class="faint small" style="margin-left:auto">part de répondants ayant répondu « oui »</span></div><div class="cb"><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">'+YN.map(function(y){return '<div>'+donut([['Oui',y[1],y[1]>50?'var(--green)':'var(--cobalt)'],['Non',100-y[1],'var(--line)']]).replace('<div class="lg">','<div class="lg"><div style="font-weight:700;margin-bottom:4px">'+y[0]+'</div>')+'</div>';}).join('')+'</div></div></div>';
+$$('#s-fms .chip').forEach(function(c){c.addEventListener('click',function(){$$('#s-fms .chip').forEach(function(x){x.setAttribute('aria-pressed','false');});c.setAttribute('aria-pressed','true');toast(c.textContent==='Tous les points'?'Tous les points':'Filtre : '+c.textContent+' — ventilation par point disponible sur les vraies données');});});
+
+/* ================= VALIDATION ================= */
+var LOTS=[
+ {id:'LOT-MPX-R2-S13',proj:'Mpox — points d\'entrée',per:'Semaine du 21 sept. 2026',n:1382,st:'Provisoire',last:'Reçu de KoBo il y a 2 h',note:'Aucune relecture encore. Complétude 98 %.',com:[]},
+ {id:'LOT-MPX-R2-S12',proj:'Mpox — points d\'entrée',per:'Semaine du 14 sept. 2026',n:1511,st:'En revue',last:'Commentaire du siège il y a 4 h',note:'En attente de la décision du siège.',
+  com:[{a:'M. Keller · Siège',hq:1,t:'Les sorties au Port Be doublent par rapport à la semaine précédente. Confirmation du terrain avant validation ?',d:'il y a 1 j'},{a:'Hanta R. · Antananarivo',t:'Vérifié avec le superviseur : deux rotations supplémentaires vers Moroni. Chiffre confirmé, pièce jointe ajoutée.',d:'il y a 4 h'}]},
+ {id:'LOT-MPX-R2-S11',proj:'Mpox — points d\'entrée',per:'Semaine du 7 sept. 2026',n:1466,st:'Validé',last:'Validé par le siège il y a 3 j',note:'Envoi DHIS2 bloqué : 1 libellé géographique non résolu (« Ambovombe Androy »).',
+  com:[{a:'M. Keller · Siège',hq:1,t:'Validé. Peut partir dès que la correspondance est corrigée.',d:'il y a 3 j'}]},
+ {id:'LOT-MPX-R1',proj:'Mpox — points d\'entrée',per:'Round 1 · 2 mars – 2 juin 2026',n:2709,st:'Publié',last:'Publié le 29 sept. 2026',note:'Circuit courriel : 119 jours entre la clôture de collecte et la publication. Transmis en fichier plat ; DHIS2 non branché à l\'époque.',
+  com:[{a:'M. Keller · Siège',hq:1,t:'Rapport final validé. Bon travail.',d:'29 sept.'}]},
+ {id:'LOT-SEC-R1',proj:'Sécheresse — Grand Sud',per:'Round 1 · oct. 2025',n:412,st:'Publié',last:'Publié sur ReliefWeb',note:'Ambovombe et Ampanihy-Ouest.',com:[]},
+ {id:'LOT-MPX-R2-S10',proj:'Mpox — points d\'entrée',per:'Semaine du 31 août 2026',n:21,st:'Rejeté',last:'Rejeté par le siège il y a 12 j',note:'Lot incomplet : formulaire v2 sans le champ de référence. Données conservées, recollecte planifiée.',
+  com:[{a:'M. Keller · Siège',hq:1,t:'Le champ « cas référé » manque sur 21 soumissions issues de la v2. À recollecter.',d:'il y a 12 j'}]}
+];
+function tagFor(s){var m={'Provisoire':'t-prov','En revue':'t-rev','Validé':'t-val','Publié':'t-pub','Rejeté':'t-rej','Reçu':'t-ing'};return '<span class="tag '+m[s]+'">'+s+'</span>';}
+$('#flow').innerHTML=[['Reçu',58],['Provisoire',1382],['En revue',1511],['Validé',1466],['Publié',3121],['Rejeté',21]].map(function(k){return '<div><b class="num">'+fmt(k[1])+'</b>'+k[0]+'</div>';}).join('');
+function renderLots(){var f=$('#v-filter').value;var rows=LOTS.filter(function(l){return !f||l.st===f;});
+  $('#v-table tbody').innerHTML=rows.map(function(l){var i=LOTS.indexOf(l);return '<tr data-l="'+i+'" class="'+(i===st.vsel?'rowsel':'')+'" tabindex="0"><td style="white-space:nowrap"><b>'+l.id+'</b></td><td>'+l.proj+'</td><td style="white-space:nowrap">'+l.per+'</td><td class="r">'+fmt(l.n)+'</td><td>'+tagFor(l.st)+'</td><td class="small muted">'+l.last+'</td></tr>';}).join('');
+  $$('#v-table tbody tr').forEach(function(tr){var h=function(){st.vsel=+tr.getAttribute('data-l');renderLots();};tr.addEventListener('click',h);tr.addEventListener('keydown',function(e){if(e.key==='Enter')h();});});renderLotDetail();}
+function renderLotDetail(){var l=LOTS[st.vsel],r=st.role,acts='';
+  if(l.st==='Provisoire')acts=(r==='ana'||r==='adm')?'<button class="btn primary" data-act="Soumis au siège pour revue">Soumettre au siège</button>':'<button class="btn" disabled>En attente de l\'équipe pays</button>';
+  else if(l.st==='En revue')acts=(r==='hq'||r==='adm')?'<button class="btn primary" data-act="Lot validé">Valider le lot</button> <button class="btn danger" data-act="Lot rejeté, motif demandé">Rejeter</button>':'<button class="btn" disabled>En revue au siège</button>';
+  else if(l.st==='Validé')acts=(r==='com'||r==='adm')?'<button class="btn primary" data-act="Publication bloquée : résoudre la correspondance géographique">Publier et transmettre vers DHIS2</button>':'<button class="btn" disabled>En attente de publication</button>';
+  else acts='<button class="btn" disabled>Aucune action</button>';
+  $('#v-detail').innerHTML='<div class="ch"><h2>'+l.id+'</h2>'+tagFor(l.st)+'<span class="faint small" style="margin-left:auto">'+l.per+'</span></div><div class="cb">'+
+   '<dl class="kv"><dt>Projet</dt><dd>'+l.proj+'</dd><dt>Soumissions</dt><dd>'+fmt(l.n)+'</dd><dt>État</dt><dd>'+l.note+'</dd></dl>'+
+   '<h3 class="muted small" style="margin:16px 0 4px">Échanges</h3>'+(l.com.length?l.com.map(function(c){return '<div class="comment"><div class="av'+(c.hq?' hq':'')+'">'+c.a.split(' ')[0].slice(0,2).toUpperCase()+'</div><div><div class="m">'+c.a+' · '+c.d+'</div><p>'+c.t+'</p></div></div>';}).join(''):'<p class="small faint" style="margin:6px 0">Aucun commentaire pour l\'instant.</p>')+
+   '<div style="margin-top:12px"><input type="text" placeholder="Écrire un commentaire… @ pour mentionner" aria-label="Commentaire"></div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">'+acts+'</div></div>';
+  $$('#v-detail [data-act]').forEach(function(b){b.addEventListener('click',function(){toast(b.getAttribute('data-act'));});});}
+$('#v-filter').addEventListener('change',renderLots);
+
+/* ================= RAPPORTS ================= */
+var SECS=[['Aperçu','gen'],['Profil FMP — Aéroport Philbert Tsiranana','gen'],['Profil FMP — Parcage Aranta','gen'],['Profil FMP — Port international','gen'],['Profil FMP — Quai Orange','gen'],['Profil socio-démographique','gen'],['Profil santé','gen'],['Profil santé par FMP','gen'],['Méthodologie et limites','mod'],['Remerciements','man']];
+function renderSecs(){$('#secs').innerHTML=SECS.map(function(s,i){var t=s[1]==='gen'?'<span class="tag t-val">Généré</span>':s[1]==='mod'?'<span class="tag t-rev">Modèle</span>':'<span class="tag t-prov">À rédiger</span>';return '<div class="sec'+(i===st.sec?' on':'')+'" data-i="'+i+'" tabindex="0"><span class="num faint" style="width:18px">'+(i+1)+'</span><span>'+s[0]+'</span><span class="st">'+t+'</span></div>';}).join('');
+  $$('#secs .sec').forEach(function(x){x.addEventListener('click',function(){st.sec=+x.getAttribute('data-i');renderSecs();});});renderPreview();}
+function renderPreview(){var i=st.sec,body;
+  if(i===0)body='<h3>Aperçu</h3><p>Le suivi des flux de populations est mis en œuvre à travers deux outils : l\'enregistrement des flux (Flow Monitoring Registry, FMR) et les enquêtes individuelles (Flow Monitoring Survey, FMS).</p><p>Des évaluations ont été menées <mark>entre le 2 mars et le 2 juin 2026</mark> à <mark>quatre points d\'entrée</mark> au sein de la municipalité urbaine de Mahajanga, région Boeny. Au cours de cet exercice, <mark>34 546 voyageurs</mark> ont été observés parmi lesquels <mark>2 709 personnes</mark> ont été interrogées à l\'aéroport Philbert Tsiranana, au Parcage Aranta, au port international et au quai Orange.</p><div class="fig">FIGURE 1 — FLUX ENREGISTRÉS AUX DIFFÉRENTS POINTS D\'ENTRÉE</div>'+lineChart(ALL.e,ALL.x,null,160)+'<p class="tiny faint" style="font-family:Manrope,sans-serif">Les passages surlignés sont calculés par la plateforme à partir des données validées ; le reste provient du modèle de document OIM.</p>';
+  else if(i>=1&&i<=4){var f=FMPS[i-1];body='<h3>Profils des voyageurs et tendances de flux : '+f.name+'</h3><p><b>Présentation du FMP :</b> '+f.desc+'</p><p>Les flux entrants ont représenté <mark>'+Math.round(f.ent/(f.ent+f.ex)*100)+' pour cent</mark> des mouvements observés dans le cadre de ce FMP, tandis que les flux sortants représentaient <mark>'+Math.round(f.ex/(f.ent+f.ex)*100)+' pour cent</mark>.</p><p>Durant la même période, les principales régions de départ des voyageurs étaient '+(function(){var t=f.orig.reduce(function(a,x){return a+x[1];},0);return f.orig.map(function(x){return x[0]+' (<mark>'+Math.round(x[1]/t*100)+' %</mark>)';}).join(', ');})()+'.</p><div class="fig">FIGURE — FLUX ENREGISTRÉS AU POINT D\'ENTRÉE</div>'+lineChart(f.e,f.x,null,150);}
+  else if(i===5)body='<h3>Profil socio-démographique</h3><p>Au total, <mark>2 709 entretiens</mark> ont été menés, <mark>62,21 pour cent</mark> des mouvements entrants provenant principalement de l\'intérieur du pays, dont <mark>30,71 pour cent</mark> du district de Mahajanga I et <mark>29,21 pour cent</mark> de Mitsinjo.</p><div class="fig">FIGURE 7 — RAISON DU VOYAGE</div>'+bars(FMS[3][1].map(function(x){return[x[0],x[1],x[1]+' %'];}));
+  else if(i===6)body='<h3>Profil santé</h3><p>Le principal canal d\'information sur le Mpox demeure les réseaux sociaux (<mark>38 %</mark>), devant la télévision (<mark>26 %</mark>). <mark>72 %</mark> des répondants identifient correctement le contact direct comme mode de transmission. Seuls <mark>46 %</mark> connaissent le mécanisme de signalement.</p><div class="fig">FIGURE 10 — CANAL D\'INFORMATION SUR LE MPOX</div>'+bars(FMS[0][1].map(function(x){return[x[0],x[1],x[1]+' %'];}));
+  else if(i===7)body='<h3>Profil de santé pour chaque FMP</h3><p>La connaissance du mode de transmission varie fortement selon le point : <mark>87 %</mark> au Parcage Aranta contre <mark>33 %</mark> à l\'aéroport citent le contact direct.</p>'+bars([['Parcage Aranta',87,'87 %'],['Port Be',66,'66 %'],['Quai Orange',59,'59 %'],['Aéroport',33,'33 %']]);
+  else if(i===8)body='<h3>Méthodologie</h3><p>L\'outil de suivi des mouvements de population de Flow monitoring sert à analyser les tendances de déplacement des individus observés. Le questionnaire a été ajusté afin d\'intégrer l\'approche « One Health ».</p><p>Les évaluations ont été menées par <mark>6 enquêteurs et 1 superviseur</mark> OIM.</p><h3 style="margin-top:14px">Limites</h3><p>Les données présentées sont basées sur des estimations et des informations auto-déclarées. La collecte est effectuée de 08h00 à 17h00 ; les mouvements hors de ces périodes ne sont pas saisis.</p>';
+  else body='<h3>Remerciements</h3><p class="faint" style="font-family:Manrope,sans-serif;font-size:13px">Section rédigée par la mission. Le modèle de document OIM fournit la mise en page ; le texte reste entièrement humain.</p><textarea placeholder="Rédiger les remerciements…"></textarea>';
+  $('#preview').innerHTML='<div class="page"><div class="hd"><span>Madagascar — Tableau de bord du suivi des mouvements de population</span><span>'+(i+1)+' / '+SECS.length+'</span></div>'+body+'</div>';}
+$('#ai').addEventListener('click',function(){var on=this.getAttribute('aria-pressed')==='true';this.setAttribute('aria-pressed',String(!on));this.textContent=on?'Désactivée':'Activée';toast(on?'Génération IA désactivée':'Génération IA activée — fournisseur paramétré par l\'OIM, agrégats uniquement');});
+$('#exp-docx').addEventListener('click',function(){toast('Rapport Word généré à partir du modèle OIM — 11 pages');});
+$('#exp-pdf').addEventListener('click',function(){toast('PDF généré — prêt pour dtm.iom.int/madagascar');});
+$('#rep-round').addEventListener('change',function(){toast('Round 2 : sections régénérées sur les lots validés uniquement');});
+
+/* ================= ADMIN ================= */
+var GEO=[['Mahajanga I',412,'Mahajanga I','ok'],['Majunga',96,'Mahajanga I','ok'],['Antananarivo Renivohitra',388,'Antananarivo Renivohitra','ok'],['Mitsinjo',254,'Mitsinjo','ok'],['Soalala',71,'Soalala','ok'],['Nosy-Be',194,'Nosy Be','ok'],['Ambovombe Androy',147,'','ko'],['Ambovombe-Androy',63,'','ko'],['Antsirananna',44,'','ko'],['Toliary I',98,'Toliara I','ok'],['Katsepy',58,'','ko']];
+$('#geo tbody').innerHTML=GEO.map(function(g){return '<tr><td><code>'+g[0]+'</code></td><td class="r">'+g[1]+'</td><td>'+(g[3]==='ok'?g[2]:'<select class="plain" style="min-height:34px;padding:5px 8px"><option>Choisir…</option><option>Ambovombe Androy</option><option>Antsiranana I</option><option>Mitsinjo</option></select>')+'</td><td>'+(g[3]==='ok'?'<span class="tag t-val">Résolu</span>':'<span class="tag t-prov">À résoudre</span>')+'</td></tr>';}).join('');
+$('#al tbody').innerHTML=[['Entrées (par FMP)','+50 % sur 7 jours','Point focal santé, chef de mission','Courriel'],['Cas symptomatiques référés','+20 % sur 7 jours','DVSSER, point focal santé','Courriel'],['Entrées (national)','+100 % sur 7 jours','Chef de mission, siège','Courriel'],['Collecte','Aucune soumission depuis 48 h','Superviseur, administrateur','Courriel']].map(function(a){return '<tr>'+a.map(function(x){return '<td>'+x+'</td>';}).join('')+'</tr>';}).join('');
+$('#users tbody').innerHTML=[['Hanta R.','Analyste pays','Mpox, Sécheresse','il y a 2 min'],['Sophie R.','Chef de projet','Mpox','hier'],['M. Keller','Validateur siège','Tous','il y a 4 h'],['Chef de mission','Chef de mission','Tous','il y a 1 j'],['6 enquêteurs','Collecteur (KoBo)','Mpox','—']].map(function(u){return '<tr>'+u.map(function(x){return '<td>'+x+'</td>';}).join('')+'</tr>';}).join('');
+$('#audit').innerHTML=[['02/10 09:14','Seuil « Entrées +50 % / 7 j » modifié par Administrateur (était +40 %)'],['02/10 08:52','M. Keller a commenté LOT-MPX-R2-S12'],['01/10 17:30','Hanta R. a soumis LOT-MPX-R2-S12 au siège'],['01/10 16:05','Correspondance « Majunga » → Mahajanga I créée par Hanta R.'],['29/09 11:04','LOT-MPX-R1 publié — export CSV transmis'],['29/09 10:40','Alerte envoyée : aucune soumission Quai Orange depuis 48 h']].map(function(a){return '<div><time>'+a[0]+'</time><span>'+a[1]+'</span></div>';}).join('');
+$$('#s-adm .btn').forEach(function(b){b.addEventListener('click',function(){toast('Disponible dans la version complète');});});
+
+/* ================= INIT ================= */
+applyRole();draw();renderProfileAll();renderFmp();renderLots();renderSecs();
+})();
+</script>
+</body>
+</html>
