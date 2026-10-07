@@ -14,6 +14,9 @@ FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
+COPY apps/worker/analytics/package.json apps/worker/analytics/
+COPY apps/worker/ingestion/package.json apps/worker/ingestion/
+COPY apps/worker/integrations/package.json apps/worker/integrations/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
