@@ -217,7 +217,7 @@ function ChoiceCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; r
                     <tr key={c.choiceKey}>
                       <th scope="row">{localized(c.label, locale)}</th>
                       <td className="num">{c.suppressed || c.count === null ? `< ${DEFAULT_MIN_COUNT}` : format.number(c.count)}</td>
-                      <td className="num">{c.suppressed || c.share === null ? "—" : `${c.share} %`}</td>
+                      <td className="num">{c.suppressed || c.share === null ? "-" : `${c.share} %`}</td>
                     </tr>
                   ))}
                 </tbody>

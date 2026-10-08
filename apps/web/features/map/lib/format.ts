@@ -9,14 +9,14 @@ export function isSuppressed(n: number, minCount = DEFAULT_MIN_COUNT): boolean {
 }
 
 export function formatCount(n: number | null | undefined, locale: string, minCount = DEFAULT_MIN_COUNT): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+  if (n === null || n === undefined || !Number.isFinite(n)) return "-";
   if (isSuppressed(n, minCount)) return `< ${minCount}`;
   return new Intl.NumberFormat(locale).format(n);
 }
 
 /** Indicator value; only "count" indicators are subject to suppression. */
 export function formatValue(value: number | null | undefined, kind: "count" | "rate", locale: string, minCount = DEFAULT_MIN_COUNT): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (value === null || value === undefined || !Number.isFinite(value)) return "-";
   if (kind === "count") return formatCount(value, locale, minCount);
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }
@@ -27,7 +27,7 @@ export function formatPercent(share: number, locale: string): string {
 
 export function formatDateTime(iso: string, locale: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "-";
   return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
     day: "2-digit",
     month: "2-digit",

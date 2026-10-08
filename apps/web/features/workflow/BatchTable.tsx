@@ -79,7 +79,7 @@ export function BatchTable({
                   <strong>{item.code}</strong>
                 </td>
                 <td className="hide-narrow">{item.projectName}</td>
-                <td>{item.periodLabel ?? "—"}</td>
+                <td>{item.periodLabel ?? "-"}</td>
                 <td className="num hide-narrow">{format.number(item.submissionCount)}</td>
                 <td>
                   <StateTag state={item.state} />

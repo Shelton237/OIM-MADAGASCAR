@@ -150,7 +150,7 @@ export function KoboPage() {
               {c!.lastSuccessAt ? <span className="tiny"> {t("lastSuccess", { when: dt(c!.lastSuccessAt) })}</span> : null}
             </dd>
             <dt>{t("server")}</dt>
-            <dd>{c!.baseUrl ?? "—"}</dd>
+            <dd>{c!.baseUrl ?? "-"}</dd>
             <dt>{t("token")}</dt>
             <dd>{c!.tokenLast4 ? t("tokenSaved", { last4: c!.tokenLast4 }) : t("tokenNone")}</dd>
             <dt>{t("realtime")}</dt>
@@ -215,7 +215,7 @@ export function KoboPage() {
                 {runs.data.items.map((r) => (
                   <tr key={r.id}>
                     <td>{dt(r.at)}</td>
-                    <td>{r.formName ?? "—"}</td>
+                    <td>{r.formName ?? "-"}</td>
                     <td>{r.source}</td>
                     <td>
                       <StatusTag tone={r.result === "failure" ? "danger" : r.result === "success" ? "success" : r.result === "quarantined" || r.result === "alert" ? "warning" : "neutral"}>
@@ -223,7 +223,7 @@ export function KoboPage() {
                       </StatusTag>
                     </td>
                     <td className="hide-narrow">
-                      {r.error ?? "—"}
+                      {r.error ?? "-"}
                       {r.retryCount ? <span className="tiny"> {t("retries", { count: r.retryCount })}</span> : null}
                     </td>
                   </tr>

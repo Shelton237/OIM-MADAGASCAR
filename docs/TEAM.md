@@ -1,4 +1,4 @@
-# Équipe MDP — règles communes
+# Équipe MDP - règles communes
 
 Chaque agent lit ce fichier avant de commencer.
 
@@ -9,8 +9,8 @@ Chaque agent lit ce fichier avant de commencer.
 
 ## Stack décidée
 - Un seul langage : **TypeScript**, en monorepo pnpm + Turborepo.
-- `apps/web` : **Next.js** (App Router) — interface et API HTTP (route handlers, webhook KoBo).
-- `apps/worker` : processus **Node** séparé — ingestion, rattrapage, calcul des agrégats, alertes, génération de rapports, exports. Les files de tâches utilisent **pg-boss** (MIT) : la file vit dans PostgreSQL, pas de Redis.
+- `apps/web` : **Next.js** (App Router) - interface et API HTTP (route handlers, webhook KoBo).
+- `apps/worker` : processus **Node** séparé - ingestion, rattrapage, calcul des agrégats, alertes, génération de rapports, exports. Les files de tâches utilisent **pg-boss** (MIT) : la file vit dans PostgreSQL, pas de Redis.
 - `packages/db` : schéma et migrations **Drizzle ORM** (Apache 2.0) + SQL brut pour PostGIS ; migrations versionnées et réversibles (R-NF-5).
 - `packages/shared` : types, schémas **zod**, constantes des états de workflow, permissions. Source unique pour web et worker.
 - Base : **PostgreSQL 16 + PostGIS**. JSONB pour les payloads KoBo bruts. Soumissions partitionnées par mois/projet. Les écrans lisent des **tables d'agrégats pré-calculées**, jamais les soumissions brutes (R-NF-7).

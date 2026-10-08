@@ -286,7 +286,7 @@ function MapPanelContent({
       if (!snapshot) throw new Error("no canvas");
       const composed = await composeExportCanvas(snapshot, {
         title: t("title", { country }),
-        subtitle: `${indicator.label} — ${periodText}`,
+        subtitle: `${indicator.label} - ${periodText}`,
         unit: indicator.unit,
         legend: model.legend,
         references: symbols.references,

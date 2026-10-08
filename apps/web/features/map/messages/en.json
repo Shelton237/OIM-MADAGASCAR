@@ -1,6 +1,6 @@
 {
   "map": {
-    "title": "Map — {country}",
+    "title": "Map - {country}",
     "hint": "Select a district or a monitoring point",
     "aria": "Interactive map of {country}",
     "keyboardHelp": "Arrow keys to pan, + and - to zoom, 0 to reset, Page Down and Page Up to move between areas, Enter to select, Escape to clear.",
@@ -33,7 +33,7 @@
     "noLayers": "No thematic layer is available for your profile.",
     "focused": "{name}: {value}",
     "selected": "{name} selected",
-    "alertBadge": "Alert: {count, plural, one {# alert} other {# alerts}} — {name}",
+    "alertBadge": "Alert: {count, plural, one {# alert} other {# alerts}} - {name}",
     "tooltip": "{name} · {value}",
     "noValue": "no data",
     "legend": {
@@ -69,7 +69,7 @@
     },
     "panel": {
       "title": "Detail",
-      "national": "{country} — national view",
+      "national": "{country} - national view",
       "nationalHint": "Select a district or a monitoring point on the map, or in the table, to see its detail.",
       "kindUnit": "Area",
       "kindSite": "Monitoring point",

@@ -1,4 +1,4 @@
-# 04 — Validation (`s-val`)
+# 04 - Validation (`s-val`)
 
 Ticket UX-05. Source : `docx/mdp-v2.html`, section `#s-val`, JS `LOTS`, `tagFor`, `renderLots`, `renderLotDetail`, `ROLES`. Exigences : §6 (R-VW-1 à R-VW-6), R-AC-3, R-IO-3, R-GEO-3, R-NF-16. Design system : `00-design-system.md` (§5.5 `StateTag`, §5.6 bandeau, §7 placement du bandeau, §5.13 commentaire).
 Implémentation : `frontend-workflow-admin`. Back-end : `backend-core` (workflow, commentaires, audit).
@@ -239,6 +239,6 @@ Les libellés d'états viennent de `state.*` (00 §11).
 |---|---|---|---|
 | 1 | Tags d'état : gris, ambre, bleu cobalt pâle, vert, vert plein, rouge. | Pas de vert ; orange, bleus, sarcelle, rouges. | Reçu gris ; Provisoire orange pâle ; En revue bleu pâle ; Validé sarcelle ; Publié bleu IOM plein ; Rejeté rouge pâle. Icône distincte par état (00 §5.5). |
 | 2 | Carte de comparaison « 119 j → 3,4 j » en dégradé rouge → vert. | Palette sans vert ; message promotionnel. | Fond neutre ; indicateur calculé, valeur en Noto Sans 600. |
-| 3 | Avatar siège blanc sur marine ; en sombre blanc sur `#CFDCF6` (1,38). | — | Fond `--brand-deep`, texte `--on-solid` (17,14 en clair, 10,77 en sombre avec `#000D29` sur `#AEC3E5`). |
+| 3 | Avatar siège blanc sur marine ; en sombre blanc sur `#CFDCF6` (1,38). | - | Fond `--brand-deep`, texte `--on-solid` (17,14 en clair, 10,77 en sombre avec `#000D29` sur `#AEC3E5`). |
 | 4 | Bouton « Rejeter » texte rouge `#B3382B`. | Rouge 700. | Texte `--danger-ink` (8,24), bordure `--danger`. |
 | 5 | Ligne sélectionnée cobalt pâle. | Bleu 40 `#D9E0F1`. | `--brand-soft` + barre gauche 3 px (forme en plus de la couleur). |

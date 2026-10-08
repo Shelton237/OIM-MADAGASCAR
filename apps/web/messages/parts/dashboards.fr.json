@@ -181,13 +181,13 @@
     "subtitle": "{zone} · {count, plural, one {# point actif} other {# points actifs}} · {enumerators, plural, one {# enquêteur} other {# enquêteurs}}, {supervisors, plural, one {# superviseur} other {# superviseurs}}",
     "selector": { "aria": "Point de suivi" },
     "kpi": {
-      "title": "Indicateurs clés — {site}",
+      "title": "Indicateurs clés - {site}",
       "dailyAvg": "Individus observés / jour",
       "entries": "Total des entrées",
       "exits": "Total des sorties",
       "entriesShare": "Part des entrées"
     },
-    "flow": { "title": "Flux au point d'entrée — {site}" },
+    "flow": { "title": "Flux au point d'entrée - {site}" },
     "about": {
       "title": "Présentation du point",
       "form": "Formulaire",

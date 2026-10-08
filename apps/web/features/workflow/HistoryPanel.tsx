@@ -18,7 +18,7 @@ export function HistoryPanel({ datasetId }: { datasetId: string }) {
   const items = history.data.items;
   if (items.length === 0) return <EmptyState>{t("none")}</EmptyState>;
 
-  const label = (value: string | null) => (isDataState(value) ? ts(STATE_LABEL_KEY[value]) : (value ?? "—"));
+  const label = (value: string | null) => (isDataState(value) ? ts(STATE_LABEL_KEY[value]) : (value ?? "-"));
 
   return (
     <ol className="val-timeline" aria-label={t("aria")}>

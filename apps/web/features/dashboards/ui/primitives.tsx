@@ -162,7 +162,7 @@ export function SeriesTable({ series, caption, suppressedLabel }: { series: Seri
                 const p = s.points.find((pt) => pt.x === k);
                 return (
                   <td key={s.key} className="num">
-                    {!p || p.y === null ? (p?.suppressed ? suppressedLabel : "—") : format.number(p.y)}
+                    {!p || p.y === null ? (p?.suppressed ? suppressedLabel : "-") : format.number(p.y)}
                   </td>
                 );
               })}

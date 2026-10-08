@@ -86,7 +86,7 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
           {s ? (
             <p className="small">
               {t("subtitle", {
-                zone: s.zone ? localized(s.zone, locale) : "—",
+                zone: s.zone ? localized(s.zone, locale) : "-",
                 count: s.activeSites,
                 enumerators: s.enumeratorCount ?? 0,
                 supervisors: s.supervisorCount ?? 0,
@@ -166,7 +166,7 @@ function SiteDetail({
   const destinations = useQuery({ queryKey: key("destinations"), queryFn: ({ signal }) => fetchSiteDestinations(site.id, period, signal) });
   const profile = useQuery({ queryKey: key("profile"), queryFn: ({ signal }) => fetchSiteProfile(site.id, period, signal) });
 
-  const num = (n: number | null | undefined) => (n === null || n === undefined ? "—" : format.number(n));
+  const num = (n: number | null | undefined) => (n === null || n === undefined ? "-" : format.number(n));
 
   return (
     <>
@@ -186,7 +186,7 @@ function SiteDetail({
             <KpiCard label={t("kpi.exits")} value={num(k.exitsTotal)} />
             <KpiCard
               label={t("kpi.entriesShare")}
-              value={k.entriesShare === null ? "—" : format.number(k.entriesShare / 100, { style: "percent", maximumFractionDigits: 0 })}
+              value={k.entriesShare === null ? "-" : format.number(k.entriesShare / 100, { style: "percent", maximumFractionDigits: 0 })}
             />
           </div>
         )}
@@ -298,19 +298,19 @@ function SiteAbout({ meta, canAdmin }: { meta: SiteMeta; canAdmin: boolean }) {
       {meta.description ? <p>{localized(meta.description, locale)}</p> : null}
       <dl className="dsb-kv">
         <dt>{t("about.form")}</dt>
-        <dd>{meta.forms.map((f) => `${localized(f.name, locale)}${f.version ? ` ${f.version}` : ""}`).join(" · ") || "—"}</dd>
+        <dd>{meta.forms.map((f) => `${localized(f.name, locale)}${f.version ? ` ${f.version}` : ""}`).join(" · ") || "-"}</dd>
         <dt>{t("about.schedule")}</dt>
-        <dd>{meta.collectionSchedule ? localized(meta.collectionSchedule, locale) : "—"}</dd>
+        <dd>{meta.collectionSchedule ? localized(meta.collectionSchedule, locale) : "-"}</dd>
         <dt>{t("about.lastSubmission")}</dt>
         <dd data-warn={silent || undefined}>
           {meta.lastSubmissionAt ? (
             <>
               {silent ? <span aria-hidden="true">▲ </span> : null}
               {format.dateTime(new Date(meta.lastSubmissionAt), { dateStyle: "short", timeStyle: "short" })}
-              {hours !== null ? ` — ${t("about.lastSubmissionAgo", { duration: `${hours} h` })}` : ""}
+              {hours !== null ? ` - ${t("about.lastSubmissionAgo", { duration: `${hours} h` })}` : ""}
             </>
           ) : (
-            "—"
+            "-"
           )}
         </dd>
         <dt>{t("about.geocoding")}</dt>
@@ -394,7 +394,7 @@ function ShareFrame({
                     <tr key={r.key}>
                       <th scope="row">{localized(r.label, locale)}</th>
                       <td className="num">{r.suppressed || r.count === null ? `< ${min}` : format.number(r.count)}</td>
-                      <td className="num">{r.suppressed || r.share === null ? "—" : `${r.share} %`}</td>
+                      <td className="num">{r.suppressed || r.share === null ? "-" : `${r.share} %`}</td>
                     </tr>
                   ))}
                 </tbody>

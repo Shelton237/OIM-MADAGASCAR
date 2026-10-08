@@ -195,7 +195,7 @@ describe("formatting and cohort suppression (R-NF-13)", () => {
     expect(formatCount(3, "en")).toBe("< 5");
     expect(formatCount(0, "en")).toBe("0");
     expect(formatCount(2709, "en")).toBe("2,709");
-    expect(formatCount(null, "fr")).toBe("—");
+    expect(formatCount(null, "fr")).toBe("-");
   });
   it("suppresses counts only, not rates", () => {
     expect(formatValue(3, "count", "en")).toBe("< 5");

@@ -1,4 +1,4 @@
-# 02 — Points de suivi (`s-fmp`)
+# 02 - Points de suivi (`s-fmp`)
 
 Ticket UX-03. Source : `docx/mdp-v2.html`, section `#s-fmp`, JS `FMPS`, `renderFmp`, `tbl`, `lineChart`, `donut`, `split`, `bars`. Exigences : §7 (R-DB-*), R-GEO-2, R-VW-1, R-NF-13. Design system : `00-design-system.md`.
 Implémentation : `frontend-dashboards`.
@@ -71,7 +71,7 @@ Toutes les parts sont calculées côté serveur à partir d'effectifs entiers ; 
 |---|---|
 | Chargement | Squelettes ; le sélecteur de sites est actif dès qu'il est chargé ; le changement de site conserve le gabarit (pas de saut). |
 | Aucun site | « Aucun point de suivi n'est configuré pour ce projet. » + lien Administration pour les rôles autorisés. |
-| Site sans donnée sur la période | KPI à « — », courbe vide avec message, tableaux « Aucun entretien enregistré ». |
+| Site sans donnée sur la période | KPI à « - », courbe vide avec message, tableaux « Aucun entretien enregistré ». |
 | Erreur | Par carte, bouton « Réessayer ». 403 : message d'accès. |
 | Provisoire | Bandeau ; tag d'état par carte ; part provisoire en pied. |
 | Collecte silencieuse | Si aucune soumission depuis N heures (règle d'alerte, voir 06), la ligne « Dernière soumission » passe en `--warn-ink` (avec icône d'avertissement) avec l'écart (« il y a 49 h »). |
@@ -116,7 +116,7 @@ Espace `fmp`. Les noms de sites, descriptions, formulaires viennent de la base.
 | `fmp.kpi.entries` | Total des entrées | Total entries |
 | `fmp.kpi.exits` | Total des sorties | Total exits |
 | `fmp.kpi.entriesShare` | Part des entrées | Share of entries |
-| `fmp.flow.title` | Flux au point d'entrée — {site} | Flow at entry point — {site} |
+| `fmp.flow.title` | Flux au point d'entrée - {site} | Flow at entry point - {site} |
 | `fmp.flow.entries` | Entrées | Entries |
 | `fmp.flow.exits` | Sorties | Exits |
 | `fmp.flow.showTable` | Afficher en tableau | Show as table |

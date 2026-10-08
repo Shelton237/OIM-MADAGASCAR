@@ -193,7 +193,7 @@ describe("Thresholds and alerts", () => {
       }),
     );
     renderWithProviders(<ThresholdsPage />, { user: manager, withContext: true });
-    await userEvent.click(await screen.findByRole("button", { name: "Prendre en compte l'alerte : Hausse arrivées — Toliara" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Prendre en compte l'alerte : Hausse arrivées - Toliara" }));
     await waitFor(() => expect(acks).toEqual(["a1"]));
   });
 });

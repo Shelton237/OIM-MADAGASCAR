@@ -66,7 +66,7 @@
       "shortcut": "Ctrl or Cmd + Enter to send",
       "send": "Send",
       "reply": "Reply",
-      "replyLabel": "Reply — {anchor}",
+      "replyLabel": "Reply - {anchor}",
       "resolve": "Mark as resolved",
       "reopen": "Reopen thread",
       "resolvedBy": "Resolved by {name}",

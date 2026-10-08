@@ -181,13 +181,13 @@
     "subtitle": "{zone} · {count, plural, one {# active point} other {# active points}} · {enumerators, plural, one {# enumerator} other {# enumerators}}, {supervisors, plural, one {# supervisor} other {# supervisors}}",
     "selector": { "aria": "Monitoring point" },
     "kpi": {
-      "title": "Key figures — {site}",
+      "title": "Key figures - {site}",
       "dailyAvg": "Individuals observed / day",
       "entries": "Total entries",
       "exits": "Total exits",
       "entriesShare": "Share of entries"
     },
-    "flow": { "title": "Flow at entry point — {site}" },
+    "flow": { "title": "Flow at entry point - {site}" },
     "about": {
       "title": "About this point",
       "form": "Form",

@@ -1,11 +1,11 @@
-# MDP — Mobility Data Platform (OIM Madagascar)
+# MDP - Mobility Data Platform (OIM Madagascar)
 
 Plateforme de données de mobilité pour l'OIM Madagascar : ingestion KoboToolbox,
 workflow de validation, tableaux de bord, carte interactive, alertes, rapports
 et export (DHIS2 en premier connecteur).
 
 Prepared by Care Business Consulting (CBC) / Thara Services.
-**Confidentiel** — voir `docs/` (SRS MDP-SRS-001 v0.1, provisoire).
+**Confidentiel** - voir `docs/` (SRS MDP-SRS-001 v0.1, provisoire).
 
 ## Contenu
 

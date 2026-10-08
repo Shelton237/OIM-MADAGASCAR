@@ -1,4 +1,4 @@
-# 01 — Tableau de bord et carte (`s-dash`)
+# 01 - Tableau de bord et carte (`s-dash`)
 
 Ticket UX-02. Source : `docx/mdp-v2.html`, section `#s-dash`, JS `renderKpis`, `drawMap`, `drawInset`, `renderDetail`, `lineChart`, `renderProfileAll`, `draw`. Exigences : §7 (R-DB-1 à R-DB-8), §8 (R-MP-1 à R-MP-9), R-AL-4, R-VW-1, R-NF-6, R-NF-7, R-NF-20.
 Implémentation : `frontend-map` (carte, panneau latéral, curseur) et `frontend-dashboards` (KPI, graphiques, qualité, enveloppe de widget). Design system : `00-design-system.md`.
@@ -80,7 +80,7 @@ Chaque réponse porte `asOf` (horodatage de calcul) et `stateBreakdown` (effecti
 | État | Comportement |
 |---|---|
 | Chargement | Squelettes KPI à la hauteur définitive ; carte : fond de mer + indicateur de chargement des tuiles après 300 ms ; les widgets se chargent indépendamment. Objectif R-NF-6 : < 3 s à 4 Mbit/s, jusqu'à 100 000 soumissions. |
-| Vide (aucune donnée sur la période) | KPI à « — » ; carte affichée sans remplissage ; message « Aucune donnée collectée sur cette période » dans la légende ; curseur désactivé. |
+| Vide (aucune donnée sur la période) | KPI à « - » ; carte affichée sans remplissage ; message « Aucune donnée collectée sur cette période » dans la légende ; curseur désactivé. |
 | Vide (pas de projet autorisé) | Écran de remplacement : « Aucun projet ne vous est attribué. Contactez un administrateur. » |
 | Erreur partielle | Chaque widget a sa propre erreur avec « Réessayer ». Une panne des agrégats de carte ne masque pas les KPI. |
 | Erreur de tuiles | Carte sans fond mais avec choroplèthe (les géométries de districts sont aussi servies en GeoJSON simplifié de secours) ; avertissement discret. |
@@ -160,7 +160,7 @@ Espace `dash`. Valeurs métier (noms de district, indicateur, projet) viennent d
 | `dash.kpi.sites` | Points de suivi actifs | Active monitoring points |
 | `dash.kpi.alerts` | Alertes ouvertes | Open alerts |
 | `dash.kpi.alertsCritical` | {count, plural, one {# critique} other {# critiques}} | {count, plural, one {# critical} other {# critical}} |
-| `dash.map.title` | Carte — {country} | Map — {country} |
+| `dash.map.title` | Carte - {country} | Map - {country} |
 | `dash.map.hint` | Sélectionnez un district ou un point de suivi | Select a district or a monitoring point |
 | `dash.map.aria` | Carte interactive de {country} | Interactive map of {country} |
 | `dash.map.level` | Niveau | Level |
@@ -187,7 +187,7 @@ Espace `dash`. Valeurs métier (noms de district, indicateur, projet) viennent d
 | `dash.timeline.speed` | Vitesse | Speed |
 | `dash.timeline.aria` | Période affichée | Displayed period |
 | `dash.timeline.dayInfo` | {entries} entrées · {exits} sorties ce jour | {entries} entries · {exits} exits that day |
-| `dash.panel.national` | {country} — vue nationale | {country} — national view |
+| `dash.panel.national` | {country} - vue nationale | {country} - national view |
 | `dash.panel.movementsOn` | Mouvements le {date} | Movements on {date} |
 | `dash.panel.topOrigins` | Principales régions d'origine | Main regions of origin |
 | `dash.panel.topDestinations` | Principales destinations | Main destinations |
@@ -285,8 +285,8 @@ Espace `dash`. Valeurs métier (noms de district, indicateur, projet) viennent d
 |---|---|---|---|
 | 1 | Rampe `#D5DFF4` → `#1F4FD8` (5 classes) ; pas adjacents peu distincts ; « pas de donnée » = teinte `--c0`. | Bleus de la palette. | Rampe 6 classes de la palette (00 §2.4), ΔL* ≥ 10,8 (clair), testée en niveaux de gris et en trois types de daltonisme ; hachures pour « pas de donnée ». |
 | 2 | Hub et arcs en cobalt / ambre. | Bleu `#0033A0`, orange 500. | Cercles `--brand` ; l'orange sert aux alertes et au provisoire seulement (badge à texte foncé). |
-| 3 | Contour de région prioritaire marine pointillé ; sélection ambre. | — | Prioritaire : `--brand-deep` pointillé ; sélection : `--brand-deep` plein avec liseré blanc (l'orange sur c1 donne 1,83). |
-| 4 | Fond de mer `#E4ECF5`, très proche de la classe c1. | — | Mer `#E3F0F8` (dérivée, teinte plus cyan) + côte `#3B689A` + limites blanches ; sombre : mer `#00123A`. |
+| 3 | Contour de région prioritaire marine pointillé ; sélection ambre. | - | Prioritaire : `--brand-deep` pointillé ; sélection : `--brand-deep` plein avec liseré blanc (l'orange sur c1 donne 1,83). |
+| 4 | Fond de mer `#E4ECF5`, très proche de la classe c1. | - | Mer `#E3F0F8` (dérivée, teinte plus cyan) + côte `#3B689A` + limites blanches ; sombre : mer `#00123A`. |
 | 5 | Bandeau provisoire en ambre sur fond ambre pâle (3,35 pour le texte). | Orange 500. | Fond `#FFF1DC`, liseré `#FA9D27`, texte `--ink` 8,75 et mot-clé `--warn-ink` 6,11, icône triangle (00 §5.6, §7). |
 | 6 | Pastille de compteur rouge sur la cloche (barre blanche). | Barre bleue. | Pastille orange à texte `#000D29` avec liseré blanc (00 §5.2). |
 | 7 | Deltas verts / rouges. | Pas de vert. | Sarcelle / rouge avec signe et flèche ; sens favorable configurable. |

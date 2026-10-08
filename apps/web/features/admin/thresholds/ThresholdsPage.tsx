@@ -102,7 +102,7 @@ function ThresholdList({ projectId }: { projectId: string }) {
                     <RuleText rule={th.rule} />
                   </td>
                   <td className="hide-narrow">{t(`levelOption.${th.targetLevel}`)}</td>
-                  <td className="hide-narrow">{th.recipients.map((r) => r.address).join(", ") || "—"}</td>
+                  <td className="hide-narrow">{th.recipients.map((r) => r.address).join(", ") || "-"}</td>
                   <td>
                     <StatusTag tone={th.enabled ? "success" : "neutral"}>{th.enabled ? t("on") : t("off")}</StatusTag>
                     {th.severity === "critical" ? <StatusTag tone="danger">{t("severityOption.critical")}</StatusTag> : null}
@@ -203,7 +203,7 @@ function AlertHistory({ projectId }: { projectId: string }) {
             </thead>
             <tbody>
               {alerts.data.items.map((a) => {
-                const title = a.targetName ? `${a.thresholdName} — ${a.targetName}` : a.thresholdName;
+                const title = a.targetName ? `${a.thresholdName} - ${a.targetName}` : a.thresholdName;
                 return (
                   <tr key={a.id}>
                     <td>
@@ -216,7 +216,7 @@ function AlertHistory({ projectId }: { projectId: string }) {
                         {t(`status.${a.status}`)}
                       </StatusTag>
                     </td>
-                    <td className="hide-narrow">{a.acknowledgedAt ? `${dt(a.acknowledgedAt)} · ${a.acknowledgedBy?.name ?? a.acknowledgedBy?.email ?? ""}` : "—"}</td>
+                    <td className="hide-narrow">{a.acknowledgedAt ? `${dt(a.acknowledgedAt)} · ${a.acknowledgedBy?.name ?? a.acknowledgedBy?.email ?? ""}` : "-"}</td>
                     <td>
                       {a.status === "open" ? (
                         <Button size="sm" aria-label={t("ackLabel", { title })} disabled={ack.isPending} onClick={() => ack.mutate(a.id)}>

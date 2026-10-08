@@ -1,4 +1,4 @@
-# 05 — Rapports (`s-rep`)
+# 05 - Rapports (`s-rep`)
 
 Ticket UX-06. Source : `docx/mdp-v2.html`, section `#s-rep`, JS `SECS`, `renderSecs`, `renderPreview`, gestionnaires `#ai`, `#exp-docx`, `#exp-pdf`, `#rep-round`. Exigences : §10 (R-RP-1 à R-RP-8), §16, R-VW-1, R-NF-13. Design system : `00-design-system.md` (§5.13 `DocumentPreview`).
 Implémentation : `frontend-workflow-admin` (écran) ; génération : `backend-integrations`.
@@ -79,7 +79,7 @@ ReportsPage
 - **Aperçu** : valeurs calculées en surbrillance (`mark`) ; une légende (« Valeurs calculées par la plateforme ; le reste vient du modèle ou de la rédaction ») ; survol d'une valeur : infobulle « {indicateur}, {période}, source : lots validés, calculé le … » ; clic : ouvre l'indicateur (drill-to-data). Graphiques via ECharts rendus aussi en image pour le fichier (R-RP-2).
 - **Aperçu approximatif** : le texte est une prévisualisation HTML, le fichier DOCX utilise la police et la mise en page du modèle (R-RP-1). Mention discrète « Aperçu indicatif : la mise en page finale suit le modèle OIM ».
 - **Sections « À rédiger »** : zone de texte enrichie minimale (gras, italique, listes) ; enregistrement automatique en brouillon, indicateur « Enregistré à 14:32 » ; verrouillage en cas de modification concurrente.
-- **Assistance IA (R-RP-4 à R-RP-7)** : bascule désactivée par défaut, activable seulement si l'administrateur l'a autorisée pour le projet. Au clic, dialogue de confirmation qui affiche **ce qui sera envoyé** : uniquement des agrégats (liste des indicateurs et valeurs), le fournisseur et le modèle configurés, aucune donnée individuelle ; bouton « Voir la charge utile » (JSON lisible) ; l'envoi est journalisé. Résultat : un brouillon par section, étiqueté « Brouillon IA — à relire », qui doit être accepté, modifié ou rejeté par l'utilisateur avant d'entrer dans l'export (jamais d'insertion automatique finale). L'export contient la mention de brouillon tant que la section n'a pas été validée par un humain.
+- **Assistance IA (R-RP-4 à R-RP-7)** : bascule désactivée par défaut, activable seulement si l'administrateur l'a autorisée pour le projet. Au clic, dialogue de confirmation qui affiche **ce qui sera envoyé** : uniquement des agrégats (liste des indicateurs et valeurs), le fournisseur et le modèle configurés, aucune donnée individuelle ; bouton « Voir la charge utile » (JSON lisible) ; l'envoi est journalisé. Résultat : un brouillon par section, étiqueté « Brouillon IA - à relire », qui doit être accepté, modifié ou rejeté par l'utilisateur avant d'entrer dans l'export (jamais d'insertion automatique finale). L'export contient la mention de brouillon tant que la section n'a pas été validée par un humain.
 - **Export** : « Exporter en Word » : génère le DOCX depuis le modèle (déterministe, R-RP-3) ; « Exporter en Excel » : XLSX depuis un modèle Excel (annexes de données). L'export est asynchrone (worker) ; notification à la fin ; téléchargement depuis l'historique. L'export DOCX ne publie rien : la publication reste l'action de la validation (04).
 - **Historique des versions (R-RP-8)** : tiroir listant version, date, auteur, paramètres (round, états inclus, modèle), part provisoire, liens de téléchargement ; bouton « Comparer les paramètres ».
 - **PDF** : la maquette propose « Exporter en PDF ». Le SRS ne le demande pas (voir écarts).
@@ -131,7 +131,7 @@ Espace `rep`. Les titres de sections viennent des placeholders et titres du mod�
 | `rep.ai.confirm.title` | Envoyer des agrégats au fournisseur IA ? | Send aggregated figures to the AI provider? |
 | `rep.ai.confirm.body` | Seules des valeurs agrégées d'indicateurs seront transmises à {provider} ({model}). Aucune donnée personnelle ne quitte la plateforme. L'envoi est journalisé. | Only aggregated indicator values will be sent to {provider} ({model}). No personal data leaves the platform. The transfer is logged. |
 | `rep.ai.viewPayload` | Voir la charge utile | View payload |
-| `rep.ai.draftTag` | Brouillon IA — à relire | AI draft — to be reviewed |
+| `rep.ai.draftTag` | Brouillon IA - à relire | AI draft - to be reviewed |
 | `rep.ai.accept` | Accepter | Accept |
 | `rep.ai.edit` | Modifier | Edit |
 | `rep.ai.reject` | Rejeter | Discard |
@@ -181,7 +181,7 @@ Espace `rep`. Les titres de sections viennent des placeholders et titres du mod�
 | 8 | Aperçu rendu en HTML avec Georgia (police serif propre à la maquette). | R-RP-1 : la police est celle du modèle ; charte IOM : Noto Sans / Arial. | Aperçu en Noto Sans (ou la police du modèle si connue) ; indicatif, sans promesse de fidélité ; en-tête de page avec filet `--brand`. Le logo bleu IOM figure en en-tête de l'export, pas de l'aperçu. |
 | 9 | « 11 pages » dans le toast d'export ; chiffres du texte (62,21 %, 30,71 %, etc.) saisis à la main. | R-RP-2 : valeurs issues des indicateurs. | Toute valeur provient de l'API ; tout nombre saisi en dur est interdit. |
 | 10 | Pas de gestion des conflits lors d'une édition à plusieurs. | Pas exigé. | Verrouillage de section simple (dernier enregistrement, avertissement). |
-| 11 | Texte descriptif « Le classeur Excel est remplacé par la plateforme… » : phrase de positionnement, pas de texte d'interface. | — | Conserver si l'utilisateur le souhaite ; sinon sous-titre plus neutre (« Génération du rapport à partir du modèle »). |
+| 11 | Texte descriptif « Le classeur Excel est remplacé par la plateforme… » : phrase de positionnement, pas de texte d'interface. | - | Conserver si l'utilisateur le souhaite ; sinon sous-titre plus neutre (« Génération du rapport à partir du modèle »). |
 | 12 | Le menu de round du rapport (liste propre) doublonne le sélecteur de round de la barre haute. | Cohérence. | Un seul sélecteur de contexte ; le rapport lit le round courant, avec possibilité de le changer localement. |
 
 ## 10. Points de coordination

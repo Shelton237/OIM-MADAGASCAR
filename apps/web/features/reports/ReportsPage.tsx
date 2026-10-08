@@ -156,7 +156,7 @@ export function ReportsPage() {
       if (!chosen) throw new Error("no-template");
       let reportId = reportIds[chosen.id];
       if (!reportId) {
-        const created = await createReport({ projectId, templateId: chosen.id, title: `${chosen.name} — ${parameters.period.label}`, parameters });
+        const created = await createReport({ projectId, templateId: chosen.id, title: `${chosen.name} - ${parameters.period.label}`, parameters });
         reportId = created.id;
         setReportIds((m) => ({ ...m, [chosen.id]: reportId as string }));
       }

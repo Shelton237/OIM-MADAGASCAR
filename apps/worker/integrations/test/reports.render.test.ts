@@ -127,11 +127,11 @@ describe("data state and AI drafts in the render model", () => {
       { id: "3", sectionKey: "geo", text: "Rejected text", status: "rejected" as const },
     ];
     const m = await model({ drafts });
-    expect(m.data["ai.summary"]).toBe("[Brouillon IA — relu] Arrivals rose.");
+    expect(m.data["ai.summary"]).toBe("[Brouillon IA - relu] Arrivals rose.");
     expect(m.data["ai.trends"]).toBeUndefined();
     expect(m.data["ai.geo"]).toBeUndefined();
     const m2 = await model({ drafts, includePendingDrafts: true });
-    expect(m2.data["ai.trends"]).toBe("[Brouillon IA — à relire] Pending text");
+    expect(m2.data["ai.trends"]).toBe("[Brouillon IA - à relire] Pending text");
     expect(m2.usedDraftIds).toEqual(["1", "2"].sort());
   });
 });

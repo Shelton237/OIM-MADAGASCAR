@@ -1,4 +1,4 @@
-# Charte graphique IOM — jetons relevés
+# Charte graphique IOM - jetons relevés
 
 Source : feuilles de style du site https://ehsa.iom.int/countries/madagascar (relevé du 7 oct. 2026). À confirmer par le client (question Q17 du backlog : charte officielle, logo et modèles).
 

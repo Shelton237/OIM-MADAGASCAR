@@ -69,7 +69,7 @@ function ReasonDialog({
   const [text, setText] = useState("");
   const [touched, setTouched] = useState(false);
   const textId = useId();
-  const reason = [choice ? tr(choice) : "", text.trim()].filter(Boolean).join(" — ");
+  const reason = [choice ? tr(choice) : "", text.trim()].filter(Boolean).join(" - ");
   const invalid = touched && !reason;
 
   return (

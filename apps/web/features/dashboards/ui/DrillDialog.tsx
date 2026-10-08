@@ -63,7 +63,7 @@ export function DrillDialog({ title, spec, onClose }: { title: string; spec: Que
                       const v = row[c.key];
                       return (
                         <td key={c.key} className={c.numeric ? "num" : undefined}>
-                          {v === null || v === undefined ? "—" : typeof v === "number" ? format.number(v) : v}
+                          {v === null || v === undefined ? "-" : typeof v === "number" ? format.number(v) : v}
                         </td>
                       );
                     })}

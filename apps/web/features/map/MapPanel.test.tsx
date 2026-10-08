@@ -61,7 +61,7 @@ beforeEach(() => {
 describe("MapPanel", { timeout: 20000 }, () => {
   it("shows the map with title, thematic layers, numbered legend, source and provisional banner", async () => {
     setup();
-    expect(await screen.findByRole("heading", { name: "Carte — Madagascar" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Carte - Madagascar" })).toBeInTheDocument();
     const group = await screen.findByRole("group", { name: "Couche thématique" });
     expect(within(group).getByRole("button", { name: "Mpox" })).toHaveAttribute("aria-pressed", "true");
     expect(within(group).getByRole("button", { name: "Déplacements" })).toHaveAttribute("aria-pressed", "false");
@@ -186,7 +186,7 @@ describe("MapPanel", { timeout: 20000 }, () => {
 
   it("renders in English", async () => {
     setup("en");
-    expect(await screen.findByRole("heading", { name: "Map — Madagascar" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Map - Madagascar" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Show as table" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reset view" })).toBeInTheDocument();
   });

@@ -150,7 +150,7 @@ function Jobs({ target }: { target: ExportTarget }) {
                 <StatusTag tone={JOB_TONE[j.status]}>{t(`jobStatus.${j.status}`)}</StatusTag>
                 {j.rowCount !== null ? <div className="tiny">{t("rows", { count: j.rowCount })}</div> : null}
               </td>
-              <td className="hide-narrow">{j.error ?? j.importSummary ?? "—"}</td>
+              <td className="hide-narrow">{j.error ?? j.importSummary ?? "-"}</td>
               <td>
                 {j.status === "failed" || j.status === "partial" ? (
                   <Button size="sm" aria-label={t("retryLabel", { period: j.periodLabel })} disabled={retry.isPending} onClick={() => retry.mutate(j.id)}>

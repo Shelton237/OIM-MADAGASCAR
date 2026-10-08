@@ -169,13 +169,13 @@ describeDb("report versions and AI narrative", () => {
     // Explicit opt-in: inserted, marked as unreviewed.
     const r2 = await requestRun(w.db, w.analyst, report.id, { includePendingDrafts: true });
     await processNextReportRun(w.db);
-    expect(docxText((await getRun(w.db, report.id, r2.id)).file!)).toContain("[Brouillon IA — à relire] Arrivals were");
+    expect(docxText((await getRun(w.db, report.id, r2.id)).file!)).toContain("[Brouillon IA - à relire] Arrivals were");
     // Accepted: inserted, still marked as an AI draft.
     await reviewDraft(w.db, w.analyst, report.id, draft.id, { action: "accept" });
     const r3 = await requestRun(w.db, w.analyst, report.id, {});
     await processNextReportRun(w.db);
     const run3 = await getRun(w.db, report.id, r3.id);
-    expect(docxText(run3.file!)).toContain("[Brouillon IA — relu] Arrivals were");
+    expect(docxText(run3.file!)).toContain("[Brouillon IA - relu] Arrivals were");
     expect(run3.aiDraftIds).toEqual([draft.id]);
     // Rejected: gone.
     await reviewDraft(w.db, w.analyst, report.id, draft.id, { action: "reject" });

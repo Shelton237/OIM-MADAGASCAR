@@ -1,4 +1,4 @@
-# 03 — Enquête santé (`s-fms`)
+# 03 - Enquête santé (`s-fms`)
 
 Ticket UX-04. Source : `docx/mdp-v2.html`, section `#s-fms`, JS `FMS`, `YN`, `bars`, `donut`, gestionnaire de chips. Exigences : §7 (R-DB-*), R-VW-1, R-NF-13, R-NF-20, R-KB-2 (schémas dynamiques), principe « aucun questionnaire en dur » (§1.3). Design system : `00-design-system.md`.
 Implémentation : `frontend-dashboards`.
@@ -24,7 +24,7 @@ Le SRS réclame des indicateurs non codés en dur : l'écran est une **vue dynam
 FmsPage
 ├─ DataStateBanner
 ├─ PageHeader
-│  ├─ h1 « Enquête individuelle — profil santé » + sous-titre (formulaire · n répondants · approche)
+│  ├─ h1 « Enquête individuelle - profil santé » + sous-titre (formulaire · n répondants · approche)
 │  └─ SiteFilter (ChipGroup : Tous les points + un chip par site)
 ├─ QuestionGrid (3 colonnes ≥ 900 px)
 │  └─ ChoiceQuestionCard × N  (WidgetFrame ; titre = libellé de la question ; BarRow par modalité)
@@ -88,7 +88,7 @@ Espace `fms`. Les libellés de questions et modalités viennent du schéma KoBo 
 
 | Clé | FR | EN |
 |---|---|---|
-| `fms.title` | Enquête individuelle — profil santé | Individual survey — health profile |
+| `fms.title` | Enquête individuelle - profil santé | Individual survey - health profile |
 | `fms.subtitle` | {form} · {count, plural, one {# répondant} other {# répondants}} · approche One Health | {form} · {count, plural, one {# respondent} other {# respondents}} · One Health approach |
 | `fms.filter.aria` | Point de suivi | Monitoring point |
 | `fms.filter.all` | Tous les points | All points |
@@ -129,7 +129,7 @@ Espace `fms`. Les libellés de questions et modalités viennent du schéma KoBo 
 | # | Maquette | SRS ou constat | Recommandation |
 |---|---|---|---|
 | 1 | Les six questions, leurs modalités et les huit questions oui/non sont **codées en dur** dans le JS (`FMS`, `YN`). | §1.3 : aucun questionnaire, indicateur ou domaine thématique en dur ; R-KB-2 : schéma dynamique. | Génération de la grille depuis le schéma du formulaire mappé et la configuration de widget du projet. Questions et libellés bilingues viennent de KoBo. Liste des questions affichées à définir avec le client (question 9). |
-| 2 | Titre « Enquête individuelle — profil santé », « Mpox », « One Health » : texte propre à un projet. | Plateforme générique. | Titre et sous-titre issus de la configuration du projet ; « profil santé » devient le nom du formulaire / de l'écran configuré. L'écran n'est pas spécifique au Mpox (conformité avec le principe de §1.3). |
+| 2 | Titre « Enquête individuelle - profil santé », « Mpox », « One Health » : texte propre à un projet. | Plateforme générique. | Titre et sous-titre issus de la configuration du projet ; « profil santé » devient le nom du formulaire / de l'écran configuré. L'écran n'est pas spécifique au Mpox (conformité avec le principe de §1.3). |
 | 3 | Le filtre de site ne filtre rien (toast indiquant que la ventilation viendra avec les vraies données). | R-DB-3 : filtre par site. | Filtre réel, avec plancher d'effectif. |
 | 4 | Barres normalisées sur le maximum, pas sur 100 %. | Exactitude de la représentation. | Mode `share`. |
 | 5 | Pas d'indication de la base (nombre de répondants à la question) ni de questions à choix multiples (total > 100 %). Exemple de la maquette : symptômes connus = 101 %. | Lisibilité, exactitude. | Base affichée ; note « plusieurs réponses possibles » ; arrondi cohérent. |

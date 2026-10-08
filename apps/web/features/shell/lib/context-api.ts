@@ -28,7 +28,7 @@ export interface AlertSummary {
 }
 
 export function alertTitle(a: Pick<AlertSummary, "thresholdName" | "targetName">): string {
-  return a.targetName ? `${a.thresholdName} — ${a.targetName}` : a.thresholdName;
+  return a.targetName ? `${a.thresholdName} - ${a.targetName}` : a.thresholdName;
 }
 
 export function fetchProjectList(signal?: AbortSignal) {

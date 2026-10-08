@@ -1,4 +1,4 @@
-# 00 — Design system MDP (charte IOM)
+# 00 - Design system MDP (charte IOM)
 
 Ticket UX-01, révision « charte IOM ». Sources : `docx/mdp-v2.html` (structure, composants, comportements), `docs/design/iom-brand-tokens.md` (jetons relevés sur le site IOM, à confirmer par le client, question 17), logos dans `docs/design/brand/`. Exigences : R-NF-17, R-NF-18, R-NF-20, R-VW-1, R-DB-8, R-CT-4, R-CT-5.
 Destinataires : `frontend-workflow-admin` (socle : layout, thème, i18n, composants communs), `frontend-dashboards`, `frontend-map`.
@@ -110,15 +110,15 @@ Interprétation : l'écart de luminosité entre classes voisines (≥ 9 points L
 | `--ok-ink` / `--ok-soft` | 5,91 | 5,86 | OK |
 | `--danger-ink` / `--danger-soft` | 8,24 | 9,39 | OK |
 | `--danger` / `--surface` | 5,59 | 6,31 | OK |
-| `--danger` / `--danger-soft` | 4,39 | — | Échec léger : texte sur fond doux = `--danger-ink` |
-| `--ok` (`#00729E`) / `--ok-soft` | 4,51 | — | Limite : texte sur fond doux = `--ok-ink` |
+| `--danger` / `--danger-soft` | 4,39 | - | Échec léger : texte sur fond doux = `--danger-ink` |
+| `--ok` (`#00729E`) / `--ok-soft` | 4,51 | - | Limite : texte sur fond doux = `--ok-ink` |
 | Texte `#444444` sur `--warn` plein | 4,60 | 9,10 (`#000D29`) | OK ; pas de blanc sur orange (2,12) |
-| `--warn` / `--topbar-bg` (pastille d'alerte) | 5,01 | — | OK, texte `#000D29` sur l'orange : 9,10 |
-| `--danger` / `--topbar-bg` | **1,90** | — | Échec : pastille rouge interdite sur la barre bleue ; pastille orange |
+| `--warn` / `--topbar-bg` (pastille d'alerte) | 5,01 | - | OK, texte `#000D29` sur l'orange : 9,10 |
+| `--danger` / `--topbar-bg` | **1,90** | - | Échec : pastille rouge interdite sur la barre bleue ; pastille orange |
 | `--field-border` / `--surface` | 4,06 | 3,73 | OK (≥ 3:1, 1.4.11) |
 | `--line` / `--surface` | 1,29 (gris 200) | 1,64 | Décoratif seulement |
 | `--series-2` `#2478CC` / `--surface` | 4,53 | 5,28 | OK ; série 1 `#0033A0` vs série 2 : 2,34 (donc pointillés + marqueurs) |
-| `--series-1` sombre `#D9E0F1` / `--surface` | — | 11,44 | OK |
+| `--series-1` sombre `#D9E0F1` / `--surface` | - | 11,44 | OK |
 | Chip pressé : `--on-solid` sur `--brand` | 10,60 | 8,70 | OK |
 | Infobulle : `--bg` sur `--ink` | 8,70 | 17,22 | OK |
 | Logo blanc sur `--topbar-bg` | 10,60 | 17,14 | OK |
@@ -187,7 +187,7 @@ Mise en page (inchangée par rapport à la maquette) : topbar sticky min. 56 px 
 
 ## 5. Composants communs
 
-### 5.1 Coquille (`Shell`) — `frontend-workflow-admin`
+### 5.1 Coquille (`Shell`) - `frontend-workflow-admin`
 Voir §6 pour le logo, la barre supérieure et la barre latérale.
 - **Topbar bleue** (`--topbar-bg`) : logo IOM blanc, nom du produit (« Mobility Data Platform », « OIM Madagascar · DTM » masqué < 720 px), cloche d'alertes, bascule de thème, langue FR/EN, menu utilisateur (avatar).
 - **Barre de contexte** (blanche, sous la topbar, collante) : sélecteurs Projet, Round, pays (lecture seule) ; en mode démonstration, sélecteur de rôle. Sous 720 px : repliée dans un panneau « Contexte » (la maquette masquait ces sélecteurs, rendant le changement de round impossible sur téléphone).
@@ -213,7 +213,7 @@ Hauteur 40 px, rayon 8, icône + texte avec gap 8.
 ### 5.4 Chip
 Pilule 34 px, `aria-pressed`. Normal : fond `--surface`, bordure `--field-border`, texte `--ink-2`. Pressé : fond `--brand`, texte `--on-solid`. Groupe exclusif : `role="group"` avec libellé. Au-delà de 6 éléments : liste déroulante.
 
-### 5.5 Tag d'état (`StateTag`) — central
+### 5.5 Tag d'état (`StateTag`) - central
 Mot + puce ; **icône distincte par état** (pour l'impression en niveaux de gris, R-NF-20) : cercle vide (Reçu), demi-cercle (Provisoire), losange (En revue), coche (Validé), coche pleine (Publié), croix (Rejeté).
 
 | État SRS | Clé | Fond / texte (clair) | Fond / texte (sombre) |
@@ -227,7 +227,7 @@ Mot + puce ; **icône distincte par état** (pour l'impression en niveaux de gri
 
 Les états viennent de `packages/shared`, jamais redéfinis côté front. Pour d'autres statuts (« Connecté », « 11 à résoudre », « Généré ») : `StatusTag tone="success|warning|info|neutral|danger"`.
 
-### 5.6 Bandeau de données provisoires (`DataStateBanner`) — R-VW-1
+### 5.6 Bandeau de données provisoires (`DataStateBanner`) - R-VW-1
 Voir §7 pour le placement. Style : fond `--warn-soft`, liseré gauche 4 px `--warn`, **icône triangle d'avertissement** (pas une simple puce), mot « Provisoire » en gras `--warn-ink`, reste du texte `--ink`. Le texte est paramétrable (`admin.settings.disclaimerText`, une valeur par langue) ; il suit l'**état des données de la vue** et non le rôle (maquette) : visible si au moins un enregistrement non validé entre dans la vue, avec la part provisoire. Si tout est validé ou publié, il est remplacé par un tag « Validé » dans l'en-tête de page. Le message de rôle (vue siège, mode administration) est un bandeau d'information distinct, fond `--brand-soft`.
 
 ### 5.7 Carte de contenu (`Card`) et `WidgetFrame`
@@ -263,7 +263,7 @@ Fichiers : `docs/design/brand/iom-logo-75-white.svg` et `iom-logo-75-blue.svg` (
 | Fond sombre non bleu | `iom-logo-75-white.svg` | idem |
 
 Placement :
-- **En-tête.** Le logo occupe l'extrémité gauche de la barre supérieure bleue ; à partir de 1024 px, il est contenu dans la zone de 232 px alignée sur la barre latérale (marge gauche 16 px), puis vient une séparation verticale fine (`rgba(255,255,255,.35)`) et le nom « Mobility Data Platform » en blanc 600 (« OIM Madagascar · DTM » en 12 px, masqué < 720 px). Le logo est un lien vers le tableau de bord, avec texte alternatif « OIM — Organisation internationale pour les migrations, accueil » (`alt` en FR / EN).
+- **En-tête.** Le logo occupe l'extrémité gauche de la barre supérieure bleue ; à partir de 1024 px, il est contenu dans la zone de 232 px alignée sur la barre latérale (marge gauche 16 px), puis vient une séparation verticale fine (`rgba(255,255,255,.35)`) et le nom « Mobility Data Platform » en blanc 600 (« OIM Madagascar · DTM » en 12 px, masqué < 720 px). Le logo est un lien vers le tableau de bord, avec texte alternatif « OIM - Organisation internationale pour les migrations, accueil » (`alt` en FR / EN).
 - **Barre latérale.** Pas de second logo : la marque n'est pas répétée (règle d'usage courante des marques, à confirmer avec le client, question 17). La barre latérale blanche est alignée sous la zone logo ; son pied porte le nom du produit, la version de l'application et la dernière synchronisation (texte `--ink-3`, 12 px). Si le client exige le logo dans la barre latérale, utiliser `iom-logo-75-blue.svg` en tête de barre (fond blanc) et retirer le logo de la zone gauche de la topbar sur ≥ 1024 px.
 - **Mobile.** Logo 28 px dans la topbar ; nom du produit masqué ; le menu de contexte et l'avatar à droite.
 - Zone de protection : au moins la hauteur de la lettre « I » du logo (≈ 16 px à 32 px) autour de la marque ; taille minimale 24 px de hauteur. Valeurs prudentes à confirmer avec les règles de marque IOM.
@@ -333,7 +333,7 @@ next-intl, `apps/web/messages/fr.json` (défaut) et `en.json`. Nommage `espace.z
 | `common.drillToData` | Voir les données sous-jacentes | View underlying records |
 | `common.skipToContent` | Aller au contenu | Skip to content |
 | `common.low` / `common.high` | faible / fort | low / high |
-| `shell.brand.alt` | OIM — Organisation internationale pour les migrations, accueil | IOM — International Organization for Migration, home |
+| `shell.brand.alt` | OIM - Organisation internationale pour les migrations, accueil | IOM - International Organization for Migration, home |
 | `shell.product` | Mobility Data Platform | Mobility Data Platform |
 | `shell.productSub` | OIM Madagascar · DTM | IOM Madagascar · DTM |
 | `shell.project` / `shell.round` / `shell.role` / `shell.country` / `shell.language` | Projet / Round / Rôle / Pays / Langue | Project / Round / Role / Country / Language |
@@ -395,6 +395,6 @@ R-NF-17 (i18n), R-NF-18 (formats), R-NF-20 (contrastes, rampe daltoniens et nive
 | 15 | Titres h1 en `#0E1B2E`. | Titres h1 et h3 bleus `#0033A0` ; h2 en `#444444`. | Appliqué. |
 | 16 | Boutons secondaires gris sur blanc. | Liens et boutons en bleu 700. | Boutons secondaires bordés et texte `--brand` 700. |
 | 17 | Aucune règle d'usage du logo. | Règles de marque IOM non fournies. | Taille, zone de protection et usage du logo « 75 ans » à confirmer (question 17). |
-| 18 | Thème clair uniquement en démonstration pour les documents. | — | Exports PNG, PDF, rapports : version bleue du logo sur fond clair. |
+| 18 | Thème clair uniquement en démonstration pour les documents. | - | Exports PNG, PDF, rapports : version bleue du logo sur fond clair. |
 
 La charte relevée vient du site web IOM, non d'un document de marque officiel. Les teintes dérivées (§2) et le thème sombre sont des propositions techniquement justifiées, à faire valider.

@@ -44,7 +44,7 @@ export function KeyFigureBody({ widget, result, label }: { widget: WidgetConfig;
         result.suppressed ? (
           <span title={t("suppressedLong")}>{t("suppressed", { min })}</span>
         ) : value === null ? (
-          "—"
+          "-"
         ) : (
           <>
             {format.number(value, { maximumFractionDigits: 2 })}
@@ -111,7 +111,7 @@ export function GaugeBody({ widget, result, label }: { widget: WidgetConfig; res
         {result.suppressed
           ? t("suppressedLong")
           : value === null
-            ? "—"
+            ? "-"
             : t("gaugeRange", { value: format.number(value), min: format.number(min), max: format.number(max) })}
       </p>
     </>
@@ -171,7 +171,7 @@ export function TableBody({ result, caption }: { result: QueryResult; caption: s
                 const v = row[c.key];
                 return (
                   <td key={c.key} className={c.numeric ? "num" : undefined}>
-                    {v === null || v === undefined ? "—" : typeof v === "number" ? format.number(v) : v}
+                    {v === null || v === undefined ? "-" : typeof v === "number" ? format.number(v) : v}
                   </td>
                 );
               })}

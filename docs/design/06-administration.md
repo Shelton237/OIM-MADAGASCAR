@@ -1,4 +1,4 @@
-# 06 — Administration (`s-adm`)
+# 06 - Administration (`s-adm`)
 
 Ticket UX-07. Source : `docx/mdp-v2.html`, section `#s-adm`, JS `GEO`, `#al`, `#users`, `#audit`. Exigences : §3 (R-AC-1 à R-AC-5), §4 (R-KB-1 à R-KB-8), §5.3 (R-GEO-1 à R-GEO-4), §9 (R-AL-1 à R-AL-8), §11 (R-IO-1 à R-IO-5, R-DH-1 à R-DH-4), R-NF-10, R-NF-14, R-NF-16, R-VW-1, R-RP-1, R-RP-6. Design system : `00-design-system.md`.
 Implémentation : `frontend-workflow-admin`. Back-end : `backend-core` (utilisateurs, rôles, audit), `backend-ingestion` (KoBo, géographie), `backend-analytics` (seuils), `backend-integrations` (export, modèles, IA).
@@ -184,7 +184,7 @@ Espace `adm`.
 | `adm.kobo.refreshForms` | Actualiser depuis KoBo | Refresh from KoBo |
 | `adm.kobo.mapToProject` | Associer à un projet | Map to project |
 | `adm.kobo.realtime` | Temps réel | Real time |
-| `adm.kobo.realtimeActive` | REST Service actif — dernière soumission il y a {minutes} min | REST Service active — last submission {minutes} min ago |
+| `adm.kobo.realtimeActive` | REST Service actif - dernière soumission il y a {minutes} min | REST Service active - last submission {minutes} min ago |
 | `adm.kobo.catchUp` | Rattrapage | Catch-up |
 | `adm.kobo.catchUpValue` | Toutes les {minutes} min, si une notification est manquée | Every {minutes} min, in case a notification is missed |
 | `adm.kobo.failureAlert` | Alerter après {count} échecs consécutifs | Alert after {count} consecutive failures |
@@ -203,7 +203,7 @@ Espace `adm`.
 | `adm.export.trigger.scheduled` | Planifié | Scheduled |
 | `adm.export.trigger.onPublish` | À la publication d'un lot validé | When a validated batch is published |
 | `adm.export.content` | Contenu | Content |
-| `adm.export.contentValue` | Agrégats par unité d'organisation et par semaine — aucune donnée individuelle | Aggregates by organisation unit and week — no individual data |
+| `adm.export.contentValue` | Agrégats par unité d'organisation et par semaine - aucune donnée individuelle | Aggregates by organisation unit and week - no individual data |
 | `adm.export.mapped` | Éléments mappés | Mapped elements |
 | `adm.export.states` | États exportables | Exportable states |
 | `adm.export.dryRun` | Essai à blanc | Dry run |
@@ -211,7 +211,7 @@ Espace `adm`.
 | `adm.export.jobs` | Envois | Transfers |
 | `adm.export.importSummary` | Résumé d'import | Import summary |
 | `adm.export.flatFile` | Fichier plat | Flat file |
-| `adm.export.flatFileValue` | CSV, Excel — disponible | CSV, Excel — available |
+| `adm.export.flatFileValue` | CSV, Excel - disponible | CSV, Excel - available |
 | `adm.export.midas` | MIDAS | MIDAS |
 | `adm.export.phase2` | Phase 2 | Phase 2 |
 | `adm.geo.title` | Correspondance géographique | Geographic mapping |
@@ -341,5 +341,5 @@ Espace `adm`.
 | 2 | Tags « Instance de test en attente », « À résoudre » en ambre (3,35). | Orange. | `--warn-soft` / `--warn-ink` (6,11) avec icône. |
 | 3 | Champs de formulaire à bordure `#DDE3EA` (1,29). | Gris 550. | `--field-border` `#7E7E7E` (4,06). |
 | 4 | Boutons « Ajouter », « Inviter » secondaires gris. | Boutons bleus. | Secondaire bordé `--brand`, texte `--brand` 700. |
-| 5 | Texte `code` sur fond clair. | — | `code` 13 px `--ink` sur `--surface-2`. |
-| 6 | Entrée de navigation « Administration » identique aux autres. | — | Inchangé ; accès restreint côté serveur. |
+| 5 | Texte `code` sur fond clair. | - | `code` 13 px `--ink` sur `--surface-2`. |
+| 6 | Entrée de navigation « Administration » identique aux autres. | - | Inchangé ; accès restreint côté serveur. |

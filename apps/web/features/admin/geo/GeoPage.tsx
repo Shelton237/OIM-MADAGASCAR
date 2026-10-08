@@ -179,9 +179,9 @@ function Reference() {
                       {u.parentName ? <span className="tiny"> · {u.parentName}</span> : null}
                     </td>
                     <td>{t(`level.${u.level}`)}</td>
-                    <td>{u.nationalCode ?? "—"}</td>
-                    <td className="hide-narrow">{u.iomCode ?? "—"}</td>
-                    <td className="hide-narrow">{u.dhis2OrgUnitId ?? "—"}</td>
+                    <td>{u.nationalCode ?? "-"}</td>
+                    <td className="hide-narrow">{u.iomCode ?? "-"}</td>
+                    <td className="hide-narrow">{u.dhis2OrgUnitId ?? "-"}</td>
                   </tr>
                 ))}
               </tbody>

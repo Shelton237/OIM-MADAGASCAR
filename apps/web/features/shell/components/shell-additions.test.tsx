@@ -47,7 +47,7 @@ describe("AlertsBell", () => {
     const bell = await screen.findByRole("button", { name: "1 alerte ouverte" });
     await userEvent.click(bell);
     const menu = await screen.findByRole("group", { name: "Alertes récentes" });
-    expect(within(menu).getByText("Hausse arrivées — Toliara")).toBeInTheDocument();
+    expect(within(menu).getByText("Hausse arrivées - Toliara")).toBeInTheDocument();
     expect(within(menu).getByRole("link", { name: "Historique des alertes" })).toBeInTheDocument();
     await userEvent.click(within(menu).getByRole("button", { name: /Prendre en compte l'alerte/ }));
     await waitFor(() => expect(acks).toEqual(["a1"]));

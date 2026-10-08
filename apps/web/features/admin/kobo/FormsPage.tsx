@@ -84,7 +84,7 @@ export function FormsPage() {
                     <code>{f.assetUid}</code>
                   </td>
                   <td>
-                    {f.versions.filter((v) => v.state === "active").map((v) => `v${v.number}`).join(", ") || "—"}
+                    {f.versions.filter((v) => v.state === "active").map((v) => `v${v.number}`).join(", ") || "-"}
                     {archived(f).length > 0 ? (
                       <div className="tiny">{t("archived", { versions: archived(f).map((v) => `v${v.number}`).join(", ") })}</div>
                     ) : null}

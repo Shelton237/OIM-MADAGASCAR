@@ -1,4 +1,4 @@
-# Sprint 2 — règles de coordination (7 développeurs en parallèle)
+# Sprint 2 - règles de coordination (7 développeurs en parallèle)
 
 Tous travaillent dans le même dossier, sans commit ni push : le scrum-master (ou l'utilisateur) commite.
 

@@ -41,16 +41,16 @@ export interface RenderModel {
 
 const LABELS = {
   fr: {
-    draftPending: "Brouillon IA — à relire",
-    draftReviewed: "Brouillon IA — relu",
+    draftPending: "Brouillon IA - à relire",
+    draftReviewed: "Brouillon IA - relu",
     notice: "Données provisoires : ce document inclut des données non encore validées.",
-    none: "—",
+    none: "-",
   },
   en: {
-    draftPending: "AI draft — to be reviewed",
-    draftReviewed: "AI draft — reviewed",
+    draftPending: "AI draft - to be reviewed",
+    draftReviewed: "AI draft - reviewed",
     notice: "Provisional data: this document includes data that is not yet validated.",
-    none: "—",
+    none: "-",
   },
 } as const;
 

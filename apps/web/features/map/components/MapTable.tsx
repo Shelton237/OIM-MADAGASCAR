@@ -68,8 +68,8 @@ export function MapTable({ caption, rows, kind, selection, onSelect }: MapTableP
               </th>
               <td>{row.kind === "unit" ? t("units") : t("sites")}</td>
               <td className="num">{formatValue(row.value, kind, locale)}</td>
-              <td className="num">{row.classIndex ?? "—"}</td>
-              <td>{row.state ? <StateTag state={row.state} /> : "—"}</td>
+              <td className="num">{row.classIndex ?? "-"}</td>
+              <td>{row.state ? <StateTag state={row.state} /> : "-"}</td>
               <td>{row.alert > 0 ? `! ${t("yes")}` : t("no")}</td>
               <td className="num">{formatPercent(row.provisionalShare, locale)}</td>
             </tr>

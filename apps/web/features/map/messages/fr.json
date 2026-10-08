@@ -1,6 +1,6 @@
 {
   "map": {
-    "title": "Carte — {country}",
+    "title": "Carte - {country}",
     "hint": "Sélectionnez un district ou un point de suivi",
     "aria": "Carte interactive de {country}",
     "keyboardHelp": "Flèches pour déplacer, + et - pour zoomer, 0 pour réinitialiser, Page suivante et Page précédente pour parcourir les zones, Entrée pour sélectionner, Échap pour désélectionner.",
@@ -33,7 +33,7 @@
     "noLayers": "Aucune couche thématique n'est disponible pour votre profil.",
     "focused": "{name} : {value}",
     "selected": "{name} sélectionné",
-    "alertBadge": "Alerte : {count, plural, one {# alerte} other {# alertes}} — {name}",
+    "alertBadge": "Alerte : {count, plural, one {# alerte} other {# alertes}} - {name}",
     "tooltip": "{name} · {value}",
     "noValue": "pas de donnée",
     "legend": {
@@ -69,7 +69,7 @@
     },
     "panel": {
       "title": "Détail",
-      "national": "{country} — vue nationale",
+      "national": "{country} - vue nationale",
       "nationalHint": "Sélectionnez un district ou un point de suivi sur la carte, ou dans le tableau, pour voir son détail.",
       "kindUnit": "Zone",
       "kindSite": "Point de suivi",
