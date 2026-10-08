@@ -718,6 +718,21 @@ async function siteZone(c: ContractContext, projectId: string, sites: { adminUni
   return region && region !== hub ? `${hub} · ${region}` : hub;
 }
 
+/** Sites of a project for site pickers: id, short label, localised name, type and status. */
+export async function siteList(c: ContractContext, projectId: string) {
+  const sites = await listSites(c.db, src(c), c.countryId, projectId);
+  return {
+    items: sites.map((s) => ({
+      id: s.id,
+      shortName: s.name,
+      name: { fr: s.name, en: s.name },
+      type: "site",
+      status: s.status,
+    })),
+  };
+}
+
+
 export async function siteSummary(c: ContractContext, projectId: string) {
   const sites = await listSites(c.db, src(c), c.countryId, projectId);
   const active = sites.filter((s) => s.status === "active");

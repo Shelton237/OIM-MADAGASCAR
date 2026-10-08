@@ -33,7 +33,7 @@ export const ROUTES = {
   records: "/api/analytics/records",
   export: "/api/analytics/export",
   dashboards: "/api/analytics/dashboards",
-  sites: "/api/geo/sites",
+  sites: "/api/analytics/sites",
   adminUnits: "/api/geo/admin-units",
   forms: "/api/ingestion/forms",
   surveyForms: "/api/analytics/survey",
