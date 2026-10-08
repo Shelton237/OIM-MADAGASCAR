@@ -38,11 +38,13 @@ Placeholders are single-brace flat names, identical in DOCX and XLSX templates:
 | `{ind.CODE}` / `{ind.CODE.raw}` | Formatted value / raw number of indicator CODE for the whole scope (geography `*` of the provider) |
 | `{ind.CODE@GEO}`, `{ind.CODE.label}`, `{ind.CODE.unit}` | Value for one geography, label, unit |
 | `{#by_geo.CODE}...{/by_geo.CODE}` | Loop over geographies; inside `{geo_code} {geo_name} {value} {value_raw} {state}` |
+| `{#by_site.CODE}...{/by_site.CODE}`, `{#by_cat.CODE}...{/by_cat.CODE}` | Same loop over monitoring sites, or over the categories of a breakdown indicator (largest first). Inside: `{geo_code} {geo_name} {value} {value_raw} {state} {share}` (`share`: percentage of the base `*`, one decimal) |
+| `{#site_table}...{/site_table}` | One row per monitoring site holding every indicator: inside `{geo_code} {geo_name} {ind.CODE} {ind.CODE.raw}` |
 | `{#series.CODE}...{/series.CODE}` | Loop over period slices; inside `{period_start} {period_end} {value} {value_raw}` |
 | `{project.name} {project.code} {period.label} {period.start} {period.end} {geography.label} {report.title} {report.version} {data.states} {data.as_of} {data.notice}` | Metadata. `data.notice` is non-empty when non-exportable states are included |
 | `{ai.KEY}` | AI draft for section KEY, always prefixed with a draft mark |
 
-XLSX: a row containing `{by_geo.CODE[].field}` (or `series`) is repeated once per element; a cell holding only a `.raw`/`value_raw` tag receives a number.
+XLSX: a row containing `{by_geo.CODE[].field}` (or `by_site`, `by_cat`, `series`, `site_table[].ind.CODE.raw`) is repeated once per element; a cell holding only a `.raw`/`value_raw` tag receives a number.
 
 Generation is done by the application only (docxtemplater core, MIT; exceljs). Archives are rewritten canonically (sorted entries, fixed dates, no clock), so two generations with the same template, parameters and data are byte-identical (tested). Only the version number and `data.as_of` come from stored state. A language model never writes the file.
 
@@ -54,12 +56,19 @@ Generation is done by the application only (docxtemplater core, MIT; exceljs). A
 | `GET /report-settings?projectId=` | `{ templates, ai: { provider: { endpoint, model, credentialsSet } \| null, enabledForProject } }` |
 | `GET /reports?projectId=`, `POST /reports` | `POST { projectId, templateId, title, parameters }` -> `201 Report` |
 | `GET /reports/:id` | Report with `versions[]` |
+| `GET /report-templates?projectId=` (Reports screen) | Same list, but `placeholders` come as `[{ key, title, kind: generated\|template\|manual }]` (values and loops are `generated`, `ai.*` fields `manual`; labels, units and raw variants are left out) |
 | `GET /reports/:id/sections` | `{ items: [{ id, title, kind: generated\|ai_draft\|unknown, placeholder }] }` derived from the template |
 | `POST /reports/:id/versions` `{ parameters?, includePendingDrafts? }` | `202` version `queued`; the worker generates it. Poll `GET /reports/:id/versions` |
 | `GET /reports/:id/versions` | `{ items: Version[] }`: `{ id, versionNo, status, parameters, dataState: { states, provisional, dataAsOf, batchIds, valueCount, valuesSha256 }, templateId, templateSha256, fileName, fileSha256, fileSize, warnings, aiDraftIds, requestedBy, createdAt, finishedAt, error }` (R-RP-8) |
 | `GET /reports/:id/versions/:versionId/file` | DOCX/XLSX download, audited |
+| `POST|GET /reports/:id/runs` | Aliases of `versions` in the shape of the Reports screen: `{ id, reportId, versionNo, status, createdAt, author, parameters (+ templateName), provisionalShare (null), dataState, files: [{ format, name }], error }` |
+| `GET /report-runs/:versionId/download?format=` | Same file, found by the version id alone; `format` must match the file (404 otherwise); audited |
 
 `parameters`: `{ period: { start, end, label, type }, geographyCodes?, indicatorCodes?, states (default validated, published), locale (fr|en) }`. Any state outside validated/published marks the version provisional.
+
+Sections (`GET /reports/:id/sections`) are returned as `{ id, key, title, kind: generated\|template\|manual, placeholder, hasData, aiDraftStatus }`.
+
+When `indicatorCodes` is not given, a version fetches the indicators its template refers to (`ind.*`, `by_geo.*`, `by_site.*`, `by_cat.*`, `series.*`), which is how breakdown indicators (categories) reach a report.
 
 Not provided: charts as images in DOCX (docxtemplater image support is a paid module; see report to the coordinator), HTML preview endpoint, manual section texts (the human narrative is written in the downloaded DOCX).
 
@@ -125,6 +134,8 @@ Nothing assumes a real instance (question Q11): tests run against an in-memory D
 
 - `IndicatorValueProvider.getValues({ projectId, period, geographyCodes?, indicatorCodes?, states })` -> `{ indicators, values[{ indicatorCode, geographyCode ("*" = whole scope), geographyName, periodStart, periodEnd, value, dataState }], dataAsOf, batchIds }`. Must honour `states`; `dataAsOf` must be a data timestamp, never "now" (determinism).
 - `ExportableBatchProvider.getRows({ projectId, period, unitCodes?, indicatorCodes?, states })` -> aggregate rows with `unitCode`, `externalUnitId?` and `dataState`.
+
+The analytics implementation (`registerAnalyticsProviders`, `@mdp/analytics/providers`) is registered by the worker at start-up, which generates the files (table `report_runs`), and lazily by the web routes (`ensureProviders` in `_lib.ts`) for the AI payload preview and export checks. Besides districts and the country total, it returns one value per monitoring site (`geographyKind: "site"`, code = site code) and, for breakdown indicators named in `indicatorCodes`, one value per category (`geographyKind: "category"`) plus the base `*`.
 
 Until registered, report generation and exports answer `provider_unavailable` (501). Test doubles: `apps/worker/integrations/test/fixtures.ts`.
 

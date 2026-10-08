@@ -3,6 +3,7 @@
     "allRounds": "All rounds",
     "noProject": "No project",
     "loadingShort": "Loading…",
+    "pendingLots": "{count, plural, one {# batch to validate} other {# batches to validate}}",
     "alerts": {
       "title": "Recent alerts",
       "aria": "Alerts",

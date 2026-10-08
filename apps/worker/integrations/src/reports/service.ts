@@ -25,7 +25,7 @@ import { fail, notFound } from "../errors";
 import { getProviders } from "../providers";
 import { buildRenderModel } from "./data";
 import { renderDocument } from "./render";
-import { inspectTemplate, type Placeholder } from "./template";
+import { indicatorCodesOf, inspectTemplate, type Placeholder } from "./template";
 
 export const MAX_TEMPLATE_BYTES = 10 * 1024 * 1024;
 
@@ -274,6 +274,13 @@ export async function listRuns(db: Db, reportId: string) {
   return rows.map(({ file: _f, ...r }) => runView(r));
 }
 
+/** A version by its id alone (download links of the Reports screen carry only the version id). */
+export async function getRunById(db: Db, runId: string): Promise<ReportRunRow> {
+  const [row] = await db.select().from(reportRuns).where(eq(reportRuns.id, runId));
+  if (!row) throw notFound("Report version");
+  return row;
+}
+
 export async function getRun(db: Db, reportId: string, runId: string): Promise<ReportRunRow> {
   const [row] = await db.select().from(reportRuns).where(and(eq(reportRuns.id, runId), eq(reportRuns.reportId, reportId)));
   if (!row) throw notFound("Report version");
@@ -323,11 +330,13 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
   if (!report || !template || !project) throw new Error("Report, template or project no longer exists");
   const parameters = reportParametersSchema.parse(run.parameters);
 
+  const referenced = indicatorCodesOf(template.placeholders as Placeholder[]);
   const result = await getProviders().indicators.getValues({
     projectId: project.id,
     period: parameters.period,
     geographyCodes: parameters.geographyCodes,
-    indicatorCodes: parameters.indicatorCodes,
+    // Without an explicit list, fetch what the template refers to (this is how breakdown indicators are reached).
+    indicatorCodes: parameters.indicatorCodes ?? (referenced.length ? referenced : undefined),
     states: parameters.states,
   });
   const drafts = (await db.select().from(reportAiDrafts).where(eq(reportAiDrafts.reportId, report.id)).orderBy(reportAiDrafts.createdAt, reportAiDrafts.id)).map((d) => ({

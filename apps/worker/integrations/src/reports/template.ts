@@ -13,6 +13,8 @@ import { isOoxml } from "./zip";
  *   {ind.CODE.label}      indicator label            {ind.CODE.unit}   unit
  *   {ind.CODE@GEO}        value of CODE for geography GEO
  *   {#by_geo.CODE}...{/by_geo.CODE}   loop over geographies; inside: {geo_code} {geo_name} {value} {state}
+ *   {#by_site.CODE}...{/by_site.CODE}  same for monitoring sites; {#by_cat.CODE}...{/by_cat.CODE} for the categories of a
+ *                         breakdown indicator (also {share}); {#site_table} one row per site, with {ind.CODE} and {ind.CODE.raw}
  *   {#series.CODE}...{/series.CODE}   loop over period slices; inside: {period_start} {period_end} {value}
  *   {project.name} {project.code} {period.label} {period.start} {period.end} {geography.label}
  *   {report.title} {report.version} {data.states} {data.as_of} {data.notice}
@@ -31,7 +33,7 @@ const META = /^(project\.(name|code)|period\.(label|start|end)|geography\.label|
 
 export function classifyTag(name: string): PlaceholderKind {
   if (name.startsWith("ai.")) return "narrative";
-  if (/^(by_geo|series)\./.test(name)) return "loop";
+  if (/^(by_geo|by_site|by_cat|series)\./.test(name) || name === "site_table") return "loop";
   if (name.startsWith("ind.")) return "value";
   if (META.test(name)) return "meta";
   return "other";
@@ -91,6 +93,16 @@ export async function inspectTemplate(format: ReportFormat, buf: Buffer): Promis
     );
   }
   return [...names].sort().map((name) => ({ name, kind: classifyTag(name) }));
+}
+
+/** Indicator codes a template refers to ({ind.CODE}, {ind.CODE@GEO}, {ind.CODE.label}, loops), sorted. */
+export function indicatorCodesOf(placeholders: readonly Placeholder[]): string[] {
+  const codes = new Set<string>();
+  for (const p of placeholders) {
+    const m = /^(?:ind|by_geo|by_site|by_cat|series)\.([^.@]+)/.exec(p.name);
+    if (m) codes.add(m[1] as string);
+  }
+  return [...codes].sort();
 }
 
 function describeDocxError(err: unknown): unknown {

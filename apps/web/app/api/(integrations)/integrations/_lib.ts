@@ -1,3 +1,5 @@
+import { registerAnalyticsProviders } from "@mdp/analytics/providers";
+import { hasRegisteredProviders } from "@mdp/integrations";
 import { recordAudit, ServiceError, type Db, type RequestContext } from "@mdp/db";
 import { contextFor, requirePermission, requireSession, type RouteArgs } from "@mdp/db/http";
 import { z } from "zod";
@@ -6,7 +8,18 @@ import { z } from "zod";
 
 export const idParam = z.uuid();
 
+/**
+ * The data providers (indicator aggregates, exportable batches) are registered by the worker at start-up. The web
+ * process serves the AI payload preview and export checks, which read them too: register them on first use here, in the
+ * same module graph as the route handlers (an instrumentation hook would not share the registry). A provider already
+ * registered (tests) is left alone.
+ */
+export function ensureProviders(db: Db): void {
+  if (!hasRegisteredProviders()) registerAnalyticsProviders(db);
+}
+
 export async function authed(args: Pick<RouteArgs<unknown>, "req" | "db" | "requestId">) {
+  ensureProviders(args.db);
   const session = await requireSession(args.req, args.db);
   const ctx: RequestContext = contextFor(session, args.req, args.requestId);
   return { user: session.user, ctx };

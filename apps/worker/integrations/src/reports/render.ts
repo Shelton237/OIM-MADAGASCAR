@@ -73,7 +73,7 @@ export async function renderXlsx(template: Buffer, model: RenderModel): Promise<
     ws.eachRow((row, index) => {
       row.eachCell((cell) => {
         const text = cellText(cell.value);
-        const m = text ? /\{((?:by_geo|series)\.[^{}[\]]+)\[\]\.[^{}]+\}/.exec(text) : null;
+        const m = text ? /\{((?:(?:by_geo|by_site|by_cat|series)\.[^{}[\]]+)|site_table)\[\]\.[^{}]+\}/.exec(text) : null;
         if (m && !loopRows.some((r) => r.index === index)) loopRows.push({ index, tag: m[1] as string });
       });
     });

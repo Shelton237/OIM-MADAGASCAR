@@ -9,6 +9,7 @@ import { canAny } from "../lib/access";
 import { useProjectContext } from "../context/ProjectContext";
 import { acknowledgeAlert, alertTitle, fetchOpenAlerts } from "../lib/context-api";
 import { useToast } from "../ui/Toast";
+import { BellIcon } from "./Icons";
 
 const REFRESH_MS = 60_000;
 
@@ -76,7 +77,7 @@ export function AlertsBell() {
         aria-label={label}
         onClick={() => setOpen((v) => !v)}
       >
-        <span aria-hidden="true">&#9830;</span>
+        <BellIcon />
         {count > 0 ? (
           <span className="shell-bell-count" aria-hidden="true">
             {count > 99 ? "99+" : count}

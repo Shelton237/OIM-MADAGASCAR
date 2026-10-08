@@ -3,6 +3,7 @@
     "allRounds": "Tous les rounds",
     "noProject": "Aucun projet",
     "loadingShort": "Chargement…",
+    "pendingLots": "{count, plural, one {# lot à valider} other {# lots à valider}}",
     "alerts": {
       "title": "Alertes récentes",
       "aria": "Alertes",

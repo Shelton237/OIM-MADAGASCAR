@@ -48,7 +48,7 @@ async function freshSchema(url: string): Promise<void> {
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 59)) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
+      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61)) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
     }
     await migrateUp(url, dir);
   } finally {
@@ -81,7 +81,7 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     const [r] = await rows<Record<string, string>>(
       db,
       sql`SELECT (SELECT count(*) FROM admin_units)::text AS units, (SELECT count(*) FROM sites)::text AS sites, (SELECT count(*) FROM forms)::text AS forms,
-                 (SELECT count(*) FROM submissions)::text AS submissions, (SELECT count(*) FROM datasets)::text AS datasets`,
+                 (SELECT count(*) FROM submissions)::text AS submissions, (SELECT count(*) FROM datasets)::text AS datasets, (SELECT count(*) FROM report_templates)::text AS templates`,
     );
     return r!;
   };
@@ -373,10 +373,24 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     expect(restored.widgets[0]).toMatchObject({ title: "Voyageurs observés" });
   });
 
+  it("deposits the two demonstration report templates (Word and Excel) with their listed fields", async () => {
+    const t = await rows<{ name: string; format: string; version: number; active: boolean; size_bytes: number; placeholders: { name: string }[] }>(
+      db,
+      sql`SELECT name, format, version, active, size_bytes, placeholders FROM report_templates ORDER BY format`,
+    );
+    expect(t.map((x) => [x.format, x.version, x.active])).toEqual([["docx", 1, true], ["xlsx", 1, true]]);
+    for (const x of t) {
+      expect(x.size_bytes).toBeGreaterThan(1000);
+      const names = x.placeholders.map((p) => p.name);
+      expect(names).toEqual(expect.arrayContaining(["site_table", "by_cat.origin_regions", "period.label"]));
+    }
+  });
+
   it("is idempotent, then resets without touching other data (audit references keep an archived shell)", async () => {
     const again = await seedDemo(client);
     expect(again.projectId).toBe(seed.projectId);
     expect(again.insertedSubmissions).toBe(false);
+    expect((await counts()).templates).toBe("2");
     await rebuildProject(db, seed.projectId);
     expect((await run("observed", {}, "none")).value).toBe(34546);
     expect(await rows(db, sql`SELECT 1 FROM dashboards WHERE project_id = ${seed.projectId}::uuid AND is_default`)).toHaveLength(1);

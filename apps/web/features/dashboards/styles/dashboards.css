@@ -375,7 +375,7 @@
    ------------------------------------------------------------------------------------------------------------ */
 :root {
   --dsb-female: #1f7a72;
-  --dsb-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --dsb-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
   --dsb-light: var(--chart-4);
 }
 :root[data-theme="dark"] {

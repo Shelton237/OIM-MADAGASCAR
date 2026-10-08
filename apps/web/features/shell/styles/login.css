@@ -14,7 +14,7 @@
   background: #fdfefd;
   color: var(--lg-navy);
   color-scheme: light;
-  font-family: "Figtree Variable", var(--font-noto-sans), "Segoe UI", Arial, sans-serif;
+  font-family: "Figtree Variable", "Segoe UI", Arial, sans-serif;
   font-size: 15px;
   line-height: 1.3;
 }

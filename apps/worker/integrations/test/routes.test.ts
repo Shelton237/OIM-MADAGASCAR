@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { login } from "@mdp/db";
 import { makeUser, strongPassword } from "../../../../packages/db/test/helpers";
 import { describeDb, useWorld } from "./db-helpers";
-import { PERIOD } from "./fixtures";
+import { docxText, makeDocx, PERIOD } from "./fixtures";
+import { processNextReportRun, uploadTemplate } from "../src";
 
 const ORIGIN = "http://localhost:3000";
 const LOGIN_OPTS = { rateLimitMax: 100, rateLimitWindowSeconds: 60 };
@@ -79,6 +80,57 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     const bad = await call(jobs.POST!, "POST", analyst.cookie, { targetId: id, projectId: w.projectId, period: PERIOD, mode: "dry_run", states: ["provisional"] });
     expect(bad.status).toBe(422);
     expect((await bad.json()).error.code).toBe("state_not_exportable");
+  });
+
+  it("serves the Reports screen: templates, create, generate (runs), history, sections and download by version id", async () => {
+    const w = world();
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const tpl = await uploadTemplate(w.db, w.admin, {
+      name: `Screen ${Math.random()}`,
+      fileName: "screen.docx",
+      content: makeDocx(["{report.title}", "Arrivals {ind.arrivals} {ind.arrivals.label}", "{ai.summary}"]),
+    });
+    const templates = (await import("../../../web/app/api/(integrations)/integrations/report-templates/route")) as unknown as Record<string, Handler>;
+    const reports = (await import("../../../web/app/api/(integrations)/integrations/reports/route")) as unknown as Record<string, Handler>;
+    const runs = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/runs/route")) as unknown as Record<string, Handler>;
+    const sections = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/sections/route")) as unknown as Record<string, Handler>;
+    const download = (await import("../../../web/app/api/(integrations)/integrations/report-runs/[id]/download/route")) as unknown as Record<string, Handler>;
+
+    const listed = await (await call(templates.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}`)).json();
+    const mine = listed.items.find((t: { id: string }) => t.id === tpl.id);
+    expect(mine.placeholders).toEqual(
+      expect.arrayContaining([
+        { key: "ind.arrivals", title: "ind.arrivals", kind: "generated" },
+        { key: "ai.summary", title: "ai.summary", kind: "manual" },
+      ]),
+    );
+
+    const parameters = { period: PERIOD, states: ["validated", "published"], locale: "fr" };
+    const created = await call(reports.POST!, "POST", analyst.cookie, { projectId: w.projectId, templateId: tpl.id, title: "Screen report", parameters });
+    expect(created.status).toBe(201);
+    const reportId = (await created.json()).id as string;
+
+    const queued = await call(runs.POST!, "POST", analyst.cookie, { parameters }, { id: reportId });
+    expect(queued.status).toBe(202);
+    expect(await queued.json()).toMatchObject({ status: "queued", files: [] });
+    expect(await processNextReportRun(w.db)).not.toBeNull();
+
+    const history = await (await call(runs.GET!, "GET", analyst.cookie, undefined, { id: reportId })).json();
+    expect(history.items).toHaveLength(1);
+    const run = history.items[0];
+    expect(run).toMatchObject({ status: "succeeded", reportId, parameters: { templateName: tpl.name } });
+    expect(run.files).toEqual([{ format: "docx", name: expect.stringMatching(/\.docx$/) }]);
+
+    const secs = await (await call(sections.GET!, "GET", analyst.cookie, undefined, { id: reportId })).json();
+    expect(secs.items.map((s: { key: string }) => s.key)).toEqual(expect.arrayContaining(["ind.arrivals", "ai.summary"]));
+    expect(secs.items[0]).toMatchObject({ hasData: true });
+
+    const file = await call(download.GET!, "GET", analyst.cookie, undefined, { id: run.id }, "?format=docx");
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toContain("wordprocessingml");
+    expect(docxText(Buffer.from(await file.arrayBuffer()))).toContain("Screen report");
+    expect((await call(download.GET!, "GET", analyst.cookie, undefined, { id: run.id }, "?format=xlsx")).status).toBe(404);
+    expect((await call(download.GET!, "GET", null, undefined, { id: run.id })).status).toBe(401);
   });
 });
 

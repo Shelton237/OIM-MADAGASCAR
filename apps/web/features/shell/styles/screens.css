@@ -34,16 +34,16 @@
   position: absolute;
   top: -6px;
   right: -6px;
-  min-width: 20px;
-  height: 20px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--warn);
-  color: #000d29;
-  border: 2px solid #ffffff;
-  font-size: 12px;
+  background: var(--danger);
+  color: #ffffff;
+  border: 0;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 16px;
+  line-height: 18px;
   text-align: center;
 }
 .shell-alerts h2 {
@@ -61,54 +61,6 @@
   gap: 2px;
   border-bottom: 1px solid var(--line-2);
   padding-bottom: var(--sp-2);
-}
-
-/* Context bar */
-.shell-context {
-  position: sticky;
-  top: 56px;
-  z-index: 15;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-5);
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-}
-.shell-context-panel {
-  display: none;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  align-items: flex-end;
-  width: 100%;
-}
-.shell-context-panel[data-open="true"] {
-  display: flex;
-}
-.shell-context-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
-}
-.shell-context-field .ui-input {
-  height: 34px;
-}
-.shell-context-role {
-  margin: 0;
-}
-.shell-context-chip {
-  margin-left: auto;
-}
-@media (min-width: 720px) {
-  .shell-context-toggle {
-    display: none;
-  }
-  .shell-context-panel {
-    display: flex;
-    width: auto;
-  }
 }
 
 /* Banners */

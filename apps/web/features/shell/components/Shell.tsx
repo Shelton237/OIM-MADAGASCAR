@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { can } from "@mdp/shared";
 import { SessionProvider, useSession } from "../auth/SessionProvider";
@@ -10,10 +11,12 @@ import { apiFetch } from "../lib/api";
 import { ROLE_LABEL_KEY } from "../lib/roles";
 import { isActive, visibleNav, type NavItem } from "../nav";
 import type { ClientUser } from "../types";
+import { fetchSummary } from "../../workflow/api";
 import { DataStateProvider } from "../context/DataStateContext";
-import { ProjectContextProvider } from "../context/ProjectContext";
+import { ProjectContextProvider, useProjectContext } from "../context/ProjectContext";
 import { AlertsBell } from "./AlertsBell";
 import { ContextBar } from "./ContextBar";
+import { NavIcon } from "./Icons";
 import { LocaleSwitcher, ThemeToggle } from "./PreferenceControls";
 
 const GROUPS = ["monitoring", "workflow", "system"] as const;
@@ -21,14 +24,18 @@ const GROUPS = ["monitoring", "workflow", "system"] as const;
 function BrandLogo() {
   const t = useTranslations("shell");
   return (
-    <Link href="/" className="shell-brand">
-      {/* Single substitution point for the logo (00-design-system.md section 6). */}
-      <img src="/brand/iom-logo-75-white.svg" alt={t("brand.alt")} width={129} height={32} />
+    <Link href="/" className="shell-brand" aria-label={t("product")}>
+      {/* Single substitution point for the logo (00-design-system.md section 6): the MDP monogram. */}
+      <img src="/brand/mdp-mark.svg" alt="" width={38} height={32} />
+      <span className="shell-product">
+        <b>{t("product")}</b>
+        <small>{t("productSub")}</small>
+      </span>
     </Link>
   );
 }
 
-function UserMenu() {
+function UserMenu({ onPersistLocale }: { onPersistLocale: (locale: string) => void }) {
   const t = useTranslations("shell");
   const tr = useTranslations("adm.role");
   const { user } = useSession();
@@ -72,7 +79,8 @@ function UserMenu() {
     <div className="shell-usermenu" ref={ref}>
       <button
         type="button"
-        className="shell-topbtn"
+        className="shell-avatar"
+        title={user.name}
         aria-expanded={open}
         aria-haspopup="true"
         aria-controls="user-menu"
@@ -82,7 +90,7 @@ function UserMenu() {
         <span aria-hidden="true">{initials || "?"}</span>
       </button>
       {open ? (
-        <div id="user-menu" className="shell-menu">
+        <div id="user-menu" className="shell-menu shell-menu-end">
           <p>
             <strong>{user.name}</strong>
             <br />
@@ -96,6 +104,7 @@ function UserMenu() {
           <p>
             <Link href="/change-password">{t("changePassword")}</Link>
           </p>
+          <LocaleSwitcher onPersist={onPersistLocale} />
           <button type="button" className="ui-btn" onClick={signOut}>
             {t("signOut")}
           </button>
@@ -105,19 +114,37 @@ function UserMenu() {
   );
 }
 
-function NavList({ items, pathname, short }: { items: NavItem[]; pathname: string; short?: boolean }) {
+function NavList({ items, pathname, short, pending }: { items: NavItem[]; pathname: string; short?: boolean; pending: number }) {
   const t = useTranslations("shell");
   return (
     <ul>
       {items.map((item) => (
         <li key={item.key}>
           <Link href={item.href} aria-current={isActive(item, pathname) ? "page" : undefined}>
-            {short ? t(`navShort.${item.key}`) : t(`nav.${item.key}`)}
+            {short ? null : <NavIcon name={item.key} />}
+            <span>{short ? t(`navShort.${item.key}`) : t(`nav.${item.key}`)}</span>
+            {item.key === "validation" && pending > 0 ? (
+              <span className="shell-nav-count" aria-label={t("pendingLots", { count: pending })}>
+                {pending}
+              </span>
+            ) : null}
           </Link>
         </li>
       ))}
     </ul>
   );
+}
+
+/** Number of lots waiting for a decision (state "under review"), from the API summary shared with the validation screen. */
+function usePendingLots(enabled: boolean): number {
+  const { projectId, projectsLoading } = useProjectContext();
+  const summary = useQuery({
+    queryKey: ["workflow", "summary", projectId],
+    queryFn: ({ signal }) => fetchSummary(projectId, signal),
+    enabled: enabled && !projectsLoading,
+    retry: false,
+  });
+  return summary.data?.states.find((s) => s.state === "under_review")?.datasets ?? 0;
 }
 
 function ShellFrame({ children }: { children: ReactNode }) {
@@ -126,6 +153,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useSession();
   const items = visibleNav(user);
+  const pending = usePendingLots(items.some((i) => i.key === "validation"));
 
   function persistLocale(locale: string) {
     // Only administrators may edit user records through the API; others keep the cookie preference.
@@ -141,19 +169,13 @@ function ShellFrame({ children }: { children: ReactNode }) {
       </a>
       <header className="shell-topbar" role="banner">
         <BrandLogo />
-        <div className="shell-product">
-          {t("product")}
-          <small>{t("productSub")}</small>
-        </div>
-        <div className="shell-spacer" />
+        <ContextBar />
         <div className="shell-actions">
           <AlertsBell />
           <ThemeToggle />
-          <LocaleSwitcher onPersist={persistLocale} />
-          <UserMenu />
+          <UserMenu onPersistLocale={persistLocale} />
         </div>
       </header>
-      <ContextBar />
       <div className="shell-body">
         <nav className="shell-sidenav" aria-label={t("nav.label")}>
           {GROUPS.map((group) => {
@@ -162,17 +184,21 @@ function ShellFrame({ children }: { children: ReactNode }) {
             return (
               <div key={group}>
                 <h2>{t(`nav.group.${group}`)}</h2>
-                <NavList items={groupItems} pathname={pathname} />
+                <NavList items={groupItems} pathname={pathname} pending={pending} />
               </div>
             );
           })}
+          <div className="shell-sidenav-foot">
+            <img className="shell-iom shell-iom-light" src="/brand/iom-logo-75-blue.svg" alt={t("brand.alt")} width={97} height={24} />
+            <img className="shell-iom shell-iom-dark" src="/brand/iom-logo-75-white.svg" alt="" width={97} height={24} />
+          </div>
         </nav>
         <main id="main" className="shell-main" tabIndex={-1}>
           {children}
         </main>
       </div>
       <nav className="shell-bottomnav" aria-label={t("nav.label")}>
-        <NavList items={items} pathname={pathname} short />
+        <NavList items={items} pathname={pathname} pending={pending} short />
       </nav>
     </>
   );

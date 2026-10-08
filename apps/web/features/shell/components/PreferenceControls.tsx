@@ -12,6 +12,7 @@ import {
   type Locale,
   type Theme,
 } from "../lib/preferences";
+import { MoonIcon, SunIcon } from "./Icons";
 
 /**
  * FR / EN switch. The choice is stored in a cookie (so the server renders the right language at once)
@@ -61,8 +62,8 @@ export function ThemeToggle() {
   }
 
   return (
-    <button type="button" className="shell-topbtn" onClick={toggle} aria-pressed={theme === "dark"} aria-label={t("theme.toggle")}>
-      <span aria-hidden="true">{theme === "dark" ? "☾" : "☀"}</span>
+    <button type="button" className="shell-topbtn shell-iconbtn" onClick={toggle} aria-pressed={theme === "dark"} aria-label={t("theme.toggle")}>
+      {theme === "dark" ? <SunIcon /> : <MoonIcon />}
       <span className="sr-only">{theme === "dark" ? t("theme.dark") : t("theme.light")}</span>
     </button>
   );

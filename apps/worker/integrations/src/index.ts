@@ -5,6 +5,7 @@ export * from "./urls";
 export * from "./reports/data";
 export * from "./reports/render";
 export * from "./reports/service";
+export * from "./reports/client-view";
 export * from "./reports/template";
 export * from "./reports/zip";
 export * from "./ai/client";

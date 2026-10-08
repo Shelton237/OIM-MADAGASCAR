@@ -19,6 +19,7 @@
     "db:rollback": "tsx scripts/migrate.ts down",
     "db:seed": "tsx scripts/seed.ts",
     "db:seed-demo": "tsx scripts/seed-demo.ts",
+    "db:demo-templates": "tsx ../../apps/worker/integrations/scripts/build-demo-templates.ts",
     "db:bootstrap-admin": "tsx scripts/bootstrap-admin.ts"
   },
   "dependencies": {

@@ -59,6 +59,12 @@ export function formatNumber(value: number | null | undefined, locale: "fr" | "e
   return new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 }).format(value);
 }
 
+/** Share of the total as a percentage with at most one decimal, or "-" when it cannot be computed. */
+export function formatShare(value: number | null, total: number | null, locale: "fr" | "en"): string {
+  if (value === null || total === null || !(total > 0)) return LABELS[locale].none;
+  return `${formatNumber(Math.round((value / total) * 1000) / 10, locale)} %`;
+}
+
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function buildRenderModel(input: RenderInput): RenderModel {
@@ -85,6 +91,8 @@ export function buildRenderModel(input: RenderInput): RenderModel {
     byIndicator.set(v.indicatorCode, list);
   }
 
+  // One row per monitoring site holding every indicator: {#site_table}{geo_name} {ind.entries}{/site_table}.
+  const siteRows = new Map<string, Record<string, string | number>>();
   for (const [code, list] of byIndicator) {
     const m = meta.get(code);
     data[`ind.${code}.label`] = m?.label ?? code;
@@ -98,13 +106,34 @@ export function buildRenderModel(input: RenderInput): RenderModel {
       data[`ind.${code}`] = formatNumber(total.value, p.locale);
       data[`ind.${code}.raw`] = total.value ?? "";
     }
-    data[`by_geo.${code}`] = latest
-      .filter((v) => v.geographyCode !== TOTAL_GEOGRAPHY)
-      .map((v) => ({ geo_code: v.geographyCode, geo_name: v.geographyName, value: formatNumber(v.value, p.locale), value_raw: v.value ?? "", state: v.dataState }));
+    const kindOf = (v: IndicatorValue) => v.geographyKind ?? "unit";
+    const totalRaw = total?.value ?? null;
+    const rowOf = (v: IndicatorValue) => ({
+      geo_code: v.geographyCode,
+      geo_name: v.geographyName,
+      value: formatNumber(v.value, p.locale),
+      value_raw: v.value ?? "",
+      state: v.dataState,
+      share: formatShare(v.value, totalRaw, p.locale),
+    });
+    const rowsOf = (kind: "unit" | "site" | "category") => latest.filter((v) => v.geographyCode !== TOTAL_GEOGRAPHY && kindOf(v) === kind);
+    data[`by_geo.${code}`] = rowsOf("unit").map(rowOf);
+    data[`by_site.${code}`] = rowsOf("site").map(rowOf);
+    // Categories of a breakdown: largest first, ties by code, so the order is stable.
+    data[`by_cat.${code}`] = rowsOf("category")
+      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || cmp(a.geographyCode, b.geographyCode))
+      .map(rowOf);
+    for (const v of rowsOf("site")) {
+      const row = siteRows.get(v.geographyCode) ?? { geo_code: v.geographyCode, geo_name: v.geographyName };
+      row[`ind.${code}`] = formatNumber(v.value, p.locale);
+      row[`ind.${code}.raw`] = v.value ?? "";
+      siteRows.set(v.geographyCode, row);
+    }
     data[`series.${code}`] = list
       .filter((v) => v.geographyCode === (total?.geographyCode ?? TOTAL_GEOGRAPHY))
       .map((v) => ({ period_start: v.periodStart, period_end: v.periodEnd, value: formatNumber(v.value, p.locale), value_raw: v.value ?? "" }));
   }
+  data.site_table = [...siteRows.values()].sort((a, b) => cmp(String(a.geo_code), String(b.geo_code)));
   // Indicators known to the provider but without values still resolve their label.
   for (const m of result.indicators) {
     data[`ind.${m.code}.label`] ??= m.label;

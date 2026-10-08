@@ -4,7 +4,7 @@ import { z } from "zod";
 import { authed, idParam, requireAdminAction } from "../_lib";
 
 export const dynamic = "force-dynamic";
-import { listTemplates, uploadTemplate } from "@mdp/integrations";
+import { clientTemplateView, listTemplates, uploadTemplate } from "@mdp/integrations";
 import { ServiceError } from "@mdp/db";
 
 
@@ -18,7 +18,8 @@ export const GET = route(async (args) => {
   else requireAdminAction(user, "settings:manage");
   const all = q.projectId ? await listTemplates(args.db, user.countryId, { activeOnly: true }) : await listTemplates(args.db, user.countryId, { activeOnly: q.includeInactive !== "true" });
   void ctx;
-  return json({ items: all });
+  // With projectId (the Reports screen) fields come as { key, title, kind }; the administrator list keeps { name, kind }.
+  return json({ items: q.projectId ? all.map((t) => clientTemplateView(t)) : all });
 });
 
 /** multipart/form-data: file (docx or xlsx), name (optional, defaults to the file name). Administrator only. */

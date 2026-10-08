@@ -10,7 +10,9 @@ import type {
 } from "@mdp/integrations";
 import { registerProviders } from "@mdp/integrations";
 import type { DatasetState, UnitLevel } from "@mdp/shared";
+import { choiceLabels } from "./contract";
 import { queryFacts, valueOf } from "./facts";
+import { sitesById } from "./geo";
 import { findIndicator, type IndicatorRecord } from "./indicators";
 import { PRODUCTION_SOURCE, rows, textArray, type SourceRelations } from "./source";
 
@@ -33,10 +35,12 @@ interface Period {
   end: string;
 }
 
-async function indicatorsOf(db: Executor, projectId: string, codes?: string[]): Promise<IndicatorRecord[]> {
+/** Breakdown indicators (categories) are only returned when named in `codes`: reports ask for what their template uses. */
+async function indicatorsOf(db: Executor, projectId: string, codes?: string[], withBreakdowns = false): Promise<IndicatorRecord[]> {
   const list = await rows<{ id: string }>(
     db,
-    sql`SELECT id FROM indicators WHERE project_id = ${projectId}::uuid AND status = 'active' AND kind <> 'breakdown'
+    sql`SELECT id FROM indicators WHERE project_id = ${projectId}::uuid AND status = 'active'
+        ${codes?.length && withBreakdowns ? sql`` : sql`AND kind <> 'breakdown'`}
         ${codes?.length ? sql`AND code = ANY(${textArray(codes)})` : sql``} ORDER BY code`,
   );
   const out: IndicatorRecord[] = [];
@@ -53,6 +57,7 @@ interface GeoRow {
   value: number | null;
   states: DatasetState[];
   unitId: string | null;
+  kind?: "unit" | "site" | "category";
 }
 
 async function valuesFor(db: Executor, src: SourceRelations, ind: IndicatorRecord, period: Period, states: DatasetState[], geographyCodes?: string[]): Promise<GeoRow[]> {
@@ -86,17 +91,54 @@ async function valuesFor(db: Executor, src: SourceRelations, ind: IndicatorRecor
   return out;
 }
 
+/** One row per monitoring site (reports: "flows by site"). With a code list, only the sites it names. */
+async function siteValues(db: Executor, src: SourceRelations, ind: IndicatorRecord, period: Period, states: DatasetState[], codes?: string[]): Promise<GeoRow[]> {
+  const r = await queryFacts(db, { src, indicator: ind, grain: "day", from: period.start, to: period.end, states, level: "site", groupBy: ["site"] });
+  const sites = await sitesById(db, src, r.rows.map((x) => x.siteId).filter((x): x is string => Boolean(x)));
+  const out: GeoRow[] = [];
+  for (const row of r.rows) {
+    const s = row.siteId ? sites.get(row.siteId) : undefined;
+    if (!s || !s.code || row.nRecords <= 0) continue;
+    if (codes && !codes.includes(s.code)) continue;
+    out.push({ code: s.code, name: s.name, value: valueOf(ind, row), states: row.states, unitId: null, kind: "site" });
+  }
+  return out;
+}
+
+/** The categories of a breakdown indicator at country level, plus its base ("*"), so that shares can be derived. */
+async function categoryValues(db: Executor, src: SourceRelations, ind: IndicatorRecord, period: Period, states: DatasetState[]): Promise<GeoRow[]> {
+  const base = { src, indicator: ind, grain: "day" as const, from: period.start, to: period.end, states, level: "country" as const };
+  const labels = choiceLabels(ind, "fr");
+  const out: GeoRow[] = [];
+  const total = (await queryFacts(db, { ...base, groupBy: [] })).rows[0];
+  if (total && total.nRecords > 0) out.push({ code: "*", name: "*", value: valueOf(ind, total), states: total.states, unitId: null });
+  const cats = await queryFacts(db, { ...base, groupBy: ["category"] });
+  for (const row of cats.rows) {
+    if (!row.category || row.nRecords <= 0) continue;
+    out.push({ code: row.category, name: labels[row.category] ?? row.category, value: valueOf(ind, row), states: row.states, unitId: null, kind: "category" });
+  }
+  return out;
+}
+
 export function createAnalyticsProviders(db: Db, src: SourceRelations = PRODUCTION_SOURCE): { indicators: IndicatorValueProvider; batches: ExportableBatchProvider } {
   const indicators: IndicatorValueProvider = {
     async getValues(q): Promise<ValuesResult> {
-      const inds = await indicatorsOf(db, q.projectId, q.indicatorCodes);
+      const inds = await indicatorsOf(db, q.projectId, q.indicatorCodes, true);
       const values: IndicatorValue[] = [];
       for (const ind of inds) {
-        for (const g of await valuesFor(db, src, ind, q.period, q.states, q.geographyCodes)) {
+        const geo =
+          ind.kind === "breakdown"
+            ? await categoryValues(db, src, ind, q.period, q.states)
+            : [
+                ...(await valuesFor(db, src, ind, q.period, q.states, q.geographyCodes)),
+                ...(await siteValues(db, src, ind, q.period, q.states, q.geographyCodes ? q.geographyCodes.filter((c) => c !== "*") : undefined)),
+              ];
+        for (const g of geo) {
           values.push({
             indicatorCode: ind.code,
             geographyCode: g.code,
             geographyName: g.name,
+            ...(g.kind ? { geographyKind: g.kind } : {}),
             periodStart: q.period.start,
             periodEnd: q.period.end,
             value: g.value,

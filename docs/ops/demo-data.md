@@ -29,9 +29,14 @@ La commande est idempotente : la relancer converge vers le même état (le table
 - **Lots** : 14 lots hebdomadaires (`LOT-MPX-R1-S01` à `S14`) : 8 publiés, 2 validés, 2 en revue, 2 provisoires.
 - **Indicateurs** (35, configuration pure) : voyageurs observés, entretiens, entrées, sorties, points actifs, alertes ouvertes, complétude, promptitude, doublons, lieux non résolus, répartitions (origine, destination, direction, sexe, profil sexe et âge, transport, 14 questions de santé).
 - **Seuils** (3) : entrées par point +50 % sur 7 jours (critique), entrées nationales +100 % sur 7 jours (critique), pic quotidien par point (avertissement). **2 alertes ouvertes** dont 1 critique (hausse à l'aéroport, pic au Port Be), dérivées des séries synthétiques.
+- **Modèles de rapport** (écran Rapports) : « Rapport de surveillance Mpox - démo » (Word) et « Tableaux de surveillance Mpox - démo » (Excel), déposés dans `report_templates` (versions, champs listés) avec la même structure que le téléversement administrateur. Fichiers sources dans `packages/db/scripts/demo/templates/`, régénérables par `pnpm db:demo-templates` (script `apps/worker/integrations/scripts/build-demo-templates.ts`, sortie reproductible). Contenu : bandeau « Données de démonstration, fictives », période, chiffres clés, flux par point de suivi, régions d'origine, direction et transport, qualité des données, zone « Analyse (à rédiger) » laissée à l'humain (Excel : onglets Chiffres clés, Sites, Origines, Direction et transport). Le seed les ajoute sans doublon (un fichier modifié devient la version suivante) ; `--reset` les retire, ainsi que les rapports générés pour le projet (un modèle encore utilisé par un autre projet est seulement désactivé).
 - **Tableau de bord par défaut** (18 widgets), également mémorisé dans `projects.settings.analytics.defaultDashboard` : « Réinitialiser » (R-DB-7) restaure cette composition.
 
 Particularités : `settings.analytics.evaluateAlerts = false` suspend l'évaluation automatique des seuils du projet (les données s'arrêtent en juin 2026 : une évaluation sur la date du jour résoudrait aussitôt les deux alertes). Les indicateurs « points actifs » et « alertes ouvertes » comptent des lignes du journal `demo_sup` : l'acquittement d'une alerte dans l'interface ne change donc pas cette carte de la démo.
+
+## Rapports Word et Excel de la démo
+
+Les fichiers sont générés par le worker (file `report_runs`, interrogée toutes les 5 s) : le worker doit tourner. Pour retrouver les chiffres de la capture (34 546 voyageurs observés, 2 709 entretiens, 24 006 entrées, 10 540 sorties, 4 points actifs), cocher **Inclure les données provisoires** : seuls 10 lots hebdomadaires sur 14 sont validés ou publiés, la période par défaut (validé et publié) donne des totaux plus faibles. Période de la démo : 2026-03-02 au 2026-06-02. Un rapport qui inclut des données provisoires porte la mention « Données provisoires » (R-RP-8).
 
 ## Retirer la démo
 

@@ -18,6 +18,11 @@ export interface IndicatorValue {
   indicatorCode: string;
   geographyCode: string;
   geographyName: string;
+  /**
+   * What `geographyCode` designates: an administrative unit (default), a monitoring site, or a category of a
+   * breakdown indicator (e.g. a region of origin). Drives the report loops by_geo, by_site and by_cat.
+   */
+  geographyKind?: "unit" | "site" | "category";
   periodStart: string;
   periodEnd: string;
   value: number | null;
@@ -90,8 +95,16 @@ let current: Providers = {
   batches: { getRows: unavailable("Exportable batch") },
 };
 
+let registered = false;
+
 export function registerProviders(p: Partial<Providers>): void {
   current = { ...current, ...p };
+  registered = true;
+}
+
+/** True once a data provider has been registered (the web routes register the analytics providers lazily when none is). */
+export function hasRegisteredProviders(): boolean {
+  return registered;
 }
 
 export function getProviders(): Providers {

@@ -16,6 +16,7 @@
     "db:rollback": "pnpm --filter @mdp/db run db:rollback",
     "db:seed": "pnpm --filter @mdp/db run db:seed",
     "db:seed-demo": "pnpm --filter @mdp/db run db:seed-demo",
+    "db:demo-templates": "pnpm --filter @mdp/db run db:demo-templates",
     "db:bootstrap-admin": "pnpm --filter @mdp/db run db:bootstrap-admin"
   },
   "devDependencies": {
