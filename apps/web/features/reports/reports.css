@@ -213,12 +213,12 @@
 /* Paper sheet */
 .rep-page {
   position: relative;
-  max-width: 720px;
+  width: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 4px;
   box-shadow: var(--shadow);
-  padding: 28px 32px;
+  padding: 28px 40px;
   font-family: var(--font-num);
   font-weight: 400;
   font-size: 13.5px;
@@ -266,11 +266,19 @@
   color: var(--brand);
   margin: 0 0 4px;
 }
+.rep-chart-box {
+  width: 100%;
+  min-width: 0;
+}
 .rep-chart {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 640 / 170;
+}
+@media (min-width: 1500px) {
+  .rep-page {
+    font-size: 14.5px;
+  }
 }
 .rep-chart-grid {
   stroke: var(--line-2);
@@ -362,6 +370,10 @@
 }
 
 /* PDF = browser print of the preview: only the sheet is printed */
+@page {
+  size: A4;
+  margin: 15mm;
+}
 @media print {
   .shell-skip,
   .shell-topbar,
@@ -385,7 +397,8 @@
     padding: 0;
   }
   .rep-page {
-    max-width: none;
+    width: 100%;
+    font-size: 11pt;
     border: 0;
     box-shadow: none;
     padding: 0;
