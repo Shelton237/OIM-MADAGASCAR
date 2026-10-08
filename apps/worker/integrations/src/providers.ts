@@ -81,9 +81,45 @@ export interface ExportableBatchProvider {
   getRows(query: ExportQuery): Promise<ExportableRow[]>;
 }
 
+/** Daily series of indicators for a figure of the report (whole scope, or one monitoring site by its code). */
+export interface SeriesQuery {
+  projectId: string;
+  period: ReportPeriod;
+  indicatorCodes: string[];
+  siteCode?: string;
+  states: DatasetState[];
+}
+export interface SeriesResult {
+  series: { code: string; label: string; points: { x: string; y: number | null }[] }[];
+  dataAsOf: string;
+}
+
+/** Categories of a breakdown indicator (e.g. regions of origin) with the base they are a share of. */
+export interface BreakdownQuery {
+  projectId: string;
+  period: ReportPeriod;
+  indicatorCode: string;
+  siteCode?: string;
+  states: DatasetState[];
+}
+export interface BreakdownResult {
+  label: string;
+  /** Number of records the categories are shares of (respondents, movements...), null when there is none. */
+  base: number | null;
+  categories: { code: string; label: string; value: number }[];
+  dataAsOf: string;
+}
+
+/** Aggregates the structured report preview needs besides plain indicator values. Aggregates only (R-RP-7). */
+export interface ReportDataProvider {
+  getSeries(query: SeriesQuery): Promise<SeriesResult>;
+  getBreakdown(query: BreakdownQuery): Promise<BreakdownResult>;
+}
+
 export interface Providers {
   indicators: IndicatorValueProvider;
   batches: ExportableBatchProvider;
+  report: ReportDataProvider;
 }
 
 const unavailable = (what: string) => () => {
@@ -93,6 +129,7 @@ const unavailable = (what: string) => () => {
 let current: Providers = {
   indicators: { getValues: unavailable("Indicator value") },
   batches: { getRows: unavailable("Exportable batch") },
+  report: { getSeries: unavailable("Report series"), getBreakdown: unavailable("Report breakdown") },
 };
 
 let registered = false;

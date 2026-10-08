@@ -72,6 +72,52 @@ When `indicatorCodes` is not given, a version fetches the indicators its templat
 
 Not provided: charts as images in DOCX (docxtemplater image support is a paid module; see report to the coordinator), HTML preview endpoint, manual section texts (the human narrative is written in the downloaded DOCX).
 
+## Reports screen contract (structured preview, manual sections, AI switch)
+
+Paths are exactly those called by `apps/web/features/reports/api.ts`. Permissions: reading needs `project:read`, writing needs `report:draft` on the project.
+
+Layout. The sections of the screen (mock-up `docx/mdp-v2.html`: SECS) come from the project configuration `projects.settings.reports.layout` (zod schema `reportLayoutSchema`, `apps/worker/integrations/src/reports/layout.ts`): `{ runningTitle, sections: [{ key, title, state: generated|template|manual, site?, ai?, blocks: [...] }] }`. A paragraph is a text with `{name}` tokens; each token is declared under `values` and computed from the indicators of the project (value, ratio, share of a category, list of categories, staff of the sites, period). No figure is written in the code of the routes. Without a layout the sections are the fields of the template (previous behaviour).
+
+| Method and path | Result |
+|---|---|
+| `GET /report-templates?projectId=` | Each template also carries `sections: [{ key, title, kind: generated\|template\|manual }]` (from the project layout; `placeholders` keeps the same list when a layout exists) |
+| `GET /reports/:id/sections` | `{ items: [{ key, title, kind, hasData, aiDraftStatus }] }` in layout order (`kind`: generated = "Généré", template = "Modèle", manual = "À rédiger") |
+| `GET /reports/:id/preview?section=KEY` | `SectionPreview` below; `section` defaults to the first one |
+| `PUT /reports/:id/sections/:s` `{ body }` | `{ savedAt }`; only for `manual` sections (409 `section_not_manual` otherwise); text up to 50 000 characters; audited (`report.section.save`) |
+| `GET /ai-settings?projectId=` | `{ allowed, enabled, provider, model }`: `allowed` = the administrator allowed AI for the project (`PUT /projects/:id/ai`) and a provider is configured for the country; `enabled` = the switch of the screen, false by default and always false while not allowed; `provider` = host name of the endpoint |
+| `PUT /ai-settings` `{ projectId, enabled }` | Same shape. Needs `report:draft`; switching on is refused (409 `ai_disabled`) while not allowed; audited (`ai.project.toggle`) |
+| `POST /ai-payload` `{ projectId, templateId, parameters, sections? }` | `{ provider (host), model, payload, payloadSha256, sections }`: exactly what would be sent (aggregates only), nothing is sent or logged. 409 `ai_disabled` unless allowed and switched on |
+| `POST /reports/:id/ai-draft` `{ confirmPayloadReviewed: true, sections? }` | `201 { payloadLogId, drafts, items: SectionPreview[] }` (one preview per drafted section). Only sections open to AI (`ai: true` in the layout, or `{ai.KEY}` fields of the template) |
+| `PATCH /reports/:id/sections/:s/ai-draft` `{ action: accept\|reject\|edit, text? }` | The updated `SectionPreview` of section `s` |
+
+`SectionPreview`:
+
+```
+{
+  key, title, kind: generated|template|manual,
+  index (1-based), total, footer: "4 / 10",
+  runningTitle: "Madagascar - Tableau de bord du suivi des mouvements de population",
+  provisional: boolean,                       // parameters include states outside validated/published
+  dataState: { states, provisional, dataAsOf },
+  blocks: [
+    { type: "heading", text },
+    { type: "text", parts: [{ text, computed?: true, source?: "indicator code (scope)" }] },   // computed parts are highlighted
+    { type: "figure", kind: "line", caption, alt, summary,
+      series: [{ key, label, points: [{ x: "2026-03-02", y: 120 }] }] },
+    { type: "figure", kind: "bars", caption, alt, summary,
+      bars: [{ key, label, value, display: "38 %" }] },
+    { type: "manual", body, savedAt }          // section to be written by a person
+  ],
+  aiDraft: { text, model, generatedAt, status } | null   // newest non rejected draft of the section; always a draft
+}
+```
+
+Controls kept: values are aggregates computed with the registered providers and the states of the report parameters (nothing outside them); `provisional` is explicit whenever states outside validated and published are included; no individual record is read; AI is off until the administrator allows it and the switch is on, and a draft never enters a section or a file before a person accepts or edits it; nothing is published automatically. A value that cannot be computed is shown as `-` (computed part), never invented.
+
+Layout tokens (`values` of a section): `period` (pattern with `{from}` `{to}`), `scalar` (indicator, optional site, `int|words|decimal`, suffix), `ratio` (numerator over the sum of parts, as "pour cent" or "%"), `unitShare` (value of an administrative unit over the whole scope), `categories` (main categories of a breakdown with their shares: "Boeny (96 %), Melaky (3 %)"), `categoryShare`, `siteShares` (share of a category at each site of the layout), `siteRank`, `staff` (enumerators and supervisors of the site pages), `siteText` (description from the site pages, not highlighted). Blocks: `heading`, `paragraph` (`**bold**` allowed, `tone: muted`), `line` (daily series of indicators, whole scope or one site), `bars` (categories of a breakdown or one share per site), `manual`. The demonstration layout is `packages/db/scripts/demo/report-layout.ts`.
+
+Word export of a project with a layout: a template that contains the loop `{#report_sections}` (`{section_no} {section_title}`, `{#paragraphs}{para}{/paragraphs}`, `{#figures}{figure_caption}{#figure_lines}{line_label} {line_value}{/figure_lines}{/figures}`) receives the same ten sections as the screen, text only (charts need a paid module): a figure becomes its caption and one line per series (period total) or bar. Text saved in a manual section is inserted; otherwise "(Section à rédiger par la mission.)". An accepted or edited AI draft is added with the mark "Brouillon IA - relu".
+
 ## AI narrative (R-RP-4 to R-RP-7)
 
 Disabled by default. Enabled per project by an administrator; the provider is configured per country.

@@ -82,35 +82,42 @@ export function AiCard({
   const canPreview = Boolean(templateId && parameters);
 
   return (
-    <section className="ui-card" aria-labelledby="ai-title">
-      <h3 id="ai-title">{t("label")}</h3>
+    <div className="rep-ai" role="group" aria-labelledby="ai-title">
+      <p id="ai-title" className="rep-lbl">
+        {t("label")}
+      </p>
       {settings.isPending ? (
         <p className="small">{tc("loading")}</p>
-      ) : !available ? (
-        <p className="small">{t("disabledProject")}</p>
       ) : (
         <>
-          <button
-            type="button"
-            className="ui-btn"
-            data-variant={on ? "primary" : "secondary"}
-            aria-pressed={on}
-            aria-describedby="ai-note"
-            onClick={() => (on ? toggle.mutate(false) : setConfirming(true))}
-          >
-            {on ? t("on") : t("off")}
-          </button>
-          <p id="ai-note" className="tiny">
-            {t("note")}
-          </p>
-          {s?.provider ? <p className="tiny">{t("providerLine", { provider: s.provider, model: s.model ?? "" })}</p> : null}
-          <Button size="sm" disabled={!canPreview} onClick={() => setViewing(true)} aria-describedby={canPreview ? undefined : "ai-why"}>
-            {t("viewPayload")}
-          </Button>
-          {!canPreview ? (
-            <span id="ai-why" className="tiny">
-              {disabledReason}
-            </span>
+          <div className="rep-ai-row">
+            <button
+              type="button"
+              className="rep-pill"
+              data-on={on}
+              aria-pressed={on}
+              aria-describedby="ai-note"
+              disabled={!available}
+              onClick={() => (on ? toggle.mutate(false) : setConfirming(true))}
+            >
+              {on ? t("on") : t("off")}
+            </button>
+            <p id="ai-note" className="rep-note">
+              {available ? t("note") : t("disabledProject")}
+            </p>
+          </div>
+          {available ? (
+            <>
+              {s?.provider ? <p className="tiny">{t("providerLine", { provider: s.provider, model: s.model ?? "" })}</p> : null}
+              <Button size="sm" disabled={!canPreview} onClick={() => setViewing(true)} aria-describedby={canPreview ? undefined : "ai-why"}>
+                {t("viewPayload")}
+              </Button>
+              {!canPreview ? (
+                <span id="ai-why" className="tiny">
+                  {disabledReason}
+                </span>
+              ) : null}
+            </>
           ) : null}
         </>
       )}
@@ -132,6 +139,6 @@ export function AiCard({
       {viewing && templateId && parameters ? (
         <AiPayloadDialog projectId={projectId} templateId={templateId} parameters={parameters} onClose={() => setViewing(false)} />
       ) : null}
-    </section>
+    </div>
   );
 }

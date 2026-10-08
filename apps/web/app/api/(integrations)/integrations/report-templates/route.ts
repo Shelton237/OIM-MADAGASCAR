@@ -19,7 +19,7 @@ export const GET = route(async (args) => {
   const all = q.projectId ? await listTemplates(args.db, user.countryId, { activeOnly: true }) : await listTemplates(args.db, user.countryId, { activeOnly: q.includeInactive !== "true" });
   void ctx;
   // With projectId (the Reports screen) fields come as { key, title, kind }; the administrator list keeps { name, kind }.
-  return json({ items: q.projectId ? all.map((t) => clientTemplateView(t)) : all });
+  return json({ items: q.projectId ? await Promise.all(all.map((t) => clientTemplateView(args.db, q.projectId as string, t))) : all });
 });
 
 /** multipart/form-data: file (docx or xlsx), name (optional, defaults to the file name). Administrator only. */

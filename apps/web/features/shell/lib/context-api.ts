@@ -13,6 +13,10 @@ export interface ProjectSummary {
 export interface RoundSummary {
   id: string;
   label: string;
+  /** ISO dates of the round (docs/api/core-settings.md). */
+  from?: string;
+  to?: string;
+  status?: string;
 }
 
 /** Subset of AlertView (@mdp/shared analytics.ts) used by the bell. */

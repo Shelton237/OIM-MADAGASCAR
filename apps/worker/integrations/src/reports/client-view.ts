@@ -1,6 +1,7 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { reportAiDrafts, users, type Db, type ReportRow } from "@mdp/db";
 import { fail } from "../errors";
+import { listLayoutSections, readLayoutOfProject } from "./preview";
 import { getTemplate, runView, templateView } from "./service";
 import type { Placeholder } from "./template";
 
@@ -31,8 +32,11 @@ export function clientPlaceholders(placeholders: readonly Placeholder[]): Client
     .map((p) => ({ key: p.name, title: p.name, kind: clientKind(p) }));
 }
 
-export function clientTemplateView(t: ReturnType<typeof templateView>) {
-  return { ...t, placeholders: clientPlaceholders(t.placeholders as Placeholder[]) };
+/** With a layout (project configuration) the template exposes its narrative sections; otherwise its fields. */
+export async function clientTemplateView(db: Db, projectId: string, t: ReturnType<typeof templateView>) {
+  const layout = await readLayoutOfProject(db, projectId);
+  const sections = layout ? layout.sections.map((s) => ({ key: s.key, title: s.title, kind: s.state })) : clientPlaceholders(t.placeholders as Placeholder[]);
+  return { ...t, placeholders: sections, sections };
 }
 
 type RunView = ReturnType<typeof runView>;
@@ -70,6 +74,8 @@ export function requireFormat(value: string | null): "docx" | "xlsx" | null {
 
 /** Sections of a report for the screen: the fields of its template, with the review state of any AI draft. */
 export async function clientSections(db: Db, report: ReportRow) {
+  const laid = await listLayoutSections(db, report);
+  if (laid) return laid.map((s) => ({ ...s, id: s.key, placeholder: s.key }));
   const tpl = await getTemplate(db, report.countryId, report.templateId);
   const drafts = await db.select().from(reportAiDrafts).where(eq(reportAiDrafts.reportId, report.id)).orderBy(desc(reportAiDrafts.createdAt));
   const status = new Map<string, "pending" | "accepted" | "edited" | "rejected">();

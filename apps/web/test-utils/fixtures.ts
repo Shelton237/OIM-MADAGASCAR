@@ -13,7 +13,7 @@ export const PROJECT = {
   status: "active",
 };
 
-export function mockContext(rounds: { id: string; label: string }[] = [{ id: "r1", label: "Round 1" }]) {
+export function mockContext(rounds: { id: string; label: string; from?: string; to?: string }[] = [{ id: "r1", label: "Round 1" }]) {
   server.use(
     http.get("*/api/core/projects", () => HttpResponse.json({ items: [PROJECT] })),
     http.get("*/api/core/periods", () => HttpResponse.json({ items: rounds })),

@@ -3,7 +3,7 @@ import { apiFetch, apiUrl } from "@/features/shell/lib/api";
 
 /**
  * Reports client (integrations zone). Parameters follow the zod schemas of `@mdp/shared` (integrations.ts).
- * Paths follow the proposals of docs/design/05-rapports.md until docs/api/integrations.md is published.
+ * Paths and shapes: docs/api/integrations.md, "Reports screen contract".
  */
 
 export interface ReportTemplate {
@@ -13,6 +13,8 @@ export interface ReportTemplate {
   version: number;
   active: boolean;
   placeholders: { key: string; title: string; kind: SectionKind }[];
+  /** Sections of the project layout (same list as `placeholders` when a layout exists). */
+  sections?: { key: string; title: string; kind: SectionKind }[];
 }
 
 export type SectionKind = "generated" | "template" | "manual";
@@ -40,14 +42,41 @@ export interface ReportSection {
 
 export type AiDraftStatus = "pending" | "accepted" | "edited" | "rejected";
 
+/** One series of a line figure; `x` is an ISO date. */
+export interface FigureSeries {
+  key: string;
+  label: string;
+  points: { x: string; y: number }[];
+}
+
+export interface FigureBar {
+  key: string;
+  label: string;
+  value: number;
+  /** Value as written by the server, for example "38 %". */
+  display: string;
+}
+
+/** Contract: docs/api/integrations.md, "Reports screen contract". */
 export type PreviewBlock =
+  | { type: "heading"; text: string }
   | { type: "text"; parts: { text: string; computed?: boolean; source?: string }[] }
-  | { type: "figure"; alt: string; summary: string }
+  | { type: "figure"; kind: "line"; caption: string; alt: string; summary: string; series: FigureSeries[] }
+  | { type: "figure"; kind: "bars"; caption: string; alt: string; summary: string; bars: FigureBar[] }
   | { type: "manual"; body: string; savedAt: string | null };
 
 export interface SectionPreview {
   key: string;
   title: string;
+  kind?: SectionKind;
+  /** 1-based position and number of sections; `footer` is the ready-made "4 / 10". */
+  index?: number;
+  total?: number;
+  footer?: string;
+  runningTitle?: string;
+  /** The parameters include states outside validated and published. */
+  provisional?: boolean;
+  dataState?: { states: DatasetState[]; provisional: boolean; dataAsOf: string | null };
   blocks: PreviewBlock[];
   aiDraft: { text: string; model: string; generatedAt: string; status: AiDraftStatus } | null;
 }
@@ -118,7 +147,7 @@ export function setAiEnabled(projectId: string, enabled: boolean) {
 }
 
 /** What would be sent to the AI provider for these parameters; nothing is sent by this call. */
-export function fetchAiPayload(body: { projectId: string; templateId: string; parameters: ReportParametersBody }) {
+export function fetchAiPayload(body: { projectId: string; templateId: string; parameters: ReportParametersBody; sections?: string[] }) {
   return apiFetch<AiPayload>("/ai-payload", { zone: "integrations", method: "POST", body });
 }
 

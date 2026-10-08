@@ -11,7 +11,7 @@ import { ReportsPage } from "./ReportsPage";
 const analyst: ClientUser = { ...ANALYST, memberships: [{ projectId: PROJECT.id, role: "country_analyst" }] };
 
 const TEMPLATES = [
-  { id: "tpl1", name: "Rapport narratif", format: "docx", version: 1, active: true, placeholders: [{ key: "overview", title: "Apercu", kind: "generated" }] },
+  { id: "tpl1", name: "Rapport narratif", format: "docx", version: 1, active: true, placeholders: [{ key: "overview", title: "Apercu", kind: "generated" }], sections: [{ key: "overview", title: "Apercu", kind: "generated" }] },
   { id: "tpl2", name: "Annexe de donnees", format: "xlsx", version: 2, active: true, placeholders: [] },
 ];
 
@@ -22,7 +22,7 @@ interface Seen {
 
 function mockReports(ai = { allowed: false, enabled: false, provider: null as string | null, model: null as string | null }): Seen {
   const seen: Seen = { reports: [], runs: [] };
-  mockContext();
+  mockContext([{ id: "r1", label: "Round 1", from: "2026-01-01", to: "2026-01-31" }]);
   server.use(
     http.get("*/api/integrations/report-templates", () => HttpResponse.json({ items: TEMPLATES })),
     http.get("*/api/analytics/alerts", () => HttpResponse.json({ items: [] })),
@@ -56,18 +56,43 @@ function mockReports(ai = { allowed: false, enabled: false, provider: null as st
     ),
     http.get("*/api/integrations/reports/rep1/sections", () => HttpResponse.json({ items: [{ key: "overview", title: "Apercu", kind: "generated", hasData: true, aiDraftStatus: null }] })),
     http.get("*/api/integrations/reports/rep1/preview", () =>
-      HttpResponse.json({ key: "overview", title: "Apercu", blocks: [{ type: "text", parts: [{ text: "Total : " }, { text: "1 234", computed: true }] }], aiDraft: null }),
+      HttpResponse.json({
+        key: "overview",
+        title: "Apercu",
+        kind: "generated",
+        index: 1,
+        total: 1,
+        footer: "1 / 1",
+        runningTitle: "Madagascar - Suivi",
+        provisional: false,
+        dataState: { states: ["validated", "published"], provisional: false, dataAsOf: null },
+        blocks: [
+          { type: "heading", text: "Apercu" },
+          { type: "text", parts: [{ text: "Total : " }, { text: "1 234", computed: true, source: "arrivals (national)" }] },
+          {
+            type: "figure",
+            kind: "line",
+            caption: "FIGURE 1",
+            alt: "Flux",
+            summary: "Entrees et sorties",
+            series: [
+              { key: "in", label: "Entrees", points: [{ x: "2026-03-02", y: 10 }, { x: "2026-03-03", y: 20 }] },
+              { key: "out", label: "Sorties", points: [{ x: "2026-03-02", y: 5 }, { x: "2026-03-03", y: 8 }] },
+            ],
+          },
+          { type: "figure", kind: "bars", caption: "FIGURE 2", alt: "Canaux", summary: "Canaux", bars: [{ key: "a", label: "Radio", value: 38, display: "38 %" }] },
+        ],
+        aiDraft: null,
+      }),
     ),
   );
   return seen;
 }
 
-async function fillPeriod() {
-  await screen.findByLabelText("Round ou période");
-  await userEvent.clear(screen.getByLabelText("Round ou période"));
-  await userEvent.type(screen.getByLabelText("Round ou période"), "Round 1");
-  await userEvent.type(screen.getByLabelText("Début"), "2026-01-01");
-  await userEvent.type(screen.getByLabelText("Fin"), "2026-01-31");
+async function pickRound() {
+  const select = await screen.findByLabelText("Round");
+  await waitFor(() => expect(within(select).getByRole("option", { name: "Round 1" })).toBeInTheDocument());
+  return select;
 }
 
 beforeEach(() => {
@@ -75,25 +100,31 @@ beforeEach(() => {
 });
 
 describe("ReportsPage", () => {
-  it("keeps export disabled and says why until the period is filled", async () => {
+  it("keeps export disabled and says why when the round has no dates, and has no separate date fields", async () => {
     mockReports();
+    server.use(http.get("*/api/core/periods", () => HttpResponse.json({ items: [{ id: "r1", label: "Round 1" }] })));
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
-    await screen.findByLabelText("Round ou période");
-    const word = screen.getByRole("button", { name: "Exporter en Word" });
-    expect(word).toBeDisabled();
-    expect(screen.getByText(/Renseignez le round et les dates/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /PDF/ })).not.toBeInTheDocument();
+    await pickRound();
+    expect(screen.getByRole("button", { name: "Exporter en Word" })).toBeDisabled();
+    expect(screen.getByText(/Choisissez un round daté/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Début")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Exporter en PDF" })).toBeDisabled();
   });
 
   it("creates the report and starts a deterministic generation with validated data only by default", async () => {
     const seen = mockReports();
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
-    await screen.findByRole("button", { name: "Exporter en Word" });
-    await fillPeriod();
+    await pickRound();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Exporter en Word" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Exporter en Word" }));
     await waitFor(() => expect(seen.runs).toHaveLength(1));
-    expect(seen.reports[0]).toMatchObject({ templateId: "tpl1", parameters: { states: ["validated", "published"] } });
+    expect(seen.reports[0]).toMatchObject({ templateId: "tpl1", parameters: { period: { start: "2026-01-01", end: "2026-01-31" }, states: ["validated", "published"] } });
     expect(await screen.findByText("1 234")).toBeInTheDocument();
+    expect(screen.getByText("1 / 1")).toBeInTheDocument();
+    expect(screen.getByText("Madagascar - Suivi")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Flux/ })).toBeInTheDocument();
+    expect(screen.getByText("38 %")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Exporter en PDF" })).toBeEnabled());
     expect(screen.getByText(/Aperçu indicatif/)).toBeInTheDocument();
     expect(screen.queryByText("Brouillon : données provisoires")).not.toBeInTheDocument();
   });
@@ -101,8 +132,8 @@ describe("ReportsPage", () => {
   it("uses the Excel template for the Excel export", async () => {
     const seen = mockReports();
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
-    await screen.findByRole("button", { name: "Exporter en Excel" });
-    await fillPeriod();
+    await pickRound();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Exporter en Excel" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Exporter en Excel" }));
     await waitFor(() => expect(seen.reports[0]).toMatchObject({ templateId: "tpl2" }));
   });
@@ -125,7 +156,7 @@ describe("ReportsPage", () => {
   it("asks for confirmation and lets the user inspect the payload before enabling the AI", async () => {
     mockReports({ allowed: true, enabled: false, provider: "OpenAI-compatible", model: "m1" });
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
-    await fillPeriod();
+    await pickRound();
     const toggle = await screen.findByRole("button", { name: "Désactivée" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(toggle);

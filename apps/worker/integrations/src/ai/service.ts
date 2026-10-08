@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   aiPayloadLogs,
   aiProviders,
@@ -11,11 +11,12 @@ import {
   type ReportRow,
   type RequestContext,
 } from "@mdp/db";
-import { reportParametersSchema, type aiProviderInputSchema } from "@mdp/shared";
+import { reportParametersSchema, type aiProviderInputSchema, type ReportParameters } from "@mdp/shared";
 import type { z } from "zod";
 import { decryptSecret, encryptSecret, secretHint, sha256, stableStringify } from "../crypto";
 import { fail, notFound } from "../errors";
 import { getProviders } from "../providers";
+import { readLayoutOfProject } from "../reports/preview";
 import { getReport, getTemplate } from "../reports/service";
 import type { Placeholder } from "../reports/template";
 import { assertOutboundUrl } from "../urls";
@@ -106,32 +107,97 @@ export async function setProjectAi(db: Db, ctx: RequestContext, projectId: strin
   return { projectId, enabled };
 }
 
-async function narrativeKeys(db: Db, report: ReportRow, requested?: string[]): Promise<string[]> {
-  const tpl = await getTemplate(db, report.countryId, report.templateId);
-  const known = (tpl.placeholders as Placeholder[]).filter((p) => p.kind === "narrative").map((p) => p.name.slice(3));
+interface PayloadScope {
+  countryId: string;
+  projectId: string;
+  templateId: string;
+  parameters: ReportParameters;
+}
+
+/** Sections that may receive an AI draft: `{ai.KEY}` fields of the template and layout sections flagged `ai`. */
+async function narrativeKeys(db: Db, scope: PayloadScope, requested?: string[]): Promise<string[]> {
+  const tpl = await getTemplate(db, scope.countryId, scope.templateId);
+  const layout = await readLayoutOfProject(db, scope.projectId);
+  const known = [...(tpl.placeholders as Placeholder[]).filter((p) => p.kind === "narrative").map((p) => p.name.slice(3)), ...(layout?.sections.filter((s) => s.ai).map((s) => s.key) ?? [])];
   const keys = requested ?? known;
   const unknown = keys.filter((k) => !known.includes(k));
-  if (unknown.length) throw fail("unknown_section", "validation_failed", "These sections are not narrative placeholders of the template", { unknown });
-  if (keys.length === 0) throw fail("no_narrative_section", "validation_failed", "The template has no {ai.KEY} placeholder");
+  if (unknown.length) throw fail("unknown_section", "validation_failed", "These sections cannot receive an AI draft", { unknown });
+  if (keys.length === 0) throw fail("no_narrative_section", "validation_failed", "The template has no {ai.KEY} placeholder and the layout no section open to AI drafts");
   return [...new Set(keys)].sort();
 }
 
-/** The exact payload that would be sent. Nothing is sent or logged by this call (R-RP-7: inspectable). */
-export async function previewPayload(db: Db, report: ReportRow, sections?: string[]) {
-  if (!(await isAiEnabled(db, report.projectId))) throw fail("ai_disabled", "conflict", "AI assistance is not enabled for this project");
-  const provider = await getProvider(db, report.countryId);
-  if (!provider) throw fail("ai_not_configured", "conflict", "No AI provider is configured");
-  const parameters = reportParametersSchema.parse(report.parameters);
-  const keys = await narrativeKeys(db, report, sections);
-  const result = await getProviders().indicators.getValues({
-    projectId: report.projectId,
-    period: parameters.period,
-    geographyCodes: parameters.geographyCodes,
-    indicatorCodes: parameters.indicatorCodes,
-    states: parameters.states,
+const switchKey = (projectId: string) => `report_ai_switch:${projectId}`;
+
+/** The user's own switch of the Reports screen (off by default); it only matters once an administrator allowed AI for the project. */
+async function isSwitchedOn(db: Db, countryId: string, projectId: string): Promise<boolean> {
+  const res = await db.execute(sql`SELECT value FROM settings WHERE country_id = ${countryId}::uuid AND key = ${switchKey(projectId)}`);
+  return (res.rows[0] as { value?: { enabled?: boolean } } | undefined)?.value?.enabled === true;
+}
+
+/**
+ * What the Reports screen shows: `allowed` = the administrator allowed AI for the project (R-RP-5) and a provider is
+ * configured; `enabled` = the switch of the screen, off by default. Nothing is sent unless both are true.
+ */
+export async function getAiSettings(db: Db, countryId: string, projectId: string) {
+  const [provider, adminAllowed, on] = await Promise.all([getProvider(db, countryId), isAiEnabled(db, projectId), isSwitchedOn(db, countryId, projectId)]);
+  const allowed = Boolean(provider) && adminAllowed;
+  let host: string | null = null;
+  if (provider) {
+    try {
+      host = new URL(provider.endpoint).host;
+    } catch {
+      host = provider.endpoint;
+    }
+  }
+  return { allowed, enabled: allowed && on, provider: host, model: provider?.model ?? null };
+}
+
+/** Switch of a holder of report:draft; refused while AI is not allowed for the project (409). Audited. */
+export async function setAiSettings(db: Db, ctx: RequestContext, projectId: string, enabled: boolean) {
+  const countryId = ctx.actor.countryId;
+  const current = await getAiSettings(db, countryId, projectId);
+  if (enabled && !current.allowed) throw fail("ai_disabled", "conflict", "AI assistance is not allowed for this project (administrator setting and provider required)");
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`INSERT INTO settings (country_id, key, value) VALUES (${countryId}::uuid, ${switchKey(projectId)}, ${JSON.stringify({ enabled, by: ctx.actor.id })}::jsonb)
+          ON CONFLICT (country_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    );
+    await recordAudit(tx, {
+      actor: auditActor(ctx.actor),
+      countryId,
+      projectId,
+      action: "ai.project.toggle",
+      entityType: "project",
+      entityId: projectId,
+      previous: { switch: current.enabled },
+      next: { switch: enabled },
+      ip: ctx.ip,
+      requestId: ctx.requestId,
+    });
   });
-  const payload = buildAiPayload({ parameters, result, sectionKeys: keys });
+  return getAiSettings(db, countryId, projectId);
+}
+
+/** The exact payload that would be sent for a scope. Nothing is sent or logged by this call (R-RP-7: inspectable). */
+export async function previewPayloadFor(db: Db, scope: PayloadScope, sections?: string[]) {
+  if (!(await isAiEnabled(db, scope.projectId))) throw fail("ai_disabled", "conflict", "AI assistance is not enabled for this project");
+  const provider = await getProvider(db, scope.countryId);
+  if (!provider) throw fail("ai_not_configured", "conflict", "No AI provider is configured");
+  if (!(await isSwitchedOn(db, scope.countryId, scope.projectId))) throw fail("ai_disabled", "conflict", "AI assistance is switched off (Reports screen switch)");
+  const keys = await narrativeKeys(db, scope, sections);
+  const result = await getProviders().indicators.getValues({
+    projectId: scope.projectId,
+    period: scope.parameters.period,
+    geographyCodes: scope.parameters.geographyCodes,
+    indicatorCodes: scope.parameters.indicatorCodes,
+    states: scope.parameters.states,
+  });
+  const payload = buildAiPayload({ parameters: scope.parameters, result, sectionKeys: keys });
   return { provider: { endpoint: provider.endpoint, model: provider.model }, payload, payloadSha256: sha256(stableStringify(payload)), sections: keys };
+}
+
+export async function previewPayload(db: Db, report: ReportRow, sections?: string[]) {
+  return previewPayloadFor(db, { countryId: report.countryId, projectId: report.projectId, templateId: report.templateId, parameters: reportParametersSchema.parse(report.parameters) }, sections);
 }
 
 /**
@@ -256,6 +322,25 @@ export async function reviewDraft(
     });
     return draftView(row!);
   });
+}
+
+/** Review of the newest draft of a section (key of the layout section, or `ai.KEY` of a template field). */
+export async function reviewSectionDraft(
+  db: Db,
+  ctx: RequestContext,
+  reportId: string,
+  sectionKey: string,
+  review: { action: "accept" } | { action: "reject" } | { action: "edit"; text: string },
+) {
+  const key = sectionKey.startsWith("ai.") ? sectionKey.slice(3) : sectionKey;
+  const [draft] = await db
+    .select()
+    .from(reportAiDrafts)
+    .where(and(eq(reportAiDrafts.reportId, reportId), eq(reportAiDrafts.sectionKey, key)))
+    .orderBy(desc(reportAiDrafts.createdAt))
+    .limit(1);
+  if (!draft) throw notFound("Draft");
+  return reviewDraft(db, ctx, reportId, draft.id, review);
 }
 
 export async function listPayloadLogs(db: Db, projectId: string, limit = 50) {

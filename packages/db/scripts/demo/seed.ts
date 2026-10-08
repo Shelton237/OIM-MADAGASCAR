@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type pg from "pg";
 import { feFilterSetSchema, feWidgetSchema, type FeWidget } from "@mdp/shared";
 import { deriveSchema } from "../../../../apps/worker/ingestion/src/derive";
+import { layoutSchema } from "../../../../apps/worker/integrations/src/reports/layout";
 import { inspectTemplate } from "../../../../apps/worker/integrations/src/reports/template";
 import {
   buildDemoData,
@@ -31,6 +32,7 @@ import {
   type DemoRecord,
   type FormKind,
 } from "./dataset";
+import { demoReportLayout, demoRounds } from "./report-layout";
 import {
   ALL_STATES,
   DEMO_DESCRIPTION,
@@ -195,7 +197,9 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
       synthetic: true,
       demoNotice: "Données entièrement fictives (jeu de démonstration).",
       // Read by GET /api/core/periods (settings.rounds: { id, label, from, to, status }[]).
-      rounds: [{ id: "round-1", label: "Round 1 · 2 mars-2 juin 2026 · publié", from: ROUND_START, to: ROUND_END, status: "published" }],
+      rounds: demoRounds(ROUND_START, ROUND_END),
+      // Ten sections of the narrative report (Reports screen and Word export), validated with the contract schema.
+      reports: { layout: layoutSchema.parse(demoReportLayout()) },
       analytics: { minCellSize: 5, evaluateAlerts: false, sitePages: sitePages(), survey: surveySettings(), defaultDashboard: { filters, widgets } },
     };
     const p = await client.query<{ id: string }>(

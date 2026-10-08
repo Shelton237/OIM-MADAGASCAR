@@ -16,6 +16,7 @@ import {
   requestDrafts,
   requestRun,
   reviewDraft,
+  setAiSettings,
   setProjectAi,
   uploadTemplate,
   providerView,
@@ -137,6 +138,7 @@ describeDb("report versions and AI narrative", () => {
   it("sends aggregates only, logs the payload, creates drafts that stay out of files until reviewed (R-RP-4, R-RP-7)", async () => {
     const w = world();
     await setProjectAi(w.db, w.admin, w.projectId, true);
+    await setAiSettings(w.db, w.analyst, w.projectId, true);
     await putProvider(w.db, w.admin, { endpoint: "https://ai.example.test/v1/chat/completions", model: "model-x", protocol: "chat_completions", apiKey: API_KEY, timeoutSeconds: 30 });
     const { report } = await newReport();
     const preview = await previewPayload(w.db, await getReport(w.db, w.countryId, report.id));
@@ -188,6 +190,7 @@ describeDb("report versions and AI narrative", () => {
   it("a provider failure is logged and leaves the report generable without narration", async () => {
     const w = world();
     await setProjectAi(w.db, w.admin, w.projectId, true);
+    await setAiSettings(w.db, w.analyst, w.projectId, true);
     const { report } = await newReport();
     const ai = new FakeAi();
     ai.fail = true;

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/features/shell/ui/Button";
 import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { useToast } from "@/features/shell/ui/Toast";
+import { BarList, LineChart } from "./LineChart";
 import { fetchPreview, reviewAiDraft, saveManualSection, type DraftReview, type PreviewBlock } from "./api";
 
 function Block({ block }: { block: PreviewBlock }) {
@@ -24,11 +25,14 @@ function Block({ block }: { block: PreviewBlock }) {
       </p>
     );
   }
+  if (block.type === "heading") return <h3 className="rep-page-title">{block.text}</h3>;
   if (block.type === "figure") {
+    const label = `${block.alt}. ${block.summary}`;
     return (
-      <figure>
-        <figcaption>{block.alt}</figcaption>
-        <p className="small">{block.summary}</p>
+      <figure className="rep-figure">
+        <figcaption className="rep-fig">{block.caption}</figcaption>
+        {block.kind === "line" ? <LineChart series={block.series} label={label} /> : <BarList bars={block.bars} label={label} />}
+        <p className="sr-only">{block.summary}</p>
       </figure>
     );
   }
@@ -99,11 +103,12 @@ export function ReportPreview({
 
   return (
     <section className="rep-page" role="region" aria-label={t("preview.aria", { title })} aria-live="polite">
-      <header>
-        <strong>{title}</strong>
-        <span className="small">{t("preview.page", { current: page, total })}</span>
+      <header className="rep-page-hd">
+        <span>{preview.data?.runningTitle ?? t("preview.running")}</span>
+        <span>{preview.data?.footer ?? t("preview.page", { current: page, total })}</span>
       </header>
-      {provisional ? <p className="rep-watermark">{t("preview.watermark")}</p> : null}
+      {preview.data?.blocks.some((b) => b.type === "heading") ? null : <h3 className="rep-page-title">{title}</h3>}
+      {provisional || preview.data?.provisional ? <p className="rep-watermark">{t("preview.watermark")}</p> : null}
       {preview.isPending ? (
         <LoadingState rows={4} />
       ) : preview.isError ? (
@@ -166,8 +171,8 @@ export function ReportPreview({
           ) : null}
         </>
       )}
-      <p className="tiny">{t("preview.legend")}</p>
-      <p className="tiny">{t("preview.approx")}</p>
+      <p className="tiny rep-note-print">{t("preview.legend")}</p>
+      <p className="tiny rep-note-print">{t("preview.approx")}</p>
     </section>
   );
 }

@@ -33,7 +33,7 @@ const META = /^(project\.(name|code)|period\.(label|start|end)|geography\.label|
 
 export function classifyTag(name: string): PlaceholderKind {
   if (name.startsWith("ai.")) return "narrative";
-  if (/^(by_geo|by_site|by_cat|series)\./.test(name) || name === "site_table") return "loop";
+  if (/^(by_geo|by_site|by_cat|series)\./.test(name) || name === "site_table" || name === "report_sections") return "loop";
   if (name.startsWith("ind.")) return "value";
   if (META.test(name)) return "meta";
   return "other";

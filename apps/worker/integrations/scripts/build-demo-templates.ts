@@ -91,7 +91,21 @@ function documentXml(): string {
   body.push(para("Période : {period.label} (du {period.start} au {period.end})", { size: 20, after: 40 }));
   body.push(para("Version {report.version}. Données arrêtées au {data.as_of}. États inclus : {data.states}.", { color: GREY, size: 18 }));
 
-  body.push(h2("1. Chiffres clés"));
+  // Narrative of the project layout: the ten sections of the Reports screen (text only, figures as captions and lines).
+  body.push(para("{#report_sections}"));
+  body.push(para("{section_no}. {section_title}", { style: "Heading2", keepNext: true }));
+  body.push(para("{#paragraphs}"));
+  body.push(para("{para}"));
+  body.push(para("{/paragraphs}"));
+  body.push(para("{#figures}"));
+  body.push(para("{figure_caption}", { bold: true, color: BLUE, size: 16, keepNext: true, after: 40 }));
+  body.push(para("{#figure_lines}"));
+  body.push(para("{line_label} : {line_value}", { size: 18, after: 20 }));
+  body.push(para("{/figure_lines}"));
+  body.push(para("{/figures}"));
+  body.push(para("{/report_sections}"));
+
+  body.push(h2("Annexe 1. Chiffres clés"));
   body.push(
     table(
       [4638, 2500, 2500],
@@ -101,7 +115,7 @@ function documentXml(): string {
     ),
   );
 
-  body.push(h2("2. Flux par point de suivi"));
+  body.push(h2("Annexe 2. Flux par point de suivi"));
   body.push(
     table(
       [3238, 2133, 2133, 2134],
@@ -111,7 +125,7 @@ function documentXml(): string {
     ),
   );
 
-  body.push(h2("3. Régions d'origine des entrées"));
+  body.push(h2("Annexe 3. Régions d'origine des entrées"));
   body.push(
     table(
       [4638, 2500, 2500],
@@ -121,7 +135,7 @@ function documentXml(): string {
     ),
   );
 
-  body.push(h2("4. Direction des flux et moyens de transport"));
+  body.push(h2("Annexe 4. Direction des flux et moyens de transport"));
   body.push(
     table(
       [4638, 2500, 2500],
@@ -139,7 +153,7 @@ function documentXml(): string {
     ),
   );
 
-  body.push(h2("5. Qualité des données"));
+  body.push(h2("Annexe 5. Qualité des données"));
   body.push(
     table(
       [4638, 2500, 2500],
@@ -149,7 +163,7 @@ function documentXml(): string {
     ),
   );
 
-  body.push(h2("6. Analyse (à rédiger)"));
+  body.push(h2("Annexe 6. Analyse (à rédiger)"));
   body.push(
     `<w:tbl><w:tblPr><w:tblW w:w="${CONTENT_WIDTH}" w:type="dxa"/><w:tblBorders>${["top", "left", "bottom", "right"]
       .map((n) => `<w:${n} w:val="dashed" w:sz="8" w:space="0" w:color="${BLUE}"/>`)

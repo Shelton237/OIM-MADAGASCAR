@@ -1,7 +1,7 @@
 {
   "rep": {
     "title": "Reports",
-    "subtitle": "Report generation from the template. The analysis text stays human; the platform prepares figures, tables and charts.",
+    "subtitle": "The Excel workbook is replaced by the platform. The narrative report stays human - the platform prepares the first draft.",
     "error": "Unable to load report templates.",
     "export": {
       "docx": "Export to Word",
@@ -11,8 +11,9 @@
       "error": "Generation failed: {reason}",
       "startFailed": "Generation could not start. The previous version remains available.",
       "needProject": "Choose a project in the context bar.",
-      "needPeriod": "Enter the round and the start and end dates to export.",
-      "noRight": "You are not allowed to generate a report for this project."
+      "needPeriod": "Choose a dated round to export.",
+      "noRight": "You are not allowed to generate a report for this project.",
+      "pdf": "Export as PDF"
     },
     "versions": {
       "open": "Version history",
@@ -26,14 +27,15 @@
       "title": "Parameters",
       "template": "Template",
       "project": "Project",
-      "round": "Round or period",
+      "round": "Round",
       "start": "Start",
       "end": "End",
       "endBeforeStart": "The end is before the start.",
       "states": "Data included",
       "validatedOnly": "Validated data only",
       "includeProvisional": "Include provisional data",
-      "provisionalWarning": "The report will carry the mention \"Draft: provisional data\" ({percent} provisional data)."
+      "provisionalWarning": "The report will carry the mention \"Draft: provisional data\" ({percent} provisional data).",
+      "noRound": "No round"
     },
     "ai": {
       "label": "AI-assisted drafting",
@@ -64,8 +66,15 @@
       "toggleFailed": "Unable to change this setting.",
       "error": "The provider did not respond. The report remains generated without narrative."
     },
-    "sections": { "title": "Sections" },
-    "section": { "generated": "Generated", "template": "Template", "manual": "To be written", "noData": "No data" },
+    "sections": {
+      "title": "Sections"
+    },
+    "section": {
+      "generated": "Generated",
+      "template": "Template",
+      "manual": "To be written",
+      "noData": "No data"
+    },
     "preview": {
       "aria": "Preview of section {title}",
       "page": "{current} / {total}",
@@ -73,7 +82,8 @@
       "approx": "Indicative preview: final layout follows the IOM template.",
       "watermark": "Draft: provisional data",
       "generateFirst": "Generate the report (Word or Excel) to display the section preview.",
-      "error": "Unable to load the preview."
+      "error": "Unable to load the preview.",
+      "running": "MADAGASCAR - POPULATION MOVEMENT TRACKING DASHBOARD"
     },
     "manual": {
       "label": "Section text",
@@ -81,6 +91,9 @@
       "saved": "Saved at {time}",
       "failed": "Automatic saving failed."
     },
-    "empty": { "noTemplate": "No report template is available. An administrator must upload one.", "noData": "No data for this period." }
+    "empty": {
+      "noTemplate": "No report template is available. An administrator must upload one.",
+      "noData": "No data for this period."
+    }
   }
 }

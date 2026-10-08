@@ -1,7 +1,7 @@
 {
   "rep": {
     "title": "Rapports",
-    "subtitle": "Génération du rapport à partir du modèle. Le texte d'analyse reste humain ; la plateforme prépare les chiffres, tableaux et graphiques.",
+    "subtitle": "Le classeur Excel est remplacé par la plateforme. Le rapport narratif reste humain - la plateforme en prépare le premier jet.",
     "error": "Impossible de charger les modèles de rapport.",
     "export": {
       "docx": "Exporter en Word",
@@ -11,8 +11,9 @@
       "error": "La génération a échoué : {reason}",
       "startFailed": "La génération n'a pas pu démarrer. La version précédente reste disponible.",
       "needProject": "Choisissez un projet dans la barre de contexte.",
-      "needPeriod": "Renseignez le round et les dates de début et de fin pour exporter.",
-      "noRight": "Vous n'avez pas le droit de générer un rapport pour ce projet."
+      "needPeriod": "Choisissez un round daté pour exporter.",
+      "noRight": "Vous n'avez pas le droit de générer un rapport pour ce projet.",
+      "pdf": "Exporter en PDF"
     },
     "versions": {
       "open": "Historique des versions",
@@ -26,14 +27,15 @@
       "title": "Paramètres",
       "template": "Modèle",
       "project": "Projet",
-      "round": "Round ou période",
+      "round": "Round",
       "start": "Début",
       "end": "Fin",
       "endBeforeStart": "La fin précède le début.",
       "states": "Données incluses",
       "validatedOnly": "Données validées uniquement",
       "includeProvisional": "Inclure les données provisoires",
-      "provisionalWarning": "Le rapport portera la mention « Brouillon : données provisoires » ({percent} de données provisoires)."
+      "provisionalWarning": "Le rapport portera la mention « Brouillon : données provisoires » ({percent} de données provisoires).",
+      "noRound": "Aucun round"
     },
     "ai": {
       "label": "Génération assistée par IA",
@@ -64,8 +66,15 @@
       "toggleFailed": "Impossible de modifier ce réglage.",
       "error": "Le fournisseur n'a pas répondu. Le rapport reste généré sans narration."
     },
-    "sections": { "title": "Sections" },
-    "section": { "generated": "Généré", "template": "Modèle", "manual": "À rédiger", "noData": "Aucune donnée" },
+    "sections": {
+      "title": "Sections"
+    },
+    "section": {
+      "generated": "Généré",
+      "template": "Modèle",
+      "manual": "À rédiger",
+      "noData": "Aucune donnée"
+    },
     "preview": {
       "aria": "Aperçu de la section {title}",
       "page": "{current} / {total}",
@@ -73,7 +82,8 @@
       "approx": "Aperçu indicatif : la mise en page finale suit le modèle OIM.",
       "watermark": "Brouillon : données provisoires",
       "generateFirst": "Générez le rapport (Word ou Excel) pour afficher l'aperçu des sections.",
-      "error": "Impossible de charger l'aperçu."
+      "error": "Impossible de charger l'aperçu.",
+      "running": "MADAGASCAR - TABLEAU DE BORD DU SUIVI DES MOUVEMENTS DE POPULATION"
     },
     "manual": {
       "label": "Texte de la section",
@@ -81,6 +91,9 @@
       "saved": "Enregistré à {time}",
       "failed": "L'enregistrement automatique a échoué."
     },
-    "empty": { "noTemplate": "Aucun modèle de rapport n'est disponible. Un administrateur doit en déposer un.", "noData": "Aucune donnée pour cette période." }
+    "empty": {
+      "noTemplate": "Aucun modèle de rapport n'est disponible. Un administrateur doit en déposer un.",
+      "noData": "Aucune donnée pour cette période."
+    }
   }
 }

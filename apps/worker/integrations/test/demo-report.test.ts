@@ -6,7 +6,29 @@ import pg from "pg";
 import PizZip from "pizzip";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Db, RequestContext, SessionUser } from "@mdp/db";
-import { createReport, getRun, listRuns, listTemplates, processNextReportRun, registerProviders, requestRun } from "../src";
+import {
+  clientSections,
+  createReport,
+  getAiSettings,
+  getReport,
+  getRun,
+  listRuns,
+  listTemplates,
+  previewPayloadFor,
+  previewSection,
+  processNextReportRun,
+  putProvider,
+  registerProviders,
+  requestDrafts,
+  requestRun,
+  reviewSectionDraft,
+  saveManualSection,
+  setAiSettings,
+  setProjectAi,
+  type AiClient,
+  type Part,
+  type PreviewBlock,
+} from "../src";
 import { DATASET_STATES, DEFAULT_EXPORTABLE_STATES, reportParametersSchema } from "@mdp/shared";
 import { resetDemo, seedDemo, type SeedSummary } from "../../../../packages/db/scripts/demo/seed";
 import { MIGRATIONS_DIR, migrateUp } from "../../../../packages/db/src/migrate";
@@ -135,7 +157,7 @@ describeDb("demonstration report templates filled with the demonstration figures
     expect(row("Analamanga")).toContain("7 202");
     expect(row("Analamanga")).toContain("30 %");
     // Per site: entries and exits of the four monitoring points.
-    const sites = lines.filter((l) => /Aéroport|Aranta|Port Be|Quai Orange/i.test(l) && /\d/.test(l));
+    const sites = lines.filter((l) => l.includes(" | ") && /^(Aéroport|Parcage Aranta|Port Be|Quai Orange)/i.test(l));
     expect(sites).toHaveLength(4);
     const find = (re: RegExp) => sites.find((l) => re.test(l))!;
     expect(find(/Aéroport/i)).toContain("3 959");
@@ -181,6 +203,160 @@ describeDb("demonstration report templates filled with the demonstration figures
     expect(flows.length).toBeGreaterThanOrEqual(6);
     const cells = JSON.stringify(rowsOf("Direction et transport"));
     expect(cells).not.toContain("{");
+  });
+
+  // ------------------------------------------------------------------------------------------ Reports screen
+
+  const textOf = (parts: Part[]) => parts.map((p) => p.text).join("").replace(/[\s\u202f\u00a0]+/g, " ");
+  const computedOf = (parts: Part[]) => parts.filter((p) => p.computed).map((p) => p.text.replace(/[\s\u202f\u00a0]+/g, " "));
+  const textBlocks = (blocks: PreviewBlock[]) => blocks.filter((b): b is Extract<PreviewBlock, { type: "text" }> => b.type === "text");
+
+  async function screenReport(states: readonly string[] = ALL_STATES) {
+    const tpl = (await listTemplates(db, cid, { activeOnly: true })).find((t) => t.format === "docx")!;
+    const parameters = reportParametersSchema.parse({ period, states });
+    const created = await createReport(db, ctx(analyst), { projectId: seed.projectId, templateId: tpl.id, title: "Screen", parameters });
+    return getReport(db, cid, created.id);
+  }
+
+  it("lists the ten sections of the capture with their state", async () => {
+    const report = await screenReport();
+    const items = await clientSections(db, report);
+    expect(items.map((s) => [s.title, s.kind])).toEqual([
+      ["Aperçu", "generated"],
+      ["Profil FMP - Aéroport Philbert Tsiranana", "generated"],
+      ["Profil FMP - Parcage Aranta", "generated"],
+      ["Profil FMP - Port international", "generated"],
+      ["Profil FMP - Quai Orange", "generated"],
+      ["Profil socio-démographique", "generated"],
+      ["Profil santé", "generated"],
+      ["Profil santé par FMP", "generated"],
+      ["Méthodologie et limites", "template"],
+      ["Remerciements", "manual"],
+    ]);
+  });
+
+  it("preview of the Port Be section: the sentences of the mock-up, computed from the data, with the series of the site", async () => {
+    const report = await screenReport();
+    const p = await previewSection(db, report, "fmp_portbe");
+    expect(p).toMatchObject({ index: 4, total: 10, footer: "4 / 10", kind: "generated", provisional: true, runningTitle: "Madagascar - Tableau de bord du suivi des mouvements de population" });
+    expect(p.blocks[0]).toEqual({ type: "heading", text: "Profils des voyageurs et tendances de flux : Port international (Port Be)" });
+    const texts = textBlocks(p.blocks);
+    expect(textOf(texts[0]!.parts)).toBe("Présentation du FMP : Flux maritimes quittant Mahajanga vers les Comores puis les pays européens. Deux enquêteurs.");
+    expect(texts[0]!.parts[0]).toMatchObject({ bold: true });
+    expect(textOf(texts[1]!.parts)).toBe("Les flux entrants ont représenté 64 pour cent des mouvements observés dans le cadre de ce FMP, tandis que les flux sortants représentaient 36 pour cent.");
+    expect(computedOf(texts[1]!.parts)).toEqual(["64 pour cent", "36 pour cent"]);
+    expect(textOf(texts[2]!.parts)).toBe("Durant la même période, les principales régions de départ des voyageurs étaient Boeny (96 %), Melaky (3 %), Autres pays (1 %).");
+    expect(computedOf(texts[2]!.parts)).toEqual(["96 %", "3 %", "1 %"]);
+    const fig = p.blocks.find((b) => b.type === "figure") as Extract<PreviewBlock, { type: "figure"; kind: "line" }>;
+    expect(fig.caption).toBe("Flux enregistrés au point d'entrée");
+    expect(fig.series.map((s) => s.key)).toEqual(["entries", "exits"]);
+    expect(fig.series[0]!.points).toHaveLength(93);
+    expect(fig.series[0]!.points[0]).toMatchObject({ x: "2026-03-02" });
+    expect(fig.series.map((s) => s.points.reduce((a, q) => a + (q.y ?? 0), 0))).toEqual([8157, 4649]);
+    expect(p.aiDraft).toBeNull();
+  });
+
+  it("preview of the overview, socio-demographic, health and method sections", async () => {
+    const report = await screenReport();
+    const overview = await previewSection(db, report, "overview");
+    const o = textBlocks(overview.blocks);
+    expect(computedOf(o[1]!.parts)).toEqual(["entre le 2 mars et le 2 juin 2026", "quatre points d'entrée", "34 546 voyageurs", "2 709 personnes"]);
+    const fig = overview.blocks.find((b) => b.type === "figure") as Extract<PreviewBlock, { type: "figure"; kind: "line" }>;
+    expect(fig.series.map((s) => s.points.reduce((a, q) => a + (q.y ?? 0), 0))).toEqual([24006, 10540]);
+
+    const socio = await previewSection(db, report, "sociodemographic");
+    const sp = textBlocks(socio.blocks)[0]!;
+    expect(textOf(sp.parts)).toContain("2 709 entretiens");
+    expect(computedOf(sp.parts)).not.toContain("-");
+    const bars = socio.blocks.find((b) => b.type === "figure") as Extract<PreviewBlock, { type: "figure"; kind: "bars" }>;
+    expect(bars.bars).toHaveLength(6);
+    expect(bars.bars[0]!.value).toBeGreaterThan(bars.bars[5]!.value);
+
+    const health = await previewSection(db, report, "health");
+    expect(computedOf(textBlocks(health.blocks)[0]!.parts)).toEqual(["38 %", "26 %", "72 %", "46 %"]);
+
+    const perSite = await previewSection(db, report, "health_by_fmp");
+    expect((perSite.blocks.find((b) => b.type === "figure") as Extract<PreviewBlock, { type: "figure"; kind: "bars" }>).bars).toHaveLength(4);
+
+    const method = await previewSection(db, report, "methodology");
+    expect(method.kind).toBe("template");
+    const staff = textBlocks(method.blocks).find((b) => textOf(b.parts).includes("enquêteurs"))!;
+    expect(computedOf(staff.parts)).toEqual(["6 enquêteurs et 1 superviseur"]);
+  });
+
+  it("the preview follows the states of the report: validated and published only is not provisional and smaller", async () => {
+    const report = await screenReport(DEFAULT_EXPORTABLE_STATES);
+    const p = await previewSection(db, report, "overview");
+    expect(p.provisional).toBe(false);
+    expect(computedOf(textBlocks(p.blocks)[1]!.parts)).not.toContain("34 546 voyageurs");
+  });
+
+  it("a section to be written keeps the text of a person; other sections refuse it", async () => {
+    const report = await screenReport();
+    const empty = await previewSection(db, report, "acknowledgements");
+    expect(empty.kind).toBe("manual");
+    expect(empty.blocks.at(-1)).toEqual({ type: "manual", body: "", savedAt: null });
+    const saved = await saveManualSection(db, ctx(analyst), report, "acknowledgements", "Merci aux équipes de terrain.");
+    const again = await previewSection(db, report, "acknowledgements");
+    expect(again.blocks.at(-1)).toEqual({ type: "manual", body: "Merci aux équipes de terrain.", savedAt: saved.savedAt });
+    await expect(saveManualSection(db, ctx(analyst), report, "overview", "x")).rejects.toMatchObject({ code: "section_not_manual" });
+    await expect(previewSection(db, report, "nope")).rejects.toMatchObject({ code: "unknown_section" });
+  });
+
+  it("AI is off by default; it needs the administrator, a provider and the switch; the payload is aggregates only; drafts stay drafts", async () => {
+    const report = await screenReport();
+    const admin = await makeUser(db, cid, { roles: [{ role: "administrator" }] });
+    const scope = { countryId: cid, projectId: seed.projectId, templateId: report.templateId, parameters: reportParametersSchema.parse(report.parameters) };
+    expect(await getAiSettings(db, cid, seed.projectId)).toEqual({ allowed: false, enabled: false, provider: null, model: null });
+    await expect(previewPayloadFor(db, scope)).rejects.toMatchObject({ code: "ai_disabled" });
+    await expect(setAiSettings(db, ctx(analyst), seed.projectId, true)).rejects.toMatchObject({ code: "ai_disabled" });
+
+    await putProvider(db, ctx(admin.user), { endpoint: "https://ai.example.test/v1/chat/completions", model: "model-x", protocol: "chat_completions", apiKey: "sk-synthetic-key-000000001234", timeoutSeconds: 30 });
+    await setProjectAi(db, ctx(admin.user), seed.projectId, true);
+    expect(await getAiSettings(db, cid, seed.projectId)).toEqual({ allowed: true, enabled: false, provider: "ai.example.test", model: "model-x" });
+    await expect(previewPayloadFor(db, scope)).rejects.toMatchObject({ code: "ai_disabled" });
+    expect(await setAiSettings(db, ctx(analyst), seed.projectId, true)).toMatchObject({ allowed: true, enabled: true });
+
+    const preview = await previewPayloadFor(db, scope, ["overview"]);
+    expect(preview.sections).toEqual(["overview"]);
+    const sent = JSON.stringify(preview.payload);
+    expect(sent).toContain("34546");
+    expect(sent).not.toMatch(/kobo|submission|phone|email/i);
+    await expect(previewPayloadFor(db, scope, ["acknowledgements"])).rejects.toMatchObject({ code: "unknown_section" });
+
+    const ai: AiClient = { complete: async () => JSON.stringify({ overview: "Le suivi couvre quatre points." }) };
+    const drafted = await requestDrafts(db, ctx(analyst), report.id, { sections: ["overview"] }, ai);
+    expect(drafted.drafts[0]).toMatchObject({ sectionKey: "overview", status: "pending", isDraft: true });
+    expect((await previewSection(db, report, "overview")).aiDraft).toMatchObject({ text: "Le suivi couvre quatre points.", status: "pending", model: "model-x" });
+    await reviewSectionDraft(db, ctx(analyst), report.id, "overview", { action: "edit", text: "Quatre points sont suivis." });
+    expect((await previewSection(db, report, "overview")).aiDraft).toMatchObject({ text: "Quatre points sont suivis.", status: "edited" });
+    await reviewSectionDraft(db, ctx(analyst), report.id, "overview", { action: "reject" });
+    expect((await previewSection(db, report, "overview")).aiDraft).toBeNull();
+    expect(await setAiSettings(db, ctx(analyst), seed.projectId, false)).toMatchObject({ enabled: false });
+  });
+
+  it("Word: the ten sections are in the file, text only, with the computed figures and the human section marked", async () => {
+    const { run } = await generate("docx", ALL_STATES);
+    const lines = docxLines(run.file as Buffer);
+    const titles = lines.filter((l) => /^\d+\. /.test(l));
+    expect(titles).toEqual([
+      "1. Aperçu",
+      "2. Profil FMP - Aéroport Philbert Tsiranana",
+      "3. Profil FMP - Parcage Aranta",
+      "4. Profil FMP - Port international",
+      "5. Profil FMP - Quai Orange",
+      "6. Profil socio-démographique",
+      "7. Profil santé",
+      "8. Profil santé par FMP",
+      "9. Méthodologie et limites",
+      "10. Remerciements",
+    ]);
+    const text = lines.join("\n");
+    expect(text).toContain("Les flux entrants ont représenté 64 pour cent des mouvements observés");
+    expect(text).toContain("Boeny (96 %), Melaky (3 %), Autres pays (1 %)");
+    expect(text).toContain("(Section à rédiger par la mission.)");
+    expect(text).toContain("Entrées : 8 157");
+    expect(text).not.toMatch(/[{}]/);
   });
 
   it("validated and published data only is the default and gives smaller figures, without the provisional flag", async () => {

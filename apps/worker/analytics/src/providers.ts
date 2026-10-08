@@ -1,11 +1,14 @@
 import { sql } from "drizzle-orm";
 import { getExportableStates, type Db, type Executor } from "@mdp/db";
 import type {
+  BreakdownResult,
   ExportableBatchProvider,
   ExportableRow,
   IndicatorMeta,
   IndicatorValue,
   IndicatorValueProvider,
+  ReportDataProvider,
+  SeriesResult,
   ValuesResult,
 } from "@mdp/integrations";
 import { registerProviders } from "@mdp/integrations";
@@ -120,7 +123,20 @@ async function categoryValues(db: Executor, src: SourceRelations, ind: Indicator
   return out;
 }
 
-export function createAnalyticsProviders(db: Db, src: SourceRelations = PRODUCTION_SOURCE): { indicators: IndicatorValueProvider; batches: ExportableBatchProvider } {
+async function siteIdOf(db: Executor, src: SourceRelations, code: string): Promise<string | null> {
+  const [r] = await rows<{ id: string }>(db, sql`SELECT id FROM ${sql.raw(src.sites)} WHERE code = ${code} LIMIT 1`);
+  return r?.id ?? null;
+}
+
+async function dataAsOf(db: Executor, projectId: string): Promise<string> {
+  const [cut] = await rows<{ t: Date | null }>(db, sql`SELECT max(COALESCE(changed_at, computed_at)) AS t FROM indicator_runs WHERE project_id = ${projectId}::uuid`);
+  return (cut?.t ?? new Date(0)).toISOString();
+}
+
+export function createAnalyticsProviders(
+  db: Db,
+  src: SourceRelations = PRODUCTION_SOURCE,
+): { indicators: IndicatorValueProvider; batches: ExportableBatchProvider; report: ReportDataProvider } {
   const indicators: IndicatorValueProvider = {
     async getValues(q): Promise<ValuesResult> {
       const inds = await indicatorsOf(db, q.projectId, q.indicatorCodes, true);
@@ -177,7 +193,44 @@ export function createAnalyticsProviders(db: Db, src: SourceRelations = PRODUCTI
       return out;
     },
   };
-  return { indicators, batches };
+
+  const report: ReportDataProvider = {
+    async getSeries(q): Promise<SeriesResult> {
+      const siteId = q.siteCode ? await siteIdOf(db, src, q.siteCode) : null;
+      const inds = await indicatorsOf(db, q.projectId, q.indicatorCodes);
+      const series: SeriesResult["series"] = [];
+      for (const code of q.indicatorCodes) {
+        const ind = inds.find((i) => i.code === code);
+        if (!ind) continue;
+        const base = { src, indicator: ind, grain: "day" as const, from: q.period.start, to: q.period.end, states: q.states, groupBy: ["period" as const] };
+        const r = q.siteCode ? (siteId ? await queryFacts(db, { ...base, level: "site", siteIds: [siteId] }) : null) : await queryFacts(db, { ...base, level: "country" });
+        const points = (r?.rows ?? [])
+          .filter((x) => x.period)
+          .map((x) => ({ x: x.period as string, y: valueOf(ind, x) }))
+          .sort((a, b) => (a.x < b.x ? -1 : a.x > b.x ? 1 : 0));
+        series.push({ code, label: ind.name.fr, points });
+      }
+      return { series, dataAsOf: await dataAsOf(db, q.projectId) };
+    },
+    async getBreakdown(q): Promise<BreakdownResult> {
+      const [ind] = await indicatorsOf(db, q.projectId, [q.indicatorCode], true);
+      if (!ind) return { label: q.indicatorCode, base: null, categories: [], dataAsOf: await dataAsOf(db, q.projectId) };
+      const siteId = q.siteCode ? await siteIdOf(db, src, q.siteCode) : null;
+      const scope = q.siteCode ? (siteId ? { level: "site" as const, siteIds: [siteId] } : null) : { level: "country" as const };
+      const labels = choiceLabels(ind, "fr");
+      if (!scope) return { label: ind.name.fr, base: null, categories: [], dataAsOf: await dataAsOf(db, q.projectId) };
+      const base = { src, indicator: ind, grain: "day" as const, from: q.period.start, to: q.period.end, states: q.states, ...scope };
+      const total = (await queryFacts(db, { ...base, groupBy: [] })).rows[0];
+      const cats = await queryFacts(db, { ...base, groupBy: ["category"] });
+      return {
+        label: ind.name.fr,
+        base: total && total.nRecords > 0 ? valueOf(ind, total) : null,
+        categories: cats.rows.filter((r) => r.category && r.nRecords > 0).map((r) => ({ code: r.category as string, label: labels[r.category as string] ?? (r.category as string), value: r.value })),
+        dataAsOf: await dataAsOf(db, q.projectId),
+      };
+    },
+  };
+  return { indicators, batches, report };
 }
 
 /** Called once at start-up by the process that renders reports and runs exports (the worker). */

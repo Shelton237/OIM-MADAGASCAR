@@ -132,6 +132,37 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     expect((await call(download.GET!, "GET", analyst.cookie, undefined, { id: run.id }, "?format=xlsx")).status).toBe(404);
     expect((await call(download.GET!, "GET", null, undefined, { id: run.id })).status).toBe(401);
   });
+
+  it("serves the structured preview, manual sections and the AI switch of the Reports screen", async () => {
+    const w = world();
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const tpl = await uploadTemplate(w.db, w.admin, { name: `Preview ${Math.random()}`, fileName: "p.docx", content: makeDocx(["{ind.arrivals}"]) });
+    const reports = (await import("../../../web/app/api/(integrations)/integrations/reports/route")) as unknown as Record<string, Handler>;
+    const preview = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/preview/route")) as unknown as Record<string, Handler>;
+    const manual = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/sections/[s]/route")) as unknown as Record<string, Handler>;
+    const review = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/sections/[s]/ai-draft/route")) as unknown as Record<string, Handler>;
+    const aiSettings = (await import("../../../web/app/api/(integrations)/integrations/ai-settings/route")) as unknown as Record<string, Handler>;
+    const aiPayload = (await import("../../../web/app/api/(integrations)/integrations/ai-payload/route")) as unknown as Record<string, Handler>;
+
+    const parameters = { period: PERIOD, states: ["validated", "published"], locale: "fr" };
+    const created = await call(reports.POST!, "POST", analyst.cookie, { projectId: w.projectId, templateId: tpl.id, title: "Preview report", parameters });
+    const reportId = (await created.json()).id as string;
+
+    // No layout in this project: a clear 404, not an empty page. Nothing can be saved or reviewed either.
+    expect((await call(preview.GET!, "GET", analyst.cookie, undefined, { id: reportId }, "?section=overview")).status).toBe(404);
+    expect((await call(manual.PUT!, "PUT", analyst.cookie, { body: "x" }, { id: reportId, s: "overview" })).status).toBe(404);
+    expect((await call(review.PATCH!, "PATCH", analyst.cookie, { action: "accept" }, { id: reportId, s: "overview" })).status).toBe(404);
+    expect((await call(preview.GET!, "GET", null, undefined, { id: reportId })).status).toBe(401);
+
+    // AI is off by default, cannot be switched on before the administrator allowed it, and exposes no payload.
+    const settings = await call(aiSettings.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}`);
+    expect(await settings.json()).toMatchObject({ allowed: false, enabled: false });
+    const on = await call(aiSettings.PUT!, "PUT", analyst.cookie, { projectId: w.projectId, enabled: true });
+    expect(on.status).toBe(409);
+    const payload = await call(aiPayload.POST!, "POST", analyst.cookie, { projectId: w.projectId, templateId: tpl.id, parameters });
+    expect(payload.status).toBe(409);
+    expect((await payload.json()).error.code).toBe("ai_disabled");
+  });
 });
 
 describe("route modules load", () => {

@@ -24,6 +24,7 @@ import { sha256 } from "../crypto";
 import { fail, notFound } from "../errors";
 import { getProviders } from "../providers";
 import { buildRenderModel } from "./data";
+import { docSections, previewAll } from "./preview";
 import { renderDocument } from "./render";
 import { indicatorCodesOf, inspectTemplate, type Placeholder } from "./template";
 
@@ -354,6 +355,12 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
     drafts,
     includePendingDrafts: run.includePendingDrafts,
   });
+  // Narrative sections of the project layout (the 10 sections of the Reports screen) for templates that loop over them.
+  if ((template.placeholders as Placeholder[]).some((p) => p.name === "report_sections")) {
+    const previews = await previewAll(db, report, parameters);
+    model.data.report_sections = previews ? docSections(previews) : [];
+    model.knownTags.add("report_sections");
+  }
   const format = template.format as ReportFormat;
   const out = await renderDocument(format, template.content, model);
   const fileName = `${fileSlug(report.title)}-v${run.versionNo}.${format}`;
