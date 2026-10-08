@@ -65,7 +65,7 @@ describeDb("pg-boss jobs end to end", () => {
     await discoverForms(db, kobo.client(), countryId);
     await db.update(forms).set({ projectId: project.id }).where(eq(forms.assetUid, "aQueue2"));
     const sender: JobSender = { send: (name, data, options) => boss.send(name, data, options ?? {}) };
-    await enqueueCatchUp(sender, { countryId, mode: "full" });
+    await enqueueCatchUp(sender, { countryId, mode: "full", requestedBy: admin.id });
     await waitFor(async () => (await db.execute<{ n: string }>(sql`SELECT count(*) AS n FROM submissions s JOIN forms f ON f.id = s.form_id WHERE f.asset_uid = 'aQueue2'`)).rows[0]!.n === "3");
     expect(INGESTION_QUEUES.catchUp).toBe("ingestion.catch-up");
   });

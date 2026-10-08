@@ -123,7 +123,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    networks: [backend]
+    # The worker also needs outbound access (KoBo, DHIS2, SMTP, AI provider): attach it to the non-internal network.
+    networks: [backend, frontend]
 
 networks:
   backend:

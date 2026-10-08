@@ -4,8 +4,10 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { forms, type Db, type FormRow, type SessionUser } from "@mdp/db";
 import { INGESTION_QUEUES } from "@mdp/shared";
 import { fieldCatalog, getForm, listRuns, updateForm } from "../src/admin";
-import { runCatchUp } from "../src/catchup";
-import { getConnectorView, rotateWebhookSecret, testConnection, updateConnector } from "../src/connector";
+import { backoffMinutes, dueCatchUps, runCatchUp } from "../src/catchup";
+import { encryptSecret } from "../src/crypto";
+import { readFileSync } from "node:fs";
+import { getConnectorView, isPlaceholderToken, rotateWebhookSecret, testConnection, updateConnector } from "../src/connector";
 import { recordFailure, recordSuccess } from "../src/failures";
 import { discoverForms, syncFormSchema } from "../src/forms";
 import { addUnitAlias, createSite, createUnit, importBoundaries, importUnits, listBoundarySets, reassignSites } from "../src/geo-admin";
@@ -99,7 +101,7 @@ describeDb("missed submissions are recovered by the catch-up (R-KB-3b)", () => {
     await ingestSubmission(deps, job(all[0]!), { form });
     await ingestSubmission(deps, job(all[1]!), { form });
 
-    const first = await runCatchUp(deps, { countryId, formId: form.id, mode: "incremental" });
+    const first = await runCatchUp(deps, { countryId, formId: form.id, mode: "incremental", requestedBy: admin.id });
     expect(first.forms[0]).toMatchObject({ fetched: 5, inserted: 3, duplicates: 2, failed: 0 });
     for (const s of all) expect(await subs(s._uuid)).toBe(1);
 
@@ -108,10 +110,10 @@ describeDb("missed submissions are recovered by the catch-up (R-KB-3b)", () => {
     // A late arrival older than the cursor but inside the overlap window is still recovered.
     const late = submission("aCatch", { _submission_time: all[2]!._submission_time });
     kobo.submissions.get("aCatch")!.push(late);
-    const second = await runCatchUp(deps, { countryId, formId: form.id, mode: "incremental" });
+    const second = await runCatchUp(deps, { countryId, formId: form.id, mode: "incremental", requestedBy: admin.id });
     expect(second.forms[0]!.inserted).toBe(1);
     expect(await subs(late._uuid)).toBe(1);
-    const third = await runCatchUp(deps, { countryId, formId: form.id, mode: "full" });
+    const third = await runCatchUp(deps, { countryId, formId: form.id, mode: "full", requestedBy: admin.id });
     expect(third.forms[0]).toMatchObject({ inserted: 0, failed: 0 });
 
     const runs = await listRuns(db, countryId, { formId: form.id, limit: 50, offset: 0 });
@@ -121,8 +123,9 @@ describeDb("missed submissions are recovered by the catch-up (R-KB-3b)", () => {
   it("does nothing when the connector is not configured, and reports an unreachable KoBo as a failure", async () => {
     const none = await runCatchUp({ ...deps, kobo: async () => null }, { countryId, mode: "incremental" });
     expect(none.skipped).toBe("not_configured");
+    await updateConnector(db, ctxOf(admin), { baseUrl: kobo.url, token: kobo.token });
     kobo.failWith = 503;
-    await expect(runCatchUp(deps, { countryId, mode: "incremental" })).rejects.toMatchObject({ code: "server_error" });
+    await expect(runCatchUp(deps, { countryId, mode: "incremental", requestedBy: admin.id })).rejects.toMatchObject({ code: "server_error" });
     kobo.failWith = null;
     const view = await getConnectorView(db, countryId);
     expect(view.failureCount).toBeGreaterThan(0);
@@ -475,5 +478,81 @@ describeDb("form mapping (R-KB-1)", () => {
     expect((await getForm(db, countryId, form!.id))!.projectId).toBe(projectId);
     const audit = await db.execute<{ action: string }>(sql`SELECT action FROM audit_events WHERE entity_id = ${form!.id}`);
     expect(audit.rows.map((a) => a.action)).toContain("form.map");
+  });
+});
+
+describeDb("unconfigured connector and failure storms", () => {
+  const reset = () => db.execute(sql`DELETE FROM kobo_connectors WHERE country_id = ${countryId}`);
+  const journal = () => count(sql`SELECT count(*) AS n FROM ingestion_logs WHERE country_id = ${countryId} AND source IN ('catchup', 'connector')`);
+
+  it("treats an empty, placeholder or never verified token as not_configured: no call, no journal, no alert", async () => {
+    expect(["", "  ", "not-configured", "Not_Configured", "changeme"].every(isPlaceholderToken)).toBe(true);
+    expect(isPlaceholderToken("a1b2c3d4e5f6")).toBe(false);
+    await reset();
+    collector.alerts.length = 0;
+    const calls = kobo.requests.length;
+    const before = await journal();
+
+    expect(await getConnectorView(db, countryId)).toMatchObject({ status: "not_configured", configured: false, failureCount: 0, lastError: null });
+    await db.execute(sql`INSERT INTO kobo_connectors (country_id, base_url, token_encrypted, auth_status, consecutive_failures, last_error)
+      VALUES (${countryId}, ${kobo.url}, ${encryptSecret("not-configured")}, 'error', 5549, 'KoBo unreachable: fetch failed')`);
+    const placeholder = await getConnectorView(db, countryId);
+    expect(placeholder).toMatchObject({ status: "not_configured", tokenSet: false, failureCount: 0, lastError: null });
+    expect(placeholder.statusMessage).toMatch(/not configured/i);
+    await expect(updateConnector(db, ctxOf(admin), { token: "not-configured" })).rejects.toMatchObject({ code: "validation_failed" });
+    expect(await dueCatchUps(db)).not.toContain(countryId);
+    expect(await runCatchUp({ db, alert: collector.sink }, { countryId, mode: "incremental" })).toMatchObject({ skipped: "not_configured" });
+    expect(await recordFailure(db, collector.sink, { countryId, error: "KoBo unreachable" })).toBe(0);
+
+    // A real token that was never verified is still not_configured for the scheduler.
+    await updateConnector(db, ctxOf(admin), { baseUrl: kobo.url, token: kobo.token });
+    expect(await getConnectorView(db, countryId)).toMatchObject({ status: "not_configured", configured: true });
+    expect(await dueCatchUps(db)).not.toContain(countryId);
+    expect(await runCatchUp({ db, alert: collector.sink }, { countryId, mode: "incremental" })).toMatchObject({ skipped: "not_configured" });
+    expect(kobo.requests.length).toBe(calls);
+    expect(await journal()).toBe(before);
+    expect(collector.alerts).toHaveLength(0);
+
+    expect(await testConnection(db, countryId)).toMatchObject({ ok: true });
+    expect(await getConnectorView(db, countryId)).toMatchObject({ status: "ok" });
+    expect(await dueCatchUps(db)).toContain(countryId);
+  });
+
+  it("backs off, folds identical failures into one journal row and alerts once", async () => {
+    expect([0, 1, 2, 3, 7, 12].map(backoffMinutes)).toEqual([0, 1, 2, 4, 60, 60]);
+    await db.execute(sql`UPDATE kobo_connectors SET consecutive_failures = 0, alerted_at = NULL, last_error = NULL, last_catchup_at = NULL WHERE country_id = ${countryId}`);
+    await db.execute(sql`DELETE FROM ingestion_logs WHERE country_id = ${countryId} AND source IN ('catchup', 'connector')`);
+    collector.alerts.length = 0;
+    kobo.failWith = 503;
+    for (let i = 0; i < 6; i++) await expect(runCatchUp({ db, alert: collector.sink }, { countryId, mode: "incremental" })).rejects.toMatchObject({ code: "server_error" });
+    kobo.failWith = null;
+
+    const rows = await db.execute<{ result: string; details: { repeatCount?: number } }>(sql`SELECT result, details FROM ingestion_logs
+      WHERE country_id = ${countryId} AND source IN ('catchup', 'connector') ORDER BY id`);
+    expect(rows.rows.filter((r) => r.result === "failure")).toHaveLength(1);
+    expect(rows.rows.find((r) => r.result === "failure")!.details.repeatCount).toBe(6);
+    expect(rows.rows.filter((r) => r.result === "alert")).toHaveLength(1);
+    expect(collector.alerts.filter((a) => a.formId === null)).toHaveLength(1);
+
+    const now = new Date();
+    expect(await dueCatchUps(db, now)).not.toContain(countryId);
+    expect(await dueCatchUps(db, new Date(now.getTime() + 61 * 60_000))).toContain(countryId);
+    await recordSuccess(db, { countryId });
+  });
+
+  it("purges repeated failures idempotently and keeps the count", async () => {
+    await db.execute(sql`DELETE FROM ingestion_logs WHERE country_id = ${countryId}`);
+    await db.execute(sql`INSERT INTO ingestion_logs (country_id, source, result, error, error_code)
+      SELECT ${countryId}, 'catchup', 'failure', 'KoBo unreachable: fetch failed', 'network' FROM generate_series(1, 40)`);
+    await db.execute(sql`INSERT INTO ingestion_logs (country_id, source, result, error, error_code) VALUES (${countryId}, 'catchup', 'failure', 'Other error', 'x'), (${countryId}, 'catchup', 'success', NULL, NULL)`);
+    await db.execute(sql`UPDATE kobo_connectors SET consecutive_failures = 5549, last_error = 'boom' WHERE country_id = ${countryId}`);
+    const script = readFileSync(new URL("../sql/purge-repeated-failures.sql", import.meta.url), "utf8");
+    await db.execute(sql.raw(script));
+    await db.execute(sql.raw(script));
+    const rows = await db.execute<{ error: string | null; details: { repeatCount?: number } | null }>(sql`SELECT error, details FROM ingestion_logs WHERE country_id = ${countryId} ORDER BY id`);
+    expect(rows.rows).toHaveLength(3);
+    expect(rows.rows.find((r) => r.error?.startsWith("KoBo"))!.details!.repeatCount).toBe(40);
+    const c = await db.execute<{ consecutive_failures: number }>(sql`SELECT consecutive_failures FROM kobo_connectors WHERE country_id = ${countryId}`);
+    expect(c.rows[0]!.consecutive_failures).toBe(0);
   });
 });

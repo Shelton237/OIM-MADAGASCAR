@@ -1,4 +1,4 @@
-import { apiFetch } from "@/features/shell/lib/api";
+import { ApiError, apiFetch } from "@/features/shell/lib/api";
 
 /**
  * Ingestion zone client (KoBo connector, forms, ingestion log, geography). Request schemas: `ingestion.ts` of
@@ -6,6 +6,8 @@ import { apiFetch } from "@/features/shell/lib/api";
  */
 
 export interface ConnectorState {
+  /** Set to "not_configured" by the API while no connection is defined; mapped to authStatus "unconfigured". */
+  status?: "not_configured" | "configured";
   baseUrl: string | null;
   /** connected | error | disconnected | unconfigured, computed from the last successful call. */
   authStatus: "connected" | "error" | "disconnected" | "unconfigured";
@@ -29,8 +31,35 @@ export interface ConnectorUpdate {
   alertRecipients?: string[];
 }
 
-export function fetchConnector(signal?: AbortSignal) {
-  return apiFetch<ConnectorState>("/connector", { zone: "ingestion", signal });
+const NOT_CONFIGURED: ConnectorState = {
+  status: "not_configured",
+  baseUrl: null,
+  authStatus: "unconfigured",
+  tokenLast4: null,
+  restServiceActive: false,
+  lastSubmissionAt: null,
+  lastSuccessAt: null,
+  lastError: null,
+  catchUpIntervalMin: 15,
+  failureCount: 0,
+  alertAfterFailures: 3,
+  alertRecipients: [],
+};
+
+/** Display state of the connector: a missing configuration is "unconfigured", never an error. */
+export function connectorStatus(c: ConnectorState): ConnectorState["authStatus"] {
+  return c.status === "not_configured" ? "unconfigured" : c.authStatus;
+}
+
+export async function fetchConnector(signal?: AbortSignal): Promise<ConnectorState> {
+  try {
+    const c = await apiFetch<ConnectorState>("/connector", { zone: "ingestion", signal });
+    return c.status === "not_configured" ? { ...NOT_CONFIGURED, ...c, authStatus: "unconfigured" } : c;
+  } catch (e) {
+    // Older servers answered an error while no connection existed.
+    if (e instanceof ApiError && (e.status === 404 || /not_configured|unconfigured/i.test(e.code))) return NOT_CONFIGURED;
+    throw e;
+  }
 }
 
 export function updateConnector(body: ConnectorUpdate) {

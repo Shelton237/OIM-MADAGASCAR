@@ -12,7 +12,18 @@ import { sha256, truncate } from "./text";
  * when nothing is stored, from the environment (KOBO_BASE_URL, KOBO_API_TOKEN, KOBO_WEBHOOK_SECRET).
  */
 
+/** Values that stand for "no token" in templates and environments; they must never trigger a network call. */
+export function isPlaceholderToken(token: string | null | undefined): boolean {
+  const t = (token ?? "").trim();
+  return t === "" || /^(not[-_ ]?configured|change[-_ ]?me|none|null|undefined|todo|xxx+)$/i.test(t);
+}
+
+export type ConnectorStatus = "not_configured" | "ok" | "error" | "unauthorized";
+
 export interface ConnectorView {
+  /** Single state for the console: `not_configured` until a real token has been verified by a successful test. */
+  status: ConnectorStatus;
+  statusMessage: string | null;
   configured: boolean;
   source: "database" | "environment" | "none";
   baseUrl: string | null;
@@ -42,10 +53,13 @@ export async function getConnectorRow(db: Executor, countryId: string): Promise<
 /** Credentials usable right now, or null when KoBo is not configured. Never exposed through the API. */
 export async function loadKoboCredentials(db: Executor, countryId: string): Promise<{ baseUrl: string; token: string } | null> {
   const row = await getConnectorRow(db, countryId);
-  if (row?.baseUrl && row.tokenEncrypted) return { baseUrl: row.baseUrl, token: decryptSecret(row.tokenEncrypted) };
+  if (row?.baseUrl && row.tokenEncrypted) {
+    const token = decryptSecret(row.tokenEncrypted);
+    return isPlaceholderToken(token) ? null : { baseUrl: row.baseUrl, token };
+  }
   const baseUrl = row?.baseUrl ?? process.env.KOBO_BASE_URL;
   const token = process.env.KOBO_API_TOKEN;
-  if (baseUrl && token && !row?.tokenEncrypted) return { baseUrl, token };
+  if (baseUrl && token && !isPlaceholderToken(token) && !row?.tokenEncrypted) return { baseUrl, token };
   return null;
 }
 
@@ -63,12 +77,27 @@ export async function getConnectorView(db: Executor, countryId: string): Promise
   const lastWebhookAt = row?.lastWebhookAt ?? null;
   const interval = row?.catchUpIntervalMin ?? 15;
   const envToken = process.env.KOBO_API_TOKEN;
+  const authStatus = (row?.authStatus as ConnectorView["authStatus"] | undefined) ?? "unconfigured";
+  let status: ConnectorStatus;
+  let statusMessage: string | null = null;
+  if (!creds) {
+    status = "not_configured";
+    statusMessage = "KoBo is not configured: set the server URL and a real API token.";
+  } else if (authStatus === "unconfigured") {
+    status = "not_configured";
+    statusMessage = "The token has not been verified yet: use Test connection.";
+  } else {
+    status = authStatus;
+  }
+  const quiet = status === "not_configured";
   return {
+    status,
+    statusMessage,
     configured: !!creds,
     source: !creds ? "none" : fromEnv ? "environment" : "database",
     baseUrl: creds?.baseUrl ?? row?.baseUrl ?? null,
-    authStatus: (row?.authStatus as ConnectorView["authStatus"] | undefined) ?? (creds ? "unconfigured" : "unconfigured"),
-    tokenLast4: row?.tokenLast4 ?? (fromEnv && envToken ? last4(envToken) : null),
+    authStatus,
+    tokenLast4: row?.tokenLast4 ?? (fromEnv && envToken && !isPlaceholderToken(envToken) ? last4(envToken) : null),
     tokenSet: !!creds,
     webhookSecretSet: !!row?.webhookSecretHash || !!process.env.KOBO_WEBHOOK_SECRET,
     webhookSecretLast4: row?.webhookSecretLast4 ?? null,
@@ -78,10 +107,10 @@ export async function getConnectorView(db: Executor, countryId: string): Promise
     lastCatchupAt: row?.lastCatchupAt ?? null,
     lastSubmissionAt: last.rows[0]?.last ?? null,
     catchUpIntervalMin: interval,
-    failureCount: row?.consecutiveFailures ?? 0,
+    failureCount: quiet ? 0 : (row?.consecutiveFailures ?? 0),
     alertAfterFailures: row?.alertAfterFailures ?? 3,
     alertRecipients: row?.alertRecipients ?? [],
-    lastError: row?.lastError ?? null,
+    lastError: quiet ? null : (row?.lastError ?? null),
     lastCheckedAt: row?.lastCheckedAt ?? null,
   };
 }
@@ -97,6 +126,7 @@ export async function updateConnector(db: Db, ctx: RequestContext, patch: Update
       if (set.baseUrl !== before?.baseUrl) Object.assign(set, { authStatus: "unconfigured", lastError: null, consecutiveFailures: 0, alertedAt: null });
     }
     if (patch.token !== undefined) {
+      if (isPlaceholderToken(patch.token)) throw new ServiceError("validation_failed", "This is not a real API token");
       set.tokenEncrypted = encryptSecret(patch.token);
       set.tokenLast4 = last4(patch.token);
       Object.assign(set, { authStatus: "unconfigured", lastError: null, consecutiveFailures: 0, alertedAt: null });

@@ -52,8 +52,14 @@ export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Pro
 
   await boss.work<CatchUpJob>(INGESTION_QUEUES.catchUp, async (jobs) => {
     for (const job of jobs) {
-      const r = await runCatchUp(deps, job.data);
-      log("info", "catch-up done", { forms: r.forms.length, skipped: r.skipped });
+      try {
+        const r = await runCatchUp(deps, job.data);
+        log("info", "catch-up done", { forms: r.forms.length, skipped: r.skipped });
+      } catch (err) {
+        // Already journaled and counted by runCatchUp; the next scheduled run waits for the failure backoff, so the
+        // queue must not retry on its own (that would count each failure several times).
+        log("warn", "catch-up failed", { err: (err as Error).message });
+      }
     }
   });
 

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { ingestionLogs, type Executor } from "@mdp/db";
 import type { IngestionAlertJob } from "@mdp/shared";
+import { loadKoboCredentials } from "./connector";
 import { truncate } from "./text";
 
 /**
@@ -24,14 +25,35 @@ export interface LogEntry {
   details?: unknown;
 }
 
+/** Upper bound of the consecutive-failure counter: it only has to tell "above the threshold". */
+export const MAX_FAILURE_COUNT = 1000;
+
+/**
+ * Journal entry. A failure that repeats the previous entry of the same kind (same form, source, error, no submission
+ * UUID) is folded into it: the row is refreshed and `details.repeatCount` / `details.firstAt` record the repetition, so a
+ * KoBo outage cannot fill the journal.
+ */
 export async function logIngestion(db: Executor, e: LogEntry): Promise<void> {
+  const error = e.error ? truncate(e.error, 2000) : null;
+  if (e.result === "failure" && !e.koboUuid) {
+    const extra = JSON.stringify(e.details && typeof e.details === "object" && !Array.isArray(e.details) ? e.details : {});
+    const merged = await db.execute(sql`
+      UPDATE ingestion_logs SET created_at = now(), retry_count = ${e.retryCount ?? 0},
+        details = (CASE WHEN jsonb_typeof(details) = 'object' THEN details ELSE '{}'::jsonb END) || ${extra}::jsonb
+          || jsonb_build_object('repeatCount', COALESCE((details->>'repeatCount')::int, 1) + 1, 'firstAt', COALESCE(details->>'firstAt', created_at::text))
+      WHERE id = (SELECT id FROM ingestion_logs WHERE country_id = ${e.countryId} AND form_id IS NOT DISTINCT FROM ${e.formId ?? null}::uuid
+                    AND source = ${e.source} AND kobo_uuid IS NULL ORDER BY id DESC LIMIT 1)
+        AND result = 'failure' AND error IS NOT DISTINCT FROM ${error} AND error_code IS NOT DISTINCT FROM ${e.errorCode ?? null}
+      RETURNING id`);
+    if (merged.rows.length) return;
+  }
   await db.insert(ingestionLogs).values({
     countryId: e.countryId,
     formId: e.formId ?? null,
     koboUuid: e.koboUuid ?? null,
     source: e.source,
     result: e.result,
-    error: e.error ? truncate(e.error, 2000) : null,
+    error,
     errorCode: e.errorCode ?? null,
     retryCount: e.retryCount ?? 0,
     details: e.details ?? null,
@@ -66,11 +88,13 @@ export interface FailureInput {
 /** Counts a failure; raises at most one alert per streak. Returns the streak length. */
 export async function recordFailure(db: Executor, alert: AlertSink, input: FailureInput): Promise<number> {
   const error = truncate(input.error, 1000);
+  // A connector that is not configured is not a failing connector: nothing to count, nothing to alert.
+  if (!input.formId && !(await loadKoboCredentials(db, input.countryId))) return 0;
   let count: number;
   let name: string | null = null;
   if (input.formId) {
     const r = await db.execute<{ consecutive_failures: number; name: string }>(
-      sql`UPDATE forms SET consecutive_failures = consecutive_failures + 1, last_error = ${error}, updated_at = now()
+      sql`UPDATE forms SET consecutive_failures = LEAST(consecutive_failures + 1, ${MAX_FAILURE_COUNT}), last_error = ${error}, updated_at = now()
           WHERE id = ${input.formId} RETURNING consecutive_failures, name`,
     );
     count = Number(r.rows[0]?.consecutive_failures ?? 1);
@@ -78,7 +102,7 @@ export async function recordFailure(db: Executor, alert: AlertSink, input: Failu
   } else {
     const r = await db.execute<{ consecutive_failures: number }>(
       sql`INSERT INTO kobo_connectors (country_id, consecutive_failures, last_error) VALUES (${input.countryId}, 1, ${error})
-          ON CONFLICT (country_id) DO UPDATE SET consecutive_failures = kobo_connectors.consecutive_failures + 1, last_error = ${error}
+          ON CONFLICT (country_id) DO UPDATE SET consecutive_failures = LEAST(kobo_connectors.consecutive_failures + 1, ${MAX_FAILURE_COUNT}), last_error = ${error}
           RETURNING consecutive_failures`,
     );
     count = Number(r.rows[0]?.consecutive_failures ?? 1);

@@ -1,0 +1,181 @@
+/* Administration (mockup "Administration"): header, discreet tabs, stacked cards of key/value lists and tables. Prefix adm-. */
+.adm-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.adm-sub {
+  margin: 2px 0 12px;
+  color: var(--ink-2);
+}
+.adm-mode {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.adm-mode strong {
+  color: var(--ink-2);
+}
+.adm-layout {
+  display: block;
+}
+.adm-nav {
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+.adm-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.adm-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.adm-nav a:hover {
+  border-color: var(--sky);
+}
+.adm-nav a[aria-current="page"] {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.adm-stack {
+  display: grid;
+  gap: 14px;
+}
+.adm-grid2 {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.adm-grid2:empty {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .adm-grid2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adm-grid2:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.adm-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.adm-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-2);
+}
+.adm-card-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.adm-card-side {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.adm-card-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brand);
+  cursor: pointer;
+  text-decoration: none;
+}
+.adm-card-link:hover {
+  text-decoration: underline;
+}
+.adm-card-body {
+  padding: 14px 16px;
+}
+.adm-intro {
+  margin: 0 0 10px;
+}
+.adm-foot {
+  margin: 10px 0 0;
+  color: var(--ink-3);
+}
+.adm-kv2 {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+.adm-kv2 dt {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.adm-kv2 dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-line {
+  display: block;
+}
+.adm-ok {
+  color: var(--ok-ink);
+  font-weight: 600;
+}
+.adm-card code {
+  font-size: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.adm-card .r {
+  text-align: right;
+}
+.adm-audit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.adm-audit li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 13px;
+}
+.adm-audit li:last-child {
+  border-bottom: 0;
+}
+.adm-audit time {
+  color: var(--ink-3);
+  white-space: nowrap;
+}

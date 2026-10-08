@@ -1,13 +1,19 @@
-import { redirect } from "next/navigation";
-import { ADMIN_SECTIONS } from "@/features/admin/sections";
-import { canAnyOf } from "@/features/shell/lib/access";
-import { guard } from "@/features/shell/server/guard";
+import { Suspense } from "react";
+import { getTranslations } from "next-intl/server";
+import { AdminOverview } from "@/features/admin/AdminOverview";
 
 export const dynamic = "force-dynamic";
 
-/** Sends the caller to the first section they may open. */
-export default async function AdminIndex() {
-  const { session } = await guard();
-  const first = ADMIN_SECTIONS.find((s) => canAnyOf(session.user, s.anyOf));
-  redirect(first ? first.href : "/");
+export async function generateMetadata() {
+  const t = await getTranslations("adm");
+  return { title: t("title") };
+}
+
+/** Overview of the console; the layout already restricts it to users holding at least one administration right. */
+export default function AdminIndex() {
+  return (
+    <Suspense>
+      <AdminOverview />
+    </Suspense>
+  );
 }

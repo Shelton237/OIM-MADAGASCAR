@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { forms, type Db, type FormRow } from "@mdp/db";
 import type { CatchUpJob } from "@mdp/shared";
-import { getConnectorRow, getKoboClient } from "./connector";
+import { getConnectorRow, getKoboClient, loadKoboCredentials } from "./connector";
 import { discoverForms, syncFormSchema } from "./forms";
 import { logIngestion, recordFailure, recordSuccess } from "./failures";
 import { ingestSubmission, type IngestDeps } from "./ingest";
@@ -75,9 +75,23 @@ export async function catchUpForm(deps: IngestDeps, kobo: KoboClient, form: Form
   return result;
 }
 
+/** Waiting time after n consecutive failures: 1 min, doubling, capped at 1 h. */
+export function backoffMinutes(failures: number): number {
+  return failures <= 0 ? 0 : Math.min(60, 2 ** Math.min(failures - 1, 6));
+}
+
+/** True when a scheduled run may use the connector: real credentials and a token verified at least once. */
+async function schedulable(db: Db, countryId: string): Promise<boolean> {
+  const row = await getConnectorRow(db, countryId);
+  if (!row || (row.authStatus !== "ok" && row.authStatus !== "error")) return false;
+  return (await loadKoboCredentials(db, countryId)) !== null;
+}
+
 /** Runs the reconciliation for one form or for every mapped form of the country. */
 export async function runCatchUp(deps: IngestDeps, job: CatchUpJob): Promise<CatchUpResult> {
   const { db } = deps;
+  // Scheduled runs (no requester) never touch an unconfigured or refused connector: no network call, no journal, no alert.
+  if (!job.requestedBy && !(await schedulable(db, job.countryId))) return { forms: [], skipped: "not_configured" };
   const kobo = await (deps.kobo ?? (() => getKoboClient(db, job.countryId)))();
   if (!kobo) return { forms: [], skipped: "not_configured" };
   const result: CatchUpResult = { forms: [] };
@@ -105,22 +119,19 @@ export async function runCatchUp(deps: IngestDeps, job: CatchUpJob): Promise<Cat
   return result;
 }
 
-/** Countries whose connector is due for a catch-up (interval elapsed). Called by the periodic tick. */
+/** Countries whose connector is due for a scheduled catch-up: verified token, interval elapsed, failure backoff elapsed. */
 export async function dueCatchUps(db: Db, now: Date = new Date()): Promise<string[]> {
-  const rows = await db.execute<{ country_id: string }>(sql`
-    SELECT country_id FROM kobo_connectors
-    WHERE (base_url IS NOT NULL AND token_encrypted IS NOT NULL)
-      AND (last_catchup_at IS NULL OR last_catchup_at <= ${now}::timestamptz - make_interval(mins => catch_up_interval_min))`);
-  const ids = rows.rows.map((r) => r.country_id);
-  // Environment-only configuration (no connector row yet) is handled for the default country.
-  if (process.env.KOBO_BASE_URL && process.env.KOBO_API_TOKEN) {
-    const c = await db.execute<{ id: string }>(sql`SELECT id FROM countries WHERE code = ${(process.env.DEFAULT_COUNTRY_CODE ?? "MG").toUpperCase()}`);
-    const id = c.rows[0]?.id;
-    if (id && !ids.includes(id)) {
-      const row = await getConnectorRow(db, id);
-      const interval = row?.catchUpIntervalMin ?? 15;
-      if (!row?.lastCatchupAt || row.lastCatchupAt.getTime() <= now.getTime() - interval * 60_000) ids.push(id);
-    }
+  const rows = await db.execute<{ country_id: string; auth_status: string; consecutive_failures: number; last_catchup_at: Date | null; last_checked_at: Date | null; catch_up_interval_min: number }>(
+    sql`SELECT country_id, auth_status, consecutive_failures, last_catchup_at, last_checked_at, catch_up_interval_min FROM kobo_connectors`,
+  );
+  const due: string[] = [];
+  for (const r of rows.rows) {
+    if (r.auth_status !== "ok" && r.auth_status !== "error") continue;
+    if (!(await loadKoboCredentials(db, r.country_id))) continue;
+    if (r.last_catchup_at && new Date(r.last_catchup_at).getTime() > now.getTime() - r.catch_up_interval_min * 60_000) continue;
+    const wait = backoffMinutes(Number(r.consecutive_failures));
+    if (wait > 0 && r.last_checked_at && new Date(r.last_checked_at).getTime() > now.getTime() - wait * 60_000) continue;
+    due.push(r.country_id);
   }
-  return ids;
+  return due;
 }

@@ -54,3 +54,13 @@ Sites : DEMO-MGJ-AEROPORT, DEMO-MGJ-ARANTA, DEMO-MGJ-PORTBE, DEMO-MGJ-QUAIORANGE
 ## Tests
 
 `packages/db/test/demo-dataset.test.ts` (sans base) vérifie les totaux et la validité de la configuration ; `apps/worker/analytics/test/demo.test.ts` (base de test) exécute le script, calcule les agrégats et vérifie, par les services appelés par les routes, les chiffres de la capture, l'idempotence et le retrait.
+
+## Purger les échecs répétés du journal d'ingestion
+
+Quand KoBo n'est pas configuré ou injoignable, d'anciennes versions du rattrapage écrivaient un échec identique chaque minute et le compteur d'échecs consécutifs montait sans fin. Le script idempotent `apps/worker/ingestion/sql/purge-repeated-failures.sql` regroupe ces lignes : pour chaque combinaison (formulaire, source, code d'erreur, message) il garde la ligne la plus récente avec `details.repeatCount` (total des répétitions) et `details.firstAt`, supprime les autres, puis remet à zéro les compteurs d'échecs, l'alerte armée et la dernière erreur du connecteur et des formulaires. Les lignes liées à une soumission (`kobo_uuid`), les succès et les alertes ne sont pas touchés. Le relancer ne change rien.
+
+```
+psql "$DATABASE_URL" -f apps/worker/ingestion/sql/purge-repeated-failures.sql
+```
+
+Sauvegarde préalable recommandée (la suppression est définitive). Ensuite, la console affiche « Non configuré » tant qu'un vrai jeton n'a pas été validé par « Tester la connexion ». Le rattrapage planifié ignore un connecteur sans jeton réel (vide, `not-configured`), jamais testé avec succès ou refusé (401) ; après un échec réseau il attend 1 min, puis double l'attente jusqu'à 1 h, et une seule alerte part au seuil. Le bouton « Relancer le rattrapage » reste manuel.

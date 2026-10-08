@@ -6,6 +6,7 @@ import { mockContext, PROJECT } from "@/test-utils/fixtures";
 import { ADMIN, ANALYST, renderWithProviders } from "@/test-utils/render";
 import { server } from "@/test-utils/server";
 import type { ClientUser } from "@/features/shell/types";
+import { AdminOverview } from "./AdminOverview";
 import { ExportPage } from "./export/ExportPage";
 import { GeoPage } from "./geo/GeoPage";
 import { FormsPage } from "./kobo/FormsPage";
@@ -275,5 +276,30 @@ describe("Settings", () => {
     await userEvent.clear(length);
     await userEvent.type(length, "3");
     expect(await screen.findByText("Valeur entre 8 et 128.")).toBeInTheDocument();
+  });
+});
+
+describe("Administration overview", () => {
+  it("shows a not configured connector as a neutral state, not as an error, and only the cards the user may see", async () => {
+    server.use(
+      http.get("*/api/ingestion/connector", () => HttpResponse.json({ status: "not_configured", baseUrl: null, authStatus: "unconfigured", tokenLast4: null, restServiceActive: false, lastSubmissionAt: null, lastSuccessAt: null, lastError: null, catchUpIntervalMin: 15, failureCount: 0, alertAfterFailures: 3, alertRecipients: [] })),
+      http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/integrations/export-targets", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/ingestion/quarantine", () => HttpResponse.json({ items: [{ id: "q1", label: "Majunga", occurrences: 96, status: "open", suggestions: [] }], total: 1 })),
+      http.get("*/api/analytics/thresholds", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/core/users", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/core/projects", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/core/audit", () => HttpResponse.json({ items: [] })),
+    );
+    renderWithProviders(<AdminOverview />, { user: ADMIN, withContext: true });
+    expect(await screen.findByText("Non configuré")).toBeInTheDocument();
+    expect(await screen.findByText("1 à résoudre")).toBeInTheDocument();
+    expect(screen.getByText("Journal d'audit")).toBeInTheDocument();
+  });
+
+  it("treats the former error answer of an unconfigured connector as not configured", async () => {
+    server.use(http.get("*/api/ingestion/connector", () => HttpResponse.json({ error: { code: "not_configured", message: "x" } }, { status: 404 })));
+    renderWithProviders(<KoboPage />, { user: ADMIN });
+    expect(await screen.findByText("Non configuré")).toBeInTheDocument();
   });
 });

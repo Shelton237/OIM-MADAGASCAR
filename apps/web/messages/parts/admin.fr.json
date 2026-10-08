@@ -1,9 +1,21 @@
 {
-  "common": { "previous": "Précédent", "next": "Suivant" },
-  "state": { "banner": { "defaultText": "Les chiffres proviennent directement de la collecte terrain et restent soumis à révision." } },
+  "common": {
+    "previous": "Précédent",
+    "next": "Suivant"
+  },
+  "state": {
+    "banner": {
+      "defaultText": "Les chiffres proviennent directement de la collecte terrain et restent soumis à révision."
+    }
+  },
   "adm": {
-    "nav": { "forms": "Formulaires KoBo" },
-    "errors": { "savedLogged": "Modification enregistrée et journalisée" },
+    "nav": {
+      "forms": "Formulaires KoBo",
+      "overview": "Vue d'ensemble"
+    },
+    "errors": {
+      "savedLogged": "Modification enregistrée et journalisée"
+    },
     "kobo": {
       "title": "Connecteur KoboToolbox",
       "edit": "Modifier la configuration",
@@ -12,7 +24,12 @@
       "testOk": "Connexion réussie",
       "testFailed": "Échec de la connexion : {reason}",
       "statusLabel": "État",
-      "status": { "connected": "Connecté", "error": "Erreur", "disconnected": "Déconnecté ou jeton expiré", "unconfigured": "Non configuré" },
+      "status": {
+        "connected": "Connecté",
+        "error": "Erreur",
+        "disconnected": "Déconnecté ou jeton expiré",
+        "unconfigured": "Non configuré"
+      },
       "lastSuccess": "(dernier appel réussi : {when})",
       "unconfigured": "Saisissez l'URL du serveur KoBo et un jeton de service, puis testez la connexion.",
       "server": "Serveur",
@@ -41,21 +58,43 @@
       "catchUpQueued": "Rattrapage lancé",
       "pagination": "Pagination du journal d'ingestion",
       "retries": "({count, plural, one {# tentative} other {# tentatives}})",
-      "col": { "when": "Date", "form": "Formulaire", "source": "Origine", "result": "Résultat", "error": "Erreur" },
-      "result": { "success": "Réussi", "duplicate": "Doublon", "failure": "Échec", "quarantined": "En quarantaine", "ignored": "Ignoré", "alert": "Alerte" }
+      "col": {
+        "when": "Date",
+        "form": "Formulaire",
+        "source": "Origine",
+        "result": "Résultat",
+        "error": "Erreur"
+      },
+      "result": {
+        "success": "Réussi",
+        "duplicate": "Doublon",
+        "failure": "Échec",
+        "quarantined": "En quarantaine",
+        "ignored": "Ignoré",
+        "alert": "Alerte"
+      }
     },
     "forms": {
       "title": "Formulaires KoBo et projets",
       "refresh": "Actualiser depuis KoBo",
       "refreshed": "{count, plural, one {# formulaire découvert} other {# formulaires découverts}}",
       "empty": "Aucun formulaire découvert. Configurez le connecteur puis actualisez.",
-      "col": { "form": "Formulaire", "versions": "Versions", "submissions": "Soumissions", "project": "Projet", "attachments": "Pièces jointes" },
+      "col": {
+        "form": "Formulaire",
+        "versions": "Versions",
+        "submissions": "Soumissions",
+        "project": "Projet",
+        "attachments": "Pièces jointes"
+      },
       "archived": "{versions} archivées, données conservées",
       "projectFor": "Projet du formulaire {form}",
       "attachmentsFor": "Pièces jointes du formulaire {form}",
       "unmapped": "Non associé",
       "toMap": "À associer",
-      "attachments": { "reference": "Référencer seulement", "copy": "Copier dans la plateforme" }
+      "attachments": {
+        "reference": "Référencer seulement",
+        "copy": "Copier dans la plateforme"
+      }
     },
     "geo": {
       "title": "Référentiel géographique",
@@ -66,7 +105,17 @@
       "help": "KoBo renvoie des libellés saisis à la main. Chaque libellé doit pointer vers une unité du référentiel : aucun enregistrement n'est écarté ni deviné.",
       "alias": "Enregistrer comme variante de nom",
       "toResolve": "{count, plural, one {# à résoudre} other {# à résoudre}}",
-      "col": { "label": "Libellé KoBo", "occurrences": "Occurrences", "unit": "Unité", "state": "État", "name": "Nom", "level": "Niveau", "nationalCode": "Code national", "iomCode": "Code OIM", "dhis2": "DHIS2" },
+      "col": {
+        "label": "Libellé KoBo",
+        "occurrences": "Occurrences",
+        "unit": "Unité",
+        "state": "État",
+        "name": "Nom",
+        "level": "Niveau",
+        "nationalCode": "Code national",
+        "iomCode": "Code OIM",
+        "dhis2": "DHIS2"
+      },
       "unitFor": "Unité pour le libellé {label}",
       "search": "Rechercher une unité",
       "saveMapping": "Enregistrer la correspondance",
@@ -76,7 +125,11 @@
       "filterUnits": "Rechercher dans le référentiel",
       "boundaries": "Limites : {source}, {vintage}",
       "noUnits": "Aucune unité.",
-      "level": { "region": "Région", "district": "District", "commune": "Commune" },
+      "level": {
+        "region": "Région",
+        "district": "District",
+        "commune": "Commune"
+      },
       "pagination": "Pagination du référentiel",
       "previous": "Précédent",
       "next": "Suivant"
@@ -91,12 +144,31 @@
       "tabs": "Seuils et alertes",
       "rules": "Seuils",
       "history": "Historique des alertes",
-      "col": { "indicator": "Indicateur", "rule": "Règle", "scope": "Portée", "recipients": "Destinataires", "state": "État", "actions": "Actions" },
-      "type": { "absolute": "Absolu : dépasse {value} sur {days} j", "relative": "Relatif : hausse de plus de {percent} % sur {days} jours" },
-      "levelOption": { "country": "Pays", "region": "Régions", "district": "Districts", "commune": "Communes", "site": "Sites de suivi" },
+      "col": {
+        "indicator": "Indicateur",
+        "rule": "Règle",
+        "scope": "Portée",
+        "recipients": "Destinataires",
+        "state": "État",
+        "actions": "Actions"
+      },
+      "type": {
+        "absolute": "Absolu : dépasse {value} sur {days} j",
+        "relative": "Relatif : hausse de plus de {percent} % sur {days} jours"
+      },
+      "levelOption": {
+        "country": "Pays",
+        "region": "Régions",
+        "district": "Districts",
+        "commune": "Communes",
+        "site": "Sites de suivi"
+      },
       "on": "Actif",
       "off": "Inactif",
-      "severityOption": { "warning": "Avertissement", "critical": "Critique" },
+      "severityOption": {
+        "warning": "Avertissement",
+        "critical": "Critique"
+      },
       "editLabel": "Modifier le seuil {name}",
       "toggleLabel": "Activer ou désactiver le seuil {name}",
       "deleteLabel": "Supprimer le seuil {name}",
@@ -106,9 +178,18 @@
       "delete": "Supprimer",
       "deleteTitle": "Supprimer ce seuil ?",
       "deleteBody": "Le seuil « {name} » ne sera plus évalué. La suppression est journalisée.",
-      "alertCol": { "alert": "Alerte", "raised": "Déclenchée", "status": "État", "ack": "Prise en compte" },
+      "alertCol": {
+        "alert": "Alerte",
+        "raised": "Déclenchée",
+        "status": "État",
+        "ack": "Prise en compte"
+      },
       "change": "Variation : {percent} %",
-      "status": { "open": "Ouverte", "acknowledged": "Prise en compte", "resolved": "Résolue" },
+      "status": {
+        "open": "Ouverte",
+        "acknowledged": "Prise en compte",
+        "resolved": "Résolue"
+      },
       "ack": "Prendre en compte",
       "ackLabel": "Prendre en compte l'alerte : {title}",
       "acknowledged": "Alerte prise en compte",
@@ -119,7 +200,10 @@
       "name": "Nom du seuil",
       "chooseIndicator": "Choisir un indicateur",
       "typeLabel": "Type",
-      "typeOption": { "relative": "Relatif : hausse en pourcentage", "absolute": "Absolu : dépasse une valeur" },
+      "typeOption": {
+        "relative": "Relatif : hausse en pourcentage",
+        "absolute": "Absolu : dépasse une valeur"
+      },
       "valueLabel": "Valeur dépassée",
       "percentLabel": "Hausse (%)",
       "daysLabel": "Fenêtre (jours)",
@@ -129,7 +213,13 @@
       "minIntervalHelp": "Évite la répétition des courriels pour une même condition.",
       "channelHelp": "Adresses électroniques séparées par des virgules. Canal : courriel (WhatsApp en phase 2).",
       "enabled": "Seuil actif",
-      "errors": { "name": "Saisissez un nom.", "indicator": "Choisissez un indicateur.", "number": "Saisissez un nombre valide.", "percent": "Saisissez un pourcentage supérieur à 0.", "days": "Saisissez un nombre de jours entre 1 et 90." }
+      "errors": {
+        "name": "Saisissez un nom.",
+        "indicator": "Choisissez un indicateur.",
+        "number": "Saisissez un nombre valide.",
+        "percent": "Saisissez un pourcentage supérieur à 0.",
+        "days": "Saisissez un nombre de jours entre 1 et 90."
+      }
     },
     "export": {
       "title": "Export sortant",
@@ -146,10 +236,28 @@
       "addMapping": "Ajouter une correspondance",
       "noJobs": "Aucun envoi.",
       "jobs": "Envois",
-      "col": { "when": "Date", "period": "Période", "mode": "Mode", "result": "Résultat", "actions": "Actions" },
+      "col": {
+        "when": "Date",
+        "period": "Période",
+        "mode": "Mode",
+        "result": "Résultat",
+        "actions": "Actions"
+      },
       "importSummary": "Résumé d'import",
-      "mode": { "dry_run": "Essai à blanc", "live": "Envoi réel" },
-      "jobStatus": { "queued": "En attente", "running": "En cours", "succeeded": "Réussi", "partial": "Partiel", "failed": "Échec", "dry_run": "Essai à blanc", "retry_wait": "Nouvelle tentative prévue", "refused": "Refusé" },
+      "mode": {
+        "dry_run": "Essai à blanc",
+        "live": "Envoi réel"
+      },
+      "jobStatus": {
+        "queued": "En attente",
+        "running": "En cours",
+        "succeeded": "Réussi",
+        "partial": "Partiel",
+        "failed": "Échec",
+        "dry_run": "Essai à blanc",
+        "retry_wait": "Nouvelle tentative prévue",
+        "refused": "Refusé"
+      },
       "rows": "{count, plural, one {# ligne} other {# lignes}}",
       "retry": "Réessayer",
       "retryLabel": "Réessayer l'envoi de la période {period}",
@@ -158,13 +266,20 @@
       "disabled": "Désactivée",
       "pending": "Instance de test en attente",
       "kind": "Type",
-      "kindName": { "dhis2": "DHIS2", "flatfile": "Fichier plat (CSV, Excel)" },
+      "kindName": {
+        "dhis2": "DHIS2",
+        "flatfile": "Fichier plat (CSV, Excel)"
+      },
       "states": "États exportables",
       "secret": "Identifiants",
       "secretSaved": "Enregistrés · se terminent par {last4}",
       "secretNone": "Aucun identifiant enregistré",
       "trigger": "Déclencheur",
-      "triggerOption": { "manual": "Manuel", "scheduled": "Planifié", "on_publish": "À la publication d'un lot validé" },
+      "triggerOption": {
+        "manual": "Manuel",
+        "scheduled": "Planifié",
+        "on_publish": "À la publication d'un lot validé"
+      },
       "liveEnabled": "Autoriser les envois réels",
       "pendingNote": "Les envois réels restent désactivés tant que l'instance de test n'est pas validée ; l'essai à blanc reste possible.",
       "run": "Lancer un envoi",
@@ -203,6 +318,69 @@
       "disclaimerFr": "Texte en français",
       "disclaimerEn": "Texte en anglais",
       "preview": "Aperçu (français)"
+    },
+    "subtitle": "Connecteurs, référentiels, seuils, utilisateurs et journal.",
+    "overview": {
+      "open": "Ouvrir",
+      "loadFailed": "Impossible de charger cette carte.",
+      "retry": "Réessayer",
+      "auth": "Authentification",
+      "forms": "Formulaires",
+      "read": "Lecture",
+      "export": {
+        "title": "Export sortant",
+        "none": "Aucune cible d'export configurée.",
+        "disabled": "Désactivé",
+        "live": "Actif",
+        "testPending": "Instance de test en attente",
+        "trigger": "Déclencheur",
+        "triggers": {
+          "manual": "À la demande",
+          "scheduled": "Planifié",
+          "on_publish": "À la publication d'un lot validé"
+        },
+        "mapped": "Éléments mappés",
+        "mappedCount": "{count, plural, one {# élément mappé} other {# éléments mappés}}",
+        "content": "Contenu",
+        "contentValue": "Agrégats par unité d'organisation et par période, aucune donnée individuelle"
+      },
+      "geo": {
+        "title": "Correspondance géographique",
+        "toResolve": "{count} à résoudre",
+        "allResolved": "Tout est résolu",
+        "intro": "KoBo renvoie des libellés saisis à la main. Chaque libellé doit pointer vers une unité d'organisation avant tout envoi.",
+        "label": "Libellé KoBo",
+        "occ": "Occ.",
+        "unit": "Unité DHIS2",
+        "state": "État",
+        "resolved": "Résolu",
+        "pending": "À résoudre",
+        "none": "Aucun libellé en attente."
+      },
+      "thr": {
+        "title": "Seuils d'alerte",
+        "indicator": "Indicateur",
+        "rule": "Règle",
+        "recipients": "Destinataires",
+        "channel": "Canal",
+        "email": "Courriel",
+        "none": "Aucun seuil défini pour ce projet.",
+        "needProject": "Choisissez un projet dans la barre de contexte.",
+        "foot": "Chaque modification est journalisée."
+      },
+      "users": {
+        "title": "Utilisateurs et rôles",
+        "user": "Utilisateur",
+        "role": "Rôle",
+        "projects": "Projets",
+        "lastLogin": "Dernière connexion",
+        "all": "Tous"
+      },
+      "audit": {
+        "title": "Journal d'audit",
+        "note": "Lecture seule",
+        "none": "Aucun événement."
+      }
     }
   }
 }

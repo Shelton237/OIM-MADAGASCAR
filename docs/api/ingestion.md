@@ -107,3 +107,7 @@ Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, lo
 ## Submission normalisation (SRS 5.1)
 
 Each stored submission carries: `eventAt`/`eventDate` (local date in the form time zone), `locationStatus` (`resolved|quarantined|missing`), `unitId`/`unitLevel`/`siteId`/`locationLabel`, `subjectKind`/`subjectCount`/`subject` (aggregates only), `qualityFlags[]`, `normalisationStatus` (`ok|error`). Consumers (analytics) read the `submissions` table; only resolved rows with `normalisationStatus = 'ok'` carry a unit.
+
+## Etat du connecteur (ajout)
+
+`GET /connector` renvoie en plus `status: "not_configured"|"ok"|"error"|"unauthorized"` et `statusMessage`. `not_configured` couvre : pas d'URL ou de jeton, jeton vide ou factice (`not-configured`), ou jeton jamais validé par `POST /connector/test`. Dans cet état `failureCount` vaut 0 et `lastError` est null, et le rattrapage planifié ne fait aucun appel, aucune ligne de journal, aucune alerte. `POST /runs/catch-up` reste manuel. Les échecs identiques consécutifs sont regroupés dans une seule ligne du journal (`details.repeatCount`, `details.firstAt`).

@@ -1,9 +1,21 @@
 {
-  "common": { "previous": "Previous", "next": "Next" },
-  "state": { "banner": { "defaultText": "Figures come directly from field collection and are subject to revision." } },
+  "common": {
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "state": {
+    "banner": {
+      "defaultText": "Figures come directly from field collection and are subject to revision."
+    }
+  },
   "adm": {
-    "nav": { "forms": "KoBo forms" },
-    "errors": { "savedLogged": "Change saved and logged" },
+    "nav": {
+      "forms": "KoBo forms",
+      "overview": "Overview"
+    },
+    "errors": {
+      "savedLogged": "Change saved and logged"
+    },
     "kobo": {
       "title": "KoboToolbox connector",
       "edit": "Edit configuration",
@@ -12,7 +24,12 @@
       "testOk": "Connection successful",
       "testFailed": "Connection failed: {reason}",
       "statusLabel": "Status",
-      "status": { "connected": "Connected", "error": "Error", "disconnected": "Disconnected or token expired", "unconfigured": "Not configured" },
+      "status": {
+        "connected": "Connected",
+        "error": "Error",
+        "disconnected": "Disconnected or token expired",
+        "unconfigured": "Not configured"
+      },
       "lastSuccess": "(last successful call: {when})",
       "unconfigured": "Enter the KoBo server URL and a service token, then test the connection.",
       "server": "Server",
@@ -41,21 +58,43 @@
       "catchUpQueued": "Catch-up started",
       "pagination": "Ingestion log pagination",
       "retries": "({count, plural, one {# attempt} other {# attempts}})",
-      "col": { "when": "Date", "form": "Form", "source": "Source", "result": "Result", "error": "Error" },
-      "result": { "success": "Succeeded", "duplicate": "Duplicate", "failure": "Failed", "quarantined": "Quarantined", "ignored": "Ignored", "alert": "Alert" }
+      "col": {
+        "when": "Date",
+        "form": "Form",
+        "source": "Source",
+        "result": "Result",
+        "error": "Error"
+      },
+      "result": {
+        "success": "Succeeded",
+        "duplicate": "Duplicate",
+        "failure": "Failed",
+        "quarantined": "Quarantined",
+        "ignored": "Ignored",
+        "alert": "Alert"
+      }
     },
     "forms": {
       "title": "KoBo forms and projects",
       "refresh": "Refresh from KoBo",
       "refreshed": "{count, plural, one {# form discovered} other {# forms discovered}}",
       "empty": "No form discovered. Configure the connector, then refresh.",
-      "col": { "form": "Form", "versions": "Versions", "submissions": "Submissions", "project": "Project", "attachments": "Attachments" },
+      "col": {
+        "form": "Form",
+        "versions": "Versions",
+        "submissions": "Submissions",
+        "project": "Project",
+        "attachments": "Attachments"
+      },
       "archived": "{versions} archived, data kept",
       "projectFor": "Project of form {form}",
       "attachmentsFor": "Attachments of form {form}",
       "unmapped": "Not mapped",
       "toMap": "To map",
-      "attachments": { "reference": "Reference only", "copy": "Copy into the platform" }
+      "attachments": {
+        "reference": "Reference only",
+        "copy": "Copy into the platform"
+      }
     },
     "geo": {
       "title": "Geographic reference",
@@ -66,7 +105,17 @@
       "help": "KoBo returns hand-typed labels. Each label must point to a unit of the reference: no record is dropped or guessed.",
       "alias": "Save as name variant",
       "toResolve": "{count} to resolve",
-      "col": { "label": "KoBo label", "occurrences": "Occurrences", "unit": "Unit", "state": "State", "name": "Name", "level": "Level", "nationalCode": "National code", "iomCode": "IOM code", "dhis2": "DHIS2" },
+      "col": {
+        "label": "KoBo label",
+        "occurrences": "Occurrences",
+        "unit": "Unit",
+        "state": "State",
+        "name": "Name",
+        "level": "Level",
+        "nationalCode": "National code",
+        "iomCode": "IOM code",
+        "dhis2": "DHIS2"
+      },
       "unitFor": "Unit for label {label}",
       "search": "Search for a unit",
       "saveMapping": "Save mapping",
@@ -76,7 +125,11 @@
       "filterUnits": "Search the reference",
       "boundaries": "Boundaries: {source}, {vintage}",
       "noUnits": "No unit.",
-      "level": { "region": "Region", "district": "District", "commune": "Commune" },
+      "level": {
+        "region": "Region",
+        "district": "District",
+        "commune": "Commune"
+      },
       "pagination": "Reference pagination",
       "previous": "Previous",
       "next": "Next"
@@ -91,12 +144,31 @@
       "tabs": "Thresholds and alerts",
       "rules": "Thresholds",
       "history": "Alert history",
-      "col": { "indicator": "Indicator", "rule": "Rule", "scope": "Scope", "recipients": "Recipients", "state": "State", "actions": "Actions" },
-      "type": { "absolute": "Absolute: exceeds {value} over {days} d", "relative": "Relative: rise of more than {percent}% over {days} days" },
-      "levelOption": { "country": "Country", "region": "Regions", "district": "Districts", "commune": "Communes", "site": "Monitoring sites" },
+      "col": {
+        "indicator": "Indicator",
+        "rule": "Rule",
+        "scope": "Scope",
+        "recipients": "Recipients",
+        "state": "State",
+        "actions": "Actions"
+      },
+      "type": {
+        "absolute": "Absolute: exceeds {value} over {days} d",
+        "relative": "Relative: rise of more than {percent}% over {days} days"
+      },
+      "levelOption": {
+        "country": "Country",
+        "region": "Regions",
+        "district": "Districts",
+        "commune": "Communes",
+        "site": "Monitoring sites"
+      },
       "on": "Active",
       "off": "Inactive",
-      "severityOption": { "warning": "Warning", "critical": "Critical" },
+      "severityOption": {
+        "warning": "Warning",
+        "critical": "Critical"
+      },
       "editLabel": "Edit threshold {name}",
       "toggleLabel": "Enable or disable threshold {name}",
       "deleteLabel": "Delete threshold {name}",
@@ -106,9 +178,18 @@
       "delete": "Delete",
       "deleteTitle": "Delete this threshold?",
       "deleteBody": "Threshold \"{name}\" will no longer be evaluated. The deletion is logged.",
-      "alertCol": { "alert": "Alert", "raised": "Raised", "status": "Status", "ack": "Acknowledged" },
+      "alertCol": {
+        "alert": "Alert",
+        "raised": "Raised",
+        "status": "Status",
+        "ack": "Acknowledged"
+      },
       "change": "Change: {percent}%",
-      "status": { "open": "Open", "acknowledged": "Acknowledged", "resolved": "Resolved" },
+      "status": {
+        "open": "Open",
+        "acknowledged": "Acknowledged",
+        "resolved": "Resolved"
+      },
       "ack": "Acknowledge",
       "ackLabel": "Acknowledge alert: {title}",
       "acknowledged": "Alert acknowledged",
@@ -119,7 +200,10 @@
       "name": "Threshold name",
       "chooseIndicator": "Choose an indicator",
       "typeLabel": "Type",
-      "typeOption": { "relative": "Relative: percentage rise", "absolute": "Absolute: exceeds a value" },
+      "typeOption": {
+        "relative": "Relative: percentage rise",
+        "absolute": "Absolute: exceeds a value"
+      },
       "valueLabel": "Value exceeded",
       "percentLabel": "Rise (%)",
       "daysLabel": "Window (days)",
@@ -129,7 +213,13 @@
       "minIntervalHelp": "Avoids repeated e-mails for the same condition.",
       "channelHelp": "E-mail addresses separated by commas. Channel: e-mail (WhatsApp in phase 2).",
       "enabled": "Threshold active",
-      "errors": { "name": "Enter a name.", "indicator": "Choose an indicator.", "number": "Enter a valid number.", "percent": "Enter a percentage above 0.", "days": "Enter a number of days between 1 and 90." }
+      "errors": {
+        "name": "Enter a name.",
+        "indicator": "Choose an indicator.",
+        "number": "Enter a valid number.",
+        "percent": "Enter a percentage above 0.",
+        "days": "Enter a number of days between 1 and 90."
+      }
     },
     "export": {
       "title": "Outbound export",
@@ -146,10 +236,28 @@
       "addMapping": "Add a mapping",
       "noJobs": "No transfer.",
       "jobs": "Transfers",
-      "col": { "when": "Date", "period": "Period", "mode": "Mode", "result": "Result", "actions": "Actions" },
+      "col": {
+        "when": "Date",
+        "period": "Period",
+        "mode": "Mode",
+        "result": "Result",
+        "actions": "Actions"
+      },
       "importSummary": "Import summary",
-      "mode": { "dry_run": "Dry run", "live": "Live transfer" },
-      "jobStatus": { "queued": "Queued", "running": "Running", "succeeded": "Succeeded", "partial": "Partial", "failed": "Failed", "dry_run": "Dry run", "retry_wait": "Retry scheduled", "refused": "Refused" },
+      "mode": {
+        "dry_run": "Dry run",
+        "live": "Live transfer"
+      },
+      "jobStatus": {
+        "queued": "Queued",
+        "running": "Running",
+        "succeeded": "Succeeded",
+        "partial": "Partial",
+        "failed": "Failed",
+        "dry_run": "Dry run",
+        "retry_wait": "Retry scheduled",
+        "refused": "Refused"
+      },
       "rows": "{count, plural, one {# row} other {# rows}}",
       "retry": "Retry",
       "retryLabel": "Retry the transfer of period {period}",
@@ -158,13 +266,20 @@
       "disabled": "Disabled",
       "pending": "Test instance pending",
       "kind": "Type",
-      "kindName": { "dhis2": "DHIS2", "flatfile": "Flat file (CSV, Excel)" },
+      "kindName": {
+        "dhis2": "DHIS2",
+        "flatfile": "Flat file (CSV, Excel)"
+      },
       "states": "Exportable states",
       "secret": "Credentials",
       "secretSaved": "Saved · end with {last4}",
       "secretNone": "No credentials saved",
       "trigger": "Trigger",
-      "triggerOption": { "manual": "Manual", "scheduled": "Scheduled", "on_publish": "When a validated batch is published" },
+      "triggerOption": {
+        "manual": "Manual",
+        "scheduled": "Scheduled",
+        "on_publish": "When a validated batch is published"
+      },
       "liveEnabled": "Allow live transfers",
       "pendingNote": "Live transfers stay disabled until the test instance is validated; the dry run remains available.",
       "run": "Start a transfer",
@@ -203,6 +318,69 @@
       "disclaimerFr": "French text",
       "disclaimerEn": "English text",
       "preview": "Preview (French)"
+    },
+    "subtitle": "Connectors, reference data, thresholds, users and log.",
+    "overview": {
+      "open": "Open",
+      "loadFailed": "This card could not be loaded.",
+      "retry": "Retry",
+      "auth": "Authentication",
+      "forms": "Forms",
+      "read": "Read",
+      "export": {
+        "title": "Outbound export",
+        "none": "No export target configured.",
+        "disabled": "Disabled",
+        "live": "Active",
+        "testPending": "Test instance pending",
+        "trigger": "Trigger",
+        "triggers": {
+          "manual": "On demand",
+          "scheduled": "Scheduled",
+          "on_publish": "When a validated batch is published"
+        },
+        "mapped": "Mapped elements",
+        "mappedCount": "{count, plural, one {# mapped element} other {# mapped elements}}",
+        "content": "Content",
+        "contentValue": "Aggregates by organisation unit and period, no individual data"
+      },
+      "geo": {
+        "title": "Geographic matching",
+        "toResolve": "{count} to resolve",
+        "allResolved": "All resolved",
+        "intro": "KoBo returns labels typed by hand. Each label must point to an organisation unit before anything is sent.",
+        "label": "KoBo label",
+        "occ": "Occ.",
+        "unit": "DHIS2 unit",
+        "state": "Status",
+        "resolved": "Resolved",
+        "pending": "To resolve",
+        "none": "No label waiting."
+      },
+      "thr": {
+        "title": "Alert thresholds",
+        "indicator": "Indicator",
+        "rule": "Rule",
+        "recipients": "Recipients",
+        "channel": "Channel",
+        "email": "Email",
+        "none": "No threshold defined for this project.",
+        "needProject": "Choose a project in the context bar.",
+        "foot": "Every change is logged."
+      },
+      "users": {
+        "title": "Users and roles",
+        "user": "User",
+        "role": "Role",
+        "projects": "Projects",
+        "lastLogin": "Last sign-in",
+        "all": "All"
+      },
+      "audit": {
+        "title": "Audit log",
+        "note": "Read only",
+        "none": "No event."
+      }
     }
   }
 }
