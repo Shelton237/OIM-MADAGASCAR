@@ -1,5 +1,5 @@
 import { auditQuerySchema } from "@mdp/shared";
-import { auditToCsv, listAudit, recordAudit, requireProject } from "@mdp/db";
+import { auditToCsv, countAudit, listAudit, recordAudit, requireProject } from "@mdp/db";
 import { clientIp, json, parseQuery, requirePermission, requireSession, route } from "@mdp/db/http";
 
 export const dynamic = "force-dynamic";
@@ -34,5 +34,5 @@ export const GET = route(async ({ req, db, requestId }) => {
       },
     });
   }
-  return json({ items: rows });
+  return json({ items: rows, total: await countAudit(db, filter) });
 });

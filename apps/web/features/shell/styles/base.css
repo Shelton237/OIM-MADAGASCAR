@@ -568,6 +568,17 @@ label.shell-sel:focus-within {
   border-left-color: var(--ok);
   color: var(--ok-ink);
 }
+.ui-glyph-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.ui-glyph {
+  display: block;
+}
+.ui-banner > .ui-glyph-wrap {
+  margin-top: 3px;
+}
 .ui-tag {
   display: inline-flex;
   align-items: center;

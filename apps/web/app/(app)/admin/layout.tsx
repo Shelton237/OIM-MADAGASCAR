@@ -18,9 +18,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         <p className="adm-title">{t("title")}</p>
         <p className="adm-sub">{t("subtitle")}</p>
       </div>
-      <p className="adm-mode" role="note">
-        {t.rich("banner", { strong: (chunks) => <strong>{chunks}</strong> })}
-      </p>
       <div className="adm-layout">
         <AdminNav />
         <div>{children}</div>

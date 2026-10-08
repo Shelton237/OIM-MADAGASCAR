@@ -8,6 +8,7 @@ import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { useToast } from "@/features/shell/ui/Toast";
 import { BarList, LineChart } from "./LineChart";
 import { fetchPreview, reviewAiDraft, saveManualSection, type DraftReview, type PreviewBlock } from "./api";
+import { InfoGlyph } from "@/features/shell/ui/Glyph";
 
 function Block({ block }: { block: PreviewBlock }) {
   if (block.type === "text") {
@@ -123,7 +124,7 @@ export function ReportPreview({
             <div className="rep-ai-draft">
               <p>
                 <span className="ui-tag" data-tone="info">
-                  <span aria-hidden="true">&#9670;</span>
+                  <InfoGlyph size={12} />
                   {preview.data.aiDraft.status === "pending" ? t("ai.draftTag") : t("ai.draftTagReviewed")}
                 </span>{" "}
                 <span className="tiny">

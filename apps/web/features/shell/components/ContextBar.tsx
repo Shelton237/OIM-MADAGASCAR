@@ -6,6 +6,7 @@ import { useSession } from "../auth/SessionProvider";
 import { useDataState } from "../context/DataStateContext";
 import { useProjectContext } from "../context/ProjectContext";
 import { ROLE_LABEL_KEY } from "../lib/roles";
+import { WarningGlyph } from "../ui/Glyph";
 
 /**
  * Context fields of the top bar: project, round and (read-only) role. On narrow screens they collapse into a
@@ -75,7 +76,7 @@ export function ContextBar() {
         </label>
         {chip ? (
           <span className="ui-tag shell-context-chip" data-tone="warning" role="status">
-            <span aria-hidden="true">&#9650;</span>
+            <WarningGlyph size={12} />
             {chip}
           </span>
         ) : null}

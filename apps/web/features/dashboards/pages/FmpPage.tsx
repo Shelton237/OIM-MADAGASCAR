@@ -33,6 +33,7 @@ import { BarRows, SeriesTable } from "../ui/primitives";
 import { QueryFrame } from "../ui/QueryFrame";
 import { WidgetFrame } from "../ui/WidgetFrame";
 import { DashboardProvider } from "../lib/context";
+import { WarningGlyph } from "@/features/shell/ui/Glyph";
 
 /** Route entry: project in focus comes from the shell context. */
 export function FmpPage() {
@@ -442,7 +443,11 @@ function SiteAbout({ meta, canAdmin }: { meta: SiteMeta; canAdmin: boolean }) {
         <dd className={silent ? "fmp-ko" : duration ? "fmp-ok" : undefined}>
           {duration ? (
             <>
-              {silent ? <span aria-hidden="true">▲ </span> : null}
+              {silent ? (
+                <>
+                  <WarningGlyph size={12} />{" "}
+                </>
+              ) : null}
               {t("about.lastSubmissionAgo", { duration })}
             </>
           ) : (
@@ -453,7 +458,7 @@ function SiteAbout({ meta, canAdmin }: { meta: SiteMeta; canAdmin: boolean }) {
         <dd className={meta.unresolvedLabelCount > 0 ? "fmp-ko" : "fmp-ok"}>
           {meta.unresolvedLabelCount > 0 ? (
             <>
-              <span aria-hidden="true">▲ </span>
+              <WarningGlyph size={12} />{" "}
               {t("about.geocodingTodo", { count: meta.unresolvedLabelCount })}
               {canAdmin ? (
                 <>

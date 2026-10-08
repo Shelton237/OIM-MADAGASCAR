@@ -114,7 +114,7 @@ export function auditQuery(filters: AuditFilters, limit: number, offset: number)
 }
 
 export function fetchAudit(filters: AuditFilters, limit: number, offset: number, signal?: AbortSignal) {
-  return apiFetch<{ items: AuditEventRecord[] }>("/audit", { query: auditQuery(filters, limit, offset), signal });
+  return apiFetch<{ items: AuditEventRecord[]; total?: number }>("/audit", { query: auditQuery(filters, limit, offset), signal });
 }
 
 /** Plain GET link so the browser downloads the CSV with its session cookie; the export is audited by the server. */

@@ -28,9 +28,11 @@ describe("AuditPage", () => {
     renderWithProviders(<AuditPage />, { user: ADMIN });
     expect(await screen.findByText("admin@example.org")).toBeInTheDocument();
     const row = screen.getAllByRole("row")[1] as HTMLElement;
-    expect(within(row).getByText("user.update")).toBeInTheDocument();
-    expect(within(row).getByText(/"name": "Old"/)).toBeInTheDocument();
-    expect(within(row).getByText(/"name": "New"/)).toBeInTheDocument();
+    const action = within(row).getByText("Modification d'un utilisateur");
+    expect(action).toHaveAttribute("title", "user.update");
+    expect(within(row).getAllByText("name").length).toBeGreaterThan(0);
+    expect(within(row).getByText("Old")).toBeInTheDocument();
+    expect(within(row).getAllByText("New").length).toBeGreaterThan(0);
     expect(screen.getByText("Ce journal ne peut être ni modifié ni supprimé.")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Exporter le journal (CSV)" });
     expect(link.getAttribute("href")).toContain("/api/core/audit?");
@@ -65,5 +67,37 @@ describe("AuditPage", () => {
   it("does not call the API for someone without audit rights", () => {
     renderWithProviders(<AuditPage />, { user: ANALYST });
     expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("falls back to the raw code for an unknown action and hides technical noise on sign-ins", async () => {
+    server.use(
+      http.get("*/api/core/audit", () =>
+        HttpResponse.json({
+          items: [
+            { ...event, id: "e2", action: "weird.new_action" },
+            { ...event, id: "e3", action: "auth.login", previousValue: null, newValue: { mfaPending: false }, entityType: "user", entityId: "12345678-aaaa" },
+          ],
+          total: 2,
+        }),
+      ),
+    );
+    renderWithProviders(<AuditPage />, { user: ADMIN });
+    expect(await screen.findByText("weird.new_action")).toBeInTheDocument();
+    expect(screen.getByText("Connexion réussie")).toBeInTheDocument();
+    expect(screen.queryByText("mfaPending")).not.toBeInTheDocument();
+    expect(screen.getByText("12345678")).toBeInTheDocument();
+    expect(screen.getByText("Événements 1 à 2 sur 2")).toBeInTheDocument();
+  });
+
+  it("opens the full detail of long values and resets the filters", async () => {
+    const long = "x".repeat(80);
+    server.use(http.get("*/api/core/audit", () => HttpResponse.json({ items: [{ ...event, id: "e4", newValue: { name: long } }], total: 1 })));
+    const u = userEvent.setup();
+    renderWithProviders(<AuditPage />, { user: ADMIN });
+    await u.click(await screen.findByRole("button", { name: "Voir le détail" }));
+    expect(await screen.findAllByText(new RegExp(long))).not.toHaveLength(0);
+    await u.selectOptions(screen.getByLabelText("Action"), "membership.grant");
+    await u.click(screen.getByRole("button", { name: "Réinitialiser" }));
+    expect(screen.getByLabelText("Action")).toHaveValue("");
   });
 });

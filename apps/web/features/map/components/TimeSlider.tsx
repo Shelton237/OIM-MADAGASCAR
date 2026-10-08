@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { TimeStep } from "../api/types";
 import { indexAfterKey, periodLabel, periodTick, SPEEDS, type Period, type Speed } from "../lib/timeline";
+import { PauseGlyph, PlayGlyph } from "@/features/shell/ui/Glyph";
 
 export interface TimeSliderProps {
   periods: readonly Period[];
@@ -49,7 +50,7 @@ export function TimeSlider(props: TimeSliderProps) {
           aria-pressed={props.playing}
           aria-describedby={props.reducedMotion ? `${id}-motion` : undefined}
         >
-          <span aria-hidden="true">{props.playing ? "❚❚" : "▶"}</span> {props.playing ? t("pause") : t("play")}
+          {props.playing ? <PauseGlyph size={12} /> : <PlayGlyph size={12} />} {props.playing ? t("pause") : t("play")}
         </button>
         <strong className="map-timeline-current num">{shortLabel}</strong>
         <span className="map-timeline-spacer" />

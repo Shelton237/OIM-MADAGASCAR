@@ -5,6 +5,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { useDataState } from "../context/DataStateContext";
 import { fetchDisclaimer } from "../lib/context-api";
+import { WarningGlyph } from "../ui/Glyph";
 
 export interface DataStateBannerProps {
   /**
@@ -56,7 +57,7 @@ export function DataStateBanner({ share = null }: DataStateBannerProps) {
 
   return (
     <div ref={ref} className="ui-banner ui-provisional" data-tone="warning" role="note" data-testid="data-state-banner">
-      <span aria-hidden="true">▲</span>
+      <WarningGlyph size={16} />
       <div>
         {custom ? (
           <p>

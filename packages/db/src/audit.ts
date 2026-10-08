@@ -74,7 +74,7 @@ export interface AuditFilter {
   offset?: number;
 }
 
-export async function listAudit(db: Executor, f: AuditFilter = {}): Promise<AuditEventRow[]> {
+function auditConditions(f: AuditFilter): SQL[] {
   const conds: SQL[] = [];
   if (f.projectId) conds.push(eq(auditEvents.projectId, f.projectId));
   if (f.actorId) conds.push(eq(auditEvents.actorId, f.actorId));
@@ -90,6 +90,11 @@ export async function listAudit(db: Executor, f: AuditFilter = {}): Promise<Audi
         : sql`false`,
     );
   }
+  return conds;
+}
+
+export async function listAudit(db: Executor, f: AuditFilter = {}): Promise<AuditEventRow[]> {
+  const conds = auditConditions(f);
   return db
     .select()
     .from(auditEvents)
@@ -97,6 +102,16 @@ export async function listAudit(db: Executor, f: AuditFilter = {}): Promise<Audi
     .orderBy(desc(auditEvents.occurredAt), desc(auditEvents.id))
     .limit(Math.min(f.limit ?? 100, 1000))
     .offset(f.offset ?? 0);
+}
+
+/** Number of events matching the filter, ignoring pagination (used by the log screen footer). */
+export async function countAudit(db: Executor, f: AuditFilter = {}): Promise<number> {
+  const conds = auditConditions(f);
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(auditEvents)
+    .where(conds.length ? and(...conds) : undefined);
+  return row?.n ?? 0;
 }
 
 const CSV_COLUMNS = [
