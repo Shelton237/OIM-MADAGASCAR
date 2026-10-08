@@ -13,6 +13,7 @@ import {
   UNITS,
   buildDashboard,
 } from "./fixtures";
+import { DEMO_INDICATORS, demoDashboard, demoQuery } from "./demo";
 import type { DashboardConfig } from "../types";
 
 /**
@@ -129,5 +130,16 @@ export function dashboardsHandlers(initial: DashboardConfig[] = [buildDashboard(
       HttpResponse.json({ form: { name: { fr: "Enquête test", en: "Test survey" } }, respondentCount: 120, asOf: AS_OF, provisionalShare: 0.1 }),
     ),
     http.get("*/api/analytics/survey/:id/questions", () => HttpResponse.json({ items: SURVEY_QUESTIONS })),
+  ];
+}
+
+/** Handlers answering like the demonstration project: default dashboard of 18 widgets, figures of the capture. */
+export function demoHandlers(): RequestHandler[] {
+  return [
+    http.get("*/api/analytics/indicators", () => HttpResponse.json({ items: DEMO_INDICATORS })),
+    http.get("*/api/analytics/query", ({ request }) => HttpResponse.json(demoQuery(new URL(request.url).searchParams))),
+    http.get("*/api/analytics/site-summary", () => HttpResponse.json({ zone: "Mahajanga · Boeny", activeSites: 4 })),
+    http.get("*/api/analytics/alerts", () => HttpResponse.json({ items: [], total: 2, counts: { open: 2, acknowledged: 0, critical: 1 } })),
+    ...dashboardsHandlers([demoDashboard()]),
   ];
 }

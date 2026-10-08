@@ -126,7 +126,7 @@ export function WidgetFrame({
 }
 
 /** Disclosure menu: drill-to-data, CSV and XLSX exports, copy link. Closes on Escape and outside click. */
-function WidgetMenu({ widgetId, title, spec, disabled }: { widgetId: string; title: string; spec: QuerySpec; disabled: boolean }) {
+export function WidgetMenu({ widgetId, title, spec, disabled }: { widgetId: string; title: string; spec: QuerySpec; disabled: boolean }) {
   const t = useTranslations("dsb.frame");
   const tc = useTranslations("common");
   const { projectId } = useDashboardContext();

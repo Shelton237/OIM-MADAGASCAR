@@ -6,6 +6,47 @@
     }
   },
   "dsb": {
+    "ref": {
+      "tabs": {
+        "aria": "Map reading",
+        "origin": "Flow origins",
+        "destination": "Destinations",
+        "points": "Monitoring points only"
+      },
+      "zoneRegion": "{hub}, {region} region",
+      "kpisAria": "Key figures",
+      "sub": {
+        "cumulative": "total to {date}",
+        "women": "{count} women · {share}%",
+        "shareOfMovements": "{share}% of movements",
+        "critical": "{count} critical",
+        "overDays": "over {days} d"
+      },
+      "national": {
+        "title": "Madagascar - national view",
+        "sparkAria": "Daily trend: minimum {min}, maximum {max}, last day {last}"
+      },
+      "quality": {
+        "title": "Data quality",
+        "plan": "AQD SIS Plan 2024-2027"
+      },
+      "flows": {
+        "title": "Flows recorded at the entry points"
+      },
+      "profile": {
+        "title": "Traveller profile",
+        "interviews": "{count} interviews",
+        "direction": "Direction of flows",
+        "demographic": "Demographic profile",
+        "sexKey": "Women · Men",
+        "transport": "Transport methods",
+        "ringAria": "Direction of flows: {text}",
+        "splitAria": "{band}: women {female}%, men {male}%"
+      },
+      "shareAria": "{label}: {count} ({share}%)",
+      "error": "These data could not be loaded.",
+      "retry": "Retry"
+    },
     "frame": {
       "menu": "Actions for widget \"{title}\"",
       "copyLink": "Copy link",
@@ -179,7 +220,9 @@
   "fmp": {
     "title": "Flow monitoring points",
     "subtitle": "{zone} · {count, plural, one {# active point} other {# active points}} · {enumerators, plural, one {# enumerator} other {# enumerators}}, {supervisors, plural, one {# supervisor} other {# supervisors}}",
-    "selector": { "aria": "Monitoring point" },
+    "selector": {
+      "aria": "Monitoring point"
+    },
     "kpi": {
       "title": "Key figures - {site}",
       "dailyAvg": "Individuals observed / day",
@@ -187,7 +230,9 @@
       "exits": "Total exits",
       "entriesShare": "Share of entries"
     },
-    "flow": { "title": "Flow at entry point - {site}" },
+    "flow": {
+      "title": "Flow at entry point - {site}"
+    },
     "about": {
       "title": "About this point",
       "form": "Form",
@@ -200,9 +245,18 @@
       "resolve": "Open the geographic mapping",
       "seeOnMap": "View on map"
     },
-    "origin": { "title": "Flow origin", "col": "Region of origin" },
-    "destination": { "title": "Flow destination", "col": "Destination" },
-    "table": { "count": "Interviews", "share": "Share" },
+    "origin": {
+      "title": "Flow origin",
+      "col": "Region of origin"
+    },
+    "destination": {
+      "title": "Flow destination",
+      "col": "Destination"
+    },
+    "table": {
+      "count": "Interviews",
+      "share": "Share"
+    },
     "base": "Base: {count} interviews",
     "profile": {
       "title": "Direction, profile, transport",
@@ -223,7 +277,10 @@
     "title": "Individual survey",
     "subtitle": "{form} · {count, plural, one {# respondent} other {# respondents}}",
     "form": "Survey",
-    "filter": { "aria": "Monitoring point", "all": "All points" },
+    "filter": {
+      "aria": "Monitoring point",
+      "all": "All points"
+    },
     "card": {
       "base": "Base: {count} respondents",
       "count": "Respondents",

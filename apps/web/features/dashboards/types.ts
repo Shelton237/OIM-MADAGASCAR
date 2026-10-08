@@ -85,6 +85,8 @@ export interface WidgetOptions {
   mapLayer?: string;
   /** Horizontal bars instead of vertical. */
   horizontal?: boolean;
+  /** Key figure: also compare the last N days with the N days before (sent to /query as `compareDays`). */
+  compareDays?: number;
 }
 
 export interface WidgetConfig {
@@ -222,6 +224,8 @@ export interface QuerySpec {
   groupBy?: GroupBy;
   groupField?: string;
   step?: TimeStep;
+  /** Key figures: delta between the last N days and the N days before. */
+  compareDays?: number;
   from?: string;
   to?: string;
   adminUnitIds?: string[];

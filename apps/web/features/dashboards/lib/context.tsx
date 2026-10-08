@@ -5,7 +5,33 @@ import type { ReactElement } from "react";
 import type { FilterSet, WidgetConfig } from "../types";
 
 /** Renders the map widget. The map feature supplies it (<MapPanel/> in features/map); a placeholder is used otherwise. */
-export type MapRenderer = (props: { widget: WidgetConfig; projectId: string; filters: FilterSet }) => ReactElement | null;
+export type MapRenderer = (props: {
+  widget: WidgetConfig;
+  projectId: string;
+  filters: FilterSet;
+  /** Reading of the map chosen with the tabs of the page. */
+  mode: MapMode;
+  /** Name of the hub where the monitoring points are grouped (from the project zone), when known. */
+  hubName?: string;
+  /** Entries and exits of the last day, when both are known. */
+  summary: MapSummary | null;
+  /** Blocks of the dashboard to show in the side column of the map (national panel, data quality). */
+  aside?: ReactNode;
+}) => ReactElement | null;
+
+export type MapMode = "origin" | "destination" | "points";
+export const MAP_MODES: readonly MapMode[] = ["origin", "destination", "points"];
+export interface MapSummary {
+  entries: number;
+  exits: number;
+}
+
+/** What the page tells the map about the dashboard around it. */
+export interface MapContext {
+  mode: MapMode;
+  hubName?: string;
+  summary: MapSummary | null;
+}
 
 interface DashboardContextValue {
   projectId: string;
@@ -14,9 +40,12 @@ interface DashboardContextValue {
   /** Reference time used to resolve relative periods; fixed per render pass for stable query keys. */
   now: Date;
   renderMap?: MapRenderer;
+  map: MapContext;
   /** Called by widgets once their data is known, to feed the provisional banner (R-VW-1). */
   reportState: (widgetId: string, provisionalShare: number | null) => void;
 }
+
+const DEFAULT_MAP: MapContext = { mode: "origin", summary: null };
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
 
@@ -24,19 +53,21 @@ export function DashboardProvider({
   projectId,
   filters,
   renderMap,
+  map,
   reportState,
   children,
 }: {
   projectId: string;
   filters: FilterSet;
   renderMap?: MapRenderer;
+  map?: MapContext;
   reportState?: (widgetId: string, provisionalShare: number | null) => void;
   children: ReactNode;
 }) {
   const [now] = useState(() => new Date());
   const value = useMemo<DashboardContextValue>(
-    () => ({ projectId, filters, now, renderMap, reportState: reportState ?? (() => {}) }),
-    [projectId, filters, now, renderMap, reportState],
+    () => ({ projectId, filters, now, renderMap, map: map ?? DEFAULT_MAP, reportState: reportState ?? (() => {}) }),
+    [projectId, filters, now, renderMap, map, reportState],
   );
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
 }

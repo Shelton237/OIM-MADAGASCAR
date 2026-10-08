@@ -141,3 +141,17 @@ export const fetchSurveyQuestions = (formId: string, p: Period & { siteId?: stri
     query: p,
     signal,
   }).then((r) => r.items);
+
+// -- alerts shown under a key figure -----------------------------------------------------------------------
+
+export interface AlertCounts {
+  open: number;
+  acknowledged: number;
+  critical: number;
+}
+
+/** Counters of GET /alerts (docs/api/analytics.md); the list itself is not needed here. */
+export const fetchAlertCounts = (projectId: string, signal?: AbortSignal) =>
+  fetchJson<{ counts?: Partial<AlertCounts> }>("/api/analytics/alerts", { query: { projectId, status: "active", limit: 1 }, signal }).then(
+    (r) => ({ open: r.counts?.open ?? 0, acknowledged: r.counts?.acknowledged ?? 0, critical: r.counts?.critical ?? 0 }),
+  );

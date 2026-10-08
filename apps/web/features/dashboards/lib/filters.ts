@@ -37,7 +37,7 @@ export function resolvePeriod(period: PeriodFilter | undefined, now: Date = new 
 /** Builds the analytics query of a widget from the dashboard filters and the widget settings. */
 export function buildSpec(
   projectId: string,
-  widget: Pick<WidgetConfig, "indicatorId" | "groupBy" | "groupField" | "step" | "filters">,
+  widget: Pick<WidgetConfig, "indicatorId" | "groupBy" | "groupField" | "step" | "filters"> & { options?: Pick<WidgetConfig["options"], "compareDays"> },
   globalFilters: FilterSet,
   now: Date = new Date(),
 ): QuerySpec {
@@ -49,6 +49,7 @@ export function buildSpec(
     groupBy: widget.groupBy,
     groupField: widget.groupBy === "field" ? widget.groupField : undefined,
     step: widget.groupBy === "time" ? (widget.step ?? "day") : undefined,
+    compareDays: !widget.groupBy || widget.groupBy === "none" ? widget.options?.compareDays : undefined,
     from,
     to,
     adminUnitIds: f.adminUnitIds?.length ? f.adminUnitIds : undefined,
@@ -69,6 +70,7 @@ export function specToParams(spec: QuerySpec): Record<string, string> {
   set("groupBy", spec.groupBy);
   set("groupField", spec.groupField);
   set("step", spec.step);
+  set("compareDays", spec.compareDays ? String(spec.compareDays) : undefined);
   set("from", spec.from);
   set("to", spec.to);
   set("adminUnitIds", spec.adminUnitIds?.join(","));

@@ -2,7 +2,7 @@
 
 import "../styles/dashboards.css";
 import { useEffect, useMemo, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { can } from "@mdp/shared";
 import { useSession } from "@/features/shell/auth/SessionProvider";
@@ -19,7 +19,13 @@ import { useDashboard, useDashboards } from "../api/hooks";
 import { DashboardGrid } from "../builder/DashboardGrid";
 import { WidgetEditor } from "../builder/WidgetEditor";
 import { FilterEditor } from "../filters/FilterEditor";
-import { DashboardProvider, useProvisionalCollector, type MapRenderer } from "../lib/context";
+import { DashboardProvider, MAP_MODES, useProvisionalCollector, type MapMode, type MapRenderer } from "../lib/context";
+import { formatIsoDay } from "../lib/format";
+import { resolvePeriod } from "../lib/filters";
+import { parseZone } from "../lib/zone";
+import { useIndicators, useSiteSummary } from "../api/hooks";
+import { localized } from "../lib/localized";
+import { ReferenceLayout, useArrangement } from "./ReferenceLayout";
 import { move, newWidget, resize } from "../lib/widgets";
 import { useUrlParam } from "../lib/url-state";
 import { WIDGET_TYPES, type DashboardConfig, type DashboardDraft, type FilterSet, type Visibility, type WidgetConfig, type WidgetType } from "../types";
@@ -29,7 +35,7 @@ const EMPTY_FILTERS: FilterSet = { period: { kind: "preset", preset: "last30" } 
 /** Entry used by the route: reads the project in focus from the shell context. */
 export function DashboardsPage({ renderMap }: { renderMap?: MapRenderer }) {
   const t = useTranslations("dash");
-  const { projectId, projectsLoading, projectsError } = useProjectContext();
+  const { projectId, project, projectsLoading, projectsError, rounds, roundId } = useProjectContext();
   if (projectsLoading) return <LoadingState />;
   if (projectsError) return <ErrorState />;
   if (!projectId)
@@ -39,11 +45,22 @@ export function DashboardsPage({ renderMap }: { renderMap?: MapRenderer }) {
         <EmptyState>{t("empty.noProject")}</EmptyState>
       </section>
     );
-  return <ProjectDashboards projectId={projectId} renderMap={renderMap} />;
+  const roundLabel = rounds.find((r) => r.id === roundId)?.label;
+  return <ProjectDashboards projectId={projectId} projectName={project?.name} roundLabel={roundLabel} renderMap={renderMap} />;
 }
 
-export function ProjectDashboards({ projectId, renderMap }: { projectId: string; renderMap?: MapRenderer }) {
+export interface ProjectDashboardsProps {
+  projectId: string;
+  /** Shown in the sub-title of the page. */
+  projectName?: string;
+  roundLabel?: string;
+  renderMap?: MapRenderer;
+}
+
+export function ProjectDashboards({ projectId, projectName, roundLabel, renderMap }: ProjectDashboardsProps) {
   const t = useTranslations("dash");
+  const tr = useTranslations("dsb.ref");
+  const locale = useLocale();
   const tb = useTranslations("dsb.builder");
   const tw = useTranslations("dsb.widget.type");
   const format = useFormatter();
@@ -66,6 +83,11 @@ export function ProjectDashboards({ projectId, renderMap }: { projectId: string;
   const [confirm, setConfirm] = useState<"delete" | "reset" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const provisional = useProvisionalCollector();
+  const modeParam = useUrlParam("mode");
+  const mode: MapMode = MAP_MODES.find((m) => m === modeParam.value) ?? "origin";
+  const siteSummary = useSiteSummary(projectId);
+  const zone = parseZone(localized(siteSummary.data?.zone, locale));
+  const indicators = useIndicators(projectId);
 
   useEffect(() => {
     if (config) setViewFilters(config.filters);
@@ -116,6 +138,10 @@ export function ProjectDashboards({ projectId, renderMap }: { projectId: string;
   const widgets = active?.widgets ?? [];
 
   const providerFilters = useMemo(() => filters, [filters]);
+  const mapContext = useMemo(() => ({ mode, hubName: zone?.hub, summary: null }), [mode, zone?.hub]);
+  // The reference layout is the reading view of the default dashboard; editing always uses the flat grid with its controls.
+  const arrangement = useArrangement(widgets, config?.isDefault && !draft ? indicators.data : undefined);
+  const hasMap = widgets.some((w) => w.type === "map");
 
   function startEdit() {
     if (!config) return;
@@ -134,6 +160,40 @@ export function ProjectDashboards({ projectId, renderMap }: { projectId: string;
   if (list.isPending) return <LoadingState />;
   if (list.isError) return <ErrorState message={tb("loadError")} onRetry={() => void list.refetch()} />;
 
+  const periodEnd = resolvePeriod(viewFilters.period).to;
+  const subtitle = [
+    projectName,
+    roundLabel,
+    zone ? (zone.hub && zone.region ? tr("zoneRegion", { hub: zone.hub, region: zone.region }) : zone.text) : null,
+    periodEnd ? formatIsoDay(periodEnd, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const toolbar = (
+    <div className="dsb-toolbar">
+      {list.data.length > 0 ? (
+        <SelectField label={tb("dashboard")} value={selectedId ?? ""} onChange={(e) => urlId.set(e.target.value)}>
+          {list.data.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+              {d.isDefault ? ` (${tb("defaultTag")})` : ""}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
+      {canBuild ? (
+        <>
+          <Button onClick={startEdit} disabled={!config}>
+            {tb("editShort")}
+          </Button>
+          <Button variant="primary" onClick={startNew}>
+            {tb("new")}
+          </Button>
+        </>
+      ) : null}
+    </div>
+  );
+
   const noDashboards = list.data.length === 0 && !draft;
   const dashboardOwner = config && (config.ownerId === user.id || canBuild);
 
@@ -142,37 +202,33 @@ export function ProjectDashboards({ projectId, renderMap }: { projectId: string;
       <DataStateBanner share={provisional.known ? provisional.max : null} />
       <div className="dsb-pagehead">
         <div>
-          <h1 id="dash-title">{draft ? (draft.id ? tb("editing", { name: draft.name }) : tb("creating")) : (config?.name ?? t("title"))}</h1>
+          <h1 id="dash-title">
+            {draft ? (draft.id ? tb("editing", { name: draft.name }) : tb("creating")) : config?.isDefault ? t("title") : (config?.name ?? t("title"))}
+          </h1>
           {config && !draft ? (
-            <p className="small">
-              {tb("subtitle", {
-                visibility: config.visibility === "project" ? tb("visibilityProject") : tb("visibilityPrivate"),
-                date: format.dateTime(new Date(config.updatedAt), { dateStyle: "medium" }),
-              })}
-            </p>
+            <>
+              {subtitle ? <p className="small dsb-subtitle-line">{subtitle}</p> : null}
+              {!config.isDefault ? (
+                <p className="small">
+                  {tb("subtitle", {
+                    visibility: config.visibility === "project" ? tb("visibilityProject") : tb("visibilityPrivate"),
+                    date: format.dateTime(new Date(config.updatedAt), { dateStyle: "medium" }),
+                  })}
+                </p>
+              ) : null}
+            </>
           ) : null}
         </div>
         {!draft ? (
-          <div className="dsb-toolbar">
-            {list.data.length > 0 ? (
-              <SelectField label={tb("dashboard")} value={selectedId ?? ""} onChange={(e) => urlId.set(e.target.value)}>
-                {list.data.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                    {d.isDefault ? ` (${tb("defaultTag")})` : ""}
-                  </option>
+          <div className="dsb-headtools">
+            {hasMap ? (
+              <div className="dsb-chips" role="group" aria-label={tr("tabs.aria")}>
+                {MAP_MODES.map((m) => (
+                  <button key={m} type="button" className="dsb-chip" aria-pressed={mode === m} onClick={() => modeParam.set(m === "origin" ? null : m)}>
+                    {tr(`tabs.${m}`)}
+                  </button>
                 ))}
-              </SelectField>
-            ) : null}
-            {canBuild ? (
-              <>
-                <Button onClick={startEdit} disabled={!config}>
-                  {tb("editShort")}
-                </Button>
-                <Button variant="primary" onClick={startNew}>
-                  {tb("new")}
-                </Button>
-              </>
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -242,11 +298,14 @@ export function ProjectDashboards({ projectId, renderMap }: { projectId: string;
           </div>
         </div>
       ) : (
-        <details className="ui-card dsb-filterbar">
-          <summary>{tb("filters")}</summary>
-          <p className="tiny">{tb("viewFiltersHelp")}</p>
-          <FilterEditor projectId={projectId} value={viewFilters} onChange={setViewFilters} idPrefix="vf" />
-        </details>
+        <div className="dsb-viewbar">
+          <details className="ui-card dsb-filterbar">
+            <summary>{tb("filters")}</summary>
+            <p className="tiny">{tb("viewFiltersHelp")}</p>
+            <FilterEditor projectId={projectId} value={viewFilters} onChange={setViewFilters} idPrefix="vf" />
+          </details>
+          {toolbar}
+        </div>
       )}
 
       {noDashboards ? (
@@ -261,27 +320,31 @@ export function ProjectDashboards({ projectId, renderMap }: { projectId: string;
         >
           {tb("noDashboards")}
         </EmptyState>
-      ) : !draft && detail.isPending ? (
+      ) : !draft && (detail.isPending || (config?.isDefault && indicators.isPending)) ? (
         <LoadingState />
       ) : !draft && detail.isError ? (
         <ErrorState message={tb("loadError")} onRetry={() => void detail.refetch()} />
       ) : widgets.length === 0 ? (
         <EmptyState>{tb("emptyDashboard")}</EmptyState>
       ) : (
-        <DashboardProvider projectId={projectId} filters={providerFilters} renderMap={renderMap} reportState={provisional.report}>
-          <DashboardGrid
-            widgets={widgets}
-            editing={
-              draft
-                ? {
-                    onEdit: (id) => setEditing(widgets.find((w) => w.id === id) ?? null),
-                    onMove: (id, d) => patchWidgets((l) => move(l, l.findIndex((w) => w.id === id), d)),
-                    onResize: (id, d) => patchWidgets((l) => l.map((w) => (w.id === id ? resize(w, d) : w))),
-                    onRemove: (id) => patchWidgets((l) => l.filter((w) => w.id !== id)),
-                  }
-                : undefined
-            }
-          />
+        <DashboardProvider projectId={projectId} filters={providerFilters} renderMap={renderMap} map={mapContext} reportState={provisional.report}>
+          {arrangement ? (
+            <ReferenceLayout a={arrangement} hubName={zone?.hub} />
+          ) : (
+            <DashboardGrid
+              widgets={widgets}
+              editing={
+                draft
+                  ? {
+                      onEdit: (id) => setEditing(widgets.find((w) => w.id === id) ?? null),
+                      onMove: (id, d) => patchWidgets((l) => move(l, l.findIndex((w) => w.id === id), d)),
+                      onResize: (id, d) => patchWidgets((l) => l.map((w) => (w.id === id ? resize(w, d) : w))),
+                      onRemove: (id) => patchWidgets((l) => l.filter((w) => w.id !== id)),
+                    }
+                  : undefined
+              }
+            />
+          )}
         </DashboardProvider>
       )}
 

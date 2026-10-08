@@ -51,3 +51,20 @@ export function newId(prefix = "w"): string {
       : Math.random().toString(36).slice(2, 10);
   return `${prefix}_${rnd}`;
 }
+
+/** Formats a calendar day (YYYY-MM-DD) without any time zone shift. */
+export function formatIsoDay(iso: string, locale: string, options: Intl.DateTimeFormatOptions): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(d);
+}
+
+/** "2 mars - 2 juin 2026": the year is written once when both days share it. */
+export function formatIsoRange(from: string | undefined, to: string | undefined, locale: string): string {
+  if (!from && !to) return "";
+  const full: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
+  if (!from || !to) return formatIsoDay((from ?? to) as string, locale, full);
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  const start = formatIsoDay(from, locale, sameYear ? { day: "numeric", month: "long" } : full);
+  return `${start} - ${formatIsoDay(to, locale, full)}`;
+}

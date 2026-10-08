@@ -635,9 +635,27 @@ export async function siteProfile(c: ContractContext, projectId: string, siteId:
   };
 }
 
+/**
+ * Zone label of the monitoring points: `settings.analytics.hub` when configured, otherwise "<hub> · <region>" derived from the
+ * active sites and their administrative units (hub = unit name without its trailing roman numeral, e.g. "Mahajanga I" gives "Mahajanga").
+ */
+async function siteZone(c: ContractContext, projectId: string, sites: { adminUnitId: string | null; status: string }[]): Promise<string | null> {
+  const [cfg] = await rows<{ hub: string | null }>(c.db, sql`SELECT settings #>> '{analytics,hub}' AS hub FROM projects WHERE id = ${projectId}::uuid`);
+  if (cfg?.hub) return cfg.hub;
+  const unitIds = [...new Set(sites.filter((s) => s.status === "active" && s.adminUnitId).map((s) => s.adminUnitId as string))];
+  if (unitIds.length !== 1) return null;
+  const units = await unitsById(c.db, src(c), unitIds);
+  const unit = units.get(unitIds[0] as string);
+  if (!unit) return null;
+  let region: string | null = unit.level === "region" ? unit.name : unit.parentName;
+  if (unit.level === "commune" && unit.parentId) region = (await unitsById(c.db, src(c), [unit.parentId])).get(unit.parentId)?.parentName ?? region;
+  const hub = unit.name.replace(/\s+(?:[IVX]+)$/, "");
+  return region && region !== hub ? `${hub} · ${region}` : hub;
+}
+
 export async function siteSummary(c: ContractContext, projectId: string) {
   const sites = await listSites(c.db, src(c), c.countryId, projectId);
-  return { zone: null, activeSites: sites.filter((s) => s.status === "active").length };
+  return { zone: await siteZone(c, projectId, sites), activeSites: sites.filter((s) => s.status === "active").length };
 }
 
 export async function seriesBySite(c: ContractContext, codes: string[], projectId: string, f: ResolvedFilters) {

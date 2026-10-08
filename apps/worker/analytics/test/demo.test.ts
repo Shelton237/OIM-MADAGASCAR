@@ -156,7 +156,7 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     const timeline = await mapTimeline(c, entries, f);
     expect(timeline.valueByPeriod).toHaveLength(93);
     expect(timeline.valueByPeriod.at(-1)).toMatchObject({ date: "2026-06-02", value: 269 });
-    expect((await siteSummary(c, seed.projectId)).activeSites).toBe(4);
+    expect(await siteSummary(c, seed.projectId)).toEqual({ zone: "Mahajanga · Boeny", activeSites: 4 });
 
     const [air] = await rows<{ id: string }>(db, sql`SELECT id FROM sites WHERE code = 'DEMO-MGJ-AEROPORT'`);
     const profile = await siteProfile(c, seed.projectId, air!.id, f);

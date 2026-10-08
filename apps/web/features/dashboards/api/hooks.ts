@@ -68,3 +68,21 @@ export const useDashboard = (id: string | undefined) =>
     queryFn: ({ signal }) => api.fetchDashboard(id as string, signal),
     enabled: Boolean(id),
   });
+
+export const useSiteSummary = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["dash", "site-summary", projectId],
+    queryFn: ({ signal }) => api.fetchSiteSummary(projectId as string, signal),
+    enabled: Boolean(projectId),
+    staleTime: META_STALE,
+    retry: false,
+  });
+
+export const useAlertCounts = (projectId: string | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ["dash", "alert-counts", projectId],
+    queryFn: ({ signal }) => api.fetchAlertCounts(projectId as string, signal),
+    enabled: Boolean(projectId) && enabled,
+    staleTime: 60_000,
+    retry: false,
+  });

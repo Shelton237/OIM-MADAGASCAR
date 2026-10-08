@@ -369,3 +369,364 @@
 @media print {
   .dsb-menu, .dsb-controls { display: none; }
 }
+
+/* ------------------------------------------------------------------------------------------------------------
+   Reference layout of the default dashboard (docs/design/mockups/dashboard.png)
+   ------------------------------------------------------------------------------------------------------------ */
+:root {
+  --dsb-female: #1f7a72;
+  --dsb-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --dsb-light: var(--chart-4);
+}
+:root[data-theme="dark"] {
+  --dsb-female: #5fc2b8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --dsb-female: #5fc2b8;
+  }
+}
+
+.dsb-subtitle-line {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+}
+.dsb-headtools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.dsb-ref {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.dsb-ref > section,
+.dsb-ref-main > *,
+.dsb-ref-side > *,
+.dsb-ref-pair > * {
+  min-width: 0;
+}
+.dsb-ref-main,
+.dsb-ref-pair,
+.dsb-ref-side {
+  display: grid;
+  gap: var(--sp-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.dsb-ref-side {
+  align-content: start;
+}
+@media (min-width: 1180px) {
+  .dsb-ref-main {
+    grid-template-columns: minmax(0, 3fr) minmax(280px, 1fr);
+    align-items: start;
+  }
+  .dsb-ref-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+}
+.dsb-ref-map {
+  min-width: 0;
+}
+
+/* Key figures on one line: six columns on wide screens, three on tablets, two on phones (R-DB-8). */
+.dsb-kpirow {
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 720px) {
+  .dsb-kpirow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1180px) {
+  .dsb-kpirow {
+    grid-template-columns: repeat(var(--dsb-cols, 6), minmax(0, 1fr));
+  }
+}
+.dsb-kpirow .dsb-kpi {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  min-width: 0;
+}
+.dsb-kpirow .dsb-kpi-label {
+  font-size: 12px;
+}
+.dsb-kpi-value,
+.dsb-national-value,
+.dsb-ring-legend .num {
+  font-family: var(--dsb-serif);
+}
+.dsb-kpirow .dsb-kpi-value {
+  font-size: 26px;
+  margin: 4px 0 2px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.dsb-kpi-over {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.dsb-kpi-menu {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.dsb-menu-wrap {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.dsb-kpi:hover .dsb-menu-wrap,
+.dsb-quality-cell:hover .dsb-menu-wrap,
+.dsb-card:hover .dsb-menu-wrap,
+.dsb-menu-wrap:focus-within,
+.dsb-menu-wrap:has([aria-expanded="true"]),
+.dsb-menu-wrap[data-always] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .dsb-menu-wrap {
+    opacity: 0.75;
+  }
+}
+.dsb-block-foot {
+  margin: var(--sp-2) 0 0;
+  color: var(--ink-3);
+  text-align: right;
+}
+.dsb-block-error {
+  color: var(--danger-ink);
+}
+
+/* Cards of the reference layout */
+.dsb-card {
+  container: dsbcard / inline-size;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: var(--sp-4) var(--sp-5);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.dsb-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line-2);
+  padding-bottom: var(--sp-3);
+}
+.dsb-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.dsb-card-aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.dsb-plan {
+  color: var(--ink-3);
+}
+.dsb-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.dsb-national-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  justify-content: space-between;
+}
+.dsb-national-row > :first-child {
+  flex: 1;
+}
+.dsb-national-value {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.dsb-spark {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin-top: var(--sp-2);
+}
+.dsb-spark-area {
+  fill: var(--line-2);
+}
+.dsb-spark-line {
+  stroke: var(--brand-deep);
+  stroke-width: 1.5;
+}
+.dsb-spark-end {
+  stroke: var(--warn);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+.dsb-national-origin .dsb-bar {
+  grid-template-columns: minmax(80px, 30%) 1fr auto;
+}
+.dsb-national-origin .dsb-bars {
+  margin-top: var(--sp-2);
+}
+
+/* Data quality: four cells on one row, two on narrow cards */
+.dsb-quality {
+  display: grid;
+  gap: var(--sp-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container dsbcard (min-width: 480px) {
+  .dsb-quality {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.dsb-quality-cell {
+  position: relative;
+  background: var(--surface-2);
+  border-radius: var(--r);
+  padding: var(--sp-3);
+  text-align: center;
+  display: grid;
+  align-content: space-between;
+  justify-items: center;
+  gap: var(--sp-2);
+  min-height: 96px;
+}
+.dsb-quality-cell .dsb-kpi-value {
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+/* Traveller profile */
+.dsb-profile-grid {
+  display: grid;
+  gap: var(--sp-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  .dsb-profile-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+}
+.dsb-ring {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  margin-top: var(--sp-2);
+}
+.dsb-ring-seg[data-i="0"],
+.dsb-ring-swatch[data-i="0"] {
+  stroke: var(--brand-deep);
+  background: var(--brand-deep);
+}
+.dsb-ring-seg[data-i="1"],
+.dsb-ring-swatch[data-i="1"] {
+  stroke: var(--dsb-light);
+  background: var(--dsb-light);
+}
+.dsb-ring-seg[data-i="2"],
+.dsb-ring-swatch[data-i="2"] {
+  stroke: var(--series-2);
+  background: var(--series-2);
+}
+.dsb-ring-seg[data-i="3"],
+.dsb-ring-swatch[data-i="3"] {
+  stroke: var(--ok);
+  background: var(--ok);
+}
+.dsb-ring-seg {
+  background: none !important;
+}
+.dsb-ring-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.dsb-ring-legend li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.dsb-ring-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+  stroke: none !important;
+}
+.dsb-demog .dsb-split {
+  height: 22px;
+}
+.dsb-demog .dsb-split-seg[data-seg="a"] {
+  background: var(--dsb-female);
+}
+.dsb-demog .dsb-split-seg {
+  font-style: italic;
+  font-weight: 700;
+}
+:root[data-theme="dark"] .dsb-demog .dsb-split-seg[data-seg="a"] {
+  color: #000d29;
+}
+.dsb-band {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--sp-2);
+}
+.dsb-sexkey {
+  margin: var(--sp-2) 0 0;
+  color: var(--ink-3);
+}
+.dsb-transport {
+  margin-top: var(--sp-2);
+}
+.dsb-transport .dsb-bar {
+  grid-template-columns: minmax(90px, 25%) 1fr 3.5em;
+}
+.dsb-transport .dsb-bars {
+  margin-top: var(--sp-2);
+}
+
+/* Slim bar under the title: view filters on the left, dashboard choice and builder entry points on the right. */
+.dsb-viewbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.dsb-viewbar > .dsb-filterbar {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.dsb-viewbar > .dsb-toolbar {
+  flex: 0 0 auto;
+}
+
+/* The map module draws its own national summary in its side column; the dashboard replaces it by the national
+   panel below. A selected unit or site still shows its detail there. Remove with a host prop of the map (see report). */
+.dsb-ref .map-side > aside.map-panel:not(:has(.map-panel-head)) {
+  display: none;
+}

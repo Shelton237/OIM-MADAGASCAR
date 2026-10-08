@@ -59,42 +59,71 @@ function valueAt(s: Series, key: string): number | null {
   return point && point.y !== null && !point.suppressed ? point.y : null;
 }
 
-export function timeSeriesOption(series: Series[], ctx: OptionContext): EChartsCoreOption {
+export interface TimeSeriesOptions {
+  /** Flow chart of the dashboard: first series dark, second light, legend on the left, marker on the last date. */
+  flows?: boolean;
+}
+
+export function timeSeriesOption(series: Series[], ctx: OptionContext, opts: TimeSeriesOptions = {}): EChartsCoreOption {
   const { keys } = categoriesOf(series, ctx);
   const c = ctx.colors;
-  const palette = [c.brand, c.series2, c.ok, c.brandDeep];
+  // Light blue is the fourth categorical colour (--chart-4); dark blue is the deepest brand colour.
+  const palette = opts.flows ? [c.brandDeep, c.categories[3] ?? c.series2] : [c.brand, c.series2, c.ok, c.brandDeep];
+  const lastIndex = keys.length - 1;
   return {
     ...base(ctx),
     grid: { left: 8, right: 16, top: series.length > 1 ? 36 : 16, bottom: 8, containLabel: true },
-    legend: series.length > 1 ? { top: 0, textStyle: { color: c.ink2, fontSize: FONT } } : undefined,
+    legend:
+      series.length > 1
+        ? { top: 0, left: opts.flows ? 0 : "center", icon: "roundRect", itemWidth: 14, itemHeight: 3, itemGap: 20, textStyle: { color: c.ink2, fontSize: FONT } }
+        : undefined,
     tooltip: { ...(base(ctx).tooltip as object), trigger: "axis" },
     xAxis: {
       type: "category",
       data: keys.map((k) => ctx.formatDate(k)),
-      axisLabel: { color: c.ink3, fontSize: FONT, hideOverlap: true },
+      axisLabel: { color: c.ink3, fontSize: FONT, hideOverlap: true, interval: opts.flows ? Math.max(0, Math.ceil(keys.length / 7) - 1) : "auto" },
       axisLine: { lineStyle: { color: c.line } },
+      axisTick: { show: !opts.flows },
     },
     yAxis: {
       type: "value",
+      min: opts.flows ? 0 : undefined,
+      splitNumber: opts.flows ? 4 : undefined,
       axisLabel: { color: c.ink3, fontSize: FONT, formatter: (v: number) => ctx.formatNumber(v) },
       splitLine: { lineStyle: { color: c.line2 } },
     },
     series: series.map((s, i) => {
-      const style = LINE_STYLES[i % LINE_STYLES.length] as (typeof LINE_STYLES)[number];
+      const style = opts.flows ? { type: "solid", symbol: "circle" } : (LINE_STYLES[i % LINE_STYLES.length] as (typeof LINE_STYLES)[number]);
       const color = palette[i % palette.length] as string;
+      const data = keys.map((k) => valueAt(s, k));
+      const last = data[lastIndex];
       return {
         name: seriesName(s, ctx),
         type: "line",
-        data: keys.map((k) => valueAt(s, k)),
+        data,
         connectNulls: false,
         symbol: style.symbol,
         symbolSize: 6,
-        showSymbol: keys.length <= 60,
-        lineStyle: { width: 2, type: style.type, color },
+        showSymbol: !opts.flows && keys.length <= 60,
+        lineStyle: { width: opts.flows ? 1.75 : 2, type: style.type, color },
         itemStyle: { color },
+        // Repère de dernière date: dashed vertical line and a dot on the first series.
+        markLine:
+          opts.flows && i === 0 && lastIndex >= 0
+            ? { silent: true, symbol: "none", label: { show: false }, lineStyle: { type: "dashed", color: c.warn, width: 1.5 }, data: [{ xAxis: lastIndex }] }
+            : undefined,
+        markPoint:
+          opts.flows && i === 0 && lastIndex >= 0 && last !== null && last !== undefined
+            ? { silent: true, symbol: "circle", symbolSize: 8, label: { show: false }, itemStyle: { color: c.brandDeep }, data: [{ coord: [lastIndex, last] }] }
+            : undefined,
       };
     }),
   };
+}
+
+/** Points of a sparkline (no axes): numeric values in order, gaps and hidden cells dropped. */
+export function sparklineValues(series: Series | undefined): number[] {
+  return (series?.points ?? []).filter((p) => p.y !== null && !p.suppressed).map((p) => p.y as number);
 }
 
 export function barOption(

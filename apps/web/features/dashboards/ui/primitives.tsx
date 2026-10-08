@@ -28,14 +28,18 @@ export function KpiCard({
   value,
   sub,
   delta,
+  menu,
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   delta?: ReactNode;
+  /** Actions of the figure (drill-down, export), drawn in the corner of the card. */
+  menu?: ReactNode;
 }) {
   return (
     <div className="dsb-kpi">
+      {menu ? <div className="dsb-kpi-menu">{menu}</div> : null}
       <div className="dsb-kpi-label">{label}</div>
       <div className="dsb-kpi-value num">{value}</div>
       {delta ? <div className="dsb-kpi-sub">{delta}</div> : null}
@@ -170,6 +174,74 @@ export function SeriesTable({ series, caption, suppressedLabel }: { series: Seri
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Trend line without axes (national panel). The values are also given in text by the caller; this is a visual aid. */
+export function Sparkline({ values, label }: { values: number[]; label: string }) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const w = 100;
+  const h = 30;
+  const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(2)},${(h - 2 - ((v - min) / span) * (h - 4)).toFixed(2)}`);
+  return (
+    <svg className="dsb-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label}>
+      <polygon points={`0,${h} ${pts.join(" ")} ${w},${h}`} className="dsb-spark-area" />
+      <polyline points={pts.join(" ")} className="dsb-spark-line" fill="none" vectorEffect="non-scaling-stroke" />
+      <line x1={w} x2={w} y1="0" y2={h} className="dsb-spark-end" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+export interface RingSlice {
+  key: string;
+  label: string;
+  /** Whole percentage, the slices summing to 100. */
+  share: number;
+}
+
+/** Ring with its legend (percentages written in text, never colour alone). */
+export function Ring({ slices, label }: { slices: RingSlice[]; label: string }) {
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+  return (
+    <div className="dsb-ring">
+      <svg width="92" height="92" viewBox="0 0 92 92" role="img" aria-label={label}>
+        <circle cx="46" cy="46" r={r} fill="none" stroke="var(--line-2)" strokeWidth="12" />
+        {slices.map((s, i) => {
+          const len = (s.share / 100) * c;
+          const el = (
+            <circle
+              key={s.key}
+              cx="46"
+              cy="46"
+              r={r}
+              fill="none"
+              className="dsb-ring-seg"
+              data-i={i}
+              strokeWidth="12"
+              strokeDasharray={`${len} ${c - len}`}
+              strokeDashoffset={-offset}
+              transform="rotate(-90 46 46)"
+            />
+          );
+          offset += len;
+          return el;
+        })}
+      </svg>
+      <ul className="dsb-ring-legend">
+        {slices.map((s, i) => (
+          <li key={s.key}>
+            <span className="dsb-ring-swatch" data-i={i} aria-hidden="true" />
+            <span>{s.label}</span>
+            <strong className="num">{s.share} %</strong>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

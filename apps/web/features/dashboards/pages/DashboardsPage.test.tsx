@@ -27,7 +27,7 @@ describe("ProjectDashboards", () => {
   it("shows the default dashboard with its widgets, the provisional banner and no builder for a reviewer", async () => {
     server.use(...dashboardsHandlers());
     renderWithProviders(<ProjectDashboards projectId={PROJECT_ID} />, { user: REVIEWER });
-    expect(await screen.findByRole("heading", { level: 1, name: "Tableau par défaut" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Tableau de bord" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Entrées cumulées" })).toBeInTheDocument();
     expect(screen.getByText("Données de test.")).toBeInTheDocument();
     expect(await screen.findByTestId("data-state-banner")).toBeInTheDocument();

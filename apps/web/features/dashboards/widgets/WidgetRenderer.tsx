@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useIndicators, useWidgetQuery } from "../api/hooks";
 import { buildSpec, isConfigured, overriddenKeys } from "../lib/filters";
-import { useDashboardContext } from "../lib/context";
+import { useDashboardContext, type MapSummary } from "../lib/context";
 import { localized } from "../lib/localized";
 import { DATA_WIDGET_TYPES, type QueryResult, type WidgetConfig } from "../types";
 import { WidgetFrame, type FrameStatus } from "../ui/WidgetFrame";
@@ -18,11 +18,20 @@ export function isEmptyResult(type: WidgetConfig["type"], r: QueryResult): boole
   return !r.series || r.series.every((s) => s.points.every((p) => p.y === null && !p.suppressed));
 }
 
-function MapSlot({ widget }: { widget: WidgetConfig }) {
-  const { renderMap, projectId, filters } = useDashboardContext();
+export function MapSlot({ widget, hubName, summary, aside }: { widget: WidgetConfig; hubName?: string; summary?: MapSummary | null; aside?: ReactNode }) {
+  const { renderMap, projectId, filters, map } = useDashboardContext();
   const t = useTranslations("dsb.widget");
-  const rendered = renderMap?.({ widget, projectId, filters });
-  return <div className="dsb-mapslot">{rendered ?? <p className="small">{t("mapPending")}</p>}</div>;
+  const rendered = renderMap?.({ widget, projectId, filters, mode: map.mode, hubName: hubName ?? map.hubName, summary: summary !== undefined ? summary : map.summary, aside });
+  return (
+    <div className="dsb-mapslot">
+      {rendered ?? (
+        <>
+          <p className="small">{t("mapPending")}</p>
+          {aside}
+        </>
+      )}
+    </div>
+  );
 }
 
 export interface WidgetRendererProps {
