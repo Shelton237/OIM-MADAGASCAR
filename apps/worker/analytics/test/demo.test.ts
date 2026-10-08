@@ -6,11 +6,27 @@ import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Db, RequestContext, SessionUser } from "@mdp/db";
 import { demoDashboard } from "../../../../packages/db/scripts/demo/config";
+import { HEALTH_QUESTIONS } from "../../../../packages/db/scripts/demo/questions";
 import { resetDemo, seedDemo, type SeedSummary } from "../../../../packages/db/scripts/demo/seed";
 import { MIGRATIONS_DIR, migrateUp } from "../../../../packages/db/src/migrate";
 import { listAlerts } from "../src/alerts";
 import { rebuildProject } from "../src/compute";
-import { contractQuerySchema, filtersOf, mapSymbols, mapTimeline, runQuery, siteProfile, siteSummary, surveyQuestions, type ContractContext } from "../src/contract";
+import {
+  contractQuerySchema,
+  filtersOf,
+  mapSymbols,
+  mapTimeline,
+  runQuery,
+  seriesBySite,
+  shareTable,
+  siteKpis,
+  siteMeta,
+  siteProfile,
+  siteSummary,
+  surveyQuestions,
+  surveySummary,
+  type ContractContext,
+} from "../src/contract";
 import { getDashboard, listDashboards, resetDashboard } from "../src/dashboards";
 import { evaluateProject } from "../src/evaluate";
 import { findIndicator } from "../src/indicators";
@@ -130,7 +146,7 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     expect(shares(await run("sex", {}, "field"))).toEqual({ male: 57, female: 43 });
     expect(shares(await run("transport_modes", {}, "field"))).toEqual({ bus: 45, boat: 35, plane: 11, moto: 9 });
     const demo = await run("age_sex", {}, "field");
-    expect(Object.fromEntries((demo.rows ?? []).map((x) => [String(x.key), x.value]))).toEqual({ female_15_30: 276, male_15_30: 324, female_30_plus: 881, male_30_plus: 1228 });
+    expect(Object.fromEntries((demo.rows ?? []).map((x) => [String(x.key), x.value]))).toEqual({ female_15_30: 170, male_15_30: 197, female_30_plus: 601, male_30_plus: 815 });
     const flows = await run("flow_direction", { step: "day" }, "time");
     expect(flows.series?.map((s) => s.key).sort()).toEqual(["entry", "exit"]);
     expect(flows.series?.[0]?.points).toHaveLength(93);
@@ -156,16 +172,164 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     const timeline = await mapTimeline(c, entries, f);
     expect(timeline.valueByPeriod).toHaveLength(93);
     expect(timeline.valueByPeriod.at(-1)).toMatchObject({ date: "2026-06-02", value: 269 });
-    expect(await siteSummary(c, seed.projectId)).toEqual({ zone: "Mahajanga · Boeny", activeSites: 4 });
+    expect(await siteSummary(c, seed.projectId)).toEqual({ zone: "Mahajanga · Boeny", activeSites: 4, enumeratorCount: 6, supervisorCount: 1 });
 
     const [air] = await rows<{ id: string }>(db, sql`SELECT id FROM sites WHERE code = 'DEMO-MGJ-AEROPORT'`);
     const profile = await siteProfile(c, seed.projectId, air!.id, f);
     expect(profile.directionShare).not.toBeNull();
     expect(profile.femaleShareByAgeBand).toHaveLength(2);
     expect(profile.transportModes.map((t) => t.key)).toEqual(["plane"]);
+    expect(profile.sexShare).toMatchObject({ female: 39, male: 61 });
     const survey = await surveyQuestions(c, seed.projectId, "demo_fms", f);
     expect(survey).toHaveLength(14);
     expect(survey.find((x) => x.questionKey === "uses_bednet")?.yesShare).toBeCloseTo(83, 0);
+  });
+
+  /** Figures of docs/design/mockups/points-de-suivi.png (Aéroport) and of the other three points of the mock-up (FMPS, renderFmp). */
+  const POINTS = [
+    {
+      code: "DEMO-MGJ-AEROPORT",
+      kpis: { dailyAverageObserved: 124, entriesTotal: 3959, exitsTotal: 2905, entriesShare: 57.7 },
+      meta: {
+        description: "Observe les flux aériens quittant Mahajanga vers Mayotte puis les pays européens. Un enquêteur et un superviseur.",
+        forms: [{ name: "FMR", version: "v3" }, { name: "FMS", version: "v3" }],
+        collectionSchedule: "Quotidienne, 8 h - 17 h",
+        unresolvedLabelCount: 0,
+      },
+      origins: [["Analamanga", 51, 33], ["Boeny", 70, 46], ["Sofia", 1, 1], ["Autres pays", 31, 20]],
+      destinations: [["Analamanga", 39, 25], ["Boeny", 86, 56], ["Autres pays", 28, 18]],
+      direction: { entries: 58, exits: 42 },
+      sex: { female: 39, male: 61 },
+      bands: { "15_30": [50, 50], "30_plus": [38, 62] },
+      transport: [["Avion", 100]],
+    },
+    {
+      code: "DEMO-MGJ-ARANTA",
+      kpis: { dailyAverageObserved: 218, entriesTotal: 11247, exitsTotal: 2948, entriesShare: 79.2 },
+      meta: {
+        description: "Gare routière des taxis-brousse : flux terrestres partant ou arrivant à Mahajanga. Trois enquêteurs.",
+        forms: [{ name: "FMR", version: "v3" }, { name: "FMS", version: "v3" }],
+        collectionSchedule: "Quotidienne, 8 h - 17 h",
+        unresolvedLabelCount: 0,
+      },
+      origins: [["Analamanga", 463, 57], ["Boeny", 180, 22], ["Diana", 128, 16], ["Autres régions", 46, 6]],
+      destinations: [["Analamanga", 109, 13], ["Boeny", 639, 78], ["Diana", 41, 5], ["Autres régions", 27, 3], ["Autres pays", 2, 0]],
+      direction: { entries: 79, exits: 21 },
+      sex: { female: 45, male: 55 },
+      bands: { "15_30": [50, 50], "30_plus": [56, 44] },
+      transport: [["Bus / taxi-brousse", 99], ["Voiture", 1]],
+    },
+    {
+      code: "DEMO-MGJ-PORTBE",
+      kpis: { dailyAverageObserved: 197, entriesTotal: 8157, exitsTotal: 4649, entriesShare: 63.7 },
+      meta: {
+        description: "Flux maritimes quittant Mahajanga vers les Comores puis les pays européens. Deux enquêteurs.",
+        forms: [{ name: "FMR", version: "v3" }, { name: "FMS", version: "v3" }],
+        collectionSchedule: "Quotidienne, 8 h - 17 h",
+        unresolvedLabelCount: 0,
+      },
+      origins: [["Boeny", 684, 96], ["Melaky", 21, 3], ["Autres pays", 6, 1]],
+      destinations: [["Boeny", 708, 100], ["Melaky", 1, 0], ["Autres pays", 2, 0]],
+      direction: { entries: 64, exits: 36 },
+      sex: { female: 41, male: 59 },
+      bands: { "15_30": [44, 56], "30_plus": [41, 59] },
+      transport: [["Ferry", 51], ["Voilier", 28], ["Moto", 20], ["Bus", 1]],
+    },
+    {
+      code: "DEMO-MGJ-QUAIORANGE",
+      kpis: { dailyAverageObserved: 38, entriesTotal: 643, exitsTotal: 38, entriesShare: 94.4 },
+      meta: {
+        description: "Flux maritimes vers Katsepy (district de Mitsinjo) puis Soalala. Enquêteurs partagés avec le port.",
+        forms: [{ name: "FMR", version: "v3" }, { name: "FMS", version: "v3" }],
+        collectionSchedule: "Quotidienne, 8 h - 17 h",
+        unresolvedLabelCount: 1,
+      },
+      origins: [["Analamanga", 2, 4], ["Boeny", 23, 42], ["Melaky", 28, 51], ["Sofia", 1, 2], ["Autres pays", 1, 2]],
+      destinations: [["Boeny", 54, 98], ["Melaky", 1, 2]],
+      direction: { entries: 94, exits: 6 },
+      sex: { female: 30, male: 70 },
+      bands: { "15_30": [47, 53], "30_plus": [42, 58] },
+      transport: [["Voilier", 76], ["Ferry", 16], ["Avion", 4], ["Moto", 2], ["Bus", 2]],
+    },
+  ];
+
+  it("monitoring point pages: key figures, presentation, origins, destinations, profile and series of the four points", async () => {
+    const f = resolveFilters({ from: RANGE.from, to: RANGE.to }, "day", "2026-06-02");
+    const only = (id: string) => ({ ...f, siteIds: [id], siteId: id, unitIds: [], unitId: null });
+    for (const p of POINTS) {
+      const [site] = await rows<{ id: string }>(db, sql`SELECT id FROM sites WHERE code = ${p.code}`);
+      const id = site!.id;
+
+      expect(await siteKpis(c, seed.projectId, id, f), p.code).toMatchObject(p.kpis);
+      const meta = await siteMeta(c, seed.projectId, id);
+      expect(meta, p.code).toMatchObject(p.meta);
+      // The last submission is computed from the data: a few minutes old (the seed dates the latest record of every point).
+      expect(Date.now() - new Date(meta.lastSubmissionAt as string).getTime(), p.code).toBeLessThan(60 * 60_000);
+      expect(meta.silentAfterHours).toBe(48);
+
+      const table = async (code: string, kind: "origin" | "destination") => (await shareTable(c, seed.projectId, id, code, f, kind)).rows.map((r) => [r.label, r.count, r.share]);
+      expect(await table("site_origin", "origin"), p.code).toEqual(p.origins);
+      expect(await table("site_destination", "destination"), p.code).toEqual(p.destinations);
+
+      const profile = await siteProfile(c, seed.projectId, id, f);
+      expect(profile.directionShare, p.code).toEqual(p.direction);
+      expect(profile.sexShare, p.code).toMatchObject(p.sex);
+      expect(Object.fromEntries(profile.femaleShareByAgeBand.map((b) => [b.key, [b.female, b.male]])), p.code).toEqual(p.bands);
+      expect(profile.transportModes.map((t) => [t.label, t.share]), p.code).toEqual(p.transport);
+
+      const series = await seriesBySite(c, ["entries", "exits"], seed.projectId, only(id));
+      expect(series.series.map((x) => x.key)).toEqual(["entries", "exits"]);
+      expect(series.series[0]!.points).toHaveLength(93);
+      expect(series.series[0]!.points.reduce((a, x) => a + (x.y ?? 0), 0)).toBe(p.kpis.entriesTotal);
+      expect(series.series[1]!.points.reduce((a, x) => a + (x.y ?? 0), 0)).toBe(p.kpis.exitsTotal);
+    }
+
+    // Airport chart: peak around 16 March, axis maximum about 137.
+    const [air] = await rows<{ id: string }>(db, sql`SELECT id FROM sites WHERE code = 'DEMO-MGJ-AEROPORT'`);
+    const s = await seriesBySite(c, ["entries"], seed.projectId, only(air!.id));
+    const points = s.series[0]!.points;
+    const max = Math.max(...points.map((x) => x.y ?? 0));
+    expect(points.find((x) => x.y === max)?.x).toBe("2026-03-16");
+    expect(max).toBeGreaterThan(125);
+    expect(max).toBeLessThan(140);
+  });
+
+  it("health survey screen: the capture values for all points and for each point, unchanged dashboard totals", async () => {
+    const f = resolveFilters({ from: RANGE.from, to: RANGE.to }, "day", "2026-06-02");
+    const [aero] = await rows<{ id: string }>(db, sql`SELECT id FROM sites WHERE code = 'DEMO-MGJ-AEROPORT'`);
+    const scopes = [{ name: "all points", filters: f, base: 2709 }];
+    for (const [code, base] of [["DEMO-MGJ-AEROPORT", 290], ["DEMO-MGJ-ARANTA", 1213], ["DEMO-MGJ-PORTBE", 1098], ["DEMO-MGJ-QUAIORANGE", 100]] as const) {
+      const [site] = await rows<{ id: string }>(db, sql`SELECT id FROM sites WHERE code = ${code}`);
+      scopes.push({ name: code, filters: { ...f, siteIds: [site!.id], siteId: site!.id, unitIds: [], unitId: null }, base });
+    }
+    expect(aero).toBeDefined();
+    const summary = await surveySummary(c, seed.projectId, "demo_fms", f);
+    expect(summary.respondentCount).toBe(2709);
+    expect(summary.description).toEqual({ fr: "approche One Health", en: "One Health approach" });
+    for (const scope of scopes) {
+      const items = await surveyQuestions(c, seed.projectId, "demo_fms", scope.filters);
+      // Same questions, same order, French labels, answers in the order of the form.
+      expect(items.map((x) => x.questionKey), scope.name).toEqual(HEALTH_QUESTIONS.map((x) => x.key));
+      for (const q of HEALTH_QUESTIONS) {
+        const got = items.find((x) => x.questionKey === q.key)!;
+        expect(got.label, `${scope.name} ${q.key}`).toEqual({ fr: q.fr, en: q.en });
+        expect(got.type).toBe(q.type);
+        if (q.type === "yesno") {
+          expect(got.yesShare, `${scope.name} ${q.key}`).toBe(q.yesShare);
+          expect(got.base).toBe(scope.base);
+        } else {
+          expect(got.choices!.map((x) => [x.label, x.share]), `${scope.name} ${q.key}`).toEqual(q.choices!.map((x) => [x.fr, x.weight]));
+        }
+      }
+    }
+    const en = await surveyQuestions({ ...c, locale: "en" }, seed.projectId, "demo_fms", f);
+    expect(en.find((x) => x.questionKey === "info_channel")!.label).toMatchObject({ en: "Mpox information channel" });
+    expect(en.find((x) => x.questionKey === "info_channel")!.choices![0]!.label).toBe("Social media");
+    // The dashboard totals do not move.
+    expect((await run("observed", {}, "none")).value).toBe(34546);
+    expect((await run("interviews", {}, "none")).value).toBe(2709);
+    expect((await run("entries", {}, "none")).value).toBe(24006);
+    expect((await run("exits", {}, "none")).value).toBe(10540);
   });
 
   it("alerts: two open alerts, one critical; scripted alerts are not resolved by the live evaluation", async () => {
@@ -232,5 +396,5 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     expect(gone).toMatchObject({ found: true, removedProject: true });
     expect(await counts()).toEqual(before);
     expect(await resetDemo(client)).toMatchObject({ found: false });
-  });
+  }, 240_000);
 });

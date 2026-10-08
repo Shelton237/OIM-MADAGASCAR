@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, buildDemoData, dayIso, demoAlerts, expectedFigures, largestRemainder, mockSeries, unitCode } from "../scripts/demo/dataset";
+import { allocate, buildDemoData, dayIso, demoAlerts, expectedFigures, largestRemainder, mockSeries, SITE_SPECS, unitCode, UNASSIGNED } from "../scripts/demo/dataset";
 import { demoDashboard, indicatorSpecs } from "../scripts/demo/config";
 import { feWidgetSchema, indicatorDefinitionSchema } from "@mdp/shared";
 
@@ -9,6 +9,21 @@ describe("demonstration data set (pure, no database)", () => {
   it("reproduces the totals of the capture", () => {
     expect(expectedFigures(data)).toEqual({ observed: 34546, entries: 24006, exits: 10540, interviews: 2709, women: 1157, records: 37261 });
     expect(data.counts).toEqual({ fmr: 34546, fms: 2709, sup: 6 });
+  });
+
+  it("gives every point the interviews, answers and unresolved labels of the monitoring point pages", () => {
+    const fms = data.records.filter((r) => r.form === "fms");
+    for (const s of SITE_SPECS) {
+      const mine = fms.filter((r) => r.siteCode === s.code);
+      expect(mine, s.code).toHaveLength(s.interviews);
+      expect(mine.filter((r) => r.payload.origin_region).length, s.code).toBe(Object.values(s.originAnswers).reduce((a, b) => a + b, 0));
+      expect(mine.filter((r) => r.payload.destination_region).length, s.code).toBe(Object.values(s.destAnswers).reduce((a, b) => a + b, 0));
+      expect(mine.filter((r) => r.payload.sex === "female").length, s.code).toBe(s.profile.f15 + s.profile.f30 + s.profile.fo);
+    }
+    expect(fms.filter((r) => r.siteCode === null)).toHaveLength(UNASSIGNED.interviews);
+    const labels = (code: string | null) => new Set(fms.filter((r) => r.siteCode === code && r.locationStatus === "quarantined").map((r) => r.locationLabel));
+    expect([...labels(SITE_SPECS[3]!.code)]).toEqual(["Katsepy"]);
+    for (const s of SITE_SPECS.slice(0, 3)) expect(labels(s.code).size, s.code).toBe(0);
   });
 
   it("is deterministic", () => {

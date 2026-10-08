@@ -296,6 +296,7 @@ export interface SiteProfile {
   base: number;
   minCount?: number;
   directionShare: { entries: number; exits: number } | null;
+  sexShare?: { female: number; male: number; base: number } | null;
   femaleShareByAgeBand: { key: string; label: Localized; female: number; male: number; base: number }[];
   transportModes: ShareRow[];
 }
@@ -327,6 +328,8 @@ export interface SurveyForm {
 
 export interface SurveySummary {
   form: { name: Localized };
+  /** Optional second part of the sub-title (for instance the approach of the survey). */
+  description?: Localized;
   respondentCount: number;
   asOf: string;
   provisionalShare: number;

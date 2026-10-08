@@ -200,10 +200,36 @@ export const GROUPS: readonly Group[] = ["boeny", "analamanga", "diana", "melaky
 /** Origin of the 24,006 entries (published national shares 55 / 30 / 7 / 3 / 3 / 2 %). */
 export const ORIGIN_TARGETS: Record<Group, number> = { boeny: 13203, analamanga: 7202, diana: 1681, melaky: 721, other_regions: 719, other_countries: 480 };
 
+/** Transport group of the national profile (published shares 45 / 35 / 11 / 9 %). */
 export type Transport = "bus" | "boat" | "plane" | "moto";
 export const TRANSPORTS: readonly Transport[] = ["bus", "boat", "plane", "moto"];
-/** Transport of the 2,709 interviews (published national shares 45 / 35 / 11 / 9 %). */
-export const TRANSPORT_TARGETS: Record<Transport, number> = { bus: 1219, boat: 948, plane: 298, moto: 244 };
+
+/** Detailed means of transport asked at the monitoring points; each belongs to one group. */
+export type TransportMode = "plane" | "taxi_brousse" | "car" | "ferry" | "sailboat" | "moto" | "bus";
+export const TRANSPORT_MODES: readonly TransportMode[] = ["plane", "taxi_brousse", "car", "ferry", "sailboat", "moto", "bus"];
+export const TRANSPORT_GROUP_OF: Record<TransportMode, Transport> = {
+  plane: "plane",
+  taxi_brousse: "bus",
+  car: "bus",
+  ferry: "boat",
+  sailboat: "boat",
+  moto: "moto",
+  bus: "bus",
+};
+
+/** Regions (with Sofia singled out) of the origin and destination tables of the monitoring points. */
+export type RegionKey = "analamanga" | "boeny" | "diana" | "melaky" | "sofia" | "other_regions" | "other_countries";
+export const REGION_KEYS: readonly RegionKey[] = ["analamanga", "boeny", "diana", "melaky", "sofia", "other_regions", "other_countries"];
+
+/** Interviews by sex and age band; `other` collects the ages outside the two published bands. */
+export interface ProfileCounts {
+  f15: number;
+  m15: number;
+  f30: number;
+  m30: number;
+  fo: number;
+  mo: number;
+}
 
 export interface SiteSpec {
   key: string;
@@ -214,14 +240,32 @@ export interface SiteSpec {
   lat: number;
   entries: number;
   exits: number;
+  /** Interviews of the site (FMS). */
   interviews: number;
-  /** Prior shape of the origin of entries / destination of exits (relative weights). */
+  /** Prior shape of the origin of entries / destination of exits (relative weights, groups of the dashboard). */
   orig: Partial<Record<Group, number>>;
   dest: Partial<Record<Group, number>>;
-  transport: Partial<Record<Transport, number>>;
+  /** Exact interview counts by detailed transport mode (the group totals give the published 45 / 35 / 11 / 9 %). */
+  transport: Partial<Record<TransportMode, number>>;
+  /** Exact interview counts by sex and age band. */
+  profile: ProfileCounts;
+  /** Interviews that gave a region of origin / destination (counts of the "Origine / Destination des flux" tables). */
+  originAnswers: Partial<Record<RegionKey, number>>;
+  destAnswers: Partial<Record<RegionKey, number>>;
+  /** Data of the monitoring point page (settings.analytics.sitePages.sites). */
+  page: {
+    description: { fr: string; en: string };
+    schedule: { fr: string; en: string };
+    enumerators: number;
+    supervisors: number;
+    /** Declared average of individuals observed per day (reference of the monitoring protocol). */
+    dailyAverageObserved: number;
+  };
   spikes: [number, number][];
   seed: number;
 }
+
+const SCHEDULE = { fr: "Quotidienne, 8 h - 17 h", en: "Daily, 8 am - 5 pm" };
 
 export const SITE_SPECS: SiteSpec[] = [
   {
@@ -233,10 +277,23 @@ export const SITE_SPECS: SiteSpec[] = [
     lat: -15.67,
     entries: 3959,
     exits: 2905,
-    interviews: 285,
+    interviews: 290,
     orig: { analamanga: 51, boeny: 70, other_regions: 1, other_countries: 31 },
     dest: { analamanga: 39, boeny: 86, other_countries: 28 },
-    transport: { plane: 100 },
+    transport: { plane: 290 },
+    profile: { f15: 12, m15: 12, f30: 99, m30: 165, fo: 2, mo: 0 },
+    originAnswers: { analamanga: 51, boeny: 70, sofia: 1, other_countries: 31 },
+    destAnswers: { analamanga: 39, boeny: 86, other_countries: 28 },
+    page: {
+      description: {
+        fr: "Observe les flux aériens quittant Mahajanga vers Mayotte puis les pays européens. Un enquêteur et un superviseur.",
+        en: "Observes the air flows leaving Mahajanga for Mayotte and then European countries. One enumerator and one supervisor.",
+      },
+      schedule: SCHEDULE,
+      enumerators: 1,
+      supervisors: 1,
+      dailyAverageObserved: 124,
+    },
     spikes: [[14, 2.4], [20, 1.2], [30, 1.6], [44, 1.3]],
     seed: 1000,
   },
@@ -249,10 +306,23 @@ export const SITE_SPECS: SiteSpec[] = [
     lat: -15.715,
     entries: 11247,
     exits: 2948,
-    interviews: 1170,
+    interviews: 1213,
     orig: { analamanga: 463, boeny: 180, diana: 128, other_regions: 46 },
     dest: { analamanga: 109, boeny: 639, diana: 41, other_regions: 27, other_countries: 2 },
-    transport: { bus: 100 },
+    transport: { taxi_brousse: 1201, car: 12 },
+    profile: { f15: 55, m15: 55, f30: 129, m30: 103, fo: 367, mo: 504 },
+    originAnswers: { analamanga: 463, boeny: 180, diana: 128, other_regions: 46 },
+    destAnswers: { analamanga: 109, boeny: 639, diana: 41, other_regions: 27, other_countries: 2 },
+    page: {
+      description: {
+        fr: "Gare routière des taxis-brousse : flux terrestres partant ou arrivant à Mahajanga. Trois enquêteurs.",
+        en: "Bush-taxi station: land flows leaving or arriving in Mahajanga. Three enumerators.",
+      },
+      schedule: SCHEDULE,
+      enumerators: 3,
+      supervisors: 0,
+      dailyAverageObserved: 218,
+    },
     spikes: [[14, 1.6], [49, 1.5], [70, 1.8], [77, 1.6]],
     seed: 1077,
   },
@@ -265,10 +335,23 @@ export const SITE_SPECS: SiteSpec[] = [
     lat: -15.72,
     entries: 8157,
     exits: 4649,
-    interviews: 1050,
+    interviews: 1098,
     orig: { boeny: 684, melaky: 21, other_countries: 6 },
     dest: { boeny: 708, melaky: 1, other_countries: 2 },
-    transport: { boat: 79, moto: 20, bus: 1 },
+    transport: { ferry: 556, sailboat: 309, moto: 226, bus: 7 },
+    profile: { f15: 83, m15: 107, f30: 365, m30: 536, fo: 7, mo: 0 },
+    originAnswers: { boeny: 684, melaky: 21, other_countries: 6 },
+    destAnswers: { boeny: 708, melaky: 1, other_countries: 2 },
+    page: {
+      description: {
+        fr: "Flux maritimes quittant Mahajanga vers les Comores puis les pays européens. Deux enquêteurs.",
+        en: "Sea flows leaving Mahajanga for the Comoros and then European countries. Two enumerators.",
+      },
+      schedule: SCHEDULE,
+      enumerators: 2,
+      supervisors: 0,
+      dailyAverageObserved: 197,
+    },
     spikes: [[9, 3.2], [42, 1.6], [63, 1.4]],
     seed: 1154,
   },
@@ -281,14 +364,36 @@ export const SITE_SPECS: SiteSpec[] = [
     lat: -15.74,
     entries: 643,
     exits: 38,
-    interviews: 204,
+    interviews: 100,
     orig: { analamanga: 2, boeny: 23, melaky: 28, other_regions: 1, other_countries: 1 },
     dest: { boeny: 54, melaky: 1 },
-    transport: { boat: 92, plane: 4, moto: 2, bus: 2 },
+    transport: { sailboat: 76, ferry: 16, plane: 4, moto: 2, bus: 2 },
+    profile: { f15: 20, m15: 23, f30: 8, m30: 11, fo: 2, mo: 36 },
+    originAnswers: { analamanga: 2, boeny: 23, melaky: 28, sofia: 1, other_countries: 1 },
+    destAnswers: { boeny: 54, melaky: 1 },
+    page: {
+      description: {
+        fr: "Flux maritimes vers Katsepy (district de Mitsinjo) puis Soalala. Enquêteurs partagés avec le port.",
+        en: "Sea flows to Katsepy (Mitsinjo district) and then Soalala. Enumerators shared with the port.",
+      },
+      schedule: SCHEDULE,
+      enumerators: 0,
+      supervisors: 0,
+      dailyAverageObserved: 38,
+    },
     spikes: [[24, 1.9], [56, 2.3]],
     seed: 1231,
   },
 ];
+
+/** Interviews held outside the four points (mobile team): their place of interview is not resolved yet. */
+export const UNASSIGNED = {
+  interviews: 8,
+  transport: { taxi_brousse: 8 } as Partial<Record<TransportMode, number>>,
+  profile: { f15: 0, m15: 0, f30: 0, m30: 0, fo: 8, mo: 0 } as ProfileCounts,
+  /** Days of the round on which they were collected. */
+  days: [12, 25, 33, 41, 50, 58, 66, 77],
+};
 
 export const TOTALS = { observed: 34546, entries: 24006, exits: 10540, interviews: 2709, women: 1157 };
 
@@ -333,7 +438,8 @@ export interface DemoRecord {
   day: number;
   hour: number;
   minute: number;
-  siteCode: string;
+  /** Null for interviews held outside the four points. */
+  siteCode: string | null;
   /** Code of the place the record is located at; null when the location is unresolved. */
   placeCode: string | null;
   locationLabel: string | null;
@@ -493,16 +599,9 @@ export function buildDemoData(): DemoData {
 
   // ---- FMS: individual interviews
   const N = TOTALS.interviews;
-  const dirMatrix = allocate(
-    SITE_SPECS.map((s) => s.interviews),
-    [1882, 827],
-    SITE_SPECS.map((s) => [s.entries, s.exits]),
-  );
-  const trMatrix = allocate(
-    SITE_SPECS.map((s) => s.interviews),
-    TRANSPORTS.map((t) => TRANSPORT_TARGETS[t]),
-    SITE_SPECS.map((s) => TRANSPORTS.map((t) => s.transport[t] ?? 0)),
-  );
+  // Rows: the four points, then the interviews held outside them.
+  const rowsN = [...SITE_SPECS.map((s) => s.interviews), UNASSIGNED.interviews];
+  const dirMatrix = allocate(rowsN, [1882, 827], [...SITE_SPECS.map((s) => [s.entries, s.exits]), [1, 1]]);
   const rFms = rng(77);
   interface Draft {
     site: number;
@@ -518,48 +617,73 @@ export function buildDemoData(): DemoData {
       for (let k = 0; k < c; k++) drafts.push({ site: i, day: d, k });
     });
   });
+  UNASSIGNED.days.forEach((day, k) => drafts.push({ site: SITE_SPECS.length, day, k }));
   drafts.sort((a, b) => a.day - b.day || a.site - b.site || a.k - b.k);
-  const dirQ = SITE_SPECS.map((_s, i) => ({
-    list: shuffle([...Array<string>((dirMatrix[i] as number[])[0] as number).fill("entry"), ...Array<string>((dirMatrix[i] as number[])[1] as number).fill("exit")], rng(3000 + i)),
-    at: 0,
-  }));
-  const trQ = SITE_SPECS.map((_s, i) => {
-    const list: Transport[] = [];
-    TRANSPORTS.forEach((t, j) => {
-      for (let k = 0; k < (trMatrix[i] as number[])[j]!; k++) list.push(t);
-    });
-    return { list: shuffle(list, rng(3100 + i)), at: 0 };
-  });
-  const sexAge = shuffle(
-    [
-      ...Array<string>(276).fill("female|15_30"),
-      ...Array<string>(324).fill("male|15_30"),
-      ...Array<string>(881).fill("female|30_plus"),
-      ...Array<string>(1228).fill("male|30_plus"),
-    ],
-    rng(41),
+  const expand = <K extends string>(counts: Partial<Record<K, number>>, keys: readonly K[]): K[] => keys.flatMap((k) => Array<K>(counts[k] ?? 0).fill(k));
+  const profileList = (p: ProfileCounts): string[] => [
+    ...Array<string>(p.f15).fill("female|15_30"),
+    ...Array<string>(p.m15).fill("male|15_30"),
+    ...Array<string>(p.f30).fill("female|30_plus"),
+    ...Array<string>(p.m30).fill("male|30_plus"),
+    ...Array<string>(p.fo).fill("female|other"),
+    ...Array<string>(p.mo).fill("male|other"),
+  ];
+  interface Queue<T> {
+    list: T[];
+    at: number;
+  }
+  const queue = <T>(list: T[], seed: number): Queue<T> => ({ list: shuffle(list, rng(seed)), at: 0 });
+  const everyone = [...SITE_SPECS.map((s) => ({ n: s.interviews, transport: s.transport, profile: s.profile, orig: s.originAnswers, dest: s.destAnswers })), { n: UNASSIGNED.interviews, transport: UNASSIGNED.transport, profile: UNASSIGNED.profile, orig: {}, dest: {} }];
+  const dirQ = everyone.map((_s, i) =>
+    queue([...Array<string>((dirMatrix[i] as number[])[0] as number).fill("entry"), ...Array<string>((dirMatrix[i] as number[])[1] as number).fill("exit")], 3000 + i),
   );
-  const answers = new Map<string, string[]>();
-  HEALTH_QUESTIONS.forEach((q, i) => answers.set(q.key, answerList(q, N, rng(500 + i))));
-  drafts.forEach((dr, idx) => {
-    const s = SITE_SPECS[dr.site] as SiteSpec;
+  const trQ = everyone.map((s, i) => queue(expand(s.transport, TRANSPORT_MODES), 3100 + i));
+  const saQ = everyone.map((s, i) => queue(profileList(s.profile), 3200 + i));
+  // Only some of the interviewees give a region of origin / destination (exact counts of the tables).
+  const regionQ = (counts: Partial<Record<RegionKey, number>>, n: number, seed: number): Queue<RegionKey | null> => {
+    const given = expand(counts, REGION_KEYS);
+    return queue<RegionKey | null>([...given, ...Array<null>(n - given.length).fill(null)], seed);
+  };
+  const origQ = everyone.map((s, i) => regionQ(s.orig, s.n, 3300 + i));
+  const destQ = everyone.map((s, i) => regionQ(s.dest, s.n, 3400 + i));
+  for (const [i, s] of everyone.entries()) {
+    const check = [trQ[i], saQ[i], origQ[i], destQ[i]].map((q) => (q as Queue<unknown>).list.length);
+    if (check.some((n) => n !== s.n)) throw new Error(`Interview counts of site ${i} do not add up to ${s.n}: ${check.join(", ")}`);
+  }
+  // Health answers: every point (and the interviews outside the points) answers with the shares of the mock-up, so that the
+  // survey screen shows the same percentages for "all points" and for each point.
+  const answers = new Map<string, Queue<string | null>[]>();
+  HEALTH_QUESTIONS.forEach((q, i) => answers.set(q.key, everyone.map((s, j) => queue(answerList(q, s.n, rng(500 + i * 10 + j)), 5000 + i * 10 + j))));
+  drafts.forEach((dr) => {
+    const s = SITE_SPECS[dr.site];
     const hour = 8 + Math.floor(rFms() * 9);
     const minute = Math.floor(rFms() * 60);
-    const [sex, band] = (sexAge[idx] as string).split("|") as [string, string];
-    const dq = dirQ[dr.site] as { list: string[]; at: number };
-    const tq = trQ[dr.site] as { list: Transport[]; at: number };
+    const next = <T>(q: Queue<T>[]): T => {
+      const x = q[dr.site] as Queue<T>;
+      return x.list[x.at++] as T;
+    };
+    const [sex, band] = next(saQ).split("|") as [string, string];
+    const mode = next(trQ);
+    const origin = next(origQ);
+    const destination = next(destQ);
     const payload: Record<string, unknown> = {
-      site: s.code,
-      direction: dq.list[dq.at++],
+      ...(s ? { site: s.code } : {}),
+      direction: next(dirQ),
       sex,
       age_band: band,
-      age_sex: `${sex}_${band}`,
-      transport_group: tq.list[tq.at++],
+      ...(band === "other" ? {} : { age_sex: `${sex}_${band}` }),
+      transport_mode: mode,
+      transport_group: TRANSPORT_GROUP_OF[mode],
+      ...(origin ? { origin_region: origin } : {}),
+      ...(destination ? { destination_region: destination } : {}),
       place_label: MAHAJANGA_I.name,
       observed_at: localStamp(dr.day, hour, minute),
     };
-    for (const q of HEALTH_QUESTIONS) payload[q.key] = (answers.get(q.key) as string[])[idx];
-    push({ form: "fms", day: dr.day, hour, minute, siteCode: s.code, placeCode: MAHAJANGA_I.code, locationLabel: MAHAJANGA_I.name, locationStatus: "resolved", payload });
+    for (const q of HEALTH_QUESTIONS) {
+      const answer = next(answers.get(q.key) as Queue<string | null>[]);
+      if (answer !== null) payload[q.key] = answer;
+    }
+    push({ form: "fms", day: dr.day, hour, minute, siteCode: s?.code ?? null, placeCode: MAHAJANGA_I.code, locationLabel: MAHAJANGA_I.name, locationStatus: "resolved", payload });
   });
 
   // ---- SUP: supervision journal (opening of the four points, two alerts)
@@ -598,13 +722,19 @@ export function buildDemoData(): DemoData {
   const nLate = Math.round(total * (1 - QUALITY.timeliness));
   const incomplete = new Set(shuffle(usable, rng(901)).slice(0, nIncomplete));
   const late = new Set(shuffle(usable, rng(902)).slice(0, nLate));
-  const fmsIdx = shuffle(
-    usable.filter((i) => (records[i] as DemoRecord).form === "fms"),
+  const fmsIdx = usable.filter((i) => (records[i] as DemoRecord).form === "fms");
+  // Interviews outside the points carry the labels that cannot be resolved; Katsepy (the destination of the Quai Orange boats) is a label of that point.
+  const outside = fmsIdx.filter((i) => (records[i] as DemoRecord).siteCode === null);
+  const quai = shuffle(
+    fmsIdx.filter((i) => (records[i] as DemoRecord).siteCode === SITE_SPECS[3]!.code),
     rng(903),
   );
-  const duplicates = new Set(fmsIdx.slice(0, QUALITY.duplicates));
-  const unresolved = fmsIdx.slice(QUALITY.duplicates, QUALITY.duplicates + QUALITY.unresolved);
-  const labels = UNRESOLVED_LABELS.flatMap((u) => Array<string>(u.count).fill(u.label));
+  const labels = UNRESOLVED_LABELS.filter((u) => u.label !== "Katsepy").flatMap((u) => Array<string>(u.count).fill(u.label));
+  const katsepy = UNRESOLVED_LABELS.find((u) => u.label === "Katsepy") as { label: string; count: number };
+  const unresolved = [...outside, ...quai.slice(0, katsepy.count)];
+  labels.push(...Array<string>(katsepy.count).fill(katsepy.label));
+  if (unresolved.length !== QUALITY.unresolved || labels.length !== QUALITY.unresolved) throw new Error("Unresolved places do not add up");
+  const duplicates = new Set(shuffle(fmsIdx.filter((i) => !unresolved.includes(i)), rng(905)).slice(0, QUALITY.duplicates));
   const rq = rng(904);
   unresolved.forEach((idx, k) => {
     const r = records[idx] as DemoRecord;
@@ -633,18 +763,62 @@ export function buildDemoData(): DemoData {
   return { records, counts: { fmr: nFmr, fms: N, sup: records.length - nFmr - N }, series };
 }
 
-/** Answers of one question for `n` respondents with exact counts (shares of the mock-up, largest remainder). */
-function answerList(q: Question, n: number, rand: () => number): string[] {
+/**
+ * Counts that print the target percentages: each `round(count / n * 100)` equals its target, the sum does not exceed `n`.
+ * Below 50 respondents the percentages cannot be printed exactly: the counts then follow the largest remainder method.
+ */
+export function fitCounts(targets: readonly number[], n: number, capped = true): number[] {
+  if (n < 50) return largestRemainder(targets, n);
+  const ok = (c: number, t: number) => Math.round((c / n) * 100) === t;
+  const counts = targets.map((t) => {
+    const c0 = Math.round((t * n) / 100);
+    for (const d of [0, -1, 1, -2, 2]) if (c0 + d >= 0 && ok(c0 + d, t)) return c0 + d;
+    throw new Error(`fitCounts: ${t} % cannot be printed with ${n} respondents`);
+  });
+  let over = capped ? counts.reduce((a, b) => a + b, 0) - n : 0;
+  for (let guard = 0; over > 0 && guard < 100; guard++) {
+    // Lower the count that is furthest above its target while it still prints the target.
+    let best = -1;
+    let bestGap = -Infinity;
+    counts.forEach((c, i) => {
+      const gap = c - ((targets[i] as number) * n) / 100;
+      if (c > 0 && ok(c - 1, targets[i] as number) && gap > bestGap) {
+        best = i;
+        bestGap = gap;
+      }
+    });
+    if (best < 0) throw new Error("fitCounts: counts cannot be brought under the number of respondents");
+    counts[best] = (counts[best] as number) - 1;
+    over--;
+  }
+  return counts;
+}
+
+/**
+ * Answers of one question for the `n` respondents of a point, `null` for no answer. Single choice: the shares sum to the
+ * share of respondents who answered (the mock-up prints 96 to 100 %); multiple choice: respondents give several answers.
+ */
+function answerList(q: Question, n: number, rand: () => number): (string | null)[] {
   if (q.type === "yesno") {
-    const yes = Math.round((n * (q.yesShare as number)) / 100);
-    return shuffle([...Array<string>(yes).fill("yes"), ...Array<string>(n - yes).fill("no")], rand);
+    const [yes] = fitCounts([q.yesShare as number], n);
+    return shuffle([...Array<string>(yes as number).fill("yes"), ...Array<string>(n - (yes as number)).fill("no")], rand);
   }
   const choices = q.choices as { key: string; weight: number }[];
-  const counts = largestRemainder(choices.map((c) => c.weight), n);
-  const list: string[] = [];
+  const counts = fitCounts(choices.map((c) => c.weight), n, q.type !== "multiple");
+  if (q.type === "multiple") {
+    // The answers are laid around a ring of respondents: everyone answers at least once when the shares add up to 100 % or more.
+    const sets: string[][] = Array.from({ length: n }, () => []);
+    let at = 0;
+    choices.forEach((c, i) => {
+      for (let k = 0; k < (counts[i] as number); k++) (sets[at++ % n] as string[]).push(c.key);
+    });
+    return shuffle(sets.map((x) => (x.length ? x.join(" ") : null)), rand);
+  }
+  const list: (string | null)[] = [];
   choices.forEach((c, i) => {
     for (let k = 0; k < (counts[i] as number); k++) list.push(c.key);
   });
+  while (list.length < n) list.push(null);
   return shuffle(list, rand);
 }
 

@@ -3,8 +3,8 @@
  * Indicators, thresholds and dashboards are DATA (same JSON the administration screens write); nothing here is engine code.
  */
 import type { FeWidget, IndicatorDefinition } from "@mdp/shared";
-import { GROUPS, ROUND_END, ROUND_START, SITE_SPECS } from "./dataset";
-import { HEALTH_QUESTIONS } from "./questions";
+import { GROUPS, REGION_KEYS, ROUND_END, ROUND_START, SITE_SPECS, TRANSPORT_MODES } from "./dataset";
+import { CHOICE_EN, HEALTH_QUESTIONS } from "./questions";
 
 export const DEMO_PROJECT_CODE = "mpox-demo";
 export const DEMO_PROJECT_NAME = "Surveillance Mpox - points d'entrée (démo)";
@@ -47,7 +47,36 @@ export const CHOICES: Record<string, { key: string; label: Text }[]> = {
   age_band: [
     { key: "15_30", label: { fr: "15 - 30 ans", en: "15 - 30 years" } },
     { key: "30_plus", label: { fr: "30 ans et plus", en: "30 years and over" } },
+    { key: "other", label: { fr: "Autres tranches d'âge", en: "Other age bands" } },
   ],
+  regions: REGION_KEYS.map((k) => ({
+    key: k,
+    label: (
+      {
+        analamanga: { fr: "Analamanga", en: "Analamanga" },
+        boeny: { fr: "Boeny", en: "Boeny" },
+        diana: { fr: "Diana", en: "Diana" },
+        melaky: { fr: "Melaky", en: "Melaky" },
+        sofia: { fr: "Sofia", en: "Sofia" },
+        other_regions: { fr: "Autres régions", en: "Other regions" },
+        other_countries: { fr: "Autres pays", en: "Other countries" },
+      } as Record<string, Text>
+    )[k] as Text,
+  })),
+  transport_mode: TRANSPORT_MODES.map((k) => ({
+    key: k,
+    label: (
+      {
+        plane: { fr: "Avion", en: "Plane" },
+        taxi_brousse: { fr: "Bus / taxi-brousse", en: "Bus / bush taxi" },
+        car: { fr: "Voiture", en: "Car" },
+        ferry: { fr: "Ferry", en: "Ferry" },
+        sailboat: { fr: "Voilier", en: "Sailboat" },
+        moto: { fr: "Moto", en: "Motorbike" },
+        bus: { fr: "Bus", en: "Bus" },
+      } as Record<string, Text>
+    )[k] as Text,
+  })),
   age_sex: [
     { key: "female_15_30", label: { fr: "Femmes, 15 - 30 ans", en: "Women, 15 - 30 years" } },
     { key: "male_15_30", label: { fr: "Hommes, 15 - 30 ans", en: "Men, 15 - 30 years" } },
@@ -80,7 +109,7 @@ export const CHOICES: Record<string, { key: string; label: Text }[]> = {
   sites: SITE_SPECS.map((s) => ({ key: s.code, label: { fr: s.fullName, en: s.fullName } })),
 };
 for (const q of HEALTH_QUESTIONS) {
-  if (q.type === "single") CHOICES[`q_${q.key}`] = (q.choices ?? []).map((c) => ({ key: c.key, label: { fr: c.fr, en: c.fr } }));
+  if (q.type !== "yesno") CHOICES[`q_${q.key}`] = (q.choices ?? []).map((c) => ({ key: c.key, label: { fr: c.fr, en: CHOICE_EN[c.key] ?? c.fr } }));
 }
 
 // -------------------------------------------------------------------------------------------- form schemas
@@ -118,9 +147,12 @@ const FORM_ROWS: Record<keyof typeof FORM_KEYS, Row[]> = {
     row("select_one sex", "sex", "Sexe", "Sex"),
     row("select_one age_band", "age_band", "Tranche d'âge", "Age band"),
     row("calculate", "age_sex", "Sexe et tranche d'âge", "Sex and age band"),
-    row("select_one transport", "transport_group", "Méthode de transport", "Transport method"),
+    row("select_one transport_mode", "transport_mode", "Moyen de transport", "Means of transport"),
+    row("calculate", "transport_group", "Méthode de transport (groupe)", "Transport method (group)"),
+    row("select_one regions", "origin_region", "Région d'origine", "Region of origin"),
+    row("select_one regions", "destination_region", "Région de destination", "Region of destination"),
     row("text", "place_label", "Lieu de l'entretien", "Interview place"),
-    ...HEALTH_QUESTIONS.map((q) => row(q.type === "yesno" ? "select_one yesno" : `select_one q_${q.key}`, q.key, q.fr, q.en)),
+    ...HEALTH_QUESTIONS.map((q) => row(q.type === "yesno" ? "select_one yesno" : `${q.type === "multiple" ? "select_multiple" : "select_one"} q_${q.key}`, q.key, q.fr, q.en)),
     ...QUALITY_ROWS,
   ],
   sup: [
@@ -138,7 +170,7 @@ export function formContent(kind: keyof typeof FORM_KEYS): Record<string, unknow
   const rows = FORM_ROWS[kind];
   const lists = new Set<string>();
   for (const r of rows) {
-    const m = /^select_one (\S+)$/.exec(r.type);
+    const m = /^select_(?:one|multiple) (\S+)$/.exec(r.type);
     if (m) lists.add(m[1] as string);
   }
   return {
@@ -177,12 +209,20 @@ export interface IndicatorSpec {
 
 const labelsOf = (list: string): Record<string, Text> => Object.fromEntries((CHOICES[list] ?? []).map((c) => [c.key, c.label]));
 
-function breakdown(code: string, name: Text, formKey: string | null, field: string, list: string, sortOrder: number, extra: { filter?: Filter; questionType?: string; favourable?: string } = {}): IndicatorSpec {
+function breakdown(
+  code: string,
+  name: Text,
+  formKey: string | null,
+  field: string,
+  list: string,
+  sortOrder: number,
+  extra: { filter?: Filter; questionType?: string; favourable?: string; multiple?: boolean; survey?: boolean } = {},
+): IndicatorSpec {
   return {
     code,
     name,
     formKey,
-    definition: { kind: "breakdown", field, multiple: false, ...(extra.filter ? { filter: extra.filter } : {}) },
+    definition: { kind: "breakdown", field, multiple: extra.multiple ?? false, ...(extra.filter ? { filter: extra.filter } : {}) },
     display: {
       decimals: 0,
       kpi: false,
@@ -192,6 +232,8 @@ function breakdown(code: string, name: Text, formKey: string | null, field: stri
       choiceLabels: labelsOf(list),
       ...(extra.questionType ? { questionType: extra.questionType } : {}),
       ...(extra.favourable ? { favourable: extra.favourable } : {}),
+      // Survey questions: answers in the order of the form, shares rounded one by one on all respondents (the figures of the capture), unanswered counted.
+      ...(extra.survey ? { choiceOrder: (CHOICES[list] ?? []).map((c) => c.key), shareRounding: "round", shareBase: "respondents" } : {}),
     },
   };
 }
@@ -297,6 +339,12 @@ export function indicatorSpecs(): IndicatorSpec[] {
     breakdown("flow_direction", { fr: "Flux enregistrés", en: "Recorded flows" }, fmr, "direction", "direction", 130),
     // Profile of the interviewed travellers. Not attached to the form (so that the survey screen lists health questions only);
     // the `exists` filter keeps interviews only (a field that exists in the FMS form alone).
+    // Tables of the monitoring point pages (interview answers; the labels keep Sofia apart from the other regions).
+    breakdown("site_origin", { fr: "Origine des flux (point de suivi)", en: "Origin of flows (monitoring point)" }, null, "origin_region", "regions", 125, { filter: { op: "exists", field: "origin_region" } }),
+    breakdown("site_destination", { fr: "Destination des flux (point de suivi)", en: "Destination of flows (monitoring point)" }, null, "destination_region", "regions", 126, {
+      filter: { op: "exists", field: "destination_region" },
+    }),
+    breakdown("site_transport", { fr: "Moyens de transport (point de suivi)", en: "Means of transport (monitoring point)" }, null, "transport_mode", "transport_mode", 127, { filter: { op: "exists", field: "transport_mode" } }),
     breakdown("interview_direction", { fr: "Direction des flux", en: "Direction of flows" }, null, "direction", "direction", 140, { filter: { op: "exists", field: "age_band" } }),
     breakdown("sex", { fr: "Sexe des voyageurs interrogés", en: "Sex of interviewed travellers" }, null, "sex", "sex", 150, { filter: { op: "exists", field: "sex" } }),
     breakdown("age_sex", { fr: "Profil démographique", en: "Demographic profile" }, null, "age_sex", "age_sex", 160, { filter: { op: "exists", field: "age_sex" } }),
@@ -318,7 +366,9 @@ export function indicatorSpecs(): IndicatorSpec[] {
   );
   HEALTH_QUESTIONS.forEach((q, i) => {
     const spec = breakdown(q.key, { fr: q.fr, en: q.en }, fms, q.key, q.type === "yesno" ? "yesno" : `q_${q.key}`, 300 + i * 10, {
-      questionType: q.type === "yesno" ? "yesno" : "single",
+      questionType: q.type,
+      survey: true,
+      multiple: q.type === "multiple",
       ...(q.favourable ? { favourable: q.favourable } : {}),
     });
     list.push(spec);
@@ -334,15 +384,46 @@ export function sitePages() {
     entries: "entries",
     exits: "exits",
     observed: "observed",
-    origin: "origin_regions",
-    destination: "destination_regions",
-    transport: "transport_modes",
+    origin: "site_origin",
+    destination: "site_destination",
+    transport: "site_transport",
+    sex: "sex",
     ageBands: [
       { key: "15_30", label: { fr: "15 - 30 ans", en: "15 - 30 years" }, female: "fms_f_15_30", male: "fms_m_15_30" },
       { key: "30_plus", label: { fr: "30 ans et plus", en: "30 years and over" }, female: "fms_f_30_plus", male: "fms_m_30_plus" },
     ],
+    // Tables: origins and destinations follow the order of the regions with shares rounded one by one, means of transport the number of answers.
+    tables: {
+      origin: { sort: "order", order: [...REGION_KEYS], rounding: "round" },
+      destination: { sort: "order", order: [...REGION_KEYS], rounding: "round" },
+      transport: { sort: "count", order: [...TRANSPORT_MODES] },
+    },
     silentAfterHours: 48,
+    // Forms listed on the page of a point, in this order (form key -> short name and version).
+    forms: [
+      { formKey: FORM_KEYS.fmr, name: "FMR", version: "v3" },
+      { formKey: FORM_KEYS.fms, name: "FMS", version: "v3" },
+    ],
+    // Where the geocoding state of a point is read in the records: flag and label fields.
+    unresolved: { flagField: "location_unresolved", labelField: "place_label" },
+    sites: Object.fromEntries(
+      SITE_SPECS.map((s) => [
+        s.code,
+        {
+          description: s.page.description,
+          collectionSchedule: s.page.schedule,
+          enumerators: s.page.enumerators,
+          supervisors: s.page.supervisors,
+          dailyAverageObserved: s.page.dailyAverageObserved,
+        },
+      ]),
+    ),
   };
+}
+
+/** Survey screen configuration (settings.analytics.survey): the description shown in the sub-title. */
+export function surveySettings() {
+  return { description: { fr: "approche One Health", en: "One Health approach" } };
 }
 
 // ---------------------------------------------------------------------------------------------- thresholds

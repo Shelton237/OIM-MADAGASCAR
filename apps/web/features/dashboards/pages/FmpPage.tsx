@@ -1,7 +1,8 @@
 "use client";
 
 import "../styles/dashboards.css";
-import { useState } from "react";
+import "../styles/fmp.css";
+import { useEffect } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { can } from "@mdp/shared";
@@ -20,14 +21,15 @@ import {
   fetchSiteSummary,
 } from "../api/endpoints";
 import { useSites } from "../api/hooks";
-import { ChartBody } from "../widgets/bodies";
-import { PeriodPicker, usePeriodDates } from "../filters/PeriodPicker";
-import { DEFAULT_MIN_COUNT, hoursSince, sampleStatus } from "../lib/format";
+import { FlowChart } from "../charts/FlowChart";
+import { usePeriodDates } from "../filters/PeriodPicker";
+import { DEFAULT_MIN_COUNT, largestRemainder, minutesSince, sampleStatus } from "../lib/format";
 import { useProvisionalCollector } from "../lib/context";
 import { localized } from "../lib/localized";
+import { parseZone } from "../lib/zone";
 import { useUrlParam } from "../lib/url-state";
-import type { PeriodPreset, QuerySpec, ShareTable, Site, SiteMeta } from "../types";
-import { BarRows, KpiCard, MiniDonut, SplitBar } from "../ui/primitives";
+import type { PeriodPreset, QuerySpec, ShareTable, Site, SiteKpis, SiteMeta, SiteProfile } from "../types";
+import { BarRows, SeriesTable } from "../ui/primitives";
 import { QueryFrame } from "../ui/QueryFrame";
 import { WidgetFrame } from "../ui/WidgetFrame";
 import { DashboardProvider } from "../lib/context";
@@ -48,6 +50,8 @@ export function FmpPage() {
   return <ProjectFmp projectId={projectId} />;
 }
 
+const PRESETS: PeriodPreset[] = ["last7", "last30", "last90", "last365", "all"];
+
 function siteName(site: Site, locale: string) {
   return localized(site.name, locale, site.shortName);
 }
@@ -58,8 +62,13 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
   const { user } = useSession();
   const sites = useSites(projectId);
   const siteParam = useUrlParam("site");
-  const [preset, setPreset] = useState<PeriodPreset>("last30");
+  const periodParam = useUrlParam("period");
+  const preset: PeriodPreset = PRESETS.includes(periodParam.value as PeriodPreset) ? (periodParam.value as PeriodPreset) : "all";
   const provisional = useProvisionalCollector();
+  const zoneLabel = (text: string | null) => {
+    const z = parseZone(text);
+    return z?.hub && z.region ? t("zone", { hub: z.hub, region: z.region }) : (z?.text ?? "-");
+  };
   const summary = useQuery({ queryKey: ["dash", "site-summary", projectId], queryFn: ({ signal }) => fetchSiteSummary(projectId, signal) });
   const canAdmin = can(user, "form:map", { id: projectId, countryId: user.countryId });
 
@@ -78,7 +87,7 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
 
   const s = summary.data;
   return (
-    <section aria-labelledby="fmp-title" className="dsb-page">
+    <section aria-labelledby="fmp-title" className="dsb-page fmp">
       <DataStateBanner share={provisional.known ? provisional.max : null} />
       <div className="dsb-pagehead">
         <div>
@@ -86,7 +95,7 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
           {s ? (
             <p className="small">
               {t("subtitle", {
-                zone: s.zone ? localized(s.zone, locale) : "-",
+                zone: zoneLabel(s.zone ? localized(s.zone, locale) : null),
                 count: s.activeSites,
                 enumerators: s.enumeratorCount ?? 0,
                 supervisors: s.supervisorCount ?? 0,
@@ -94,33 +103,29 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
             </p>
           ) : null}
         </div>
-        <div className="dsb-toolbar">
-          <PeriodPicker value={preset} onChange={setPreset} />
+        <div className="dsb-chips" role="group" aria-label={t("selector.aria")}>
+          {list.length > 6 ? (
+            <SelectField label={t("selector.aria")} value={site.id} onChange={(e) => siteParam.set(e.target.value)}>
+              {list.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {siteName(x, locale)}
+                </option>
+              ))}
+            </SelectField>
+          ) : (
+            list.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className="dsb-chip"
+                aria-pressed={x.id === site.id}
+                onClick={() => siteParam.set(x.id)}
+              >
+                {x.shortName}
+              </button>
+            ))
+          )}
         </div>
-      </div>
-
-      <div className="dsb-chips" role="group" aria-label={t("selector.aria")}>
-        {list.length > 6 ? (
-          <SelectField label={t("selector.aria")} value={site.id} onChange={(e) => siteParam.set(e.target.value)}>
-            {list.map((x) => (
-              <option key={x.id} value={x.id}>
-                {siteName(x, locale)}
-              </option>
-            ))}
-          </SelectField>
-        ) : (
-          list.map((x) => (
-            <button
-              key={x.id}
-              type="button"
-              className="dsb-chip"
-              aria-pressed={x.id === site.id}
-              onClick={() => siteParam.set(x.id)}
-            >
-              {x.shortName}
-            </button>
-          ))
-        )}
       </div>
 
       <DashboardProvider projectId={projectId} filters={{}} reportState={provisional.report}>
@@ -144,11 +149,8 @@ function SiteDetail({
   canAdmin: boolean;
 }) {
   const t = useTranslations("fmp");
-  const tc = useTranslations("common");
   const locale = useLocale();
-  const format = useFormatter();
   const period = usePeriodDates(preset);
-  const [showTable, setShowTable] = useState(false);
   const name = siteName(site, locale);
   const spec = (extra: Partial<QuerySpec> = {}): QuerySpec => ({
     projectId,
@@ -166,31 +168,9 @@ function SiteDetail({
   const destinations = useQuery({ queryKey: key("destinations"), queryFn: ({ signal }) => fetchSiteDestinations(site.id, period, signal) });
   const profile = useQuery({ queryKey: key("profile"), queryFn: ({ signal }) => fetchSiteProfile(site.id, period, signal) });
 
-  const num = (n: number | null | undefined) => (n === null || n === undefined ? "-" : format.number(n));
-
   return (
     <>
-      <QueryFrame
-        id="fmp-kpis"
-        title={t("kpi.title", { site: name })}
-        query={kpis}
-        report={report}
-        spec={spec({ groupBy: "none" })}
-        errorMessage={t("error")}
-        headingLevel={2}
-      >
-        {(k) => (
-          <div className="dsb-kpis dsb-kpis-4">
-            <KpiCard label={t("kpi.dailyAvg")} value={num(k.dailyAverageObserved)} />
-            <KpiCard label={t("kpi.entries")} value={num(k.entriesTotal)} />
-            <KpiCard label={t("kpi.exits")} value={num(k.exitsTotal)} />
-            <KpiCard
-              label={t("kpi.entriesShare")}
-              value={k.entriesShare === null ? "-" : format.number(k.entriesShare / 100, { style: "percent", maximumFractionDigits: 0 })}
-            />
-          </div>
-        )}
-      </QueryFrame>
+      <KpiRow query={kpis} title={t("kpi.title", { site: name })} report={report} />
 
       <div className="dsb-two">
         <QueryFrame
@@ -202,16 +182,24 @@ function SiteDetail({
           errorMessage={t("error")}
           emptyMessage={t("empty.noData")}
           isEmpty={(d) => d.series.every((s) => s.points.every((p) => p.y === null))}
-          tableToggle={{ showTable, onToggle: () => setShowTable((v) => !v) }}
           headingLevel={2}
+          bare
         >
           {(d) => (
-            <ChartBody
-              kind="timeSeries"
-              result={{ asOf: d.asOf, provisionalShare: d.provisionalShare, series: d.series }}
-              showTable={showTable}
-              caption={t("flow.title", { site: name })}
-            />
+            <>
+              <ul className="fmp-legend" aria-hidden="true">
+                {d.series.slice(0, 2).map((s, i) => (
+                  <li key={s.key}>
+                    <i style={{ background: i === 0 ? "var(--fmp-navy)" : "var(--fmp-sky)" }} />
+                    {localized(s.label, locale, s.key)}
+                  </li>
+                ))}
+              </ul>
+              <FlowChart series={d.series} label={t("flow.title", { site: name })} />
+              <div className="sr-only">
+                <SeriesTable series={d.series} caption={t("flow.title", { site: name })} suppressedLabel="-" />
+              </div>
+            </>
           )}
         </QueryFrame>
 
@@ -222,6 +210,7 @@ function SiteDetail({
           errorMessage={t("error")}
           onRetry={() => void meta.refetch()}
           headingLevel={2}
+          bare
         >
           {meta.data ? <SiteAbout meta={meta.data} canAdmin={canAdmin} /> : null}
         </WidgetFrame>
@@ -240,81 +229,228 @@ function SiteDetail({
           emptyMessage={t("empty.noInterviews")}
           isEmpty={(d) => d.base === 0}
           headingLevel={2}
+          bare
         >
-          {(p) => {
-            const status = sampleStatus(p.base, p.minCount);
-            const min = p.minCount ?? DEFAULT_MIN_COUNT;
-            if (status === "suppressed") return <p className="small">{tc("empty")} (&lt; {min})</p>;
-            const dir = p.directionShare;
-            return (
-              <div className="dsb-profile">
-                {status === "low" ? <p className="tiny dsb-low">{t("lowSample", { count: p.base })}</p> : null}
-                {dir ? (
-                  <div className="dsb-profile-dir">
-                    <MiniDonut
-                      percent={dir.entries}
-                      centre={`${dir.entries} %`}
-                      label={t("profile.directionAria", { entries: dir.entries, exits: dir.exits })}
-                    />
-                    <p className="small">{t("profile.directionAria", { entries: dir.entries, exits: dir.exits })}</p>
-                  </div>
-                ) : null}
-                {p.femaleShareByAgeBand.map((band) => (
-                  <div key={band.key}>
-                    <p className="small">{localized(band.label, locale)}</p>
-                    <SplitBar
-                      female={band.female}
-                      male={band.male}
-                      label={t("profile.splitAria", { female: band.female, male: band.male })}
-                    />
-                  </div>
-                ))}
-                <h3>{t("profile.transport")}</h3>
-                <BarRows
-                  items={p.transportModes.map((m) => ({
-                    key: m.key,
-                    label: localized(m.label, locale),
-                    valueText: m.suppressed || m.share === null ? `< ${min}` : `${m.share} %`,
-                    fill: m.share ?? 0,
-                  }))}
-                />
-              </div>
-            );
-          }}
+          {(p) => <ProfileBody profile={p} />}
         </QueryFrame>
       </div>
     </>
   );
 }
 
+/** The four key figures, each in its own card (02 section 3). Timestamp and provisional share are written for assistive technologies. */
+function KpiRow({
+  query,
+  title,
+  report,
+}: {
+  query: UseQueryResult<SiteKpis>;
+  title: string;
+  report: (id: string, share: number | null) => void;
+}) {
+  const t = useTranslations("fmp");
+  const tc = useTranslations("common");
+  const format = useFormatter();
+  const k = query.data;
+  const share = k ? k.provisionalShare : null;
+  useEffect(() => {
+    report("fmp-kpis", share);
+    return () => report("fmp-kpis", null);
+  }, [report, share]);
+
+  const num = (n: number | null | undefined) => (n === null || n === undefined ? "-" : format.number(n));
+  const cards: [string, string][] = k
+    ? [
+        [t("kpi.dailyAvg"), num(k.dailyAverageObserved)],
+        [t("kpi.entries"), num(k.entriesTotal)],
+        [t("kpi.exits"), num(k.exitsTotal)],
+        [
+          t("kpi.entriesShare"),
+          k.entriesShare === null ? "-" : format.number(k.entriesShare / 100, { style: "percent", maximumFractionDigits: 0 }),
+        ],
+      ]
+    : [];
+
+  return (
+    <section id="widget-fmp-kpis" data-widget-id="fmp-kpis" aria-labelledby="fmp-kpis-title" aria-busy={query.isPending}>
+      <h2 id="fmp-kpis-title" className="sr-only">
+        {title}
+      </h2>
+      {query.isPending ? (
+        <div className="fmp-kpis" role="status" aria-live="polite">
+          <span className="sr-only">{tc("loading")}</span>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="fmp-kpi">
+              <div className="ui-skeleton" style={{ height: 54 }} />
+            </div>
+          ))}
+        </div>
+      ) : !k ? (
+        <ErrorState message={t("error")} onRetry={() => void query.refetch()} />
+      ) : (
+        <>
+          <div className="fmp-kpis">
+            {cards.map(([label, value]) => (
+              <div key={label} className="fmp-kpi">
+                <div className="fmp-kpi-label">{label}</div>
+                <div className="fmp-kpi-value num">{value}</div>
+              </div>
+            ))}
+          </div>
+          <p className="sr-only">
+            {tc("lastUpdate", { date: format.dateTime(new Date(k.asOf), { dateStyle: "short", timeStyle: "short" }) })}
+            {" · "}
+            {tc("provisionalShare", { percent: format.number(k.provisionalShare, { style: "percent" }) })}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Direction ring, female and male split per age band, transport modes. */
+function ProfileBody({ profile: p }: { profile: SiteProfile }) {
+  const t = useTranslations("fmp");
+  const tc = useTranslations("common");
+  const locale = useLocale();
+  const status = sampleStatus(p.base, p.minCount);
+  const min = p.minCount ?? DEFAULT_MIN_COUNT;
+  if (status === "suppressed") return <p className="small">{tc("empty")} (&lt; {min})</p>;
+
+  const dir = p.directionShare;
+  const bands = p.femaleShareByAgeBand;
+  const sex = p.sexShare && p.sexShare.base > 0 ? p.sexShare : null;
+
+  return (
+    <div className="fmp-profile">
+      {status === "low" ? <p className="tiny dsb-low">{t("lowSample", { count: p.base })}</p> : null}
+      {dir ? <DirectionDonut entries={dir.entries} exits={dir.exits} /> : null}
+      {sex ? (
+        <>
+          <p className="fmp-cap">{t("profile.femaleMale")}</p>
+          <Split female={sex.female} male={sex.male} />
+        </>
+      ) : null}
+      {bands.map((band) => (
+        <div key={band.key}>
+          <p className="fmp-cap" style={{ marginTop: 8 }}>
+            {localized(band.label, locale)}
+          </p>
+          <Split female={band.female} male={band.male} />
+        </div>
+      ))}
+      {p.transportModes.length > 0 ? (
+        <>
+          <h3>{t("profile.transport")}</h3>
+          <BarRows
+            items={p.transportModes.map((m) => ({
+              key: m.key,
+              label: localized(m.label, locale),
+              valueText: m.suppressed || m.share === null ? `< ${min}` : `${m.share} %`,
+              fill: m.share ?? 0,
+            }))}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function DirectionDonut({ entries, exits }: { entries: number; exits: number }) {
+  const t = useTranslations("fmp");
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  const parts = [
+    { key: "entries", label: t("profile.entries"), share: entries, colour: "var(--fmp-navy)" },
+    { key: "exits", label: t("profile.exits"), share: exits, colour: "var(--fmp-sky)" },
+  ];
+  let offset = 0;
+  return (
+    <div className="fmp-dir">
+      <svg viewBox="0 0 84 84" role="img" aria-label={t("profile.directionAria", { entries, exits })}>
+        {parts.map((x) => {
+          const len = (c * x.share) / 100;
+          const el = (
+            <circle
+              key={x.key}
+              cx="42"
+              cy="42"
+              r={r}
+              fill="none"
+              stroke={x.colour}
+              strokeWidth="12"
+              strokeDasharray={`${len.toFixed(1)} ${(c - len).toFixed(1)}`}
+              strokeDashoffset={(-offset).toFixed(1)}
+              transform="rotate(-90 42 42)"
+            />
+          );
+          offset += len;
+          return el;
+        })}
+      </svg>
+      <ul>
+        {parts.map((x) => (
+          <li key={x.key}>
+            <i style={{ background: x.colour }} aria-hidden="true" />
+            {x.label} <b>{x.share} %</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Split({ female, male }: { female: number; male: number }) {
+  const t = useTranslations("fmp");
+  const [f, m] = largestRemainder([female, male]) as [number, number];
+  return (
+    <div className="fmp-split" role="img" aria-label={t("profile.splitAria", { female: f, male: m })}>
+      <i className="fmp-split-f" style={{ width: `${f}%` }}>
+        {f > 8 ? `${f} %` : ""}
+      </i>
+      <i className="fmp-split-m" style={{ width: `${m}%` }}>
+        {m > 8 ? `${m} %` : ""}
+      </i>
+    </div>
+  );
+}
+
+/** "6 min", "3 h" or "2 j", completed by the translated "il y a {duration}". */
+function ago(iso: string | null | undefined): string | null {
+  const minutes = minutesSince(iso);
+  if (minutes === null) return null;
+  if (minutes < 60) return `${Math.max(1, minutes)} min`;
+  if (minutes < 60 * 48) return `${Math.floor(minutes / 60)} h`;
+  return `${Math.floor(minutes / 1440)} j`;
+}
+
 function SiteAbout({ meta, canAdmin }: { meta: SiteMeta; canAdmin: boolean }) {
   const t = useTranslations("fmp");
   const locale = useLocale();
-  const format = useFormatter();
-  const hours = hoursSince(meta.lastSubmissionAt);
-  const silent = hours !== null && meta.silentAfterHours !== undefined && hours >= meta.silentAfterHours;
+  const minutes = minutesSince(meta.lastSubmissionAt);
+  const silent = minutes !== null && meta.silentAfterHours !== undefined && minutes >= meta.silentAfterHours * 60;
+  const duration = ago(meta.lastSubmissionAt);
   return (
-    <div>
+    <div className="fmp-about">
       {meta.description ? <p>{localized(meta.description, locale)}</p> : null}
-      <dl className="dsb-kv">
+      <dl className="fmp-kv">
         <dt>{t("about.form")}</dt>
         <dd>{meta.forms.map((f) => `${localized(f.name, locale)}${f.version ? ` ${f.version}` : ""}`).join(" · ") || "-"}</dd>
         <dt>{t("about.schedule")}</dt>
         <dd>{meta.collectionSchedule ? localized(meta.collectionSchedule, locale) : "-"}</dd>
         <dt>{t("about.lastSubmission")}</dt>
-        <dd data-warn={silent || undefined}>
-          {meta.lastSubmissionAt ? (
+        <dd className={silent ? "fmp-ko" : duration ? "fmp-ok" : undefined}>
+          {duration ? (
             <>
               {silent ? <span aria-hidden="true">▲ </span> : null}
-              {format.dateTime(new Date(meta.lastSubmissionAt), { dateStyle: "short", timeStyle: "short" })}
-              {hours !== null ? ` - ${t("about.lastSubmissionAgo", { duration: `${hours} h` })}` : ""}
+              {t("about.lastSubmissionAgo", { duration })}
             </>
           ) : (
             "-"
           )}
         </dd>
         <dt>{t("about.geocoding")}</dt>
-        <dd data-warn={meta.unresolvedLabelCount > 0 || undefined}>
+        <dd className={meta.unresolvedLabelCount > 0 ? "fmp-ko" : "fmp-ok"}>
           {meta.unresolvedLabelCount > 0 ? (
             <>
               <span aria-hidden="true">▲ </span>
@@ -327,17 +463,14 @@ function SiteAbout({ meta, canAdmin }: { meta: SiteMeta; canAdmin: boolean }) {
               ) : null}
             </>
           ) : (
-            <>
-              <span aria-hidden="true">✓ </span>
-              {t("about.geocodingOk")}
-            </>
+            t("about.geocodingOk")
           )}
         </dd>
       </dl>
-      <a href="/">{t("about.seeOnMap")}</a>
     </div>
   );
 }
+
 function ShareFrame({
   id,
   title,
@@ -367,16 +500,15 @@ function ShareFrame({
       emptyMessage={t("empty.noInterviews")}
       isEmpty={(d) => d.rows.length === 0}
       headingLevel={2}
+      bare
     >
       {(d) => {
         const min = d.minCount ?? DEFAULT_MIN_COUNT;
         const status = sampleStatus(d.base, min);
         return (
           <>
-            <p className="tiny">{t("base", { count: d.base })}</p>
-            {status === "low" ? <p className="tiny dsb-low">{t("lowSample", { count: d.base })}</p> : null}
-            <div className="ui-tablewrap dsb-scroll" tabIndex={0} role="region" aria-label={title}>
-              <table className="ui-table">
+            <div className="fmp-tw" tabIndex={0} role="region" aria-label={title}>
+              <table className="fmp-table">
                 <caption className="sr-only">{title}</caption>
                 <thead>
                   <tr>
@@ -400,6 +532,8 @@ function ShareFrame({
                 </tbody>
               </table>
             </div>
+            <p className="sr-only">{t("base", { count: d.base })}</p>
+            {status === "low" ? <p className="fmp-note dsb-low">{t("lowSample", { count: d.base })}</p> : null}
           </>
         );
       }}

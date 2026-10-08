@@ -35,9 +35,9 @@ describe("ProjectFmp (02 Points de suivi)", () => {
     expect(await screen.findByText("Région Alpha")).toBeInTheDocument();
     expect(screen.getAllByText("< 5").length).toBeGreaterThan(0);
     expect(await screen.findByText("Échantillon faible (20 entretiens)")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Femmes 38 %, hommes 62 %" })).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "Femmes 38 %, hommes 62 %" }).length).toBeGreaterThan(0);
     // Silent collection and unresolved geocoding are written, not only coloured.
-    expect(await screen.findByText(/il y a \d+ h/)).toBeInTheDocument();
+    expect(await screen.findByText(/il y a \d+ (min|h|j)/)).toBeInTheDocument();
     expect(screen.getByText(/1 libellé à résoudre/)).toBeInTheDocument();
     // Every card is timestamped.
     expect((await screen.findAllByText(/Données au/)).length).toBeGreaterThan(3);

@@ -14,6 +14,8 @@ import {
   buildDashboard,
 } from "./fixtures";
 import { DEMO_INDICATORS, demoDashboard, demoQuery } from "./demo";
+import { fmpDemoHandlers } from "./demo-fmp";
+import { fmsDemoHandlers } from "./demo-fms";
 import type { DashboardConfig } from "../types";
 
 /**
@@ -119,6 +121,7 @@ export function dashboardsHandlers(initial: DashboardConfig[] = [buildDashboard(
         provisionalShare: 0,
         base: 20,
         directionShare: { entries: 58, exits: 42 },
+        sexShare: { female: 40, male: 60, base: 20 },
         femaleShareByAgeBand: [{ key: "30p", label: "30 ans et plus", female: 38, male: 62, base: 20 }],
         transportModes: [{ key: "bus", label: "Bus", count: 12, share: 60 }],
       }),
@@ -138,7 +141,8 @@ export function demoHandlers(): RequestHandler[] {
   return [
     http.get("*/api/analytics/indicators", () => HttpResponse.json({ items: DEMO_INDICATORS })),
     http.get("*/api/analytics/query", ({ request }) => HttpResponse.json(demoQuery(new URL(request.url).searchParams))),
-    http.get("*/api/analytics/site-summary", () => HttpResponse.json({ zone: "Mahajanga · Boeny", activeSites: 4 })),
+    ...fmpDemoHandlers(),
+    ...fmsDemoHandlers(),
     http.get("*/api/analytics/alerts", () => HttpResponse.json({ items: [], total: 2, counts: { open: 2, acknowledged: 0, critical: 1 } })),
     ...dashboardsHandlers([demoDashboard()]),
   ];

@@ -4,9 +4,9 @@ export interface Question {
   key: string;
   fr: string;
   en: string;
-  type: "single" | "yesno";
+  type: "single" | "multiple" | "yesno";
   choices?: { key: string; fr: string; weight: number }[];
-  /** Share of "yes" answers, 0-100 (type yesno). */
+  /** Share of "yes" answers, 0-100 (type yesno). For `single` and `multiple`, `weight` is the share of respondents, 0-100, as printed on the mock-up. */
   yesShare?: number;
   favourable?: "up" | "down";
 }
@@ -18,7 +18,45 @@ const single = (key: string, fr: string, en: string, choices: [string, string, n
   type: "single",
   choices: choices.map(([k, f, weight]) => ({ key: k, fr: f, weight })),
 });
+const multiple = (key: string, fr: string, en: string, choices: [string, string, number][]): Question => ({ ...single(key, fr, en, choices), type: "multiple" });
 const yesno = (key: string, fr: string, en: string, yesShare: number, favourable: "up" | "down"): Question => ({ key, fr, en, type: "yesno", yesShare, favourable });
+
+/** English labels of the answers (keys are unique per meaning; "dont_know" is shared). */
+export const CHOICE_EN: Record<string, string> = {
+  social_media: "Social media",
+  television: "Television",
+  radio: "Radio",
+  family_friend: "Family / friend",
+  community_agent: "Community agent",
+  health_centre: "Health centre",
+  direct_contact: "Direct contact",
+  airborne: "Airborne",
+  sexual: "Sexual transmission",
+  dont_know: "Don't know",
+  contaminated_objects: "Contaminated objects",
+  infected_animals: "Infected animals",
+  skin_rash: "Skin rash",
+  muscle_pain: "Muscle pain",
+  swollen_nodes: "Swollen lymph nodes",
+  headache: "Headache",
+  family_marriage: "Joining family / getting married",
+  work: "Work, looking for work",
+  visit_trade: "Temporary visit, trade",
+  return_origin: "Return to place of origin",
+  studies: "Studies",
+  services: "Accessing services",
+  secondary: "Secondary",
+  degree: "Bachelor's degree",
+  secondary_incomplete: "Incomplete secondary",
+  primary: "Primary",
+  technical: "Technical training",
+  master: "Master's degree",
+  week_or_less: "1 day to 1 week",
+  under_3_months: "Under 3 months",
+  over_5_years: "Over 5 years",
+  "3_to_12_months": "3 to 12 months",
+  "2_to_5_years": "2 to 5 years",
+};
 
 export const HEALTH_QUESTIONS: Question[] = [
   single("info_channel", "Canal d'information sur le Mpox", "Mpox information channel", [
@@ -35,8 +73,9 @@ export const HEALTH_QUESTIONS: Question[] = [
     ["sexual", "Transmission sexuelle", 9],
     ["dont_know", "Ne sait pas", 3],
     ["contaminated_objects", "Objets contaminés", 2],
+    ["infected_animals", "Animaux infectés", 0],
   ]),
-  single("symptoms_known", "Symptômes connus du Mpox", "Known Mpox symptoms", [
+  multiple("symptoms_known", "Symptômes connus du Mpox", "Known Mpox symptoms", [
     ["skin_rash", "Éruptions cutanées", 43],
     ["muscle_pain", "Douleurs musculaires", 18],
     ["swollen_nodes", "Ganglions enflés", 16],

@@ -1,6 +1,7 @@
 "use client";
 
 import "../styles/dashboards.css";
+import "../styles/fmp.css";
 import { useEffect, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
@@ -12,14 +13,16 @@ import { SelectField } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { fetchSurveyForms, fetchSurveyQuestions, fetchSurveySummary } from "../api/endpoints";
 import { useSites } from "../api/hooks";
-import { PeriodPicker, usePeriodDates } from "../filters/PeriodPicker";
+import { usePeriodDates } from "../filters/PeriodPicker";
 import { DashboardProvider, useProvisionalCollector } from "../lib/context";
 import { DEFAULT_MIN_COUNT, sampleStatus } from "../lib/format";
 import { localized } from "../lib/localized";
 import { useUrlParam } from "../lib/url-state";
 import type { PeriodPreset, QuerySpec, SurveyQuestion } from "../types";
-import { BarRows, MiniDonut } from "../ui/primitives";
+import { BarRows } from "../ui/primitives";
 import { WidgetFrame } from "../ui/WidgetFrame";
+
+const PRESETS: PeriodPreset[] = ["last7", "last30", "last90", "last365", "all"];
 
 export function FmsPage() {
   const t = useTranslations("fms");
@@ -44,11 +47,13 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   const t = useTranslations("fms");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const format = useFormatter();
   const { user } = useSession();
   const canAdmin = can(user, "form:map", { id: projectId, countryId: user.countryId });
   const sites = useSites(projectId);
   const siteParam = useUrlParam("site");
-  const [preset, setPreset] = useState<PeriodPreset>("last90");
+  const periodParam = useUrlParam("period");
+  const preset: PeriodPreset = PRESETS.includes(periodParam.value as PeriodPreset) ? (periodParam.value as PeriodPreset) : "all";
   const period = usePeriodDates(preset);
   const provisional = useProvisionalCollector();
 
@@ -95,14 +100,18 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   });
 
   return (
-    <section aria-labelledby="fms-title" className="dsb-page">
+    <section aria-labelledby="fms-title" className="dsb-page fmp fms">
       <DataStateBanner share={provisional.known ? provisional.max : null} />
       <div className="dsb-pagehead">
         <div>
           <h1 id="fms-title">{t("title")}</h1>
           {summary.data ? (
             <p className="small">
-              {t("subtitle", { form: localized(summary.data.form.name, locale), count: summary.data.respondentCount })}
+              {t("subtitle", { form: localized(summary.data.form.name, locale), count: summary.data.respondentCount }).replace(
+                String(summary.data.respondentCount),
+                format.number(summary.data.respondentCount, { useGrouping: "always" }),
+              )}
+              {summary.data.description ? ` · ${localized(summary.data.description, locale)}` : ""}
             </p>
           ) : null}
         </div>
@@ -116,19 +125,17 @@ export function ProjectFms({ projectId }: { projectId: string }) {
               ))}
             </SelectField>
           ) : null}
-          <PeriodPicker value={preset} onChange={setPreset} />
+          <div className="dsb-chips" role="group" aria-label={t("filter.aria")}>
+            <button type="button" className="dsb-chip" aria-pressed={!siteId} onClick={() => siteParam.set(null)}>
+              {t("filter.all")}
+            </button>
+            {(sites.data ?? []).map((s) => (
+              <button key={s.id} type="button" className="dsb-chip" aria-pressed={s.id === siteId} onClick={() => siteParam.set(s.id)}>
+                {s.shortName}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-
-      <div className="dsb-chips" role="group" aria-label={t("filter.aria")}>
-        <button type="button" className="dsb-chip" aria-pressed={!siteId} onClick={() => siteParam.set(null)}>
-          {t("filter.all")}
-        </button>
-        {(sites.data ?? []).map((s) => (
-          <button key={s.id} type="button" className="dsb-chip" aria-pressed={s.id === siteId} onClick={() => siteParam.set(s.id)}>
-            {s.shortName}
-          </button>
-        ))}
       </div>
 
       <DashboardProvider projectId={projectId} filters={{}} reportState={report}>
@@ -150,13 +157,19 @@ export function ProjectFms({ projectId }: { projectId: string }) {
               ))}
             </div>
             {yesNo.length > 0 ? (
-              <section className="ui-card" aria-labelledby="fms-yesno">
-                <h2 id="fms-yesno">{t("yesno.title")}</h2>
-                <p className="small">{t("yesno.hint")}</p>
-                <div className="dsb-donuts">
-                  {yesNo.map((q) => (
-                    <YesNoCard key={q.questionKey} q={q} spec={spec(q)} report={report} />
-                  ))}
+              <section className="dsb-frame" aria-labelledby="fms-yesno">
+                <header className="dsb-frame-head">
+                  <h2 id="fms-yesno" className="dsb-frame-title">
+                    {t("yesno.title")}
+                  </h2>
+                  <p className="fmp-hint">{t("yesno.hint")}</p>
+                </header>
+                <div className="dsb-frame-body">
+                  <div className="fms-rings">
+                    {yesNo.map((q) => (
+                      <YesNoCard key={q.questionKey} q={q} report={report} />
+                    ))}
+                  </div>
                 </div>
               </section>
             ) : null}
@@ -183,6 +196,7 @@ function ChoiceCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; r
   const label = localized(q.label, locale, q.questionKey);
   const status = q.suppressed ? "suppressed" : sampleStatus(q.base);
   const choices = q.choices ?? [];
+  const maxShare = Math.max(0, ...choices.map((c) => c.share ?? 0));
 
   return (
     <WidgetFrame
@@ -194,8 +208,9 @@ function ChoiceCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; r
       spec={spec}
       tableToggle={status === "suppressed" ? undefined : { showTable: table, onToggle: () => setTable((v) => !v) }}
       headingLevel={2}
+      bare
     >
-      <p className="tiny">{t("card.base", { count: format.number(q.base) })}</p>
+      <p className="sr-only">{t("card.base", { count: format.number(q.base) })}</p>
       {status === "suppressed" ? (
         <p className="small">{t("suppressed")}</p>
       ) : (
@@ -224,6 +239,7 @@ function ChoiceCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; r
               </table>
             </div>
           ) : (
+            <div className="fmp-profile">
             <BarRows
               items={choices.map((c) => {
                 const text = localized(c.label, locale);
@@ -232,13 +248,14 @@ function ChoiceCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; r
                   key: c.choiceKey,
                   label: text,
                   valueText: hidden ? `< ${DEFAULT_MIN_COUNT}` : `${c.share} %`,
-                  fill: c.share ?? 0,
+                  fill: maxShare > 0 ? ((c.share ?? 0) / maxShare) * 100 : 0,
                   aria: hidden ? text : t("card.choiceAria", { label: text, count: c.count as number, share: c.share as number }),
                 };
               })}
             />
+            </div>
           )}
-          {q.type === "multiple" ? <p className="tiny">{t("card.multiple")}</p> : null}
+          {q.type === "multiple" ? <p className="sr-only">{t("card.multiple")}</p> : null}
           {q.sinceVersion ? <p className="tiny">{t("card.versionNote", { version: q.sinceVersion })}</p> : null}
         </>
       )}
@@ -246,7 +263,7 @@ function ChoiceCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; r
   );
 }
 
-function YesNoCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; report: (id: string, s: number | null) => void }) {
+function YesNoCard({ q, report }: { q: SurveyQuestion; report: (id: string, s: number | null) => void }) {
   const t = useTranslations("fms");
   const locale = useLocale();
   useReport(`q-${q.questionKey}`, q.provisionalShare, report);
@@ -255,25 +272,52 @@ function YesNoCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; re
   const yes = q.yesShare ?? null;
   const hidden = status === "suppressed" || yes === null;
   const no = yes === null ? 0 : 100 - yes;
+  // A majority of "yes" is drawn in green unless the project says that a high share is unfavourable.
+  const good = !hidden && yes > 50 && q.favourable !== "down";
+  const colour = good ? "var(--fmp-ok)" : "var(--fmp-cobalt)";
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  const len = hidden ? 0 : (c * yes) / 100;
   return (
-    <WidgetFrame
-      id={`q-${q.questionKey}`}
-      title={label}
-      status="ready"
-      asOf={q.asOf}
-      provisionalShare={q.provisionalShare}
-      spec={spec}
-      headingLevel={3}
-    >
-      <div className="dsb-yesno">
+    <div className="fms-ring" data-widget-id={`q-${q.questionKey}`}>
+      {hidden ? (
+        <svg viewBox="0 0 84 84" aria-hidden="true">
+          <circle cx="42" cy="42" r={r} fill="none" stroke="var(--fmp-line)" strokeWidth="12" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 84 84" role="img" aria-label={t("yesno.aria", { label, yes, no })}>
+          <circle cx="42" cy="42" r={r} fill="none" stroke="var(--fmp-line)" strokeWidth="12" />
+          <circle
+            cx="42"
+            cy="42"
+            r={r}
+            fill="none"
+            stroke={colour}
+            strokeWidth="12"
+            strokeDasharray={`${len.toFixed(1)} ${(c - len).toFixed(1)}`}
+            transform="rotate(-90 42 42)"
+          />
+        </svg>
+      )}
+      <div className="fms-ring-legend">
+        <h3>{label}</h3>
         {hidden ? (
-          <p className="small">{t("suppressed")}</p>
+          <p className="tiny">{t("suppressed")}</p>
         ) : (
-          <MiniDonut percent={yes as number} label={t("yesno.aria", { label, yes, no })} />
+          <ul>
+            <li>
+              <i style={{ background: colour }} aria-hidden="true" />
+              {t("yesno.yes")} <b>{yes} %</b>
+            </li>
+            <li>
+              <i style={{ background: "var(--fmp-line)" }} aria-hidden="true" />
+              {t("yesno.no")} <b>{no} %</b>
+            </li>
+          </ul>
         )}
-        <p className="tiny">{t("card.base", { count: q.base })}</p>
+        <p className="sr-only">{t("card.base", { count: q.base })}</p>
         {status === "low" ? <p className="tiny dsb-low">⚠ {t("lowSample", { count: q.base })}</p> : null}
       </div>
-    </WidgetFrame>
+    </div>
   );
 }

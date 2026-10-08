@@ -514,8 +514,27 @@ export interface SitePagesConfig {
   origin?: string;
   destination?: string;
   transport?: string;
+  /** Indicator code of the sex breakdown (keys `female` / `male`) giving the overall split of a point. */
+  sex?: string;
   ageBands?: { key: string; label: LocalizedText; female: string; male: string }[];
+  /**
+   * Presentation of the share tables. `sort`: `order` follows the list `order`, `count` sorts by count (the list breaks ties).
+   * `rounding`: `round` rounds each share on its own (the sum may differ from 100), `largest_remainder` (default) keeps the sum at 100.
+   */
+  tables?: Partial<Record<SiteTable, { sort?: "order" | "count"; order?: string[]; rounding?: "round" | "largest_remainder" }>>;
   silentAfterHours?: number;
+  /** Forms listed on the page of a point (only those that have records at the point), in this order. */
+  forms?: { formKey: string; name: string; version?: string }[];
+  /** Record fields that tell whether the place of a record is resolved (flag = "yes") and its label. */
+  unresolved?: { flagField: string; labelField: string };
+  /** Per point (by site code): presentation text, staffing and the declared daily average of individuals observed. */
+  sites?: Record<string, { description?: LocalizedText; collectionSchedule?: LocalizedText; enumerators?: number; supervisors?: number; dailyAverageObserved?: number }>;
+}
+
+export type SiteTable = "origin" | "destination" | "transport";
+
+async function siteCodeOf(c: ContractContext, siteId: string): Promise<string | null> {
+  return (await sitesById(c.db, src(c), [siteId])).get(siteId)?.code ?? null;
 }
 
 export async function sitePagesConfig(db: Executor, projectId: string): Promise<SitePagesConfig | null> {
@@ -550,12 +569,14 @@ export async function siteKpis(c: ContractContext, projectId: string, siteId: st
   // Average per day with data over the period.
   const daily = entriesInd ? await queryScopes(c, entriesInd, { ...fs, grain: "day" }, { groupBy: ["period"] }) : null;
   const days = daily ? daily.rows.length : 0;
+  const code = await siteCodeOf(c, siteId);
+  const declared = code ? cfg?.sites?.[code]?.dailyAverageObserved : undefined;
   const nProv = (e?.nProvisional ?? 0) + (x?.nProvisional ?? 0);
   const low = min > 0 && records > 0 && records < min;
   return {
     asOf: (entriesInd ?? exitsInd)?.computed_at?.toISOString() ?? null,
     provisionalShare: provisionalShare(records, nProv),
-    dailyAverageObserved: low || !days ? null : roundTo(total / days, 1),
+    dailyAverageObserved: low ? null : (declared ?? (days ? roundTo(total / days, 1) : null)),
     entriesTotal: low ? null : eTot,
     exitsTotal: low ? null : xTot,
     entriesShare: low || !total || eTot === null ? null : roundTo((eTot / total) * 100, 1),
@@ -571,34 +592,66 @@ export async function siteMeta(c: ContractContext, projectId: string, siteId: st
     sql`SELECT o.form_key, max(o.observed_at) AS last FROM ${obs} o WHERE o.project_id = ${projectId}::uuid AND o.site_id = ${siteId}::uuid GROUP BY o.form_key ORDER BY o.form_key`,
   );
   let names = new Map<string, string>();
-  try {
-    const f = await rows<{ asset_uid: string; name: string }>(c.db, sql`SELECT asset_uid, name FROM forms WHERE asset_uid = ANY(${sql.raw(`ARRAY[${forms.map((x) => `'${x.form_key.replace(/'/g, "''")}'`).join(",") || "''"}]::text[]`)})`);
-    names = new Map(f.map((x) => [x.asset_uid, x.name]));
-  } catch {
-    /* forms table not available (synthetic source) */
+  if (!cfg?.forms?.length) {
+    try {
+      const f = await rows<{ asset_uid: string; name: string }>(c.db, sql`SELECT asset_uid, name FROM forms WHERE asset_uid = ANY(${sql.raw(`ARRAY[${forms.map((x) => `'${x.form_key.replace(/'/g, "''")}'`).join(",") || "''"}]::text[]`)})`);
+      names = new Map(f.map((x) => [x.asset_uid, x.name]));
+    } catch {
+      /* forms table not available (synthetic source) */
+    }
   }
   const last = forms.reduce<Date | null>((a, x) => (x.last && (!a || x.last > a) ? x.last : a), null);
+  const present = new Set(forms.map((x) => x.form_key));
+  const listed = cfg?.forms?.length
+    ? cfg.forms.filter((x) => present.has(x.formKey)).map((x) => ({ name: x.name, ...(x.version ? { version: x.version } : {}) }))
+    : forms.map((x) => ({ name: names.get(x.form_key) ?? x.form_key }));
+  const code = await siteCodeOf(c, siteId);
+  const page = code ? cfg?.sites?.[code] : undefined;
+  // Distinct labels of the point that could not be resolved to an administrative unit.
+  let unresolved = 0;
+  if (cfg?.unresolved) {
+    const [u] = await rows<{ n: string }>(
+      c.db,
+      sql`SELECT count(DISTINCT o.data ->> ${cfg.unresolved.labelField})::text AS n FROM ${obs} o
+          WHERE o.project_id = ${projectId}::uuid AND o.site_id = ${siteId}::uuid AND o.data ->> ${cfg.unresolved.flagField} = 'yes'`,
+    );
+    unresolved = Number(u?.n ?? 0);
+  }
   return {
-    description: null,
-    forms: forms.map((x) => ({ name: names.get(x.form_key) ?? x.form_key })),
-    collectionSchedule: null,
+    description: pick(page?.description, c.locale),
+    forms: listed,
+    collectionSchedule: pick(page?.collectionSchedule, c.locale),
     lastSubmissionAt: last ? last.toISOString() : null,
     silentAfterHours: cfg?.silentAfterHours ?? 48,
-    unresolvedLabelCount: 0,
+    unresolvedLabelCount: unresolved,
   };
 }
 
-export async function shareTable(c: ContractContext, projectId: string, siteId: string, code: string | undefined, f: ResolvedFilters) {
+export async function shareTable(c: ContractContext, projectId: string, siteId: string, code: string | undefined, f: ResolvedFilters, table?: SiteTable) {
   const ind = await indicatorByCode(c.db, projectId, code);
   const min = await minCellSize(c.db, projectId);
   if (!ind || ind.kind !== "breakdown") return { asOf: null, provisionalShare: 0, base: 0, minCount: min, rows: [] };
   const b = await readBreakdown(c, ind, { ...f, siteIds: [siteId], siteId, unitIds: [], unitId: null }, choiceLabels(ind, c.locale));
+  const spec = table ? (await sitePagesConfig(c.db, projectId))?.tables?.[table] : undefined;
+  let items = b.data.items;
+  if (spec?.order?.length) {
+    const order = spec.order;
+    const rank = new Map(order.map((k, i) => [k, i]));
+    const at = (k: string) => rank.get(k) ?? order.length;
+    items = [...items].sort((x, y) => (spec.sort === "order" ? at(x.key) - at(y.key) : (y.count ?? 0) - (x.count ?? 0) || at(x.key) - at(y.key)));
+  }
   return {
     asOf: b.meta.asOf,
     provisionalShare: b.meta.provisionalShare,
     base: b.data.base ?? 0,
     minCount: min,
-    rows: b.data.items.map((i) => ({ key: i.key, label: i.label, count: i.count, share: i.sharePct, ...(b.data.suppressed ? { suppressed: true } : {}) })),
+    rows: items.map((i) => ({
+      key: i.key,
+      label: i.label,
+      count: i.count,
+      share: spec?.rounding === "round" && i.share !== null ? Math.round(i.share * 100) : i.sharePct,
+      ...(b.data.suppressed ? { suppressed: true } : {}),
+    })),
   };
 }
 
@@ -623,13 +676,25 @@ export async function siteProfile(c: ContractContext, projectId: string, siteId:
     const [pf, pm] = base ? sitePct([fv, mv], base) : [0, 0];
     bands.push({ key: band.key, label: pick(band.label, c.locale) ?? band.key, female: low ? 0 : (pf as number), male: low ? 0 : (pm as number), base: low ? 0 : base });
   }
-  const transport = await shareTable(c, projectId, siteId, cfg?.transport, f);
+  const transport = await shareTable(c, projectId, siteId, cfg?.transport, f, "transport");
+  // Overall split of the interviewed people (all ages, including those outside the configured bands).
+  let sexShare: { female: number; male: number; base: number } | null = null;
+  if (cfg?.sex) {
+    const sx = await shareTable(c, projectId, siteId, cfg.sex, f);
+    const fc = sx.rows.find((r) => r.key === "female")?.count ?? 0;
+    const mc = sx.rows.find((r) => r.key === "male")?.count ?? 0;
+    if (sx.base > 0 && fc + mc > 0 && !sx.rows.some((r) => "suppressed" in r)) {
+      const [pf, pm] = sitePct([fc, mc], fc + mc);
+      sexShare = { female: pf as number, male: pm as number, base: fc + mc };
+    }
+  }
   return {
     asOf: k.asOf ?? transport.asOf,
     provisionalShare: k.provisionalShare,
     base: transport.base,
     minCount: min,
     directionShare: direction,
+    sexShare,
     femaleShareByAgeBand: bands,
     transportModes: transport.rows,
   };
@@ -655,7 +720,14 @@ async function siteZone(c: ContractContext, projectId: string, sites: { adminUni
 
 export async function siteSummary(c: ContractContext, projectId: string) {
   const sites = await listSites(c.db, src(c), c.countryId, projectId);
-  return { zone: await siteZone(c, projectId, sites), activeSites: sites.filter((s) => s.status === "active").length };
+  const active = sites.filter((s) => s.status === "active");
+  const cfg = await sitePagesConfig(c.db, projectId);
+  const staff = cfg?.sites ? active.map((s) => (s.code ? cfg.sites?.[s.code] : undefined)).filter((x) => x !== undefined) : [];
+  return {
+    zone: await siteZone(c, projectId, sites),
+    activeSites: active.length,
+    ...(staff.length ? { enumeratorCount: staff.reduce((a, x) => a + (x.enumerators ?? 0), 0), supervisorCount: staff.reduce((a, x) => a + (x.supervisors ?? 0), 0) } : {}),
+  };
 }
 
 export async function seriesBySite(c: ContractContext, codes: string[], projectId: string, f: ResolvedFilters) {
@@ -729,18 +801,41 @@ export async function surveyQuestions(c: ContractContext, projectId: string, for
   const items = [];
   for (const r of inds) {
     const ind = (await findIndicator(c.db, r.id))!;
-    const d = ind.display as { questionType?: "single" | "multiple" | "yesno"; favourable?: "up" | "down" };
+    const d = ind.display as {
+      questionType?: "single" | "multiple" | "yesno";
+      favourable?: "up" | "down";
+      /** Keys of the answers in the order of the form; answers nobody gave are listed with a count of 0. */
+      choiceOrder?: string[];
+      /** `round`: each share rounded on its own (the sum of a question may differ from 100) instead of the largest remainder method. */
+      shareRounding?: "round";
+      /** `respondents`: shares on all respondents of the form, unanswered included, instead of the answering ones. */
+      shareBase?: "respondents";
+    };
     const b: { data: BreakdownResult; meta: ReturnType<typeof buildMeta> } = await readBreakdown(c, ind, f, choiceLabels(ind, c.locale));
     const type = d.questionType ?? (ind.definition.kind === "breakdown" && ind.definition.multiple ? "multiple" : "single");
     const yes = b.data.items.find((i) => YES.has(i.key.toLowerCase()));
+    const answering = b.data.base ?? 0;
+    const base = d.shareBase === "respondents" && !b.data.suppressed ? answering + (b.data.missing ?? 0) : answering;
+    const rounded = d.shareRounding === "round";
+    const shareOf = (count: number, fallback: number | null) => (rounded && base ? Math.round((count / base) * 100) : fallback);
+    let list: { key: string; label: string; count: number | null; share: number | null }[] = b.data.items.map((i) => ({ key: i.key, label: i.label, count: i.count, share: shareOf(i.count ?? 0, i.sharePct) }));
+    if (d.choiceOrder?.length && !b.data.suppressed && type !== "yesno") {
+      const labels = choiceLabels(ind, c.locale);
+      const order = d.choiceOrder;
+      for (const k of order) if (!list.some((x) => x.key === k)) list.push({ key: k, label: labels[k] ?? k, count: 0, share: 0 });
+      const at = (k: string) => (order.includes(k) ? order.indexOf(k) : order.length);
+      list = [...list].sort((x, y) => at(x.key) - at(y.key) || (y.count ?? 0) - (x.count ?? 0));
+    }
     items.push({
       questionKey: ind.code,
       label: ind.name,
       type,
-      base: b.data.base ?? 0,
-      ...(type === "yesno" ? { yesShare: b.data.suppressed || !b.data.base ? null : roundTo(((yes?.count ?? 0) / b.data.base) * 100, 1) } : {}),
+      base,
+      ...(type === "yesno"
+        ? { yesShare: b.data.suppressed || !base ? null : rounded ? Math.round(((yes?.count ?? 0) / base) * 100) : roundTo(((yes?.count ?? 0) / base) * 100, 1) }
+        : {}),
       ...(type !== "yesno"
-        ? { choices: b.data.items.map((i) => ({ choiceKey: i.key, label: i.label, count: i.count, share: i.sharePct, ...(b.data.suppressed ? { suppressed: true } : {}) })) }
+        ? { choices: list.map((i) => ({ choiceKey: i.key, label: i.label, count: i.count, share: i.share, ...(b.data.suppressed ? { suppressed: true } : {}) })) }
         : {}),
       ...(d.favourable ? { favourable: d.favourable } : {}),
       suppressed: b.data.suppressed,
@@ -755,8 +850,10 @@ export async function surveySummary(c: ContractContext, projectId: string, formI
   const qs = await surveyQuestions(c, projectId, formId, f);
   const names = await formNames(c.db, [formId]);
   const min = await minCellSize(c.db, projectId);
+  const [cfg] = await rows<{ d: LocalizedText | null }>(c.db, sql`SELECT settings #> '{analytics,survey,description}' AS d FROM projects WHERE id = ${projectId}::uuid`);
   return {
     form: { name: names.get(formId) ?? formId },
+    ...(cfg?.d ? { description: cfg.d } : {}),
     respondentCount: qs.reduce((a, q) => Math.max(a, q.base), 0),
     asOf: qs[0]?.asOf ?? null,
     provisionalShare: qs[0]?.provisionalShare ?? 0,

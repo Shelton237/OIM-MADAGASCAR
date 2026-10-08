@@ -44,6 +44,13 @@ export function hoursSince(iso: string | null | undefined, now: Date = new Date(
   return Number.isNaN(t) ? null : Math.max(0, Math.floor((now.getTime() - t) / 3_600_000));
 }
 
+/** Whole minutes between an ISO timestamp and now. */
+export function minutesSince(iso: string | null | undefined, now: Date = new Date()): number | null {
+  if (!iso) return null;
+  const ts = new Date(iso).getTime();
+  return Number.isNaN(ts) ? null : Math.max(0, Math.floor((now.getTime() - ts) / 60_000));
+}
+
 export function newId(prefix = "w"): string {
   const rnd =
     typeof crypto !== "undefined" && "randomUUID" in crypto

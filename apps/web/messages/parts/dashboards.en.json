@@ -219,6 +219,7 @@
   },
   "fmp": {
     "title": "Flow monitoring points",
+    "zone": "{hub}, {region} region",
     "subtitle": "{zone} · {count, plural, one {# active point} other {# active points}} · {enumerators, plural, one {# enumerator} other {# enumerators}}, {supervisors, plural, one {# supervisor} other {# supervisors}}",
     "selector": {
       "aria": "Monitoring point"
@@ -254,13 +255,16 @@
       "col": "Destination"
     },
     "table": {
-      "count": "Interviews",
+      "count": "Number of flows",
       "share": "Share"
     },
     "base": "Base: {count} interviews",
     "profile": {
       "title": "Direction, profile, transport",
       "transport": "Transport",
+      "femaleMale": "Women · Men",
+      "entries": "Entries",
+      "exits": "Exits",
       "directionAria": "Entries {entries}%, exits {exits}%",
       "splitAria": "Women {female}%, men {male}%"
     },
@@ -274,7 +278,7 @@
     "error": "Unable to load this monitoring point."
   },
   "fms": {
-    "title": "Individual survey",
+    "title": "Individual survey - health profile",
     "subtitle": "{form} · {count, plural, one {# respondent} other {# respondents}}",
     "form": "Survey",
     "filter": {
@@ -290,6 +294,8 @@
       "versionNote": "Question available since version {version}"
     },
     "yesno": {
+      "yes": "Yes",
+      "no": "No",
       "title": "Behaviours and risk factors",
       "hint": "Share of respondents answering \"yes\"",
       "aria": "{label}: yes {yes}%, no {no}%"

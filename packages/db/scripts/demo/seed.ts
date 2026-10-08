@@ -40,6 +40,7 @@ import {
   indicatorSpecs,
   RECIPIENTS,
   sitePages,
+  surveySettings,
   thresholdSpecs,
 } from "./config";
 
@@ -50,6 +51,8 @@ interface Tracking {
   siteIds: string[];
   formIds: string[];
   quarantineIds: string[];
+  /** Fingerprint of the generated records: a different data set replaces the stored submissions. */
+  dataHash?: string;
 }
 const TRACKING_KEY = "demo_seed";
 const emptyTracking = (): Tracking => ({ unitIds: [], siteIds: [], formIds: [], quarantineIds: [] });
@@ -137,7 +140,7 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
       demo: true,
       synthetic: true,
       demoNotice: "Données entièrement fictives (jeu de démonstration).",
-      analytics: { minCellSize: 5, evaluateAlerts: false, sitePages: sitePages(), defaultDashboard: { filters, widgets } },
+      analytics: { minCellSize: 5, evaluateAlerts: false, sitePages: sitePages(), survey: surveySettings(), defaultDashboard: { filters, widgets } },
     };
     const p = await client.query<{ id: string }>(
       `INSERT INTO projects (country_id, code, name, description, status, settings) VALUES ($1, $2, $3, $4, 'active', $5::jsonb)
@@ -246,14 +249,31 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
     for (let m = 2; m <= 6; m++) await client.query("SELECT mdp_ensure_submission_partition($1::date)", [`2026-0${m}-01`]);
     const existing = Number((await client.query<{ n: string }>("SELECT count(*) AS n FROM submissions WHERE project_id = $1", [projectId])).rows[0]?.n ?? 0);
     let inserted = false;
-    if (existing !== data.records.length) {
+    const dataHash = createHash("sha1")
+      .update(data.records.map((r) => JSON.stringify([r.form, r.siteCode, r.day, r.hour, r.minute, r.placeCode, r.flags, r.payload])).join("\n"))
+      .digest("hex");
+    if (existing !== data.records.length || tracking.dataHash !== dataHash) {
       await purgeSubmissions(client, projectId);
       await insertSubmissions(client, { countryId, projectId, records: data.records, siteId, unitId, formId, versionId });
       inserted = true;
+      tracking.dataHash = dataHash;
       log(`submissions ${data.records.length} inserted`);
     } else {
       log(`submissions ${existing} already present`);
     }
+
+    // ---- "last submission" of each point: its latest record is dated a few minutes ago, so that the page reads like a live collection
+    // (run at every seed; only the observation instant moves, the day of the record and therefore every aggregate stay as they are).
+    const latest = new Map<string, DemoRecord>();
+    for (const r of data.records) {
+      if (r.form !== "fmr" || !r.siteCode) continue;
+      const cur = latest.get(r.siteCode);
+      if (!cur || observedAtMs(r) >= observedAtMs(cur)) latest.set(r.siteCode, r);
+    }
+    await client.query("UPDATE submissions SET event_at = now() - interval '6 minutes' WHERE project_id = $1 AND id = ANY($2::uuid[])", [
+      projectId,
+      [...latest.values()].map((r) => demoUuid("sub", r.seq)),
+    ]);
 
     // ---- lots (datasets), one per week; a state already changed by a user is kept
     const lotIds: string[] = [];
@@ -447,7 +467,7 @@ async function insertSubmissions(
         part.map((r) => r.locationLabel),
         part.map((r) => (r.placeCode ? (c.unitId.get(r.placeCode) ?? null) : null)),
         part.map((r) => (r.placeCode ? (PLACES.find((p) => p.code === r.placeCode)?.level ?? null) : null)),
-        part.map((r) => c.siteId.get(r.siteCode) ?? null),
+        part.map((r) => (r.siteCode ? (c.siteId.get(r.siteCode) ?? null) : null)),
       ],
     );
   }

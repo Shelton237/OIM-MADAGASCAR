@@ -219,6 +219,7 @@
   },
   "fmp": {
     "title": "Points de suivi des flux",
+    "zone": "{hub}, région {region}",
     "subtitle": "{zone} · {count, plural, one {# point actif} other {# points actifs}} · {enumerators, plural, one {# enquêteur} other {# enquêteurs}}, {supervisors, plural, one {# superviseur} other {# superviseurs}}",
     "selector": {
       "aria": "Point de suivi"
@@ -254,13 +255,16 @@
       "col": "Destination"
     },
     "table": {
-      "count": "Entretiens",
+      "count": "Nombre de flux",
       "share": "Part"
     },
     "base": "Base : {count} entretiens",
     "profile": {
       "title": "Direction, profil, transport",
       "transport": "Transport",
+      "femaleMale": "Femmes · Hommes",
+      "entries": "Entrées",
+      "exits": "Sorties",
       "directionAria": "Entrées {entries} %, sorties {exits} %",
       "splitAria": "Femmes {female} %, hommes {male} %"
     },
@@ -274,7 +278,7 @@
     "error": "Impossible de charger ce point de suivi."
   },
   "fms": {
-    "title": "Enquête individuelle",
+    "title": "Enquête individuelle - profil santé",
     "subtitle": "{form} · {count, plural, one {# répondant} other {# répondants}}",
     "form": "Enquête",
     "filter": {
@@ -290,6 +294,8 @@
       "versionNote": "Question présente depuis la version {version}"
     },
     "yesno": {
+      "yes": "Oui",
+      "no": "Non",
       "title": "Comportements et facteurs de risque",
       "hint": "Part de répondants ayant répondu « oui »",
       "aria": "{label} : oui {yes} %, non {no} %"

@@ -33,6 +33,11 @@ export interface WidgetFrameProps {
   /** Extra controls (builder: edit, move, remove). */
   actions?: ReactNode;
   headingLevel?: 2 | 3;
+  /**
+   * Plain card of the reference screens (02, 03): only the title is drawn; the actions appear on hover and focus, the
+   * timestamp and the provisional share stay in the page for assistive technologies (written, not removed).
+   */
+  bare?: boolean;
   children?: ReactNode;
 }
 
@@ -54,6 +59,7 @@ export function WidgetFrame({
   tableToggle,
   actions,
   headingLevel = 3,
+  bare = false,
   children,
 }: WidgetFrameProps) {
   const t = useTranslations("dsb.frame");
@@ -65,7 +71,7 @@ export function WidgetFrame({
   const percent = provisionalPercent(provisionalShare);
 
   return (
-    <section className="dsb-frame" aria-labelledby={titleId} data-widget-id={id} id={`widget-${id}`}>
+    <section className={bare ? "dsb-frame dsb-frame--bare" : "dsb-frame"} aria-labelledby={titleId} data-widget-id={id} id={`widget-${id}`}>
       <header className="dsb-frame-head">
         <Heading id={titleId} className="dsb-frame-title">
           {title}
@@ -111,7 +117,7 @@ export function WidgetFrame({
       </div>
 
       {hasData && asOf ? (
-        <footer className="dsb-frame-foot tiny">
+        <footer className={bare ? "dsb-frame-foot tiny sr-only" : "dsb-frame-foot tiny"}>
           <span>{tc("lastUpdate", { date: format.dateTime(new Date(asOf), { dateStyle: "short", timeStyle: "short" }) })}</span>
           {provisionalShare !== null && provisionalShare !== undefined ? (
             <span>
