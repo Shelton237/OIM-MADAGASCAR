@@ -44,6 +44,17 @@ export interface MapCanvasProps {
   unitLabels?: boolean;
   /** Label of a group of sites that overlap at the current zoom (for example "Mahajanga · 4 points"); single sites show their name. */
   clusterLabel?: (count: number) => string;
+  /** Flow values per unit for the flow-map renderer (arcs towards the hub and fill). Ignored by the MapLibre canvas. */
+  flows?: {
+    mode: "origin" | "destination" | "points";
+    values: Record<string, number>;
+    /** Flow from or to other countries, drawn from the top left corner of the map. */
+    abroad?: number;
+    abroadLabel?: string;
+    abroadAt?: [number, number];
+    /** Largest total of the hub over the timeline (scale of its circle). */
+    hubScale?: number;
+  };
   units: readonly UnitInfo[];
   states: Readonly<Record<string, UnitState>>;
   sites: GeoJSON.FeatureCollection<GeoJSON.Point>;

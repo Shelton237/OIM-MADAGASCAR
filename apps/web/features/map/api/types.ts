@@ -146,6 +146,8 @@ export interface UnitInfo {
   bbox: [number, number, number, number];
   /** Priority unit of the project (drawn with a dotted outline). */
   priority?: boolean;
+  /** Optional [lon, lat] where the name and the flow arcs are anchored (defaults to the centroid). */
+  anchor?: [number, number];
 }
 
 export interface GeoMeta {

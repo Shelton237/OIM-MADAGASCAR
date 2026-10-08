@@ -82,7 +82,9 @@ export function unitsFromFeatures(fc: GeoJSON.FeatureCollection): UnitInfo[] {
     const name = typeof f.properties?.name === "string" ? f.properties.name : code;
     const parentCode = typeof f.properties?.parentCode === "string" ? f.properties.parentCode : undefined;
     const priority = f.properties?.priority === true ? true : undefined;
-    units.push({ code, name, parentCode, centroid, bbox, ...(priority ? { priority } : {}) });
+    const a = f.properties?.anchor;
+    const anchor = Array.isArray(a) && a.length === 2 && a.every((n) => typeof n === "number") ? ([a[0], a[1]] as [number, number]) : undefined;
+    units.push({ code, name, parentCode, centroid, bbox, ...(priority ? { priority } : {}), ...(anchor ? { anchor } : {}) });
   }
   return units;
 }

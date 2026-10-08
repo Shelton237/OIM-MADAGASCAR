@@ -51,7 +51,7 @@ function media(reduce: boolean) {
 
 function setup(locale: "fr" | "en" = "fr") {
   server.use(...mapHandlers);
-  return renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} initialLevel="district" country="Madagascar" />, { locale });
+  return renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} initialLevel="district" showProvisionalBanner country="Madagascar" />, { locale });
 }
 
 beforeEach(() => {

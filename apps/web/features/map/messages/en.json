@@ -132,6 +132,7 @@
     "inset": {
       "aria": "Inset: monitoring points of {hub}"
     },
-    "controls": "Map controls"
+    "controls": "Map controls",
+    "abroad": "Other countries"
   }
 }

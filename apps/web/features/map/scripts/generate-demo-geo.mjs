@@ -174,8 +174,11 @@ const regionFeatures = REG.map((r, i) => {
   const geometry = polygon(regionPolys[i]);
   const code = `MG-${slug(r.name)}`;
   const priority = PRIORITY.includes(r.name);
+  // Label and arc anchor of the mockup: mean of the vertices of the Voronoi cell (before the inner borders are made organic).
+  const cell = CELLS[i];
+  const anchor = [round(lonOf(cell.reduce((a, q) => a + q.x, 0) / cell.length)), round(latOf(cell.reduce((a, q) => a + q.y, 0) / cell.length))];
   units.regions.push({ code, name: r.name, centroid: centroidOf(geometry.coordinates[0]), priority });
-  return { type: "Feature", properties: { code, name: r.name, level: "region", priority }, geometry };
+  return { type: "Feature", properties: { code, name: r.name, level: "region", priority, anchor }, geometry };
 });
 
 // Districts: sub-cells of region Boeny around the district seeds.

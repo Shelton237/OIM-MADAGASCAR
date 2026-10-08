@@ -10,6 +10,7 @@ import { Banner } from "@/features/shell/ui/Tags";
 import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { createHttpMapDataSource } from "./api/http";
 import { ADMIN_LEVELS, type AdminLevel, type Classification, type MapDataSource, type GeoProvider, type Selection, type TimeStep } from "./api/types";
+import SvgMapCanvas from "./components/SvgMapCanvas";
 import { HubInset } from "./components/HubInset";
 import { DetailPanel, type NationalSummary } from "./components/DetailPanel";
 import type { AlertBadge, MapCanvasHandle, MapCanvasProps } from "./components/MapCanvas";
@@ -51,6 +52,8 @@ export interface MapPanelProps {
   initialLayerId?: string;
   /** Reading of the map: flows of origin (default), destinations, or monitoring points alone (no choropleth). The tabs themselves belong to the dashboard page. */
   mode?: MapMode;
+  /** "svg" (default) draws the flow map of the mockup; "maplibre" uses the WebGL map with vector tiles. */
+  renderer?: "svg" | "maplibre";
   /** Administrative level shown at first; defaults to the regions (capture of the mockup). */
   initialLevel?: AdminLevel;
   /** Name of the hub where the monitoring points are grouped (label, inset, legend caption); defaults to the message "map.hubName". */
@@ -83,9 +86,10 @@ function MapPanelContent({
   geoProvider,
   canvas,
   aside,
-  showProvisionalBanner = true,
+  showProvisionalBanner = false,
   initialLayerId,
   mode = "origin",
+  renderer = "svg",
   initialLevel = "region",
   hubName,
   summary,
@@ -96,7 +100,6 @@ function MapPanelContent({
   const id = useId();
   const source = useMemo(() => dataSource ?? createHttpMapDataSource({ projectId }), [dataSource, projectId]);
   const geo = useMemo(() => geoProvider ?? createDefaultGeoProvider(), [geoProvider]);
-  const Canvas = canvas ?? DynamicCanvas;
 
   const theme = useMapTheme();
   const reducedMotion = usePrefersReducedMotion();
@@ -172,6 +175,15 @@ function MapPanelContent({
   const model = useMemo(() => prepareChoropleth(choroQ.data, units, classification), [choroQ.data, units, classification]);
   const symbols = useMemo(() => prepareSymbols(symbolsQ.data?.items ?? [], model.states), [symbolsQ.data, model.states]);
 
+  const Canvas = canvas ?? (renderer === "svg" && geoSourceQ.data?.kind === "geojson" ? SvgMapCanvas : DynamicCanvas);
+  const flows = useMemo<MapCanvasProps["flows"]>(() => {
+    const values: Record<string, number> = {};
+    for (const r of model.rows) if (r.value !== null && r.value > 0) values[r.code] = r.value;
+    const known = new Set(units.map((u) => u.code));
+    const abroadItem = (choroQ.data?.items ?? []).find((i) => !known.has(i.unitCode) && /abroad|other|autres|foreign|etranger/i.test(i.unitCode) && (i.value ?? 0) > 0);
+    const scale = Math.max(0, ...(timeline?.valueByPeriod ?? []).map((p) => p.value));
+    return { mode, values, abroad: abroadItem?.value ?? undefined, abroadLabel: t("abroad"), hubScale: scale > 0 ? scale : undefined };
+  }, [model.rows, units, choroQ.data, timeline, mode, t]);
   const hub = hubName ?? t("hubName");
   const canvasStates = useMemo(() => (mode === "points" ? {} : model.states), [mode, model.states]);
   const clusterLabel = useCallback((count: number) => t("hubLabel", { hub, count }), [t, hub]);
@@ -386,52 +398,6 @@ function MapPanelContent({
           </Banner>
         ) : null}
 
-        <details className="map-options">
-          <summary>{t("options")}</summary>
-          <div className="map-toolbar" role="toolbar" aria-label={t("options")}>
-            {layer && layer.indicators.length > 1 ? (
-              <div className="ui-field">
-                <label className="ui-label" htmlFor={`${id}-indicator`}>
-                  {t("indicator")}
-                </label>
-                <select
-                  id={`${id}-indicator`}
-                  className="ui-input"
-                  value={indicator?.id}
-                  onChange={(e) => {
-                    setIndicatorId(e.target.value);
-                    setUserClassification(null);
-                  }}
-                >
-                  {layer.indicators.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-            <div className="ui-field">
-              <label className="ui-label" htmlFor={`${id}-level`}>
-                {t("level.label")}
-              </label>
-              <select id={`${id}-level`} className="ui-input" value={activeLevel} onChange={(e) => setLevel(e.target.value as AdminLevel)}>
-                {ADMIN_LEVELS.map((l) => (
-                  <option key={l} value={l} disabled={!availableLevels.includes(l)}>
-                    {t(`level.${l}`)}
-                    {availableLevels.includes(l) ? "" : ` (${t("level.unavailable")})`}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <label className="map-check">
-              <input type="checkbox" checked={validatedOnly} onChange={(e) => setValidatedOnly(e.target.checked)} /> {t("validatedOnly")}
-            </label>
-            <button type="button" className="ui-btn" aria-pressed={view === "table"} onClick={() => setView(view === "map" ? "table" : "map")}>
-              {view === "map" ? t("showTable") : t("showMap")}
-            </button>
-          </div>
-        </details>
         {exportError ? (
           <p role="alert" className="map-error">
             {t("exportFailed")}
@@ -451,6 +417,7 @@ function MapPanelContent({
                 source={geoSourceQ.data}
                 basemapUrl={geoMeta?.basemapUrl}
                 land={landQ.data}
+                flows={flows}
                 level={activeLevel}
                 unitLabels={mode !== "points"}
                 clusterLabel={clusterLabel}
@@ -474,6 +441,52 @@ function MapPanelContent({
                 handleRef={handleRef}
               />
             )}
+            <details className="map-options">
+              <summary>{t("options")}</summary>
+              <div className="map-toolbar" role="toolbar" aria-label={t("options")}>
+                {layer && layer.indicators.length > 1 ? (
+                  <div className="ui-field">
+                    <label className="ui-label" htmlFor={`${id}-indicator`}>
+                      {t("indicator")}
+                    </label>
+                    <select
+                      id={`${id}-indicator`}
+                      className="ui-input"
+                      value={indicator?.id}
+                      onChange={(e) => {
+                        setIndicatorId(e.target.value);
+                        setUserClassification(null);
+                      }}
+                    >
+                      {layer.indicators.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                <div className="ui-field">
+                  <label className="ui-label" htmlFor={`${id}-level`}>
+                    {t("level.label")}
+                  </label>
+                  <select id={`${id}-level`} className="ui-input" value={activeLevel} onChange={(e) => setLevel(e.target.value as AdminLevel)}>
+                    {ADMIN_LEVELS.map((l) => (
+                      <option key={l} value={l} disabled={!availableLevels.includes(l)}>
+                        {t(`level.${l}`)}
+                        {availableLevels.includes(l) ? "" : ` (${t("level.unavailable")})`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="map-check">
+                  <input type="checkbox" checked={validatedOnly} onChange={(e) => setValidatedOnly(e.target.checked)} /> {t("validatedOnly")}
+                </label>
+                <button type="button" className="ui-btn" aria-pressed={false} onClick={() => setView("table")}>
+                {t("showTable")}
+                </button>
+              </div>
+            </details>
             <div className="map-controls" role="toolbar" aria-label={t("controls")}>
               <button type="button" className="map-ctl" onClick={() => handleRef.current?.zoomIn()} aria-label={t("zoomIn")} title={t("zoomIn")}>
                 <span aria-hidden="true">+</span>
@@ -502,7 +515,7 @@ function MapPanelContent({
                 <span aria-hidden="true">⇩</span>
               </button>
             </div>
-            {!loadingMap && geoSourceQ.data ? <HubInset theme={theme} hubName={hub} periodLabel={shortPeriod} sites={symbolsQ.data?.items ?? []} /> : null}
+            {!loadingMap && geoSourceQ.data ? <HubInset theme={theme} hubName={hub} periodLabel={shortPeriod} sites={symbolsQ.data?.items ?? []} scaleMax={flows?.hubScale ? flows.hubScale / 3 : undefined} /> : null}
             </div>
             {mapError ? <p className="tiny map-warning">{t("error")}</p> : null}
             <p id={helpId} className="tiny map-help">
@@ -513,6 +526,10 @@ function MapPanelContent({
             </p>
           </div>
         ) : (
+          <>
+          <button type="button" className="ui-btn" aria-pressed onClick={() => setView("map")}>
+            {t("showMap")}
+          </button>
           <MapTable
             caption={t("table.caption", { indicator: indicator?.label ?? "", period: periodText })}
             rows={tableRows}
@@ -520,6 +537,7 @@ function MapPanelContent({
             selection={selection}
             onSelect={setSelection}
           />
+          </>
         )}
 
         {indicator ? (

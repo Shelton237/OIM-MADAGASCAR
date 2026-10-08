@@ -132,6 +132,7 @@
     "inset": {
       "aria": "Encart : points de suivi de {hub}"
     },
-    "controls": "Commandes de la carte"
+    "controls": "Commandes de la carte",
+    "abroad": "Autres pays"
   }
 }

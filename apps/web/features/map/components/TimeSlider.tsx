@@ -35,8 +35,8 @@ export function TimeSlider(props: TimeSliderProps) {
   const longLabel = current ? periodLabel(current, props.step, locale, true) : "";
   const shortLabel = current ? periodTick(current, props.step, locale) : "";
 
-  const markCount = Math.min(6, periods.length);
-  const marks = Array.from({ length: markCount }, (_, i) => Math.round((i * (periods.length - 1)) / Math.max(1, markCount - 1)));
+  const stride = props.step === "day" ? 21 : props.step === "week" ? 3 : 1;
+  const marks = periods.length === 0 ? [] : [...Array.from({ length: Math.ceil((periods.length - 1) / stride) }, (_, i) => i * stride), periods.length - 1];
 
   return (
     <div className="map-timeline">

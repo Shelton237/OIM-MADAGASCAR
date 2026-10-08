@@ -6,6 +6,7 @@ import type { Classification, ClassificationMethod, GeoMeta } from "../api/types
 import type { Legend } from "../lib/classify";
 import { MAX_CLASSES, MIN_CLASSES } from "../lib/classify";
 import { colorForSlot, textColorOn, type MapTheme } from "../lib/palette";
+import { MOCK_RAMP } from "../lib/flowmap";
 import type { ReferenceCircle } from "../lib/symbols";
 
 export interface MapLegendProps {
@@ -48,8 +49,8 @@ export function MapLegend(props: MapLegendProps) {
               role="img"
               aria-label={t("legend.stripAria", { from: num(legend.min), to: num(legend.max), unit: props.unit })}
             >
-              {legend.classes.map((c) => (
-                <i key={c.index} style={{ background: colorForSlot(props.theme, c.slot) }} />
+              {MOCK_RAMP[props.theme].map((color) => (
+                <i key={color} style={{ background: color }} />
               ))}
             </span>
             <span className="map-strip-end" aria-hidden="true">
