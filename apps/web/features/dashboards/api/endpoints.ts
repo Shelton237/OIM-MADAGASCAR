@@ -5,9 +5,11 @@ import type {
   DashboardConfig,
   DashboardDraft,
   DashboardSummary,
+  FieldType,
   FormField,
   FormSummary,
   Indicator,
+  Localized,
   QueryResult,
   QuerySpec,
   RecordsPage,
@@ -34,7 +36,7 @@ export const ROUTES = {
   export: "/api/analytics/export",
   dashboards: "/api/analytics/dashboards",
   sites: "/api/analytics/sites",
-  adminUnits: "/api/geo/admin-units",
+  adminUnits: "/api/ingestion/units",
   forms: "/api/ingestion/forms",
   surveyForms: "/api/analytics/survey",
 } as const;
@@ -47,17 +49,102 @@ export const fetchIndicators = (projectId: string, signal?: AbortSignal) =>
 export const fetchSites = (projectId: string, signal?: AbortSignal) =>
   fetchJson<{ items: Site[] }>(ROUTES.sites, { query: { projectId }, signal }).then((r) => r.items);
 
-export const fetchAdminUnits = (projectId: string, signal?: AbortSignal) =>
-  fetchJson<{ items: AdminUnit[] }>(ROUTES.adminUnits, { query: { projectId }, signal }).then((r) => r.items);
+/** Unit as served by GET /api/ingestion/units (docs/api/ingestion.md). */
+interface RawUnit {
+  id: string;
+  level: AdminUnit["level"];
+  parentId: string | null;
+  name: string;
+  nationalCode?: string | null;
+  iomCode?: string | null;
+  status?: string;
+}
+
+/** Shape adapter: the filters want a code (national code first, as in the analytics API) and a localized name. */
+export function toAdminUnit(u: RawUnit): AdminUnit {
+  return { id: u.id, code: u.nationalCode ?? u.iomCode ?? u.id, name: u.name, level: u.level, parentId: u.parentId ?? null };
+}
+
+export const fetchAdminUnits = (_projectId: string, signal?: AbortSignal) =>
+  fetchJson<{ items: RawUnit[] }>(ROUTES.adminUnits, { query: { status: "active", limit: 500 }, signal }).then((r) =>
+    r.items.map(toAdminUnit),
+  );
+
+/** Form as served by GET /api/ingestion/forms: the analytics filters name a form by its asset uid. */
+interface RawForm {
+  id: string;
+  assetUid: string;
+  name: string;
+  versions?: { number: number }[];
+}
+
+export const toFormSummary = (f: RawForm): FormSummary => ({
+  id: f.assetUid,
+  name: f.name,
+  version: f.versions?.[0] ? `v${f.versions[0].number}` : undefined,
+});
 
 export const fetchForms = (projectId: string, signal?: AbortSignal) =>
-  fetchJson<{ items: FormSummary[] }>(ROUTES.forms, { query: { projectId }, signal }).then((r) => r.items);
+  fetchJson<{ items: RawForm[] }>(ROUTES.forms, { query: { projectId, mapped: true }, signal }).then((r) => r.items.map(toFormSummary));
+
+interface RawField {
+  path: string;
+  name: string;
+  kind: "question" | "group" | "repeat";
+  type: string;
+  dataType?: string;
+  label?: Record<string, string> | string | null;
+  choiceList?: string | null;
+}
+interface RawChoice {
+  listName: string;
+  name: string;
+  label?: Record<string, string> | string | null;
+}
+
+const lab = (l: RawField["label"], fallback: string): Localized => (l && (typeof l === "string" || Object.keys(l).length > 0) ? l : fallback);
+
+function fieldType(f: RawField, choices: RawChoice[]): FieldType {
+  const t = `${f.type} ${f.dataType ?? ""}`.toLowerCase();
+  if (t.includes("select_multiple")) return "select_multiple";
+  if (t.includes("select_one")) {
+    const names = choices.filter((c) => c.listName === f.choiceList).map((c) => c.name.toLowerCase());
+    const yn = names.length === 2 && (["yes", "no"].every((n) => names.includes(n)) || ["oui", "non"].every((n) => names.includes(n)));
+    return yn ? "yesno" : "select_one";
+  }
+  if (t.includes("decimal") || t.includes("float") || t.includes("double")) return "decimal";
+  if (t.includes("integer") || t.includes("int")) return "integer";
+  if (t.includes("date")) return "date";
+  return "text";
+}
+
+/** Shape adapter of GET /forms/:id/schema (questions only, choices attached to their list). */
+export function toFormFields(schema: { fields: RawField[]; choices?: RawChoice[] }): FormField[] {
+  const choices = schema.choices ?? [];
+  return schema.fields
+    .filter((f) => f.kind === "question")
+    .map((f) => {
+      const type = fieldType(f, choices);
+      const list = choices.filter((c) => c.listName === f.choiceList);
+      return {
+        key: f.path,
+        label: lab(f.label, f.name),
+        type,
+        ...(type === "select_one" || type === "select_multiple" || type === "yesno"
+          ? { choices: list.map((c) => ({ key: c.name, label: lab(c.label, c.name) })) }
+          : {}),
+      };
+    });
+}
 
 /** Fields of a form come from the dynamic schema of the ingestion module (R-KB-2); nothing is hard-coded. */
-export const fetchFormFields = (formId: string, signal?: AbortSignal) =>
-  fetchJson<{ fields: FormField[] }>(`${ROUTES.forms}/${encodeURIComponent(formId)}/schema`, { signal }).then(
-    (r) => r.fields,
-  );
+export async function fetchFormFields(assetUid: string, signal?: AbortSignal): Promise<FormField[]> {
+  const list = await fetchJson<{ items: RawForm[] }>(ROUTES.forms, { query: { q: assetUid }, signal });
+  const form = list.items.find((f) => f.assetUid === assetUid);
+  if (!form) return [];
+  const schema = await fetchJson<{ fields: RawField[]; choices?: RawChoice[] }>(`${ROUTES.forms}/${encodeURIComponent(form.id)}/schema`, { signal });
+  return toFormFields(schema);
+}
 
 // -- widget data, drill-down, export -----------------------------------------------------------------------
 

@@ -194,6 +194,8 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
       demo: true,
       synthetic: true,
       demoNotice: "Données entièrement fictives (jeu de démonstration).",
+      // Read by GET /api/core/periods (settings.rounds: { id, label, from, to, status }[]).
+      rounds: [{ id: "round-1", label: "Round 1 · 2 mars-2 juin 2026 · publié", from: ROUND_START, to: ROUND_END, status: "published" }],
       analytics: { minCellSize: 5, evaluateAlerts: false, sitePages: sitePages(), survey: surveySettings(), defaultDashboard: { filters, widgets } },
     };
     const p = await client.query<{ id: string }>(

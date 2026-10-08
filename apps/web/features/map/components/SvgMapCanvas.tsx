@@ -145,6 +145,41 @@ export default function SvgMapCanvas(props: MapCanvasProps) {
     setTooltip({ x: e.clientX - box.left, y: e.clientY - box.top, text });
   };
 
+  // Alert badges keep clear of every printed label: the first free spot around the anchor is used.
+  const labelBoxes = useMemo(() => {
+    const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const add = (cx: number, baseY: number, text: string, size: number, anchor: "middle" | "end") => {
+      const w = text.length * size * 0.58;
+      const x0 = anchor === "middle" ? cx - w / 2 : cx - w;
+      boxes.push({ x0, y0: baseY - size, x1: x0 + w, y1: baseY + size * 0.3 });
+    };
+    for (const u of units) {
+      const v = values[u.code] ?? 0;
+      if (!u.priority && (!showFlows || v <= 0)) continue;
+      const a = project(u.anchor ?? u.centroid);
+      add(a.x, a.y + 3, u.name, 15, "middle");
+    }
+    if (hub && group) {
+      add(hub.x - 8, hub.y - 14, props.clusterLabel?.(group.length) ?? "", 15, "end");
+      const r = hubRadius(hubValue, flows?.hubScale ?? Math.max(1, props.maxSiteValue * 4));
+      boxes.push({ x0: hub.x - r, y0: hub.y - r, x1: hub.x + r, y1: hub.y + r });
+    }
+    return boxes;
+  }, [units, values, showFlows, hub, group, hubValue, flows, props.maxSiteValue, props.clusterLabel]);
+  const placeBadge = (base: { x: number; y: number }, taken: { x0: number; y0: number; x1: number; y1: number }[]) => {
+    const hw = 22, hh = 36;
+    const hits = (x: number, y: number) =>
+      [...labelBoxes, ...taken].some((b) => x - hw < b.x1 && x + hw > b.x0 && y - hh < b.y1 && y > b.y0);
+    for (const r of [0, 34, 56, 80]) {
+      for (let i = 0; i < (r === 0 ? 1 : 8); i++) {
+        const ang = (-Math.PI / 4) + (i * Math.PI) / 4 + (i === 0 ? 0 : 0);
+        const x = base.x + Math.cos(ang) * r, y = base.y + Math.sin(ang) * r;
+        if (!hits(x, y)) return { x, y };
+      }
+    }
+    return base;
+  };
+  const placedBadges: { x0: number; y0: number; x1: number; y1: number }[] = [];
   const pct = (x: number, y: number) => ({ left: `${((x - vx) / view.w) * 100}%`, top: `${((y - vy) / view.h) * 100}%` });
   const labelSize = 15 / Math.sqrt(zoom.scale);
   const softSize = 12.5 / Math.sqrt(zoom.scale);
@@ -258,7 +293,8 @@ export default function SvgMapCanvas(props: MapCanvasProps) {
           ) : null}
         </svg>
         {badges.map((b) => {
-          const p = project([b.lon, b.lat]);
+          const p = placeBadge(project([b.lon, b.lat]), placedBadges);
+          placedBadges.push({ x0: p.x - 22, y0: p.y - 36, x1: p.x + 22, y1: p.y });
           return (
             <button
               key={b.id}

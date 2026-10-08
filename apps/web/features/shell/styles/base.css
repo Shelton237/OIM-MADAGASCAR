@@ -20,6 +20,21 @@ body {
     font-size: 16px;
   }
 }
+button,
+input,
+select,
+textarea,
+option,
+optgroup {
+  font-family: inherit;
+}
+button,
+input,
+select,
+textarea {
+  font-size: inherit;
+  letter-spacing: inherit;
+}
 h1 {
   font-size: 22px;
   line-height: 1.25;
@@ -344,8 +359,6 @@ label.shell-sel:focus-within {
 }
 .shell-main {
   padding: 16px 16px 88px;
-  max-width: 1480px;
-  margin: 0 auto;
   width: 100%;
   min-width: 0;
 }
@@ -448,6 +461,13 @@ label.shell-sel:focus-within {
   .shell-main {
     padding: 20px 24px 40px;
   }
+}
+@media (min-width: 1440px) {
+  .shell-main {
+    padding: 20px 28px 40px;
+  }
+}
+@media (min-width: 1024px) {
   .shell-body {
     display: grid;
     grid-template-columns: 232px minmax(0, 1fr);

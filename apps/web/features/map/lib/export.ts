@@ -50,7 +50,7 @@ export async function composeExportCanvas(map: HTMLCanvasElement, input: ExportL
   ctx.drawImage(map, 0, 0);
   const scale = map.width / Math.max(1, map.clientWidth || map.width);
   const px = (n: number) => Math.round(n * scale);
-  const font = (size: number, weight = 400) => `${weight} ${px(size)}px "Noto Sans", Arial, sans-serif`;
+  const font = (size: number, weight = 400) => `${weight} ${px(size)}px "Manrope Variable", Manrope, Arial, sans-serif`;
 
   const lines = exportTextLines(input);
   const swatchCount = input.legend?.classes.length ?? 0;

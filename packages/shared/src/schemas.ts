@@ -104,3 +104,24 @@ export type CreateUserInput = z.infer<typeof createUserInputSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserInputSchema>;
 export type GrantMembershipInput = z.infer<typeof grantMembershipInputSchema>;
 export type CreateProjectInput = z.infer<typeof createProjectInputSchema>;
+
+/** Provisional-data disclaimer (R-VW-1). An empty text falls back to the default wording. */
+export const DEFAULT_DISCLAIMER = {
+  fr: "Provisoire. Les chiffres proviennent directement de la collecte terrain et restent soumis à révision.",
+  en: "Provisional. Figures come directly from field collection and remain subject to revision.",
+} as const;
+
+export const updateDisclaimerInputSchema = z
+  .object({ text: z.object({ fr: z.string().trim().max(1000).optional(), en: z.string().trim().max(1000).optional() }) })
+  .refine((v) => v.text.fr !== undefined || v.text.en !== undefined, { message: "At least one text is required" });
+
+/** Round of a project, stored in projects.settings.rounds (array). */
+export const projectRoundSchema = z.object({
+  id: z.string().min(1).max(100),
+  label: z.string().min(1).max(200),
+  from: z.iso.date(),
+  to: z.iso.date(),
+  status: z.enum(["planned", "ongoing", "closed", "published"]),
+});
+export type ProjectRound = z.infer<typeof projectRoundSchema>;
+export const periodsQuerySchema = z.object({ projectId: uuidSchema });

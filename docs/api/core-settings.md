@@ -1,0 +1,16 @@
+# API Core: disclaimer and periods
+
+Owner: `backend-core`. Conventions (session cookie, CSRF, errors) as in `docs/api/users.md`. Base path `/api/core`. Both routes answer `401 unauthenticated` without a session.
+
+## `GET /settings/disclaimer`
+Any signed-in user. Provisional-data disclaimer of the user's country (R-VW-1): `{ "text": { "fr": string, "en": string } }`. When nothing is configured, or a locale is empty, the default wording is returned:
+- fr: « Provisoire. Les chiffres proviennent directement de la collecte terrain et restent soumis à révision. »
+- en: "Provisional. Figures come directly from field collection and remain subject to revision."
+
+## `PUT /settings/disclaimer`
+Administrator only (`settings:manage`, otherwise `403`). Body `{ "text": { "fr"?: string, "en"?: string } }` (at least one locale, 1000 characters max, `422` otherwise). Only the given locales change; an empty string restores the default. Returns the same shape as GET. Stored in `settings` under key `disclaimer.text` (per country); audited as `settings.disclaimer.update` with previous and new values.
+
+## `GET /periods?projectId=`
+Rounds of a project: `{ "items": [{ "id", "label", "from", "to", "status" }] }` (`from`/`to` are ISO dates, `status` is `planned | ongoing | closed | published`). Requires read access to the project (`404` otherwise, so ids cannot be probed). The shell displays `label` as is.
+
+Source: `projects.settings.rounds`, an array of the same objects. Invalid entries are ignored; a project without the key returns `items: []`. The demo project stores `[{ id: "round-1", label: "Round 1 · 2 mars-2 juin 2026 · publié", from: "2026-03-02", to: "2026-06-02", status: "published" }]` (written by `packages/db/scripts/demo/seed.ts`). Real projects set the key through project settings.

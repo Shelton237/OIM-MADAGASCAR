@@ -1,5 +1,5 @@
 import { asc, eq, inArray } from "drizzle-orm";
-import { accessibleProjectIds, can, type CreateProjectInput } from "@mdp/shared";
+import { accessibleProjectIds, can, projectRoundSchema, type CreateProjectInput, type ProjectRound } from "@mdp/shared";
 import { recordAudit } from "./audit";
 import type { Db, Executor } from "./client";
 import { auditActor, getDefaultCountryId, type RequestContext, type SessionUser } from "./context";
@@ -79,4 +79,18 @@ export async function requireProject(
   if (!row || !can(user, "project:read", row)) throw new ServiceError("not_found", "Project not found");
   if (!can(user, action, row)) throw new ServiceError("forbidden", "Not allowed");
   return row;
+}
+
+/**
+ * Rounds of a project, read from projects.settings.rounds (array of { id, label, from, to, status }).
+ * Invalid entries are ignored; a project without the key has no round.
+ */
+export async function listProjectRounds(db: Executor, user: SessionUser, projectId: string): Promise<ProjectRound[]> {
+  const project = await requireProject(db, user, projectId);
+  const raw = (project.settings as { rounds?: unknown } | null)?.rounds;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r) => {
+    const parsed = projectRoundSchema.safeParse(r);
+    return parsed.success ? [parsed.data] : [];
+  });
 }

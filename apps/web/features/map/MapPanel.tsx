@@ -79,8 +79,18 @@ export function MapPanel(props: MapPanelProps) {
 
 const DEFAULT_COUNTRY = "Madagascar";
 
+/** A two-letter country code (for example "MG") is shown as the country name in the interface language. */
+function countryName(value: string, locale: string): string {
+  if (!/^[A-Za-z]{2}$/.test(value)) return value;
+  try {
+    return new Intl.DisplayNames([locale], { type: "region" }).of(value.toUpperCase()) ?? value;
+  } catch {
+    return value;
+  }
+}
+
 function MapPanelContent({
-  country = DEFAULT_COUNTRY,
+  country: countryProp = DEFAULT_COUNTRY,
   projectId,
   dataSource,
   geoProvider,
@@ -97,6 +107,7 @@ function MapPanelContent({
   const t = useTranslations("map");
   const locale = useLocale();
   const f = useFormatter();
+  const country = useMemo(() => countryName(countryProp, locale), [countryProp, locale]);
   const id = useId();
   const source = useMemo(() => dataSource ?? createHttpMapDataSource({ projectId }), [dataSource, projectId]);
   const geo = useMemo(() => geoProvider ?? createDefaultGeoProvider(), [geoProvider]);

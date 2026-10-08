@@ -22,6 +22,9 @@ import type { DashboardConfig } from "../types";
  * MSW handlers for the dashboards feature, conforming to the proposals of docs/design/01 to 03 until
  * docs/api/analytics.md is published. Used by the tests; `dashboardsHandlers()` returns a fresh in-memory store.
  */
+/** Plain text of a localized label (the ingestion API serves the form name as a string). */
+const localizedText = (l: unknown): string => (typeof l === "string" ? l : ((l as Record<string, string>).fr ?? ""));
+
 export function dashboardsHandlers(initial: DashboardConfig[] = [buildDashboard()]): RequestHandler[] {
   const store = new Map(initial.map((d) => [d.id, d]));
   let seq = 100;
@@ -31,9 +34,24 @@ export function dashboardsHandlers(initial: DashboardConfig[] = [buildDashboard(
     http.get("*/api/core/settings/disclaimer", () => HttpResponse.json({ text: {} })),
     http.get("*/api/analytics/indicators", () => HttpResponse.json({ items: INDICATORS })),
     http.get("*/api/analytics/sites", () => HttpResponse.json({ items: SITES })),
-    http.get("*/api/geo/admin-units", () => HttpResponse.json({ items: UNITS })),
-    http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: FORMS })),
-    http.get("*/api/ingestion/forms/:id/schema", () => HttpResponse.json({ fields: FORM_FIELDS })),
+    http.get("*/api/ingestion/units", () =>
+      HttpResponse.json({
+        items: UNITS.map((u) => ({ id: u.id, level: u.level, parentId: u.parentId ?? null, name: u.name, nationalCode: u.code, iomCode: null, status: "active" })),
+        total: UNITS.length,
+      }),
+    ),
+    http.get("*/api/ingestion/forms", () =>
+      HttpResponse.json({
+        items: FORMS.map((f) => ({ id: `uuid-${f.id}`, assetUid: f.id, name: localizedText(f.name), versions: [{ number: Number((f.version ?? "v1").slice(1)) }] })),
+      }),
+    ),
+    http.get("*/api/ingestion/forms/:id/schema", () =>
+      HttpResponse.json({
+        versionId: "v",
+        fields: FORM_FIELDS.map((f) => ({ path: f.key, name: f.key, kind: "question", type: f.type, dataType: f.type, label: f.label, choiceList: f.choices ? f.key : null })),
+        choices: FORM_FIELDS.flatMap((f) => (f.choices ?? []).map((c) => ({ listName: f.key, name: c.key, label: c.label }))),
+      }),
+    ),
 
     http.get("*/api/analytics/query", ({ request }) => {
       const p = new URL(request.url).searchParams;

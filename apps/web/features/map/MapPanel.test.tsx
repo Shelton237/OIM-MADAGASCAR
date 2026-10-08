@@ -217,4 +217,12 @@ describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
   });
 });
 
+describe("MapPanel, country name", { timeout: 20000 }, () => {
+  it("turns a country code into the country name in the title", async () => {
+    server.use(...mapHandlers);
+    renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} country="MG" />);
+    expect(await screen.findByRole("heading", { name: "Carte des flux - Madagascar" })).toBeInTheDocument();
+  });
+});
+
 void vi;
