@@ -16,12 +16,13 @@ const TEMPLATES = [
 ];
 
 interface Seen {
+  existing: unknown[];
   reports: unknown[];
   runs: unknown[];
 }
 
 function mockReports(ai = { allowed: false, enabled: false, provider: null as string | null, model: null as string | null }): Seen {
-  const seen: Seen = { reports: [], runs: [] };
+  const seen: Seen = { existing: [], reports: [], runs: [] };
   mockContext([{ id: "r1", label: "Round 1", from: "2026-01-01", to: "2026-01-31" }]);
   server.use(
     http.get("*/api/integrations/report-templates", () => HttpResponse.json({ items: TEMPLATES })),
@@ -29,6 +30,7 @@ function mockReports(ai = { allowed: false, enabled: false, provider: null as st
     http.get("*/api/core/datasets/summary", () => HttpResponse.json({ states: [{ state: "provisional", datasets: 1, submissions: 25 }, { state: "validated", datasets: 1, submissions: 75 }], avgDaysIngestToPublish: null })),
     http.get("*/api/integrations/ai-settings", () => HttpResponse.json(ai)),
     http.post("*/api/integrations/ai-payload", () => HttpResponse.json({ provider: "OpenAI-compatible", model: "m1", payload: { indicators: [{ code: "arrivals", value: 12 }] } })),
+    http.get("*/api/integrations/reports", () => HttpResponse.json({ items: seen.existing })),
     http.post("*/api/integrations/reports", async ({ request }) => {
       seen.reports.push(await request.json());
       return HttpResponse.json({ id: "rep1", projectId: PROJECT.id, templateId: "tpl1", title: "t" }, { status: 201 });
@@ -106,27 +108,58 @@ describe("ReportsPage", () => {
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
     await pickRound();
     expect(screen.getByRole("button", { name: "Exporter en Word" })).toBeDisabled();
-    expect(screen.getByText(/Choisissez un round daté/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Choisissez un round daté/).length).toBeGreaterThan(0);
     expect(screen.queryByLabelText("Début")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Exporter en PDF" })).toBeDisabled();
   });
 
-  it("creates the report and starts a deterministic generation with validated data only by default", async () => {
+  it("shows the preview of the first section on opening, with one report created and no file generated", async () => {
     const seen = mockReports();
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
-    await pickRound();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Exporter en Word" })).toBeEnabled());
-    await userEvent.click(screen.getByRole("button", { name: "Exporter en Word" }));
-    await waitFor(() => expect(seen.runs).toHaveLength(1));
-    expect(seen.reports[0]).toMatchObject({ templateId: "tpl1", parameters: { period: { start: "2026-01-01", end: "2026-01-31" }, states: ["validated", "published"] } });
     expect(await screen.findByText("1 234")).toBeInTheDocument();
     expect(screen.getByText("1 / 1")).toBeInTheDocument();
     expect(screen.getByText("Madagascar - Suivi")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Flux/ })).toBeInTheDocument();
     expect(screen.getByText("38 %")).toBeInTheDocument();
+    expect(seen.reports).toHaveLength(1);
+    expect(seen.reports[0]).toMatchObject({ templateId: "tpl1", parameters: { period: { start: "2026-01-01", end: "2026-01-31" }, states: ["validated", "published"] } });
+    expect(seen.runs).toHaveLength(0);
     await waitFor(() => expect(screen.getByRole("button", { name: "Exporter en PDF" })).toBeEnabled());
-    expect(screen.getByText(/Aperçu indicatif/)).toBeInTheDocument();
-    expect(screen.queryByText("Brouillon : données provisoires")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Générez le rapport/)).not.toBeInTheDocument();
+  });
+
+  it("reuses the existing report of the same template and period instead of creating another", async () => {
+    const seen = mockReports();
+    seen.existing = [
+      {
+        id: "rep1",
+        projectId: PROJECT.id,
+        templateId: "tpl1",
+        title: "t",
+        parameters: { period: { start: "2026-01-01", end: "2026-01-31", label: "Round 1", type: "custom" }, states: ["validated", "published"], locale: "fr" },
+      },
+    ];
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    expect(seen.reports).toHaveLength(0);
+  });
+
+  it("starts a deterministic generation on the same report when exporting", async () => {
+    const seen = mockReports();
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Exporter en Word" }));
+    await waitFor(() => expect(seen.runs).toHaveLength(1));
+    expect(seen.reports).toHaveLength(1);
+  });
+
+  it("loads another report when provisional data is included, since the parameters change", async () => {
+    const seen = mockReports();
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Inclure les données provisoires"));
+    await waitFor(() => expect(seen.reports).toHaveLength(2));
+    expect(seen.reports[1]).toMatchObject({ parameters: { states: expect.arrayContaining(["provisional"]) } });
   });
 
   it("uses the Excel template for the Excel export", async () => {
@@ -135,7 +168,7 @@ describe("ReportsPage", () => {
     await pickRound();
     await waitFor(() => expect(screen.getByRole("button", { name: "Exporter en Excel" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Exporter en Excel" }));
-    await waitFor(() => expect(seen.reports[0]).toMatchObject({ templateId: "tpl2" }));
+    await waitFor(() => expect(seen.reports.some((r) => (r as { templateId: string }).templateId === "tpl2")).toBe(true));
   });
 
   it("flags provisional data explicitly when the user includes it", async () => {

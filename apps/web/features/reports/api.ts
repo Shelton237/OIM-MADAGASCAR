@@ -30,6 +30,7 @@ export interface ReportRecord {
   projectId: string;
   templateId: string;
   title: string;
+  parameters?: ReportParametersBody;
 }
 
 export interface ReportSection {
@@ -112,6 +113,11 @@ export interface AiPayload {
 
 export function fetchTemplates(projectId: string | null, signal?: AbortSignal) {
   return apiFetch<{ items: ReportTemplate[] }>("/report-templates", { zone: "integrations", query: { projectId }, signal });
+}
+
+/** Reports of a project; used to reuse the report of the same template and period instead of stacking duplicates. */
+export function fetchReports(projectId: string, signal?: AbortSignal) {
+  return apiFetch<{ items: ReportRecord[] }>("/reports", { zone: "integrations", query: { projectId }, signal });
 }
 
 export function createReport(body: { projectId: string; templateId: string; title: string; parameters: ReportParametersBody }) {

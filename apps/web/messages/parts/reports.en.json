@@ -83,7 +83,8 @@
       "watermark": "Draft: provisional data",
       "generateFirst": "Generate the report (Word or Excel) to display the section preview.",
       "error": "Unable to load the preview.",
-      "running": "MADAGASCAR - POPULATION MOVEMENT TRACKING DASHBOARD"
+      "running": "MADAGASCAR - POPULATION MOVEMENT TRACKING DASHBOARD",
+      "empty": "No section to show for this template."
     },
     "manual": {
       "label": "Section text",

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_EXPORTABLE_STATES, DATASET_STATES, isExportableState, type ReportFormat } from "@mdp/shared";
+import { DEFAULT_EXPORTABLE_STATES, DATASET_STATES, type ReportFormat } from "@mdp/shared";
 import { DataStateBanner } from "@/features/shell/components/DataStateBanner";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { useProjectCan } from "@/features/shell/context/useProjectCan";
@@ -20,6 +20,7 @@ import { provisionalShare } from "@/features/workflow/PipelineCard";
 import {
   createReport,
   downloadUrl,
+  fetchReports,
   fetchRuns,
   fetchSections,
   fetchTemplates,
@@ -87,7 +88,8 @@ export function ReportsPage() {
   const canDraft = useProjectCan("report:draft", projectId);
 
   const [includeProvisional, setIncludeProvisional] = useState(false);
-  const [reportIds, setReportIds] = useState<Record<string, string>>({});
+  // Reports created during this visit, by template and parameters; avoids a second POST while the list is refreshing.
+  const created = useRef<Map<string, string>>(new Map());
   const [activeReport, setActiveReport] = useState<string | null>(null);
   const [section, setSection] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
@@ -111,10 +113,40 @@ export function ReportsPage() {
       ? { period: { start: round.from, end: round.to, label: round.label, type: "custom" }, states, locale: locale === "en" ? "en" : "fr" }
       : null;
 
+  // The report (entity) exists as soon as a template and a dated round are known, so the preview needs no export first.
+  // Same template and same period and states: the existing report is reused; otherwise one is created, without any file.
+  const reportKey = (tplId: string, p: ReportParametersBody) => `${tplId}|${p.period.start}|${p.period.end}|${[...p.states].sort().join(",")}`;
+  async function ensureReport(tpl: ReportTemplate, p: ReportParametersBody): Promise<string> {
+    if (!projectId) throw new Error("no-project");
+    const key = reportKey(tpl.id, p);
+    const known = created.current.get(key);
+    if (known) return known;
+    const existing = (await queryClient.fetchQuery({ queryKey: ["reports", "list", projectId], queryFn: ({ signal }) => fetchReports(projectId, signal), staleTime: 0 })).items.find(
+      (r) => r.templateId === tpl.id && r.parameters && reportKey(tpl.id, r.parameters) === key,
+    );
+    if (existing) {
+      created.current.set(key, existing.id);
+      return existing.id;
+    }
+    if (!canDraft) throw new Error("no-right");
+    const report = await createReport({ projectId, templateId: tpl.id, title: `${tpl.name} - ${p.period.label}`, parameters: p });
+    created.current.set(key, report.id);
+    return report.id;
+  }
+  const ensured = useQuery({
+    queryKey: ["reports", "ensure", projectId, template?.id, parameters ? reportKey(template?.id ?? "", parameters) : null],
+    queryFn: () => ensureReport(template as ReportTemplate, parameters as ReportParametersBody),
+    enabled: Boolean(projectId && template && parameters),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const previewReport = ensured.data ?? null;
+  const runsReport = activeReport ?? previewReport;
+
   const runs = useQuery({
-    queryKey: ["reports", "runs", activeReport],
-    queryFn: ({ signal }) => fetchRuns(activeReport as string, signal),
-    enabled: Boolean(activeReport),
+    queryKey: ["reports", "runs", runsReport],
+    queryFn: ({ signal }) => fetchRuns(runsReport as string, signal),
+    enabled: Boolean(runsReport),
     refetchInterval: (q) => (q.state.data?.items.some((r) => r.status === "queued" || r.status === "running") ? 2000 : false),
   });
   const runList = runs.data?.items ?? [];
@@ -123,7 +155,7 @@ export function ReportsPage() {
 
   // Announce the end of a generation once.
   useEffect(() => {
-    if (!latest || announced.current.has(latest.id)) return;
+    if (!activeReport || !latest || announced.current.has(latest.id)) return;
     if (latest.status === "succeeded") {
       announced.current.add(latest.id);
       notify(t("export.done", { name: latest.files[0]?.name ?? "" }));
@@ -131,30 +163,25 @@ export function ReportsPage() {
       announced.current.add(latest.id);
       notify(t("export.error", { reason: latest.error ?? "-" }), "error");
     }
-  }, [latest, notify, t]);
+  }, [activeReport, latest, notify, t]);
 
   const sections = useQuery({
-    queryKey: ["reports", "sections", activeReport, latest?.id],
-    queryFn: ({ signal }) => fetchSections(activeReport as string, signal),
-    enabled: Boolean(activeReport) && latest?.status === "succeeded",
+    queryKey: ["reports", "sections", previewReport],
+    queryFn: ({ signal }) => fetchSections(previewReport as string, signal),
+    enabled: Boolean(previewReport),
   });
   const sectionItems: ReportSection[] =
     sections.data?.items ??
     (template?.sections ?? template?.placeholders ?? []).map((p) => ({ key: p.key, title: p.title, kind: p.kind, hasData: true, aiDraftStatus: null }));
   const currentSection = sectionItems.find((s) => s.key === section) ?? sectionItems[0];
-  const previewReady = Boolean(activeReport && latest?.status === "succeeded" && currentSection);
+  const previewReady = Boolean(previewReport && currentSection);
 
   const exportMutation = useMutation({
     mutationFn: async (format: ReportFormat) => {
       if (!projectId || !parameters) throw new Error("incomplete");
       const chosen = list.find((x) => x.format === format);
       if (!chosen) throw new Error("no-template");
-      let reportId = reportIds[chosen.id];
-      if (!reportId) {
-        const created = await createReport({ projectId, templateId: chosen.id, title: `${chosen.name} - ${parameters.period.label}`, parameters });
-        reportId = created.id;
-        setReportIds((m) => ({ ...m, [chosen.id]: reportId as string }));
-      }
+      const reportId = await ensureReport(chosen, parameters);
       await generateRun(reportId, { parameters });
       return reportId;
     },
@@ -198,7 +225,7 @@ export function ReportsPage() {
         {generating ? t("export.running") : (whyNot ?? "")}
       </p>
       {error ? <FormError>{error}</FormError> : null}
-      {latest?.status === "failed" ? <FormError>{t("export.error", { reason: latest.error ?? "-" })}</FormError> : null}
+      {activeReport && latest?.status === "failed" ? <FormError>{t("export.error", { reason: latest.error ?? "-" })}</FormError> : null}
 
       {projectsLoading || (templates.isPending && projectId) ? (
         <LoadingState rows={4} />
@@ -243,7 +270,7 @@ export function ReportsPage() {
                 <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("xlsx") || exportMutation.isPending} aria-describedby="rep-why" onClick={() => exportMutation.mutate("xlsx")}>
                   {t("export.xlsx")}
                 </Button>
-                <Button size="sm" disabled={!activeReport} onClick={() => setHistory(true)}>
+                <Button size="sm" disabled={!runsReport} onClick={() => setHistory(true)}>
                   {t("versions.open")}
                 </Button>
               </div>
@@ -267,18 +294,24 @@ export function ReportsPage() {
           </div>
 
           <div className="rep-main">
-            {previewReady && activeReport && latest && currentSection ? (
+            {previewReady && previewReport && currentSection ? (
               <ReportPreview
-                key={`${activeReport}-${currentSection.key}-${latest.id}`}
-                reportId={activeReport}
+                key={`${previewReport}-${currentSection.key}`}
+                reportId={previewReport}
                 section={currentSection.key}
                 title={currentSection.title}
-                provisional={latest.parameters.states.some((s) => !isExportableState(s))}
+                provisional={includeProvisional}
                 page={sectionItems.findIndex((s) => s.key === currentSection.key) + 1}
                 total={sectionItems.length}
               />
+            ) : ensured.isPending && ensured.fetchStatus !== "idle" ? (
+              <LoadingState rows={4} />
+            ) : ensured.isError ? (
+              !canDraft ? <EmptyState>{t("export.noRight")}</EmptyState> : <ErrorState message={t("preview.error")} onRetry={() => ensured.refetch()} />
+            ) : !parameters ? (
+              <EmptyState>{t("export.needPeriod")}</EmptyState>
             ) : (
-              <EmptyState>{generating ? t("export.running") : t("preview.generateFirst")}</EmptyState>
+              <EmptyState>{t("preview.empty")}</EmptyState>
             )}
           </div>
         </div>

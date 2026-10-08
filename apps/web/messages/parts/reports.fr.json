@@ -83,7 +83,8 @@
       "watermark": "Brouillon : données provisoires",
       "generateFirst": "Générez le rapport (Word ou Excel) pour afficher l'aperçu des sections.",
       "error": "Impossible de charger l'aperçu.",
-      "running": "MADAGASCAR - TABLEAU DE BORD DU SUIVI DES MOUVEMENTS DE POPULATION"
+      "running": "MADAGASCAR - TABLEAU DE BORD DU SUIVI DES MOUVEMENTS DE POPULATION",
+      "empty": "Aucune section à afficher pour ce modèle."
     },
     "manual": {
       "label": "Texte de la section",
