@@ -73,29 +73,50 @@
   color: var(--brand);
 }
 
-/* Tabs */
+/* Tabs: rectangular, joined in one bar; the active tab has a 3px blue top rule. Also used by the administration navigation. */
 .ui-tablist {
   display: flex;
-  gap: var(--sp-1);
-  border-bottom: 1px solid var(--line);
+  gap: 0;
   margin-top: var(--sp-4);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
 }
 .ui-tablist [role="tab"] {
+  flex: none;
   min-height: 40px;
   padding: 0 var(--sp-4);
   border: 0;
-  border-bottom: 3px solid transparent;
-  background: transparent;
+  border-top: 3px solid transparent;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
   color: var(--ink-2);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
-.ui-tablist [aria-selected="true"] {
+.ui-tablist [role="tab"]:last-child {
+  border-right: 0;
+}
+.ui-tablist [role="tab"]:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.ui-tablist [role="tab"]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -3px;
+}
+.ui-tablist [aria-selected="true"],
+.ui-tablist [aria-selected="true"]:hover {
   color: var(--brand);
-  border-bottom-color: var(--brand);
+  font-weight: 700;
+  background: var(--surface);
+  border-top-color: var(--brand);
 }
 .ui-tabpanel {
   padding-top: var(--sp-4);
