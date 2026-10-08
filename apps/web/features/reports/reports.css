@@ -49,7 +49,7 @@
 }
 @media (min-width: 900px) {
   .rep-layout {
-    grid-template-columns: clamp(300px, 24vw, 380px) minmax(0, 1fr);
+    grid-template-columns: clamp(340px, 27vw, 420px) minmax(0, 1fr);
     align-items: start;
   }
 }
