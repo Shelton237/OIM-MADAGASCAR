@@ -30,7 +30,7 @@ export function dashboardsHandlers(initial: DashboardConfig[] = [buildDashboard(
     // Shell endpoint read by the provisional banner; no custom text in tests.
     http.get("*/api/core/settings/disclaimer", () => HttpResponse.json({ text: {} })),
     http.get("*/api/analytics/indicators", () => HttpResponse.json({ items: INDICATORS })),
-    http.get("*/api/geo/sites", () => HttpResponse.json({ items: SITES })),
+    http.get("*/api/analytics/sites", () => HttpResponse.json({ items: SITES })),
     http.get("*/api/geo/admin-units", () => HttpResponse.json({ items: UNITS })),
     http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: FORMS })),
     http.get("*/api/ingestion/forms/:id/schema", () => HttpResponse.json({ fields: FORM_FIELDS })),

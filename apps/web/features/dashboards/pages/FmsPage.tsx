@@ -61,15 +61,15 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   const [formId, setFormId] = useState<string | null>(null);
   const activeForm = forms.data?.find((f) => f.formId === formId) ?? forms.data?.[0];
   const siteId = siteParam.value && sites.data?.some((s) => s.id === siteParam.value) ? siteParam.value : undefined;
-  const params = { ...period, siteId };
+  const params = { ...period, siteId, projectId };
 
   const summary = useQuery({
-    queryKey: ["dash", "survey-summary", activeForm?.formId, preset, siteId],
+    queryKey: ["dash", "survey-summary", projectId, activeForm?.formId, preset, siteId],
     queryFn: ({ signal }) => fetchSurveySummary(activeForm?.formId as string, params, signal),
     enabled: Boolean(activeForm),
   });
   const questions = useQuery({
-    queryKey: ["dash", "survey-questions", activeForm?.formId, preset, siteId],
+    queryKey: ["dash", "survey-questions", projectId, activeForm?.formId, preset, siteId],
     queryFn: ({ signal }) => fetchSurveyQuestions(activeForm?.formId as string, params, signal),
     enabled: Boolean(activeForm),
   });

@@ -60,7 +60,7 @@ describe("ProjectFmp (02 Points de suivi)", () => {
   });
 
   it("shows the empty state when no site is configured", async () => {
-    server.use(http.get("*/api/geo/sites", () => HttpResponse.json({ items: [] })), ...dashboardsHandlers());
+    server.use(http.get("*/api/analytics/sites", () => HttpResponse.json({ items: [] })), ...dashboardsHandlers());
     renderWithProviders(<ProjectFmp projectId={PROJECT_ID} />, { user: ANALYST });
     expect(await screen.findByText("Aucun point de suivi n'est configuré pour ce projet.")).toBeInTheDocument();
   });

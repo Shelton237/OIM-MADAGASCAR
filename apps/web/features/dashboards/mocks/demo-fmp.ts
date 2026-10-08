@@ -37,7 +37,7 @@ const row = (key: string, fr: string, en: string, count: number, share: number) 
 export function fmpDemoHandlers(now: Date = new Date()): RequestHandler[] {
   const stamp = { asOf: DEMO_AS_OF, provisionalShare: 0, minCount: 5 };
   return [
-    http.get("*/api/geo/sites", () => HttpResponse.json({ items: DEMO_SITES })),
+    http.get("*/api/analytics/sites", () => HttpResponse.json({ items: DEMO_SITES })),
     http.get("*/api/analytics/site-summary", () =>
       HttpResponse.json({ zone: "Mahajanga · Boeny", activeSites: 4, enumeratorCount: 6, supervisorCount: 1 }),
     ),
