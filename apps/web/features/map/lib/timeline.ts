@@ -119,3 +119,10 @@ export function periodLabel(period: Period, step: TimeStep, locale: string, long
   if (step === "day" || period.start === period.end) return from;
   return `${from} – ${fmt.format(parseDate(period.end))}`;
 }
+
+/** Compact label of a period for ticks and the current date of the play bar: day/month, or month/year for a monthly step. */
+export function periodTick(period: Period, step: TimeStep, locale: string): string {
+  const opts: Intl.DateTimeFormatOptions =
+    step === "month" ? { month: "2-digit", year: "2-digit", timeZone: "UTC" } : { day: "2-digit", month: "2-digit", timeZone: "UTC" };
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, opts).format(parseDate(period.start));
+}

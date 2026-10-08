@@ -25,6 +25,7 @@ export interface StaticGeoJsonOptions {
 export function createStaticGeoJsonProvider({ baseUrl = "/geo", prefix = "demo" }: StaticGeoJsonOptions = {}): GeoProvider {
   const collections = new Map<AdminLevel, Promise<GeoJSON.FeatureCollection>>();
   let meta: Promise<GeoMeta> | null = null;
+  let land: Promise<GeoJSON.FeatureCollection> | null = null;
 
   const collection = (level: AdminLevel) => {
     let p = collections.get(level);
@@ -49,6 +50,15 @@ export function createStaticGeoJsonProvider({ baseUrl = "/geo", prefix = "demo" 
     },
     async getUnits(level): Promise<UnitInfo[]> {
       return unitsFromFeatures(await collection(level));
+    },
+    async getLand() {
+      const m = await this.getMeta();
+      if (!m.landUrl) return null;
+      land ??= fetchJson<GeoJSON.FeatureCollection>(m.landUrl).catch((e) => {
+        land = null;
+        throw e;
+      });
+      return land;
     },
   };
 }

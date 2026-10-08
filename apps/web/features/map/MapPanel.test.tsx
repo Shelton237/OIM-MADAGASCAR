@@ -17,6 +17,7 @@ const geo: GeoProvider = {
     (level === "region" ? DEMO.regions : DEMO.districts).map((u) => ({
       code: u.code,
       name: u.name,
+      priority: "priority" in u ? (u.priority as boolean) : undefined,
       centroid: u.centroid,
       bbox: [u.centroid[0] - 0.4, u.centroid[1] - 0.4, u.centroid[0] + 0.4, u.centroid[1] + 0.4] as [number, number, number, number],
     })),
@@ -50,7 +51,7 @@ function media(reduce: boolean) {
 
 function setup(locale: "fr" | "en" = "fr") {
   server.use(...mapHandlers);
-  return renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} country="Madagascar" />, { locale });
+  return renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} initialLevel="district" country="Madagascar" />, { locale });
 }
 
 beforeEach(() => {
@@ -61,7 +62,7 @@ beforeEach(() => {
 describe("MapPanel", { timeout: 20000 }, () => {
   it("shows the map with title, thematic layers, numbered legend, source and provisional banner", async () => {
     setup();
-    expect(await screen.findByRole("heading", { name: "Carte - Madagascar" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Carte des flux - Madagascar" })).toBeInTheDocument();
     const group = await screen.findByRole("group", { name: "Couche thématique" });
     expect(within(group).getByRole("button", { name: "Mpox" })).toHaveAttribute("aria-pressed", "true");
     expect(within(group).getByRole("button", { name: "Déplacements" })).toHaveAttribute("aria-pressed", "false");
@@ -186,9 +187,33 @@ describe("MapPanel", { timeout: 20000 }, () => {
 
   it("renders in English", async () => {
     setup("en");
-    expect(await screen.findByRole("heading", { name: "Map - Madagascar" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Flow map - Madagascar" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Show as table" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reset view" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "National view" })).toBeInTheDocument();
+  });
+});
+
+describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
+  it("shows the flow caption, priority note, hub inset with the four sites and the play bar summary", async () => {
+    server.use(...mapHandlers);
+    renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} country="Madagascar" />);
+    expect(await screen.findByText("Flux d'origine vers Mahajanga")).toBeInTheDocument();
+    expect(screen.getByText(/Régions prioritaires en pointillé/)).toBeInTheDocument();
+    expect(screen.getByText(/découpage indicatif/)).toBeInTheDocument();
+    const inset = await screen.findByRole("complementary", { name: "Encart : points de suivi de Mahajanga" });
+    for (const site of DEMO.sites) expect(within(inset).getByText(site.name)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rejouer la période" })).toBeInTheDocument();
+    expect(await screen.findByText(/ ce jour$/)).toBeInTheDocument();
+  });
+
+  it("shows entries and exits when the host provides them, and no choropleth in points mode", async () => {
+    server.use(...mapHandlers);
+    renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} mode="points" summary={{ entries: 269, exits: 141 }} />);
+    expect(await screen.findByText("269 entrées · 141 sorties ce jour")).toBeInTheDocument();
+    expect(await screen.findByText("Points de suivi", { selector: ".map-legend-caption" })).toBeInTheDocument();
+    await waitFor(() => expect(lastProps).not.toBeNull());
+    expect(lastProps!.states).toEqual({});
+    expect(lastProps!.unitLabels).toBe(false);
   });
 });
 

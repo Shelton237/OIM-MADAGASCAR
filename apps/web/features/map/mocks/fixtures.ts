@@ -118,8 +118,10 @@ export function choropleth(p: DataParams & { level: AdminLevel }): ChoroplethRes
     items = DEMO.regions.map((r) => {
       const kids = DEMO.districts.filter((d) => d.regionCode === r.code);
       const values = kids.map((d) => districtValue(d.code, p.indicatorId, p.day, p.step));
-      const known = values.filter((v): v is number => v !== null);
-      const value = known.length ? (p.indicatorId === "mpox-positivity" ? Math.round((known.reduce((s, v) => s + v, 0) / known.length) * 10) / 10 : known.reduce((s, v) => s + v, 0)) : null;
+      const known = kids.length ? values.filter((v): v is number => v !== null) : [];
+      const raw = kids.length ? null : districtValue(r.code, p.indicatorId, p.day, p.step);
+      const own = raw === null ? null : Math.round(raw / 4);
+      const value = own !== null ? own : known.length ? (p.indicatorId === "mpox-positivity" ? Math.round((known.reduce((s, v) => s + v, 0) / known.length) * 10) / 10 : known.reduce((s, v) => s + v, 0)) : null;
       const bd = sumBreakdown(kids.map((d, i) => breakdownFor(d.code, values[i] ?? null)));
       bds.set(r.code, bd);
       return make(r.code, value, bd, false);

@@ -11,6 +11,8 @@ export interface MapColors {
   land: string;
   hatch: string;
   coast: string;
+  /** Dotted outline of priority units and colour of their labels. */
+  priorityInk: string;
   boundary: string;
   brand: string;
   brandDeep: string;
@@ -24,10 +26,11 @@ export interface MapColors {
 
 export const COLORS: Record<MapTheme, MapColors> = {
   light: {
-    sea: "#E3F0F8",
-    land: "#FFFFFF",
-    hatch: "#B5B3B3",
-    coast: "#3B689A",
+    sea: "#E4ECF5",
+    land: "#F6F3EC",
+    hatch: "#DDD8CA",
+    coast: "#8DA3C0",
+    priorityInk: "#1F2E4A",
     boundary: "#FFFFFF",
     brand: "#0033A0",
     brandDeep: "#00105B",
@@ -42,6 +45,7 @@ export const COLORS: Record<MapTheme, MapColors> = {
     land: "#0F2450",
     hatch: "#304969",
     coast: "#3B689A",
+    priorityInk: "#C2D5F0",
     boundary: "#00123A",
     brand: "#7CB3E9",
     brandDeep: "#AEC3E5",

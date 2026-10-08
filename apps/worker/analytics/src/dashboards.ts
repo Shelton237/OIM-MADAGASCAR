@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { auditActor, isUniqueViolation, recordAudit, requireProject, ServiceError, type Db, type Executor, type RequestContext, type SessionUser } from "@mdp/db";
 import {
   can,
+  feFilterSetSchema,
+  feWidgetSchema,
   type CreateDashboardInput,
   type DashboardConfigView,
   type DashboardDraftInput,
@@ -149,13 +152,28 @@ export function defaultComposition(inds: IndicatorView[]): { filters: FeFilterSe
   return { filters: { period: { kind: "preset", preset: "last30" } }, widgets };
 }
 
+const factorySchema = z.object({ filters: feFilterSetSchema.default({}), widgets: z.array(feWidgetSchema).max(60) });
+
+/**
+ * Factory composition of a project: the one stored in `settings.analytics.defaultDashboard` when present and valid
+ * (widgets name their indicators by code), otherwise the generic composition built from the indicator flags.
+ */
+export async function factoryComposition(db: Executor, projectId: string, inds: IndicatorView[]): Promise<{ filters: FeFilterSet; widgets: FeWidget[] }> {
+  const [r] = await rows<{ cfg: unknown }>(db, sql`SELECT settings #> '{analytics,defaultDashboard}' AS cfg FROM projects WHERE id = ${projectId}::uuid`);
+  if (r?.cfg) {
+    const parsed = factorySchema.safeParse(r.cfg);
+    if (parsed.success) return parsed.data;
+  }
+  return defaultComposition(inds);
+}
+
 /** Creates the default dashboard of a project when none exists and the project has indicators (R-DB-7). */
 export async function ensureDefaultDashboard(db: Db, project: { id: string; countryId: string }, actor: SessionUser): Promise<void> {
   const [existing] = await rows<{ id: string }>(db, sql`SELECT id FROM dashboards WHERE project_id = ${project.id}::uuid AND is_default`);
   if (existing) return;
   const inds = await listIndicators(db, actor, project.id);
   if (inds.length === 0) return;
-  const comp = defaultComposition(inds);
+  const comp = await factoryComposition(db, project.id, inds);
   try {
     await db.transaction(async (tx) => {
       const [d] = await rows<{ id: string }>(
@@ -241,7 +259,7 @@ export async function resetDashboard(db: Db, ctx: RequestContext, id: string): P
   if (!d.is_default) throw new ServiceError("conflict", "Only the default dashboard can be reset");
   assertEditable(ctx.actor, d, project);
   const inds = await listIndicators(db, ctx.actor, project.id);
-  const comp = defaultComposition(inds);
+  const comp = await factoryComposition(db, project.id, inds);
   const before = await config(db, d);
   return db.transaction(async (tx) => {
     await tx.execute(sql`UPDATE dashboards SET global_filters = ${JSON.stringify(comp.filters)}::jsonb, updated_at = now() WHERE id = ${id}::uuid`);

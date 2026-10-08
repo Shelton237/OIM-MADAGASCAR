@@ -81,7 +81,8 @@ export function unitsFromFeatures(fc: GeoJSON.FeatureCollection): UnitInfo[] {
     if (!centroid || !bbox) continue;
     const name = typeof f.properties?.name === "string" ? f.properties.name : code;
     const parentCode = typeof f.properties?.parentCode === "string" ? f.properties.parentCode : undefined;
-    units.push({ code, name, parentCode, centroid, bbox });
+    const priority = f.properties?.priority === true ? true : undefined;
+    units.push({ code, name, parentCode, centroid, bbox, ...(priority ? { priority } : {}) });
   }
   return units;
 }

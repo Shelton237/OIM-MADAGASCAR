@@ -71,6 +71,15 @@ async function windowValues(
   return out;
 }
 
+/**
+ * Projects whose alerts are scripted (the demonstration project: its data stops in June 2026, so a live evaluation against
+ * "today" would resolve its alerts at once) opt out with `settings.analytics.evaluateAlerts = false`.
+ */
+export async function alertEvaluationEnabled(db: Executor, projectId: string): Promise<boolean> {
+  const [r] = await rows<{ v: string | null }>(db, sql`SELECT settings #>> '{analytics,evaluateAlerts}' AS v FROM projects WHERE id = ${projectId}::uuid`);
+  return r?.v !== "false";
+}
+
 export async function evaluateThreshold(db: Db, thresholdId: string, opts: EvaluateOptions = {}): Promise<EvaluateResult> {
   const result: EvaluateResult = { thresholds: 0, raised: 0, repeated: 0, resolved: 0, suppressed: 0, notificationsQueued: 0 };
   const src = opts.src ?? PRODUCTION_SOURCE;
@@ -78,6 +87,7 @@ export async function evaluateThreshold(db: Db, thresholdId: string, opts: Evalu
   const today = opts.today ?? todayInZone(now);
   const t = await findThresholdRecord(db, thresholdId);
   if (!t) return result;
+  if (!(await alertEvaluationEnabled(db, t.project_id))) return result;
   result.thresholds = 1;
   const ind = await findIndicator(db, t.indicator_id);
   const level: UnitLevel = t.target_level;
@@ -131,6 +141,7 @@ export async function evaluateThreshold(db: Db, thresholdId: string, opts: Evalu
 /** Evaluates every enabled threshold of a project (after an aggregate refresh). */
 export async function evaluateProject(db: Db, projectId: string, opts: EvaluateOptions = {}): Promise<EvaluateResult> {
   const total: EvaluateResult = { thresholds: 0, raised: 0, repeated: 0, resolved: 0, suppressed: 0, notificationsQueued: 0 };
+  if (!(await alertEvaluationEnabled(db, projectId))) return total;
   const list = await rows<{ id: string }>(db, sql`SELECT id FROM thresholds WHERE project_id = ${projectId}::uuid`);
   for (const t of list) {
     const r = await evaluateThreshold(db, t.id, opts);

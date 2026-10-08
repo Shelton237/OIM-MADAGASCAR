@@ -1,7 +1,7 @@
 {
   "map": {
-    "title": "Map - {country}",
-    "hint": "Select a district or a monitoring point",
+    "title": "Flow map - {country}",
+    "hint": "Click {unit} or a monitoring point",
     "aria": "Interactive map of {country}",
     "keyboardHelp": "Arrow keys to pan, + and - to zoom, 0 to reset, Page Down and Page Up to move between areas, Enter to select, Escape to clear.",
     "layerAria": "Thematic layer",
@@ -11,7 +11,12 @@
       "region": "Region",
       "district": "District",
       "commune": "Commune",
-      "unavailable": "unavailable with the current boundary set"
+      "unavailable": "unavailable with the current boundary set",
+      "pick": {
+        "region": "a region",
+        "district": "a district",
+        "commune": "a commune"
+      }
     },
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
@@ -50,7 +55,18 @@
       "methodEqual": "Equal intervals",
       "count": "Number of classes",
       "unit": "Unit: {unit}",
-      "class": "Class {index}: from {from} to {to}"
+      "class": "Class {index}: from {from} to {to}",
+      "mode": {
+        "origin": "Flows of origin to {hub}",
+        "destination": "Destinations from {hub}",
+        "points": "Monitoring points"
+      },
+      "low": "low",
+      "high": "high",
+      "priority": "Priority regions dotted",
+      "indicative": "indicative boundaries",
+      "details": "Legend details and scale",
+      "stripAria": "Scale from {from} to {to} ({unit}), low to high"
     },
     "timeline": {
       "play": "Replay period",
@@ -65,7 +81,13 @@
       "previous": "Previous period",
       "next": "Next period",
       "announce": "Displayed period: {period}",
-      "disabled": "Slider unavailable: no data for the period"
+      "disabled": "Slider unavailable: no data for the period",
+      "summary": "{entries} entries · {exits} exits {when}",
+      "summaryTotal": "{value} {unit} {when}",
+      "whenDay": "today",
+      "whenWeek": "this week",
+      "whenMonth": "this month",
+      "options": "Step and speed"
     },
     "panel": {
       "title": "Detail",
@@ -102,6 +124,14 @@
       "units": "Areas",
       "sites": "Monitoring points",
       "sortBy": "Sort by {column}"
-    }
+    },
+    "nationalView": "National view",
+    "options": "Map options",
+    "hubName": "Mahajanga",
+    "hubLabel": "{hub} · {count, plural, one {# point} other {# points}}",
+    "inset": {
+      "aria": "Inset: monitoring points of {hub}"
+    },
+    "controls": "Map controls"
   }
 }

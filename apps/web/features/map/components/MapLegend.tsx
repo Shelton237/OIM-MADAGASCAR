@@ -19,6 +19,10 @@ export interface MapLegendProps {
   hasProvisionalDistricts: boolean;
   hasProvisionalSites: boolean;
   noData: boolean;
+  /** Caption of the strip (for example "Flux d'origine vers Mahajanga"). */
+  caption: string;
+  /** True when priority units are drawn with a dotted outline. */
+  hasPriority: boolean;
   classification: Classification;
   /** Editable only when the server does not impose manual boundaries. */
   onClassification: (value: Classification) => void;
@@ -35,6 +39,35 @@ export function MapLegend(props: MapLegendProps) {
 
   return (
     <section className="map-legend" aria-label={t("legend.title")}>
+      <div className="map-legend-bar">
+        <span className="map-legend-caption">{props.caption}</span>
+        {!props.noData && legend ? (
+          <>
+            <span
+              className="map-strip"
+              role="img"
+              aria-label={t("legend.stripAria", { from: num(legend.min), to: num(legend.max), unit: props.unit })}
+            >
+              {legend.classes.map((c) => (
+                <i key={c.index} style={{ background: colorForSlot(props.theme, c.slot) }} />
+              ))}
+            </span>
+            <span className="map-strip-end" aria-hidden="true">
+              {t("legend.low")}
+            </span>
+            <span className="map-strip-end" aria-hidden="true">
+              {t("legend.high")}
+            </span>
+          </>
+        ) : null}
+        <span className="map-legend-spacer" />
+        <span className="map-legend-note" title={props.geoMeta ? t("legend.boundaries", { source: props.geoMeta.source, vintage: props.geoMeta.vintage }) : undefined}>
+          {[props.hasPriority ? t("legend.priority") : null, props.geoMeta?.provisional ? t("legend.indicative") : null].filter(Boolean).join(" · ")}
+        </span>
+      </div>
+      <details className="map-legend-details">
+        <summary>{t("legend.details")}</summary>
+      <div className="map-legend-body">
       <div className="map-legend-main">
         <p className="map-legend-title">
           <strong>{props.indicatorLabel}</strong> <span className="tiny">{t("legend.unit", { unit: props.unit })}</span>
@@ -151,6 +184,8 @@ export function MapLegend(props: MapLegendProps) {
           {props.geoMeta.provisional ? ` ${t("legend.provisionalBoundaries")}` : ""}
         </p>
       ) : null}
+      </div>
+      </details>
     </section>
   );
 }

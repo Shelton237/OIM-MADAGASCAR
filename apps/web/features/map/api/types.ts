@@ -144,6 +144,8 @@ export interface UnitInfo {
   centroid: [number, number];
   /** [west, south, east, north] */
   bbox: [number, number, number, number];
+  /** Priority unit of the project (drawn with a dotted outline). */
+  priority?: boolean;
 }
 
 export interface GeoMeta {
@@ -154,6 +156,8 @@ export interface GeoMeta {
   levels: AdminLevel[];
   /** Optional self-hosted PMTiles basemap (R-MP-9). */
   basemapUrl?: string;
+  /** Optional GeoJSON of the land silhouette (coast line), drawn under the units. */
+  landUrl?: string;
 }
 
 export type GeoSourceSpec =
@@ -165,6 +169,8 @@ export interface GeoProvider {
   getMeta(): Promise<GeoMeta>;
   getSource(level: AdminLevel): Promise<GeoSourceSpec>;
   getUnits(level: AdminLevel): Promise<UnitInfo[]>;
+  /** Land silhouette; null when the provider has none. */
+  getLand?(): Promise<GeoJSON.FeatureCollection | null>;
 }
 
 export type Selection = { kind: "unit"; code: string } | { kind: "site"; id: string } | null;

@@ -74,6 +74,8 @@ export const contractQuerySchema = z.object({
   to: day.optional(),
   day: day.optional(),
   lastDays: z.coerce.number().int().min(1).max(3660).optional(),
+  /** Key figures: change of the last N days against the N days before, instead of the preceding window of the same length. */
+  compareDays: z.coerce.number().int().min(1).max(366).optional(),
   adminUnitIds: csv.optional(),
   siteIds: csv.optional(),
   siteId: z.uuid().optional(),
@@ -215,7 +217,14 @@ async function withSitesOfUnits(c: ContractContext, ind: IndicatorRecord, f: Res
   return { ...f, siteIds: ids.size ? [...ids] : [NIL_UUID], siteId: null, unitIds: [], unitId: null };
 }
 
-export async function runQuery(c: ContractContext, ind: IndicatorRecord, f: ResolvedFilters, groupBy: NonNullable<ContractQuery["groupBy"]> | undefined, level: "region" | "district" | "commune" = "district"): Promise<QueryResult> {
+export async function runQuery(
+  c: ContractContext,
+  ind: IndicatorRecord,
+  f: ResolvedFilters,
+  groupBy: NonNullable<ContractQuery["groupBy"]> | undefined,
+  level: "region" | "district" | "commune" = "district",
+  compareDays?: number,
+): Promise<QueryResult> {
   const cfgMin = await minCellSize(c.db, ind.project_id);
   const min = isNational(f) ? 0 : cfgMin;
   const decimals = dec(ind);
@@ -305,7 +314,18 @@ export async function runQuery(c: ContractContext, ind: IndicatorRecord, f: Reso
   const small = min > 0 && cur.nRecords > 0 && cur.nRecords < min;
   let previous: number | null = null;
   let deltaPct: number | null = null;
-  if (f.from && f.to) {
+  if (compareDays) {
+    // Rolling comparison: the last N days of the period against the N days before them.
+    const end = f.to ?? c.today ?? todayInZone();
+    const day = { ...f, grain: "day" as const };
+    const windowValue = async (from: string, to: string): Promise<number | null> => {
+      const r = (await queryScopes(c, ind, day, { from, to, groupBy: [] })).rows[0];
+      return r ? valueOf(ind, r) : ind.kind === "ratio" ? null : 0;
+    };
+    const current = await windowValue(addDays(end, -(compareDays - 1)), end);
+    previous = await windowValue(addDays(end, -(2 * compareDays - 1)), addDays(end, -compareDays));
+    deltaPct = current !== null && previous !== null && previous !== 0 ? roundTo(((current - previous) / Math.abs(previous)) * 100, 1) : null;
+  } else if (f.from && f.to) {
     const len = diffDays(f.to, f.from) + 1;
     const prev = await queryScopes(c, ind, { ...f, from: addDays(f.from, -len), to: addDays(f.from, -1) }, { from: addDays(f.from, -len), to: addDays(f.from, -1), groupBy: [] });
     const pr = prev.rows[0];

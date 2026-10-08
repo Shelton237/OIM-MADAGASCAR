@@ -480,6 +480,8 @@ export const feWidgetSchema = z
         favourable: z.enum(["up", "down"]).optional(),
         mapLayer: z.string().max(100).optional(),
         horizontal: z.boolean().optional(),
+        /** Key figure: also compare the last N days with the N days before (sent to /query as `compareDays`). */
+        compareDays: z.number().int().min(1).max(366).optional(),
       })
       .strict()
       .default({}),

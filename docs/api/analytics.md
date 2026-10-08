@@ -59,7 +59,7 @@ Tables: `indicator_aggregates` (per indicator, grain day/week/month, period, uni
 ## Generic query, drill-down and export (dashboard widgets)
 
 ### `GET /query`
-Parameters: the shared filters, plus `indicatorId` (id **or** code), `groupBy` (`none`\|`time`\|`site`\|`adminUnit`\|`field`), `step`, `groupField` (must be the field of a `breakdown` indicator).
+Parameters: the shared filters, plus `indicatorId` (id **or** code), `groupBy` (`none`\|`time`\|`site`\|`adminUnit`\|`field`), `step`, `groupField` (must be the field of a `breakdown` indicator), `compareDays` (1 to 366, `groupBy=none` only: `previousValue` and `deltaPct` then compare the last N days of the period with the N days before, instead of the preceding window of the same length; `value` stays the whole period; widget option `options.compareDays`).
 Result `QueryResult`:
 
 ```
@@ -98,6 +98,8 @@ WidgetConfig = { id, type: keyFigure|timeSeries|bar|stackedBar|donut|gauge|table
 | `PUT /dashboards/:id` `{ name, description?, visibility, filters, widgets }` | owner, or project manager/administrator, or any `dashboard:build` holder for the default dashboard | replaces the whole composition |
 | `DELETE /dashboards/:id` | same | not allowed on the default dashboard (`409`) |
 | `POST /dashboards/:id/reset` | same, default dashboard only | restores the factory composition (R-DB-7) |
+
+The factory composition restored by `POST /dashboards/:id/reset` (and used to create the default dashboard on first access) is `projects.settings.analytics.defaultDashboard` (`{ filters, widgets }`, widgets name their indicators by **code**) when present and valid, otherwise the generic composition built from the `display.kpi` / `display.mapLayer` flags. The demonstration project (`docs/ops/demo-data.md`) uses it.
 
 Default dashboard: `ownerId` is `null`, `isDefault: true`, `visibility: "project"`. Audited: `dashboard.create|update|delete`.
 
@@ -158,6 +160,8 @@ Rule (`rule`): `{ type: "absolute", operator: "gt"|"gte", value, windowDays }` (
 | `GET /alerts?projectId=&status=active\|open\|acknowledged\|resolved\|all&severity&indicatorId&thresholdId&unitId&siteId&from&to&limit&offset` | `{ items: AlertView[], total, counts: { open, acknowledged, critical } }`. `active` = open or acknowledged. History = `status=resolved` or `all` |
 | `GET /alerts/:id` | `{ alert, events: [{ id, type, at, actor, data }] }`, events: `raised`, `notified`, `repeated`, `notification_suppressed`, `acknowledged`, `resolved` (append-only, DB trigger) |
 | `POST /alerts/:id/acknowledge` `{ note? }` | needs `data:comment` on the project; records actor and timestamp; `409` unless the alert is open; audited `alert.acknowledge` |
+
+A project can opt out of the automatic evaluation with `settings.analytics.evaluateAlerts = false` (alerts are then managed outside the engine; used by the demonstration project whose data stops in June 2026).
 
 Life cycle: evaluation runs after every aggregate refresh (and every 5 minutes). A breach creates one `open` alert per condition (threshold x unit/site) and queues one notification per recipient. While the alert stays `open` and breached, it is notified again at most once per `minRepeatMinutes` (R-AL-8); `acknowledged` alerts are not repeated. When the condition clears the alert becomes `resolved`. A condition that flaps (resolved then raised again) inside the interval raises the alert but **suppresses the notification** (`notification_suppressed`). The alert is rendered on the map through `thresholdBreached` / `alertCount` and in the dashboard through `GET /alerts`.
 

@@ -18,6 +18,7 @@
     "db:migrate": "tsx scripts/migrate.ts up",
     "db:rollback": "tsx scripts/migrate.ts down",
     "db:seed": "tsx scripts/seed.ts",
+    "db:seed-demo": "tsx scripts/seed-demo.ts",
     "db:bootstrap-admin": "tsx scripts/bootstrap-admin.ts"
   },
   "dependencies": {

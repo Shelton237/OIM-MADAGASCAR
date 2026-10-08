@@ -12,11 +12,15 @@ import { MAX_RADIUS, MIN_RADIUS } from "./symbols";
 export const SRC_ADMIN = "admin";
 export const SRC_SITES = "sites";
 export const SRC_BASEMAP = "basemap";
+export const SRC_LAND = "land";
 
 export const LAYER = {
   fill: "admin-fill",
   hatch: "admin-nodata",
   line: "admin-line",
+  landFill: "land-fill",
+  coast: "land-coast",
+  priority: "admin-priority",
   provisional: "admin-provisional",
   alertHalo: "admin-alert-halo",
   alert: "admin-alert",
@@ -69,6 +73,10 @@ export interface StyleInput {
   /** Self-hosted PMTiles basemap (Protomaps layer names "earth" and "water"), optional. */
   basemapUrl?: string;
   sites?: GeoJSON.FeatureCollection;
+  /** Land silhouette (GeoJSON): land colour under the units and coast line above them. */
+  land?: GeoJSON.FeatureCollection | null;
+  /** False when the level is a region: the dotted outline then marks priority units instead of provisional ones. */
+  provisionalOutline?: boolean;
   /** Largest site value, for the cluster radius. */
   maxSiteValue?: number;
 }
@@ -87,6 +95,7 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
   } else {
     sources[SRC_ADMIN] = { type: "vector", url: boundaries.url, promoteId: { [boundaries.sourceLayer]: "code" } };
   }
+  if (input.land) sources[SRC_LAND] = { type: "geojson", data: input.land };
   sources[SRC_SITES] = {
     type: "geojson",
     data: input.sites ?? EMPTY_FC,
@@ -109,6 +118,8 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
     );
   }
 
+  if (input.land) layers.push({ id: LAYER.landFill, type: "fill", source: SRC_LAND, paint: { "fill-color": c.land } });
+
   layers.push(
     adminLayer({
       id: LAYER.fill,
@@ -129,13 +140,22 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
       source: SRC_ADMIN,
       paint: { "line-color": c.boundary, "line-width": 0.8 },
     }),
+    // Priority units: dotted outline in ink (property `priority` of the boundary file).
+    adminLayer({
+      id: LAYER.priority,
+      type: "line",
+      source: SRC_ADMIN,
+      filter: ["==", ["get", "priority"], true],
+      paint: { "line-color": c.priorityInk, "line-width": 1.2, "line-dasharray": [2, 1.5] },
+    }),
     // Districts fully provisional: thin dotted outline in warn-ink.
     adminLayer({
       id: LAYER.provisional,
       type: "line",
       source: SRC_ADMIN,
-      paint: { "line-color": c.warnInk, "line-width": 1.2, "line-dasharray": [1, 2], "line-opacity": ["case", flag("provisional"), 1, 0] },
+      paint: { "line-color": c.warnInk, "line-width": 1.2, "line-dasharray": [1, 2], "line-opacity": input.provisionalOutline === false ? 0 : ["case", flag("provisional"), 1, 0] },
     }),
+    ...(input.land ? [{ id: LAYER.coast, type: "line" as const, source: SRC_LAND, layout: { "line-join": "round" as const }, paint: { "line-color": c.coast, "line-width": 1.6 } }] : []),
     // Alert: red outline 3 px with an outer white halo of 1.5 px (contrast of red alone fails on c3 and c6), plus a badge (marker).
     adminLayer({
       id: LAYER.alertHalo,

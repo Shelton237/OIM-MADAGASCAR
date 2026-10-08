@@ -1,9 +1,9 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { TimeStep } from "../api/types";
-import { indexAfterKey, periodLabel, SPEEDS, type Period, type Speed } from "../lib/timeline";
+import { indexAfterKey, periodLabel, periodTick, SPEEDS, type Period, type Speed } from "../lib/timeline";
 
 export interface TimeSliderProps {
   periods: readonly Period[];
@@ -18,6 +18,8 @@ export interface TimeSliderProps {
   onSpeed: (speed: Speed) => void;
   reducedMotion: boolean;
   disabled?: boolean;
+  /** Text on the right of the play bar (for example "269 entrées · 141 sorties ce jour"). */
+  summary?: ReactNode;
 }
 
 const STEP_KEY = { day: "stepDay", week: "stepWeek", month: "stepMonth" } as const;
@@ -31,20 +33,57 @@ export function TimeSlider(props: TimeSliderProps) {
   const current = periods[index];
   const disabled = props.disabled || periods.length === 0;
   const longLabel = current ? periodLabel(current, props.step, locale, true) : "";
-  const shortLabel = current ? periodLabel(current, props.step, locale) : "";
+  const shortLabel = current ? periodTick(current, props.step, locale) : "";
+
+  const markCount = Math.min(6, periods.length);
+  const marks = Array.from({ length: markCount }, (_, i) => Math.round((i * (periods.length - 1)) / Math.max(1, markCount - 1)));
 
   return (
     <div className="map-timeline">
-      <button
-        type="button"
-        className="ui-btn"
-        onClick={props.onTogglePlay}
-        disabled={disabled || props.reducedMotion}
-        aria-pressed={props.playing}
-        aria-describedby={props.reducedMotion ? `${id}-motion` : undefined}
-      >
-        <span aria-hidden="true">{props.playing ? "❚❚" : "▶"}</span> {props.playing ? t("pause") : t("play")}
-      </button>
+      <div className="map-timeline-row">
+        <button
+          type="button"
+          className="map-playbtn"
+          onClick={props.onTogglePlay}
+          disabled={disabled || props.reducedMotion}
+          aria-pressed={props.playing}
+          aria-describedby={props.reducedMotion ? `${id}-motion` : undefined}
+        >
+          <span aria-hidden="true">{props.playing ? "❚❚" : "▶"}</span> {props.playing ? t("pause") : t("play")}
+        </button>
+        <strong className="map-timeline-current num">{shortLabel}</strong>
+        <span className="map-timeline-spacer" />
+        {props.summary ? <span className="map-timeline-summary">{props.summary}</span> : null}
+        <details className="map-timeline-opts">
+          <summary>{t("options")}</summary>
+          <div className="map-timeline-optbody">
+            <div className="ui-field map-timeline-select">
+              <label className="ui-label" htmlFor={`${id}-step`}>
+                {t("step")}
+              </label>
+              <select id={`${id}-step`} className="ui-input" value={props.step} onChange={(e) => props.onStep(e.target.value as TimeStep)}>
+                {props.steps.map((s) => (
+                  <option key={s} value={s}>
+                    {t(STEP_KEY[s])}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="ui-field map-timeline-select">
+              <label className="ui-label" htmlFor={`${id}-speed`}>
+                {t("speed")}
+              </label>
+              <select id={`${id}-speed`} className="ui-input" value={props.speed} onChange={(e) => props.onSpeed(Number(e.target.value) as Speed)}>
+                {SPEEDS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}×
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </details>
+      </div>
       <div className="map-timeline-track">
         <label htmlFor={`${id}-range`} className="sr-only">
           {t("aria")}
@@ -67,35 +106,11 @@ export function TimeSlider(props: TimeSliderProps) {
             }
           }}
         />
-        <div className="map-timeline-labels tiny" aria-hidden="true">
-          <span>{periods[0] ? periodLabel(periods[0], props.step, locale) : ""}</span>
-          <strong className="map-timeline-current">{shortLabel}</strong>
-          <span>{periods.length ? periodLabel(periods[periods.length - 1] as Period, props.step, locale) : ""}</span>
+        <div className="map-timeline-labels tiny num" aria-hidden="true">
+          {marks.map((m) => (
+            <span key={m}>{periods[m] ? periodTick(periods[m] as Period, props.step, locale) : ""}</span>
+          ))}
         </div>
-      </div>
-      <div className="ui-field map-timeline-select">
-        <label className="ui-label" htmlFor={`${id}-step`}>
-          {t("step")}
-        </label>
-        <select id={`${id}-step`} className="ui-input" value={props.step} onChange={(e) => props.onStep(e.target.value as TimeStep)}>
-          {props.steps.map((s) => (
-            <option key={s} value={s}>
-              {t(STEP_KEY[s])}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="ui-field map-timeline-select">
-        <label className="ui-label" htmlFor={`${id}-speed`}>
-          {t("speed")}
-        </label>
-        <select id={`${id}-speed`} className="ui-input" value={props.speed} onChange={(e) => props.onSpeed(Number(e.target.value) as Speed)}>
-          {SPEEDS.map((s) => (
-            <option key={s} value={s}>
-              {s}×
-            </option>
-          ))}
-        </select>
       </div>
       {props.reducedMotion ? (
         <p id={`${id}-motion`} className="tiny map-timeline-note">

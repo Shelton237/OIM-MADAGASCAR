@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import demoMeta from "@/public/geo/demo-meta.json";
 import en from "./en.json";
@@ -25,7 +27,20 @@ describe("map messages", () => {
 describe("demonstration boundaries", () => {
   it("are clearly marked provisional with a source and a vintage (R-GEO-4, Q15)", () => {
     expect(demoMeta.provisional).toBe(true);
-    expect(demoMeta.source).toMatch(/demonstration/i);
+    expect(demoMeta.source).toMatch(/indicatif/i);
     expect(demoMeta.vintage).toBeTruthy();
+  });
+});
+
+describe("demonstration geometry", () => {
+  it("uses the region codes MG-<NAME> and the 22 regions of the mockup", () => {
+    const regions = JSON.parse(readFileSync(join(process.cwd(), "public", "geo", "demo-regions.geojson"), "utf8")) as { features: { properties: { code: string; name: string; priority: boolean } }[] };
+    expect(regions.features).toHaveLength(22);
+    for (const f of regions.features) expect(f.properties.code).toMatch(/^MG-[A-Z0-9-]+$/);
+    const byName = new Map(regions.features.map((f) => [f.properties.name, f.properties]));
+    expect(byName.get("Boeny")?.code).toBe("MG-BOENY");
+    expect(byName.get("Analamanga")?.code).toBe("MG-ANALAMANGA");
+    expect(byName.get("Diana")?.code).toBe("MG-DIANA");
+    expect(regions.features.filter((f) => f.properties.priority).map((f) => f.properties.name).sort()).toEqual(["Analamanga", "Atsimo-Andrefana", "Atsinanana", "Boeny", "Diana"]);
   });
 });

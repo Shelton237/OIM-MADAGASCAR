@@ -10,6 +10,7 @@ import { Banner } from "@/features/shell/ui/Tags";
 import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { createHttpMapDataSource } from "./api/http";
 import { ADMIN_LEVELS, type AdminLevel, type Classification, type MapDataSource, type GeoProvider, type Selection, type TimeStep } from "./api/types";
+import { HubInset } from "./components/HubInset";
 import { DetailPanel, type NationalSummary } from "./components/DetailPanel";
 import type { AlertBadge, MapCanvasHandle, MapCanvasProps } from "./components/MapCanvas";
 import { MapLegend } from "./components/MapLegend";
@@ -24,7 +25,7 @@ import type { MapKeyAction } from "./lib/keynav";
 import { cycleFocus } from "./lib/keynav";
 import { prepareChoropleth, prepareSymbols, resolveClassification } from "./lib/prepare";
 import type { TableRow } from "./lib/table";
-import { buildPeriods, nextPlayIndex, periodIndexFor, periodLabel, playbackInterval, type Speed } from "./lib/timeline";
+import { buildPeriods, nextPlayIndex, periodIndexFor, periodLabel, periodTick, playbackInterval, type Speed } from "./lib/timeline";
 import { MAP_MESSAGES } from "./messages";
 
 const DynamicCanvas = dynamic(() => import("./components/MapCanvas"), {
@@ -48,7 +49,17 @@ export interface MapPanelProps {
   /** Set to false when the page already shows the provisional data banner. */
   showProvisionalBanner?: boolean;
   initialLayerId?: string;
+  /** Reading of the map: flows of origin (default), destinations, or monitoring points alone (no choropleth). The tabs themselves belong to the dashboard page. */
+  mode?: MapMode;
+  /** Administrative level shown at first; defaults to the regions (capture of the mockup). */
+  initialLevel?: AdminLevel;
+  /** Name of the hub where the monitoring points are grouped (label, inset, legend caption); defaults to the message "map.hubName". */
+  hubName?: string;
+  /** Entries and exits of the displayed period, shown right of the play bar; otherwise the sum of the circles is shown. */
+  summary?: { entries: number; exits: number } | null;
 }
+
+export type MapMode = "origin" | "destination" | "points";
 
 /** Entry point of the map feature: wraps the content with the feature's messages (namespace "map"). */
 export function MapPanel(props: MapPanelProps) {
@@ -74,6 +85,10 @@ function MapPanelContent({
   aside,
   showProvisionalBanner = true,
   initialLayerId,
+  mode = "origin",
+  initialLevel = "region",
+  hubName,
+  summary,
 }: MapPanelProps) {
   const t = useTranslations("map");
   const locale = useLocale();
@@ -91,7 +106,7 @@ function MapPanelContent({
 
   const [layerId, setLayerId] = useState<string | undefined>(initialLayerId);
   const [indicatorId, setIndicatorId] = useState<string | undefined>();
-  const [level, setLevel] = useState<AdminLevel>("district");
+  const [level, setLevel] = useState<AdminLevel>(initialLevel);
   const [step, setStep] = useState<TimeStep>("day");
   const [index, setIndex] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -119,6 +134,7 @@ function MapPanelContent({
   const activeLevel: AdminLevel = availableLevels.includes(level) ? level : (availableLevels[0] ?? "district");
 
   const geoSourceQ = useQuery({ queryKey: ["map", "geo-source", activeLevel], queryFn: () => geo.getSource(activeLevel), staleTime: Infinity });
+  const landQ = useQuery({ queryKey: ["map", "geo-land"], queryFn: async () => (await geo.getLand?.()) ?? null, staleTime: Infinity, retry: false });
   const unitsQ = useQuery({ queryKey: ["map", "geo-units", activeLevel], queryFn: () => geo.getUnits(activeLevel), staleTime: Infinity });
   const units = useMemo(() => unitsQ.data ?? [], [unitsQ.data]);
 
@@ -156,6 +172,11 @@ function MapPanelContent({
   const model = useMemo(() => prepareChoropleth(choroQ.data, units, classification), [choroQ.data, units, classification]);
   const symbols = useMemo(() => prepareSymbols(symbolsQ.data?.items ?? [], model.states), [symbolsQ.data, model.states]);
 
+  const hub = hubName ?? t("hubName");
+  const canvasStates = useMemo(() => (mode === "points" ? {} : model.states), [mode, model.states]);
+  const clusterLabel = useCallback((count: number) => t("hubLabel", { hub, count }), [t, hub]);
+  const caption = t(`legend.mode.${mode}`, { hub });
+
   // Playback: one timer per step, stopped at the end and under reduced motion.
   useEffect(() => {
     if (reducedMotion && playing) setPlaying(false);
@@ -184,6 +205,7 @@ function MapPanelContent({
 
   const kind = indicator?.kind ?? "count";
   const unitName = useCallback((code: string) => units.find((u) => u.code === code)?.name ?? code, [units]);
+  const shortPeriod = period ? periodTick(period, activeStep, locale) : "";
   const periodText = period ? periodLabel(period, activeStep, locale) : "";
 
   const provisional = useMemo(() => provisionalShareOf(choroQ.data?.stateBreakdown ?? {}), [choroQ.data]);
@@ -307,6 +329,13 @@ function MapPanelContent({
     }
   };
 
+  const when = t(`timeline.${activeStep === "day" ? "whenDay" : activeStep === "week" ? "whenWeek" : "whenMonth"}`);
+  const symbolTotal = (symbolsQ.data?.items ?? []).reduce((sum, i) => sum + i.value, 0);
+  const summaryText = summary
+    ? t("timeline.summary", { entries: f.number(summary.entries), exits: f.number(summary.exits), when })
+    : indicator && (symbolsQ.data?.items.length ?? 0) > 0
+      ? t("timeline.summaryTotal", { value: f.number(symbolTotal), unit: indicator.unit, when })
+      : null;
   const helpId = `${id}-help`;
   const loadingMap = layersQ.isPending || geoSourceQ.isPending || unitsQ.isPending;
   const hasData = !model.noData;
@@ -318,14 +347,14 @@ function MapPanelContent({
     <div className="map-layout">
       <section ref={cardRef} className="ui-card map-card" aria-labelledby={`${id}-title`}>
         <header className="map-head">
-          <div>
+          <div className="map-head-text">
             <h2 id={`${id}-title`} className="map-title">
               {t("title", { country })}
             </h2>
-            <p className="small">{t("hint")}</p>
+            <p className="map-hint">{t("hint", { unit: t(`level.pick.${activeLevel}`) })}</p>
           </div>
-          {layers && layers.length > 0 ? (
-            <div className="map-layers">
+          <div className="map-head-actions">
+            {layers && layers.length > 1 ? (
               <div role="group" aria-label={t("layerAria")} className="map-chips">
                 {layers.map((l) => (
                   <button
@@ -344,30 +373,11 @@ function MapPanelContent({
                   </button>
                 ))}
               </div>
-              {layer && layer.indicators.length > 1 ? (
-                <div className="ui-field">
-                  <label className="ui-label" htmlFor={`${id}-indicator`}>
-                    {t("indicator")}
-                  </label>
-                  <select
-                    id={`${id}-indicator`}
-                    className="ui-input"
-                    value={indicator?.id}
-                    onChange={(e) => {
-                      setIndicatorId(e.target.value);
-                      setUserClassification(null);
-                    }}
-                  >
-                    {layer.indicators.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+            ) : null}
+            <button type="button" className="map-natbtn" onClick={resetView}>
+              {t("nationalView")}
+            </button>
+          </div>
         </header>
 
         {showProvisionalBanner && provisional.share > 0 ? (
@@ -376,43 +386,52 @@ function MapPanelContent({
           </Banner>
         ) : null}
 
-        <div className="map-toolbar" role="toolbar" aria-label={t("title", { country })}>
-          <div className="ui-field">
-            <label className="ui-label" htmlFor={`${id}-level`}>
-              {t("level.label")}
+        <details className="map-options">
+          <summary>{t("options")}</summary>
+          <div className="map-toolbar" role="toolbar" aria-label={t("options")}>
+            {layer && layer.indicators.length > 1 ? (
+              <div className="ui-field">
+                <label className="ui-label" htmlFor={`${id}-indicator`}>
+                  {t("indicator")}
+                </label>
+                <select
+                  id={`${id}-indicator`}
+                  className="ui-input"
+                  value={indicator?.id}
+                  onChange={(e) => {
+                    setIndicatorId(e.target.value);
+                    setUserClassification(null);
+                  }}
+                >
+                  {layer.indicators.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            <div className="ui-field">
+              <label className="ui-label" htmlFor={`${id}-level`}>
+                {t("level.label")}
+              </label>
+              <select id={`${id}-level`} className="ui-input" value={activeLevel} onChange={(e) => setLevel(e.target.value as AdminLevel)}>
+                {ADMIN_LEVELS.map((l) => (
+                  <option key={l} value={l} disabled={!availableLevels.includes(l)}>
+                    {t(`level.${l}`)}
+                    {availableLevels.includes(l) ? "" : ` (${t("level.unavailable")})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="map-check">
+              <input type="checkbox" checked={validatedOnly} onChange={(e) => setValidatedOnly(e.target.checked)} /> {t("validatedOnly")}
             </label>
-            <select id={`${id}-level`} className="ui-input" value={activeLevel} onChange={(e) => setLevel(e.target.value as AdminLevel)}>
-              {ADMIN_LEVELS.map((l) => (
-                <option key={l} value={l} disabled={!availableLevels.includes(l)}>
-                  {t(`level.${l}`)}
-                  {availableLevels.includes(l) ? "" : ` (${t("level.unavailable")})`}
-                </option>
-              ))}
-            </select>
+            <button type="button" className="ui-btn" aria-pressed={view === "table"} onClick={() => setView(view === "map" ? "table" : "map")}>
+              {view === "map" ? t("showTable") : t("showMap")}
+            </button>
           </div>
-          <label className="map-check">
-            <input type="checkbox" checked={validatedOnly} onChange={(e) => setValidatedOnly(e.target.checked)} /> {t("validatedOnly")}
-          </label>
-          <span className="map-toolbar-spacer" />
-          <button type="button" className="ui-btn map-iconbtn" onClick={() => handleRef.current?.zoomIn()} aria-label={t("zoomIn")} title={t("zoomIn")} disabled={view !== "map"}>
-            <span aria-hidden="true">+</span>
-          </button>
-          <button type="button" className="ui-btn map-iconbtn" onClick={() => handleRef.current?.zoomOut()} aria-label={t("zoomOut")} title={t("zoomOut")} disabled={view !== "map"}>
-            <span aria-hidden="true">−</span>
-          </button>
-          <button type="button" className="ui-btn" onClick={resetView}>
-            {t("resetView")}
-          </button>
-          <button type="button" className="ui-btn" onClick={fullscreen.toggle} aria-pressed={fullscreen.active}>
-            {fullscreen.active ? t("exitFullscreen") : t("fullscreen")}
-          </button>
-          <button type="button" className="ui-btn" onClick={() => void exportPng()} disabled={view !== "map" || exporting || loadingMap}>
-            {exporting ? t("exporting") : t("exportPng")}
-          </button>
-          <button type="button" className="ui-btn" aria-pressed={view === "table"} onClick={() => setView(view === "map" ? "table" : "map")}>
-            {view === "map" ? t("showTable") : t("showMap")}
-          </button>
-        </div>
+        </details>
         {exportError ? (
           <p role="alert" className="map-error">
             {t("exportFailed")}
@@ -421,6 +440,7 @@ function MapPanelContent({
 
         {view === "map" ? (
           <div className="map-stage">
+            <div className="map-frame">
             {geoSourceQ.isError || unitsQ.isError ? (
               <ErrorState message={t("geoError")} onRetry={() => { void geoSourceQ.refetch(); void unitsQ.refetch(); }} />
             ) : loadingMap || !geoSourceQ.data ? (
@@ -430,8 +450,12 @@ function MapPanelContent({
                 theme={theme}
                 source={geoSourceQ.data}
                 basemapUrl={geoMeta?.basemapUrl}
+                land={landQ.data}
+                level={activeLevel}
+                unitLabels={mode !== "points"}
+                clusterLabel={clusterLabel}
                 units={units}
-                states={model.states}
+                states={canvasStates}
                 sites={symbols.collection}
                 maxSiteValue={symbols.maxValue}
                 selection={selection}
@@ -450,6 +474,36 @@ function MapPanelContent({
                 handleRef={handleRef}
               />
             )}
+            <div className="map-controls" role="toolbar" aria-label={t("controls")}>
+              <button type="button" className="map-ctl" onClick={() => handleRef.current?.zoomIn()} aria-label={t("zoomIn")} title={t("zoomIn")}>
+                <span aria-hidden="true">+</span>
+              </button>
+              <button type="button" className="map-ctl" onClick={() => handleRef.current?.zoomOut()} aria-label={t("zoomOut")} title={t("zoomOut")}>
+                <span aria-hidden="true">−</span>
+              </button>
+              <button
+                type="button"
+                className="map-ctl"
+                onClick={fullscreen.toggle}
+                aria-pressed={fullscreen.active}
+                aria-label={fullscreen.active ? t("exitFullscreen") : t("fullscreen")}
+                title={fullscreen.active ? t("exitFullscreen") : t("fullscreen")}
+              >
+                <span aria-hidden="true">{fullscreen.active ? "↙" : "⤢"}</span>
+              </button>
+              <button
+                type="button"
+                className="map-ctl"
+                onClick={() => void exportPng()}
+                disabled={exporting || loadingMap}
+                aria-label={exporting ? t("exporting") : t("exportPng")}
+                title={exporting ? t("exporting") : t("exportPng")}
+              >
+                <span aria-hidden="true">⇩</span>
+              </button>
+            </div>
+            {!loadingMap && geoSourceQ.data ? <HubInset theme={theme} hubName={hub} periodLabel={shortPeriod} sites={symbolsQ.data?.items ?? []} /> : null}
+            </div>
             {mapError ? <p className="tiny map-warning">{t("error")}</p> : null}
             <p id={helpId} className="tiny map-help">
               {t("keyboardHelp")}
@@ -479,7 +533,9 @@ function MapPanelContent({
             hasAlerts={badges.length > 0}
             hasProvisionalDistricts={model.rows.some((r) => r.provisionalShare >= 1)}
             hasProvisionalSites={symbols.collection.features.some((ft: GeoJSON.Feature<GeoJSON.Point>) => ft.properties?.provHigh === 1)}
-            noData={!hasData}
+            noData={!hasData || mode === "points"}
+            caption={caption}
+            hasPriority={units.some((u) => u.priority)}
             classification={classification}
             onClassification={setUserClassification}
           />
@@ -501,6 +557,7 @@ function MapPanelContent({
           onSpeed={setSpeed}
           reducedMotion={reducedMotion}
           disabled={periods.length === 0}
+          summary={summaryText}
         />
       </section>
 

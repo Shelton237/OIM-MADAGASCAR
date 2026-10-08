@@ -1,7 +1,7 @@
 {
   "map": {
-    "title": "Carte - {country}",
-    "hint": "Sélectionnez un district ou un point de suivi",
+    "title": "Carte des flux - {country}",
+    "hint": "Cliquez {unit} ou un point de suivi",
     "aria": "Carte interactive de {country}",
     "keyboardHelp": "Flèches pour déplacer, + et - pour zoomer, 0 pour réinitialiser, Page suivante et Page précédente pour parcourir les zones, Entrée pour sélectionner, Échap pour désélectionner.",
     "layerAria": "Couche thématique",
@@ -11,7 +11,12 @@
       "region": "Région",
       "district": "District",
       "commune": "Commune",
-      "unavailable": "indisponible avec le jeu de limites actuel"
+      "unavailable": "indisponible avec le jeu de limites actuel",
+      "pick": {
+        "region": "une région",
+        "district": "un district",
+        "commune": "une commune"
+      }
     },
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
@@ -50,7 +55,18 @@
       "methodEqual": "Intervalles égaux",
       "count": "Nombre de classes",
       "unit": "Unité : {unit}",
-      "class": "Classe {index} : de {from} à {to}"
+      "class": "Classe {index} : de {from} à {to}",
+      "mode": {
+        "origin": "Flux d'origine vers {hub}",
+        "destination": "Destinations depuis {hub}",
+        "points": "Points de suivi"
+      },
+      "low": "faible",
+      "high": "fort",
+      "priority": "Régions prioritaires en pointillé",
+      "indicative": "découpage indicatif",
+      "details": "Détail de la légende et échelle",
+      "stripAria": "Échelle de {from} à {to} ({unit}), de faible à fort"
     },
     "timeline": {
       "play": "Rejouer la période",
@@ -65,7 +81,13 @@
       "previous": "Période précédente",
       "next": "Période suivante",
       "announce": "Période affichée : {period}",
-      "disabled": "Curseur indisponible : aucune donnée sur la période"
+      "disabled": "Curseur indisponible : aucune donnée sur la période",
+      "summary": "{entries} entrées · {exits} sorties {when}",
+      "summaryTotal": "{value} {unit} {when}",
+      "whenDay": "ce jour",
+      "whenWeek": "cette semaine",
+      "whenMonth": "ce mois",
+      "options": "Pas et vitesse"
     },
     "panel": {
       "title": "Détail",
@@ -102,6 +124,14 @@
       "units": "Zones",
       "sites": "Points de suivi",
       "sortBy": "Trier par {column}"
-    }
+    },
+    "nationalView": "Vue nationale",
+    "options": "Options de la carte",
+    "hubName": "Mahajanga",
+    "hubLabel": "{hub} · {count, plural, one {# point} other {# points}}",
+    "inset": {
+      "aria": "Encart : points de suivi de {hub}"
+    },
+    "controls": "Commandes de la carte"
   }
 }

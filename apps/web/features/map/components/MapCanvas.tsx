@@ -36,6 +36,14 @@ export interface MapCanvasProps {
   theme: MapTheme;
   source: GeoSourceSpec;
   basemapUrl?: string;
+  /** Land silhouette drawn under and over the units (sea, land and coast of the capture). */
+  land?: GeoJSON.FeatureCollection | null;
+  /** Administrative level shown (a dotted outline marks priority regions at region level). */
+  level?: string;
+  /** Names of units are printed on the map when true (priority units and units with a value). */
+  unitLabels?: boolean;
+  /** Label of a group of sites that overlap at the current zoom (for example "Mahajanga · 4 points"); single sites show their name. */
+  clusterLabel?: (count: number) => string;
   units: readonly UnitInfo[];
   states: Readonly<Record<string, UnitState>>;
   sites: GeoJSON.FeatureCollection<GeoJSON.Point>;
@@ -73,6 +81,9 @@ export default function MapCanvas(props: MapCanvasProps) {
   propsRef.current = props;
   const styleReady = useRef(false);
   const markers = useRef<Marker[]>([]);
+  const labelMarkers = useRef<Marker[]>([]);
+  const siteLabelMarkers = useRef<Marker[]>([]);
+  const siteSignature = useRef("");
   const appliedSelection = useRef<{ unit?: string; site?: string; focus?: string }>({});
   const [tooltip, setTooltip] = useState<{ x: number; y: number; text: string } | null>(null);
 
@@ -86,6 +97,8 @@ export default function MapCanvas(props: MapCanvasProps) {
       theme,
       boundaries: propsRef.current.source,
       basemapUrl: propsRef.current.basemapUrl,
+      land: propsRef.current.land,
+      provisionalOutline: propsRef.current.level !== "region",
       sites: propsRef.current.sites,
       maxSiteValue: propsRef.current.maxSiteValue,
     });
@@ -124,6 +137,49 @@ export default function MapCanvas(props: MapCanvasProps) {
     appliedSelection.current = next;
   };
 
+  const labelElement = (text: string, className: string): HTMLElement => {
+    const el = document.createElement("span");
+    el.className = className;
+    el.textContent = text;
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  };
+
+  /** Names of the units (decorative: the same information is in the table and the side panel). */
+  const refreshUnitLabels = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    labelMarkers.current.forEach((m) => m.remove());
+    labelMarkers.current = [];
+    const p = propsRef.current;
+    if (!p.unitLabels) return;
+    for (const unit of p.units) {
+      const slot = p.states[unit.code]?.slot ?? 0;
+      if (!unit.priority && slot === 0) continue;
+      labelMarkers.current.push(new maplibregl.Marker({ element: labelElement(unit.name, `map-label${unit.priority ? "" : " map-label-soft"}`), anchor: "center" }).setLngLat(unit.centroid).addTo(map));
+    }
+  };
+
+  /** Label of overlapping sites (cluster) or of each site once they separate. */
+  const refreshSiteLabels = () => {
+    const map = mapRef.current;
+    const p = propsRef.current;
+    if (!map || !styleReady.current || !map.getLayer(LAYER.sites)) return;
+    const found: { key: string; lngLat: [number, number]; text: string }[] = [];
+    for (const ft of map.queryRenderedFeatures({ layers: [LAYER.clusters, LAYER.sites] })) {
+      const pr = ft.properties ?? {};
+      const [lon, lat] = (ft.geometry as GeoJSON.Point).coordinates as [number, number];
+      if (pr.cluster) found.push({ key: `c${pr.cluster_id}`, lngLat: [lon, lat], text: p.clusterLabel ? p.clusterLabel(Number(pr.point_count)) : "" });
+      else found.push({ key: `s${pr.siteId}`, lngLat: [lon, lat], text: String(pr.name ?? "") });
+    }
+    const unique = [...new Map(found.map((x) => [x.key, x])).values()].filter((x) => x.text);
+    const signature = unique.map((x) => `${x.key}:${x.text}:${x.lngLat.join(",")}`).sort().join("|");
+    if (signature === siteSignature.current) return;
+    siteSignature.current = signature;
+    siteLabelMarkers.current.forEach((m) => m.remove());
+    siteLabelMarkers.current = unique.map((x) => new maplibregl.Marker({ element: labelElement(x.text, "map-label map-label-site"), anchor: "bottom-right", offset: [-6, -8] }).setLngLat(x.lngLat).addTo(map));
+  };
+
   // Map creation (once).
   useEffect(() => {
     const el = containerRef.current;
@@ -156,6 +212,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       sync();
     });
     map.on("error", () => propsRef.current.onError?.());
+    map.on("idle", () => refreshSiteLabels());
 
     const pick = (point: maplibregl.Point) => {
       const siteFeatures = map.queryRenderedFeatures(point, { layers: [...INTERACTIVE_SITE_LAYERS] });
@@ -229,6 +286,8 @@ export default function MapCanvas(props: MapCanvasProps) {
       observer.disconnect();
       markers.current.forEach((m) => m.remove());
       markers.current = [];
+      labelMarkers.current.forEach((m) => m.remove());
+      siteLabelMarkers.current.forEach((m) => m.remove());
       props.handleRef.current = null;
       map.remove();
       mapRef.current = null;
@@ -248,10 +307,15 @@ export default function MapCanvas(props: MapCanvasProps) {
     styleReady.current = false;
     appliedSelection.current = {};
     map.setStyle(makeStyle(props.theme), { diff: false });
-  }, [props.theme, props.source, props.basemapUrl]);
+  }, [props.theme, props.source, props.basemapUrl, props.land, props.level]);
 
   // Data or selection changed.
   useEffect(sync, [props.states, props.sites, props.maxSiteValue]);
+  useEffect(refreshUnitLabels, [props.units, props.states, props.unitLabels]);
+  useEffect(() => {
+    siteSignature.current = "";
+    refreshSiteLabels();
+  }, [props.sites, props.clusterLabel]);
   useEffect(() => {
     applySelection();
     const map = mapRef.current;

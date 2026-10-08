@@ -1,0 +1,50 @@
+# Jeu de données de démonstration
+
+Un projet **fictif** permet d'afficher en production le tableau de bord de la maquette (`docs/design/mockups/dashboard.png`, source `docx/mdp-v2.html`) sans données réelles. **Toutes les données sont synthétiques** : aucune personne, aucune observation, aucun chiffre réel. Le projet porte le marqueur explicite « (démo) » dans son nom et `settings.demo = true` / `settings.synthetic = true`.
+
+## Commandes
+
+| Action | Commande (depuis la racine du dépôt) |
+|---|---|
+| Créer ou rafraîchir la démo, puis calculer les agrégats | `DEMO_SEED=1 pnpm db:seed-demo` |
+| Créer sans calculer (le worker recalcule en moins d'une minute) | `DEMO_SEED=1 pnpm db:seed-demo -- --no-compute` |
+| Retirer la démo | `DEMO_SEED=1 pnpm db:seed-demo -- --reset` (ou `DEMO_SEED=1 DEMO_RESET=1 pnpm db:seed-demo`) |
+
+En production, le script s'exécute dans l'image d'outillage (cible `tools` de `deploy/docker/web.Dockerfile`, service `migrate` du Compose), par `devops` uniquement, par exemple : `docker compose -f deploy/docker-compose.prod.yml run --rm -e DEMO_SEED=1 migrate pnpm db:seed-demo`. Il écrit dans la base : sauvegarde préalable recommandée.
+
+Variables :
+
+- `DEMO_SEED=1` : **obligatoire**. Sans elle, le script refuse de s'exécuter (la démo est fictive et ne doit jamais être créée par accident). Contrairement à `db:seed`, il n'est pas bloqué par `NODE_ENV=production`.
+- `DATABASE_URL` : connexion directe à PostgreSQL (comme pour `db:migrate`).
+- `DEMO_RESET=1` : équivaut à `--reset`.
+
+La commande est idempotente : la relancer converge vers le même état (le tableau de bord par défaut du projet est reconstruit ; l'état d'un lot déjà modifié par un utilisateur est conservé ; les soumissions ne sont réécrites que si leur nombre diffère). Durée : environ 30 s.
+
+## Ce qui est créé
+
+- **Projet** « Surveillance Mpox - points d'entrée (démo) » (code `mpox-demo`), **Round 1** du 2 mars au 2 juin 2026.
+- **Formulaires** (`forms`, non rattachés à un projet pour ne jamais être synchronisés avec KoBo) : `demo_fmr` registre des flux (une ligne par voyageur observé), `demo_fms` enquête individuelle (profil, 14 questions de santé), `demo_sup` journal de supervision (ouverture des 4 points, 2 alertes). Schémas versionnés (`vDEMO1`) avec champs et choix.
+- **Géographie** : les 22 régions de la maquette, 9 districts (6 de Boeny dont Mahajanga I, Antananarivo Renivohitra, Antsiranana I, Nosy Be), une pseudo-région **« Autres pays »** (sans contour, elle porte les flux de et vers l'étranger), 4 sites à Mahajanga (Aéroport, Parcage Aranta, Port Be, Quai Orange) avec coordonnées. Si une unité du même niveau et du même nom existe déjà (frontières réelles importées), elle est **réutilisée** et non dupliquée.
+- **Soumissions synthétiques** : 37 261 enregistrements (34 546 flux, 2 709 entretiens, 6 de supervision) reconstitués à partir des séries journalières de la maquette : voyageurs observés 34 546, entrées 24 006, sorties 10 540, entretiens 2 709 (1 157 femmes), mouvements du 02/06 = 410 (269 entrées, 141 sorties), origine Boeny 55 %, Analamanga 30 %, Diana 7 %, Melaky 3 %, autres régions 3 %, autres pays 2 %, direction 69/31 %, transport 45/35/11/9 %, complétude 97,8 %, promptitude < 24 h 91,2 %, 14 doublons, 11 lieux non résolus (3 libellés en quarantaine).
+- **Lots** : 14 lots hebdomadaires (`LOT-MPX-R1-S01` à `S14`) : 8 publiés, 2 validés, 2 en revue, 2 provisoires.
+- **Indicateurs** (35, configuration pure) : voyageurs observés, entretiens, entrées, sorties, points actifs, alertes ouvertes, complétude, promptitude, doublons, lieux non résolus, répartitions (origine, destination, direction, sexe, profil sexe et âge, transport, 14 questions de santé).
+- **Seuils** (3) : entrées par point +50 % sur 7 jours (critique), entrées nationales +100 % sur 7 jours (critique), pic quotidien par point (avertissement). **2 alertes ouvertes** dont 1 critique (hausse à l'aéroport, pic au Port Be), dérivées des séries synthétiques.
+- **Tableau de bord par défaut** (18 widgets), également mémorisé dans `projects.settings.analytics.defaultDashboard` : « Réinitialiser » (R-DB-7) restaure cette composition.
+
+Particularités : `settings.analytics.evaluateAlerts = false` suspend l'évaluation automatique des seuils du projet (les données s'arrêtent en juin 2026 : une évaluation sur la date du jour résoudrait aussitôt les deux alertes). Les indicateurs « points actifs » et « alertes ouvertes » comptent des lignes du journal `demo_sup` : l'acquittement d'une alerte dans l'interface ne change donc pas cette carte de la démo.
+
+## Retirer la démo
+
+`--reset` supprime le projet et tout ce que le script a créé (soumissions, lots, indicateurs, agrégats, seuils, alertes, tableaux de bord, formulaires, sites, unités, libellés en quarantaine ; commentaires des lots de démo compris). Les identifiants des objets créés sont mémorisés dans `settings` (clé `demo_seed`) : **seuls ces objets sont supprimés**, jamais les unités, sites ou formulaires déjà présents. Le journal d'audit est en écriture seule : s'il référence déjà le projet (modifications faites par des utilisateurs), le projet est **archivé et renommé** au lieu d'être supprimé, ses données étant retirées. Les événements `demo.seed` et `demo.reset` sont consignés (sans référence au projet).
+
+## Régions et districts (codes `MG-<NOM EN MAJUSCULES SANS ACCENTS>`)
+
+Régions : MG-DIANA, MG-SAVA, MG-ANALANJIROFO, MG-SOFIA, MG-BOENY, MG-MELAKY, MG-BETSIBOKA, MG-ALAOTRA-MANGORO, MG-ANALAMANGA, MG-ATSINANANA, MG-BONGOLAVA, MG-ITASY, MG-VAKINANKARATRA, MG-MENABE, MG-AMORON-I-MANIA (Amoron'i Mania), MG-VATOVAVY, MG-HAUTE-MATSIATRA, MG-ATSIMO-ATSINANANA, MG-IHOROMBE, MG-ATSIMO-ANDREFANA, MG-ANOSY, MG-ANDROY. Pseudo-région sans contour : MG-AUTRES-PAYS (« Autres pays »).
+
+Districts : MG-MAHAJANGA-I, MG-MAHAJANGA-II, MG-MAROVOAY, MG-MITSINJO, MG-SOALALA, MG-AMBATO-BOENY (région MG-BOENY), MG-ANTANANARIVO-RENIVOHITRA (MG-ANALAMANGA), MG-ANTSIRANANA-I, MG-NOSY-BE (MG-DIANA).
+
+Sites : DEMO-MGJ-AEROPORT, DEMO-MGJ-ARANTA, DEMO-MGJ-PORTBE, DEMO-MGJ-QUAIORANGE (district MG-MAHAJANGA-I).
+
+## Tests
+
+`packages/db/test/demo-dataset.test.ts` (sans base) vérifie les totaux et la validité de la configuration ; `apps/worker/analytics/test/demo.test.ts` (base de test) exécute le script, calcule les agrégats et vérifie, par les services appelés par les routes, les chiffres de la capture, l'idempotence et le retrait.
