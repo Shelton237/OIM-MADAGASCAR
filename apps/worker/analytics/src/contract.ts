@@ -790,7 +790,7 @@ export async function projectForSite(db: Executor, user: SessionUser, projectId:
 export async function surveyForms(c: ContractContext, projectId: string) {
   const list = await rows<{ form_key: string }>(
     c.db,
-    sql`SELECT DISTINCT form_key FROM indicators WHERE project_id = ${projectId}::uuid AND status = 'active' AND kind = 'breakdown' AND form_key IS NOT NULL ORDER BY form_key`,
+    sql`SELECT DISTINCT form_key FROM indicators WHERE project_id = ${projectId}::uuid AND status = 'active' AND kind = 'breakdown' AND form_key IS NOT NULL AND display->>'questionType' IS NOT NULL ORDER BY form_key`,
   );
   const names = await formNames(c.db, list.map((x) => x.form_key));
   return list.map((x) => ({ formId: x.form_key, name: names.get(x.form_key) ?? x.form_key }));
