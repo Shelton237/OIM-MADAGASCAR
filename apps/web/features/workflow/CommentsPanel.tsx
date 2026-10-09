@@ -9,6 +9,7 @@ import { ROLE_LABEL_KEY } from "@/features/shell/lib/roles";
 import { Button } from "@/features/shell/ui/Button";
 import { FormError } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
+import { CheckGlyph } from "@/features/shell/ui/Glyph";
 import { useToast } from "@/features/shell/ui/Toast";
 import { fetchComments, postComment, setThreadResolved, type CommentThread, type NewComment } from "./api";
 import { workflowErrorMessage } from "./errors";
@@ -129,7 +130,7 @@ function ThreadView({ datasetId, thread, canWrite, canResolve }: { datasetId: st
         </span>
         {thread.resolved ? (
           <span className="ui-tag" data-tone="success">
-            <span aria-hidden="true">&#10003;</span>
+            <CheckGlyph size={12} />
             {t("resolvedBy", { name: thread.resolvedBy?.name ?? "" })}
           </span>
         ) : null}
@@ -139,11 +140,16 @@ function ThreadView({ datasetId, thread, canWrite, canResolve }: { datasetId: st
           { id: thread.id, author: thread.author, createdAt: thread.createdAt, body: thread.body },
           ...thread.replies,
         ].map((m) => (
-          <li key={m.id}>
-            <p className="small">
-              <strong>{m.author.name}</strong> · {roleText(m.author.roles)} · <time dateTime={m.createdAt}>{when(m.createdAt)}</time>
-                          </p>
-            <p className="val-body">{m.body}</p>
+          <li key={m.id} className="val-comment">
+            <span className={`val-av${(m.author.roles ?? []).includes("hq_reviewer") ? " hq" : ""}`} aria-hidden="true">
+              {m.author.name.trim().slice(0, 2).toUpperCase()}
+            </span>
+            <div>
+              <p className="small val-meta">
+                <strong>{m.author.name}</strong> · {roleText(m.author.roles)} · <time dateTime={m.createdAt}>{when(m.createdAt)}</time>
+              </p>
+              <p className="val-body">{m.body}</p>
+            </div>
           </li>
         ))}
       </ol>

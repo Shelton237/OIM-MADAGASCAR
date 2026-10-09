@@ -45,7 +45,7 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
       <header className="val-detail-head">
         <h2 id="val-detail-title">{d.code}</h2>
         <StateTag state={d.state} />
-        <span className="small">{d.periodLabel}</span>
+        <span className="small val-detail-period">{d.periodLabel}</span>
       </header>
 
       {conflict ? (

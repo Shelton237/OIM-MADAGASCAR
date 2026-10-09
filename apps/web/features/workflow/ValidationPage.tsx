@@ -89,10 +89,10 @@ export function ValidationPage() {
       {summary.isPending && !projectsLoading ? <LoadingState rows={2} /> : null}
       {summary.data ? <PipelineCard summary={summary.data} active={state} onFilter={applyFilter} /> : null}
 
-      <div className="val-master-detail">
-        <div className="val-master">
-          <div className="adm-toolbar">
-            <h2>{t("list.title")}</h2>
+      <div className="val-stack">
+        <section className="ui-card val-master" aria-labelledby="val-list-title">
+          <div className="val-card-head">
+            <h2 id="val-list-title">{t("list.title")}</h2>
             <SelectField label={t("filter.aria")} value={state} onChange={(e) => applyFilter(e.target.value as DataState | "")}>
               <option value="">{t("filter.all")}</option>
               {DATA_STATES.map((s) => (
@@ -133,7 +133,7 @@ export function ValidationPage() {
               </nav>
             </>
           )}
-        </div>
+        </section>
 
         <div className="val-detail-col">
           {selectedId ? (

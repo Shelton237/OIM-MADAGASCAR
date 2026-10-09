@@ -34,6 +34,9 @@ export function DataStateBanner({ share = null }: DataStateBannerProps) {
     retry: false,
   });
   const custom = disclaimer.data?.text?.[locale]?.trim();
+  // The configurable text may already start with the title word ("Provisoire. Les chiffres..."): do not repeat it.
+  const title = t("provisional");
+  const startsWithTitle = Boolean(custom && custom.toLowerCase().startsWith(`${title.toLowerCase()}.`));
 
   useEffect(() => {
     if (hidden) {
@@ -61,7 +64,16 @@ export function DataStateBanner({ share = null }: DataStateBannerProps) {
       <div>
         {custom ? (
           <p>
-            <strong>{t("provisional")}.</strong> {custom}
+            {startsWithTitle ? (
+              <>
+                <strong>{custom.slice(0, title.length + 1)}</strong>
+                {custom.slice(title.length + 1)}
+              </>
+            ) : (
+              <>
+                <strong>{title}.</strong> {custom}
+              </>
+            )}
           </p>
         ) : (
           <p>{t.rich("banner.provisional", { strong: (chunks) => <strong>{chunks}</strong> })}</p>

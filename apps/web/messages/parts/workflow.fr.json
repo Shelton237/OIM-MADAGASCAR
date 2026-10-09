@@ -130,7 +130,8 @@
       "waitHq": "En revue au siège",
       "waitPublish": "En attente de publication",
       "locked": "Lot verrouillé",
-      "none": "Aucune action disponible"
+      "none": "Aucune action disponible",
+      "noneForRole": "Aucune action disponible pour votre rôle sur ce lot."
     },
     "dialog": {
       "release": {
@@ -203,6 +204,31 @@
       "detail": "Impossible de charger ce lot.",
       "comments": "Impossible de charger les échanges.",
       "records": "Impossible de charger les enregistrements."
+    },
+    "lastAction": {
+      "created": "Lot créé",
+      "createdBy": "Créé par {actor}",
+      "ingested": "Reçu de KoBo",
+      "ingestedBy": "Reçu de KoBo",
+      "provisional": "Libéré en lecture",
+      "provisionalBy": "Libéré par {actor}",
+      "under_review": "Envoyé en revue",
+      "under_reviewBy": "Envoyé en revue par {actor}",
+      "submitted": "Envoyé en revue",
+      "submittedBy": "Envoyé en revue par {actor}",
+      "review_started": "Revue commencée",
+      "review_startedBy": "Revue commencée par {actor}",
+      "validated": "Validé",
+      "validatedBy": "Validé par {actor}",
+      "published": "Publié",
+      "publishedBy": "Publié par {actor}",
+      "rejected": "Rejeté",
+      "rejectedBy": "Rejeté par {actor}",
+      "reopened": "Rouvert pour correction",
+      "reopenedBy": "Rouvert par {actor}"
+    },
+    "period": {
+      "range": "du {from} au {to}"
     }
   }
 }

@@ -90,6 +90,13 @@ describe("DataStateBanner", () => {
     expect(screen.getByText(/12 %/)).toBeInTheDocument();
   });
 
+  it("does not repeat the title word when the configured text already starts with it", async () => {
+    server.use(http.get("*/api/core/settings/disclaimer", () => HttpResponse.json({ text: { fr: "Provisoire. Les chiffres sont en cours de revue." } })));
+    renderWithProviders(<DataStateBanner share={0.5} />);
+    expect(await screen.findByText(/Les chiffres sont en cours de revue/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Provisoire\./)).toHaveLength(1);
+  });
+
   it("falls back to the default wording and cannot be dismissed", async () => {
     server.use(http.get("*/api/core/settings/disclaimer", () => HttpResponse.json({ text: {} })));
     renderWithProviders(<DataStateBanner />);

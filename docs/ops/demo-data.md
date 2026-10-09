@@ -64,3 +64,7 @@ psql "$DATABASE_URL" -f apps/worker/ingestion/sql/purge-repeated-failures.sql
 ```
 
 Sauvegarde préalable recommandée (la suppression est définitive). Ensuite, la console affiche « Non configuré » tant qu'un vrai jeton n'a pas été validé par « Tester la connexion ». Le rattrapage planifié ignore un connecteur sans jeton réel (vide, `not-configured`), jamais testé avec succès ou refusé (401) ; après un échec réseau il attend 1 min, puis double l'attente jusqu'à 1 h, et une seule alerte part au seuil. Le bouton « Relancer le rattrapage » reste manuel.
+
+## Validation de la démo (réglage de démonstration)
+
+Le seed ajoute des commentaires de relecture fictifs (fils de lot, d'enregistrement et de champ, avec réponses, un fil résolu et des fils ouverts) sur les lots « En revue » et « Provisoire », sans doublon à chaque exécution, retirés par `--reset`. Il écrit aussi une configuration de workflow du projet démo (`workflow_configs`) qui ajoute le rôle administrateur à toutes les transitions, et le validateur siège à « Soumettre au siège », pour que les boutons soient visibles. C'est un réglage de démonstration : les valeurs par défaut du produit gardent la séparation des tâches. Une configuration déjà présente n'est jamais écrasée.

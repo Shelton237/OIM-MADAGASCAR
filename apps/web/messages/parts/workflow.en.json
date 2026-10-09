@@ -130,7 +130,8 @@
       "waitHq": "Under review at HQ",
       "waitPublish": "Waiting for publication",
       "locked": "Locked batch",
-      "none": "No action available"
+      "none": "No action available",
+      "noneForRole": "No action available for your role on this batch."
     },
     "dialog": {
       "release": {
@@ -203,6 +204,31 @@
       "detail": "Unable to load this batch.",
       "comments": "Unable to load the discussion.",
       "records": "Unable to load the records."
+    },
+    "lastAction": {
+      "created": "Batch created",
+      "createdBy": "Created by {actor}",
+      "ingested": "Received from KoBo",
+      "ingestedBy": "Received from KoBo",
+      "provisional": "Released for reading",
+      "provisionalBy": "Released by {actor}",
+      "under_review": "Sent for review",
+      "under_reviewBy": "Sent for review by {actor}",
+      "submitted": "Sent for review",
+      "submittedBy": "Sent for review by {actor}",
+      "review_started": "Review started",
+      "review_startedBy": "Review started by {actor}",
+      "validated": "Validated",
+      "validatedBy": "Validated by {actor}",
+      "published": "Published",
+      "publishedBy": "Published by {actor}",
+      "rejected": "Rejected",
+      "rejectedBy": "Rejected by {actor}",
+      "reopened": "Reopened for correction",
+      "reopenedBy": "Reopened by {actor}"
+    },
+    "period": {
+      "range": "{from} to {to}"
     }
   }
 }

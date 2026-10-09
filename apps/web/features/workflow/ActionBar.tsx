@@ -166,14 +166,9 @@ export function ActionBar({ dataset, onConflict }: { dataset: DatasetDetail; onC
   return (
     <div className="val-actions" role="group" aria-label={t("actions.aria")}>
       {actions.length === 0 ? (
-        <>
-          <Button aria-disabled="true" aria-describedby={`why-${dataset.id}`} onClick={(e) => e.preventDefault()}>
-            {t("action.none")}
-          </Button>
-          <span id={`why-${dataset.id}`} className="small">
-            {t(`action.${waitReasonFor(dataset.state)}`)}
-          </span>
-        </>
+        <p className="small val-noaction" id={`why-${dataset.id}`}>
+          {t("action.noneForRole")} <span className="faint">{t(`action.${waitReasonFor(dataset.state)}`)}</span>
+        </p>
       ) : (
         actions.map((a) => (
           <Button key={a.action} variant={VARIANT[a.action]} disabled={run.isPending} onClick={() => start(a)}>

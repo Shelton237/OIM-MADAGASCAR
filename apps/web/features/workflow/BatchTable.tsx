@@ -2,8 +2,10 @@
 
 import { useRef, type KeyboardEvent } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { StateTag } from "@/features/shell/ui/StateTag";
 import type { DatasetListItem } from "./api";
+import { lastActionKey, parseDay } from "./labels";
 
 /**
  * Batch list (master). One row is in the tab order; arrows move between rows; Enter and Space select
@@ -21,8 +23,27 @@ export function BatchTable({
   busy?: boolean;
 }) {
   const t = useTranslations("val");
+  const tl = useTranslations("val.lastAction");
   const format = useFormatter();
+  const { projects } = useProjectContext();
   const rows = useRef<Record<string, HTMLTableRowElement | null>>({});
+  const projectShort = (item: DatasetListItem) => projects.find((p) => p.id === item.projectId)?.code ?? item.projectName;
+  const period = (item: DatasetListItem) => {
+    const a = parseDay(item.periodStart);
+    const b = parseDay(item.periodEnd);
+    if (!a || !b) return item.periodLabel ?? "-";
+    const day = (d: Date, month: boolean, year: boolean) =>
+      format.dateTime(d, { day: "numeric", ...(month ? { month: "long" } : {}), ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
+    const sameMonth = a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
+    return t("period.range", { from: day(a, !sameMonth, false), to: day(b, true, true) });
+  };
+  const lastLabel = (item: DatasetListItem) => {
+    const action = item.lastAction;
+    if (!action) return null;
+    const key = lastActionKey(action.label);
+    if (!key) return action.label;
+    return action.actor ? tl(`${key}By`, { actor: action.actor }) : tl(key);
+  };
   const tabbable = items.some((i) => i.id === selectedId) ? selectedId : (items[0]?.id ?? null);
 
   function onKeyDown(event: KeyboardEvent<HTMLTableRowElement>, index: number) {
@@ -41,7 +62,7 @@ export function BatchTable({
   }
 
   return (
-    <div className="ui-tablewrap" aria-busy={busy}>
+    <div className="ui-tablewrap val-tablewrap" aria-busy={busy}>
       <table className="ui-table val-table">
         <caption className="sr-only">{t("list.caption")}</caption>
         <thead>
@@ -51,7 +72,7 @@ export function BatchTable({
               {t("col.project")}
             </th>
             <th scope="col">{t("col.period")}</th>
-            <th scope="col" className="hide-narrow">
+            <th scope="col" className="r hide-narrow">
               {t("col.submissions")}
             </th>
             <th scope="col">{t("col.status")}</th>
@@ -75,24 +96,23 @@ export function BatchTable({
                 onClick={() => onSelect(item.id)}
                 onKeyDown={(e) => onKeyDown(e, index)}
               >
-                <td>
+                <td className="val-code">
                   <strong>{item.code}</strong>
                 </td>
-                <td className="hide-narrow">{item.projectName}</td>
-                <td>{item.periodLabel ?? "-"}</td>
-                <td className="num hide-narrow">{format.number(item.submissionCount)}</td>
+                <td className="hide-narrow" title={item.projectName}>
+                  {projectShort(item)}
+                </td>
+                <td>{period(item)}</td>
+                <td className="r num hide-narrow">{format.number(item.submissionCount)}</td>
                 <td>
                   <StateTag state={item.state} />
                 </td>
                 <td className="hide-narrow">
                   {item.lastAction ? (
                     <>
-                      {item.lastAction.label}
+                      <span title={item.lastAction.label}>{lastLabel(item)}</span>
                       <br />
-                      <span className="tiny">
-                        {format.dateTime(new Date(item.lastAction.at), { dateStyle: "medium", timeStyle: "short" })}
-                        {item.lastAction.actor ? ` · ${item.lastAction.actor}` : ""}
-                      </span>
+                      <span className="tiny">{format.dateTime(new Date(item.lastAction.at), { dateStyle: "medium", timeStyle: "short" })}</span>
                     </>
                   ) : (
                     <span className="small">&mdash;</span>

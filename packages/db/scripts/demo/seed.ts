@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
-import { feFilterSetSchema, feWidgetSchema, type FeWidget } from "@mdp/shared";
+import { DEFAULT_WORKFLOW_CONFIG, feFilterSetSchema, feWidgetSchema, type FeWidget } from "@mdp/shared";
 import { deriveSchema } from "../../../../apps/worker/ingestion/src/derive";
 import { layoutSchema } from "../../../../apps/worker/integrations/src/reports/layout";
 import { inspectTemplate } from "../../../../apps/worker/integrations/src/reports/template";
@@ -368,6 +368,7 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
       lotIds.push((r.rows[0] as { id: string }).id);
     }
     await linkLots(client, lotIds, data.records);
+    await seedDemoWorkflow(client, countryId, projectId, log);
 
     // ---- indicators
     const indicatorId = new Map<string, string>();
@@ -547,6 +548,90 @@ async function linkLots(client: pg.Client, lotIds: string[], records: DemoRecord
   }
 }
 
+// ------------------------------------------------------------------------------------------------ validation workflow
+
+/**
+ * DEMONSTRATION SETTING ONLY. The product defaults keep the separation of duties (the administrator does not validate or publish,
+ * see DEFAULT_TRANSITIONS in packages/shared/src/workflow.ts). On the demo project the administrator is added to every transition so that
+ * the Validation screen shows the Validate, Reject, Publish and Reopen buttons to the demonstration administrator; the HQ reviewer may also submit a provisional lot to review. An existing
+ * configuration is never overwritten.
+ */
+async function seedDemoWorkflow(client: pg.Client, countryId: string, projectId: string, log: Log): Promise<void> {
+  const transitions = DEFAULT_WORKFLOW_CONFIG.transitions.map((t) => {
+    const roles = [...t.roles, "administrator"];
+    // Also lets the HQ reviewer move a provisional lot to review, so the reviewer has an action on provisional lots.
+    if (t.from === "provisional" && t.to === "under_review") roles.push("hq_reviewer");
+    return { ...t, roles };
+  });
+  await client.query(
+    `INSERT INTO workflow_configs (project_id, country_id, transitions, exportable_states, block_on_open_threads)
+     VALUES ($1, $2, $3::jsonb, $4::jsonb, false) ON CONFLICT (project_id) DO NOTHING`,
+    [projectId, countryId, JSON.stringify(transitions), JSON.stringify(DEFAULT_WORKFLOW_CONFIG.exportableStates)],
+  );
+
+  // Review comments (synthetic, French) on the lots under review and provisional. Authors: demo accounts holding a role on the
+  // project, otherwise the administrator. Ids are derived from the lot, so re-runs insert nothing twice; comments are immutable
+  // and are removed by the reset.
+  const who = async (role: string): Promise<string | null> => {
+    const r = await client.query<{ id: string }>(
+      `SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.project_id = $1 AND m.role = $2 AND u.status = 'active' ORDER BY u.created_at LIMIT 1`,
+      [projectId, role],
+    );
+    return r.rows[0]?.id ?? null;
+  };
+  const admin = (
+    await client.query<{ id: string }>(
+      `SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.role = 'administrator' AND m.project_id IS NULL AND u.status = 'active' ORDER BY u.created_at LIMIT 1`,
+    )
+  ).rows[0]?.id;
+  const analyst = (await who("country_analyst")) ?? admin;
+  const reviewer = (await who("hq_reviewer")) ?? admin;
+  const manager = (await who("project_manager")) ?? admin;
+  if (!analyst || !reviewer || !manager) {
+    log("review comments skipped (no demo account)");
+    return;
+  }
+  const lots = await client.query<{ id: string; code: string; state: string }>(
+    `SELECT id, code, state FROM datasets WHERE project_id = $1 AND state IN ('under_review', 'provisional') ORDER BY code`,
+    [projectId],
+  );
+  let n = 0;
+  for (const [i, lot] of lots.rows.entries()) {
+    const recs = (await client.query<{ submission_id: string }>(`SELECT submission_id FROM dataset_submissions WHERE dataset_id = $1 ORDER BY submission_id LIMIT 2`, [lot.id])).rows;
+    const [rec1, rec2] = [recs[0]?.submission_id ?? null, recs[1]?.submission_id ?? null];
+    type C = { k: number; parent?: number; level: "dataset" | "record" | "field"; sub?: string | null; field?: string; author: string; at: number; body: string; resolvedBy?: string; resolvedAt?: number };
+    const list: C[] =
+      lot.state === "under_review"
+        ? [
+            { k: 1, level: "dataset", author: reviewer, at: 30, body: "Merci de confirmer que tous les points de suivi ont transmis leurs données pour cette semaine.", resolvedBy: reviewer, resolvedAt: 52 },
+            { k: 2, parent: 1, level: "dataset", author: analyst, at: 34, body: "Confirmé : tous les points de suivi ont transmis, deux envois sont arrivés avec retard." },
+            { k: 3, parent: 1, level: "dataset", author: reviewer, at: 51, body: "Parfait, merci. Je considère ce point comme réglé." },
+            { k: 4, level: "field", sub: rec1, field: "delay_hours", author: reviewer, at: 32, body: "Ce délai de transmission est inhabituel. Pouvez-vous vérifier la saisie ?" },
+            { k: 5, parent: 4, level: "field", sub: rec1, field: "delay_hours", author: analyst, at: 60, body: "Vérification en cours auprès de l'équipe de terrain, retour demain." },
+            { k: 6, level: "record", sub: rec2, author: manager, at: 40, body: "Le libellé du lieu est à harmoniser avec la liste officielle avant toute publication." },
+          ]
+        : [
+            { k: 1, level: "dataset", author: analyst, at: 20, body: "Lot libéré en lecture. Je termine la vérification des doublons avant de le soumettre au siège." },
+            { k: 2, parent: 1, level: "dataset", author: manager, at: 30, body: "Noté. Merci de le soumettre dès que les doublons sont confirmés." },
+            { k: 3, level: "field", sub: rec1, field: "duplicate_suspected", author: analyst, at: 22, body: "Doublon suspect : à confirmer avec le point de suivi avant la soumission." },
+          ];
+    for (const c of list) {
+      if ((c.level !== "dataset") && !c.sub) continue;
+      const id = demoUuid("comment", i * 10 + c.k);
+      const res = await client.query(
+        `INSERT INTO comments (id, country_id, project_id, dataset_id, parent_id, level, submission_id, field_name, author_id, body, resolved_at, resolved_by, created_at)
+         SELECT $1::uuid, $2::uuid, $3::uuid, d.id, $4::uuid, $5, $6::uuid, $7, $8::uuid, $9,
+                CASE WHEN $10::int IS NULL THEN NULL ELSE d.period_end::timestamptz + $10::int * interval '1 hour' END, $11::uuid,
+                d.period_end::timestamptz + $12::int * interval '1 hour'
+         FROM datasets d WHERE d.id = $13::uuid ON CONFLICT (id) DO NOTHING`,
+        [id, countryId, projectId, c.parent ? demoUuid("comment", i * 10 + c.parent) : null, c.level, c.sub ?? null, c.field ?? null, c.author, c.body, c.resolvedAt ?? null, c.resolvedBy ?? null, c.at, lot.id],
+      );
+      n += res.rowCount ?? 0;
+    }
+  }
+  log(`workflow configured for the demo (administrator delegated), review comments added: ${n}`);
+}
+
 // ------------------------------------------------------------------------------------------------ reset
 
 export interface ResetSummary {
@@ -583,6 +668,7 @@ export async function resetDemo(client: pg.Client, log: Log = () => undefined): 
     if (projectId) {
       out.found = true;
       await withoutTrigger(client, "comments", "comments_immutable", () => client.query("DELETE FROM comments WHERE project_id = $1", [projectId]));
+      await client.query("DELETE FROM workflow_configs WHERE project_id = $1", [projectId]);
       if (await hasTable(client, "reports")) {
         // Reports generated from the demonstration (versions and drafts go with them), AI payload logs and export jobs of the project.
         await client.query("DELETE FROM ai_payload_logs WHERE project_id = $1", [projectId]);

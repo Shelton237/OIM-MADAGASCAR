@@ -23,6 +23,8 @@ export interface DatasetListItem {
   projectId: string;
   projectName: string;
   periodLabel: string | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
   submissionCount: number;
   state: DataState;
   /** True until the state is validated or published (display the disclaimer, R-VW-1). */

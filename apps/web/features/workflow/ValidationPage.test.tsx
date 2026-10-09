@@ -29,6 +29,17 @@ function renderPage(user = analyst) {
 }
 
 describe("ValidationPage", () => {
+  it("shows readable last actions with the actor, the raw code as tooltip, and a short, non wrapping batch code", async () => {
+    mockWorkflow({ items: [{ ...LOT_A, lastAction: { label: "workflow.published", at: "2026-03-10T08:00:00Z", actor: "Alice Chief" }, periodStart: "2026-03-02", periodEnd: "2026-03-08" }, { ...LOT_B, lastAction: { label: "workflow.something_new", at: "2026-03-10T08:00:00Z", actor: null } }] } as never);
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Lots à traiter" });
+    const published = within(table).getByText("Publié par Alice Chief");
+    expect(published).toHaveAttribute("title", "workflow.published");
+    expect(within(table).getByText("workflow.something_new")).toBeInTheDocument();
+    expect(within(table).getByText("du 2 au 8 mars 2026")).toBeInTheDocument();
+    expect(within(table).getByText("S11").closest("td")).toHaveClass("val-code");
+  });
+
   it("lists the batches with their state and shows the first one", async () => {
     mockWorkflow();
     renderPage();
@@ -52,8 +63,7 @@ describe("ValidationPage", () => {
   it("explains why nothing can be done when the server allows no transition", async () => {
     mockWorkflow();
     renderPage();
-    const button = await screen.findByRole("button", { name: "Aucune action disponible" });
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByText(/Aucune action disponible pour votre rôle sur ce lot/)).toBeInTheDocument();
     expect(screen.getByText("En attente de l'équipe pays")).toBeInTheDocument();
   });
 
