@@ -1,0 +1,95 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full main commit SHA with a successful CI run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://oim-madagascar.carebusinessconsulting.com
+    env:
+      COMMIT: ${{ inputs.commit }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REGISTRY_USER: ${{ github.actor }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/oim-madagascar' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify release is a validated main commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo 'A full commit SHA is required'; exit 1; }
+          git merge-base --is-ancestor "$COMMIT" origin/main
+          gh api --method GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" \
+            -f head_sha="$COMMIT" -f branch=main -f status=success \
+            --jq '.workflow_runs | any(.event == "push" or .event == "workflow_dispatch")' | grep -qx true
+          git checkout --detach "$COMMIT"
+          test -f deploy/scripts/deploy.sh
+          git archive --format=tar.gz --output="$RUNNER_TEMP/release.tar.gz" HEAD deploy
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
+          [[ "$DEPLOY_PORT" =~ ^[0-9]+$ ]]
+          [[ "$REGISTRY_USER" =~ ^[a-zA-Z0-9_-]+$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9/_-]+$ && "$DEPLOY_PATH" != / ]]
+          test -n "$SSH_KEY" && test -n "$KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
+      - name: Transfer and deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="ghcr.io/${GH_REPO,,}"
+          remote_archive="/tmp/oim-release-$COMMIT.tar.gz"
+          scp -B -P "$DEPLOY_PORT" -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes "$RUNNER_TEMP/release.tar.gz" \
+            "$DEPLOY_USER@$DEPLOY_HOST:$remote_archive"
+          ssh -p "$DEPLOY_PORT" -i "$HOME/.ssh/deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '$DEPLOY_PATH' '$COMMIT' '$prefix'" <<'REMOTE'
+          set -euo pipefail
+          root="$1"; commit="$2"; prefix="$3"
+          umask 077
+          release="$root/releases/$commit"
+          mkdir -p "$release"
+          tar -xzf "/tmp/oim-release-$commit.tar.gz" -C "$release"
+          rm -f "/tmp/oim-release-$commit.tar.gz"
+          REMOTE
+          printf '%s\n' "$GH_TOKEN" | ssh -p "$DEPLOY_PORT" -i "$HOME/.ssh/deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash '$DEPLOY_PATH/releases/$COMMIT/deploy/scripts/registry-deploy.sh' '$DEPLOY_PATH' '$COMMIT' '$prefix' '$REGISTRY_USER'"
+      - name: Remove SSH credentials
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"

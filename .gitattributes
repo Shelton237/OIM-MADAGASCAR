@@ -1,0 +1,4 @@
+# Linux scripts and workflows, including when edited on Windows.
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
