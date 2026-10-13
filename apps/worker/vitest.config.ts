@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     // Child workspaces own their integration setup and database resets.
     // Turbo runs those suites separately; this package must not rediscover them.
-    include: ["src/**/*.test.ts", "test/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "core/**/*.test.ts", "test/**/*.test.ts"],
   },
 });
