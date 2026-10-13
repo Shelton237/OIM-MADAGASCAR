@@ -220,68 +220,166 @@ export async function listUnitAliases(db: Executor, countryId: string, unitId: s
 export interface ImportUnitsResult {
   created: number;
   updated: number;
+  /** Rows matching an existing unit whose values are already identical: nothing is written for them. */
+  unchanged: number;
   aliasesAdded: number;
+  /** `row` is the 1-based position of the row in the request body. */
   errors: { row: number; message: string }[];
+  /** True when nothing was kept (the transaction was rolled back on purpose). */
+  dryRun: boolean;
 }
 
-/** CSV / JSON import of the reference. Rows are matched on (level, national code), else on (level, name, parent). */
-export async function importUnits(db: Db, ctx: RequestContext, input: ImportUnitsInput): Promise<ImportUnitsResult> {
+/** Thrown at the end of a dry run to roll the transaction back once the counts are known. */
+class DryRunRollback extends Error {}
+
+type UnitState = { parentId: string | null; name: string; nationalCode: string | null; iomCode: string | null; dhis2OrgUnitId: string | null };
+
+/**
+ * CSV / JSON import of the reference. Rows are matched on (level, national code), else on (level, name, parent).
+ * A matched row whose values are already identical is counted `unchanged` and not written.
+ * With `dryRun`, every row is applied inside a transaction that is then rolled back: the counts and per-row errors
+ * are those the real import would give, and nothing is kept (no audit row either).
+ */
+export async function importUnits(db: Db, ctx: RequestContext, input: ImportUnitsInput, opts: { dryRun?: boolean } = {}): Promise<ImportUnitsResult> {
   const countryId = ctx.actor.countryId;
-  const result: ImportUnitsResult = { created: 0, updated: 0, aliasesAdded: 0, errors: [] };
-  await db.transaction(async (tx) => {
-    const existing = await tx.execute<{ id: string; level: AdminLevel; national_code: string | null; name_key: string; parent_id: string | null }>(
-      sql`SELECT id, level, national_code, name_key, parent_id FROM admin_units WHERE country_id = ${countryId}`,
-    );
-    const byCode = new Map<string, string>();
-    const byName = new Map<string, string>();
-    for (const u of existing.rows) {
-      if (u.national_code) byCode.set(`${u.level}|${u.national_code}`, u.id);
-      byName.set(`${u.level}|${u.name_key}|${u.parent_id ?? ""}`, u.id);
-    }
-    const order = input.rows.map((r, i) => ({ r, i })).sort((a, b) => LEVEL_DEPTH[a.r.level] - LEVEL_DEPTH[b.r.level]);
-    for (const { r, i } of order) {
-      try {
-        let parentId: string | null = null;
-        if (r.level !== "region") {
-          const parentLevel: AdminLevel = r.level === "district" ? "region" : "district";
-          parentId = r.parentCode ? (byCode.get(`${parentLevel}|${r.parentCode}`) ?? null) : null;
-          if (!parentId) throw new Error(`Parent ${parentLevel} with code "${r.parentCode ?? ""}" not found`);
-        }
-        const nameKey = normaliseKey(r.name);
-        let id = (r.nationalCode && byCode.get(`${r.level}|${r.nationalCode}`)) || byName.get(`${r.level}|${nameKey}|${parentId ?? ""}`) || null;
-        await tx.execute(sql`SAVEPOINT import_row`);
-        try {
-          if (id) {
-            await tx.execute(sql`UPDATE admin_units SET name = ${r.name}, name_key = ${nameKey}, parent_id = ${parentId},
-              national_code = COALESCE(${r.nationalCode ?? null}, national_code), iom_code = COALESCE(${r.iomCode ?? null}, iom_code),
-              dhis2_org_unit_id = COALESCE(${r.dhis2OrgUnitId ?? null}, dhis2_org_unit_id), updated_at = now() WHERE id = ${id}`);
-            result.updated++;
-          } else {
-            const ins = await tx.execute<{ id: string }>(sql`INSERT INTO admin_units (country_id, level, parent_id, name, name_key, national_code, iom_code, dhis2_org_unit_id)
-              VALUES (${countryId}, ${r.level}, ${parentId}, ${r.name}, ${nameKey}, ${r.nationalCode ?? null}, ${r.iomCode ?? null}, ${r.dhis2OrgUnitId ?? null}) RETURNING id`);
-            id = ins.rows[0]!.id;
-            result.created++;
-          }
-          await tx.execute(sql`RELEASE SAVEPOINT import_row`);
-        } catch (e) {
-          await tx.execute(sql`ROLLBACK TO SAVEPOINT import_row`);
-          throw e;
-        }
-        if (r.nationalCode) byCode.set(`${r.level}|${r.nationalCode}`, id);
-        byName.set(`${r.level}|${nameKey}|${parentId ?? ""}`, id);
-        for (const alias of r.aliases ?? []) {
-          const a = await tx.execute(sql`INSERT INTO location_aliases (country_id, unit_id, alias, alias_key, source, created_by)
-            VALUES (${countryId}, ${id}, ${alias}, ${normaliseKey(alias)}, 'import', ${ctx.actor.id}) ON CONFLICT DO NOTHING RETURNING id`);
-          result.aliasesAdded += a.rows.length;
-        }
-      } catch (e) {
-        result.errors.push({ row: i + 1, message: (e as { cause?: { message?: string } }).cause?.message ?? (e as Error).message });
+  const dryRun = opts.dryRun === true;
+  const result: ImportUnitsResult = { created: 0, updated: 0, unchanged: 0, aliasesAdded: 0, errors: [], dryRun };
+  try {
+    await db.transaction(async (tx) => {
+      const existing = await tx.execute<{
+        id: string; level: AdminLevel; national_code: string | null; name: string; name_key: string; parent_id: string | null;
+        iom_code: string | null; dhis2_org_unit_id: string | null;
+      }>(sql`SELECT id, level, national_code, name, name_key, parent_id, iom_code, dhis2_org_unit_id FROM admin_units WHERE country_id = ${countryId}`);
+      const byCode = new Map<string, string>();
+      const byName = new Map<string, string>();
+      const state = new Map<string, UnitState>();
+      for (const u of existing.rows) {
+        if (u.national_code) byCode.set(`${u.level}|${u.national_code}`, u.id);
+        byName.set(`${u.level}|${u.name_key}|${u.parent_id ?? ""}`, u.id);
+        state.set(u.id, { parentId: u.parent_id, name: u.name, nationalCode: u.national_code, iomCode: u.iom_code, dhis2OrgUnitId: u.dhis2_org_unit_id });
       }
-    }
-    await recordAudit(tx, { ...ctxAudit(ctx), action: "geo.units.import", entityType: "admin_unit", entityId: null, next: { rows: input.rows.length, ...result, errors: result.errors.length } });
-  });
+      const order = input.rows.map((r, i) => ({ r, i })).sort((a, b) => LEVEL_DEPTH[a.r.level] - LEVEL_DEPTH[b.r.level]);
+      for (const { r, i } of order) {
+        try {
+          let parentId: string | null = null;
+          if (r.level !== "region") {
+            const parentLevel: AdminLevel = r.level === "district" ? "region" : "district";
+            parentId = r.parentCode ? (byCode.get(`${parentLevel}|${r.parentCode}`) ?? null) : null;
+            if (!parentId) throw new Error(`Parent ${parentLevel} with code "${r.parentCode ?? ""}" not found`);
+          }
+          const nameKey = normaliseKey(r.name);
+          let id = (r.nationalCode && byCode.get(`${r.level}|${r.nationalCode}`)) || byName.get(`${r.level}|${nameKey}|${parentId ?? ""}`) || null;
+          await tx.execute(sql`SAVEPOINT import_row`);
+          try {
+            if (id) {
+              const before = state.get(id);
+              const next: UnitState = {
+                parentId,
+                name: r.name,
+                nationalCode: r.nationalCode ?? before?.nationalCode ?? null,
+                iomCode: r.iomCode ?? before?.iomCode ?? null,
+                dhis2OrgUnitId: r.dhis2OrgUnitId ?? before?.dhis2OrgUnitId ?? null,
+              };
+              const same =
+                before !== undefined && before.parentId === next.parentId && before.name === next.name && before.nationalCode === next.nationalCode &&
+                before.iomCode === next.iomCode && before.dhis2OrgUnitId === next.dhis2OrgUnitId;
+              if (same) {
+                result.unchanged++;
+              } else {
+                await tx.execute(sql`UPDATE admin_units SET name = ${r.name}, name_key = ${nameKey}, parent_id = ${parentId},
+                  national_code = COALESCE(${r.nationalCode ?? null}, national_code), iom_code = COALESCE(${r.iomCode ?? null}, iom_code),
+                  dhis2_org_unit_id = COALESCE(${r.dhis2OrgUnitId ?? null}, dhis2_org_unit_id), updated_at = now() WHERE id = ${id}`);
+                state.set(id, next);
+                result.updated++;
+              }
+            } else {
+              const ins = await tx.execute<{ id: string }>(sql`INSERT INTO admin_units (country_id, level, parent_id, name, name_key, national_code, iom_code, dhis2_org_unit_id)
+                VALUES (${countryId}, ${r.level}, ${parentId}, ${r.name}, ${nameKey}, ${r.nationalCode ?? null}, ${r.iomCode ?? null}, ${r.dhis2OrgUnitId ?? null}) RETURNING id`);
+              id = ins.rows[0]!.id;
+              state.set(id, { parentId, name: r.name, nationalCode: r.nationalCode ?? null, iomCode: r.iomCode ?? null, dhis2OrgUnitId: r.dhis2OrgUnitId ?? null });
+              result.created++;
+            }
+            await tx.execute(sql`RELEASE SAVEPOINT import_row`);
+          } catch (e) {
+            await tx.execute(sql`ROLLBACK TO SAVEPOINT import_row`);
+            throw e;
+          }
+          if (r.nationalCode) byCode.set(`${r.level}|${r.nationalCode}`, id);
+          byName.set(`${r.level}|${nameKey}|${parentId ?? ""}`, id);
+          for (const alias of r.aliases ?? []) {
+            const a = await tx.execute(sql`INSERT INTO location_aliases (country_id, unit_id, alias, alias_key, source, created_by)
+              VALUES (${countryId}, ${id}, ${alias}, ${normaliseKey(alias)}, 'import', ${ctx.actor.id}) ON CONFLICT DO NOTHING RETURNING id`);
+            result.aliasesAdded += a.rows.length;
+          }
+        } catch (e) {
+          result.errors.push({ row: i + 1, message: (e as { cause?: { message?: string } }).cause?.message ?? (e as Error).message });
+        }
+      }
+      result.errors.sort((a, b) => a.row - b.row);
+      if (dryRun) throw new DryRunRollback();
+      await recordAudit(tx, { ...ctxAudit(ctx), action: "geo.units.import", entityType: "admin_unit", entityId: null, next: { rows: input.rows.length, ...result, errors: result.errors.length } });
+    });
+  } catch (err) {
+    if (err instanceof DryRunRollback) return result;
+    throw err;
+  }
   invalidateGeoIndex(countryId);
   return result;
+}
+
+/** Codes of the reference, light enough to compare a whole file against before sending it (boundary and site imports). */
+export async function listUnitCodes(
+  db: Executor,
+  countryId: string,
+  level?: AdminLevel,
+): Promise<{ id: string; level: AdminLevel; code: string; name: string; status: string; hasBoundary: boolean }[]> {
+  const r = await db.execute<{ id: string; level: AdminLevel; national_code: string; name: string; status: string; has_boundary: boolean }>(sql`
+    SELECT id, level, national_code, name, status, (geometry IS NOT NULL) AS has_boundary FROM admin_units
+    WHERE country_id = ${countryId} AND national_code IS NOT NULL ${level ? sql`AND level = ${level}` : sql``}
+    ORDER BY CASE level WHEN 'region' THEN 1 WHEN 'district' THEN 2 ELSE 3 END, national_code`);
+  return r.rows.map((u) => ({ id: u.id, level: u.level, code: u.national_code, name: u.name, status: u.status, hasBoundary: u.has_boundary }));
+}
+
+export interface GeoCoverage {
+  /** Per level. Boundary and code counts are over active units (retired units need neither). */
+  levels: { level: AdminLevel; total: number; active: number; withBoundary: number; withoutBoundary: number; withoutCode: number }[];
+  sites: { total: number; active: number; withoutUnit: number; withoutCoordinates: number };
+  currentBoundarySet: { id: string; name: string; source: string; vintage: string } | null;
+}
+
+/** Completeness of the reference: units per level, units without boundary, sites without unit or coordinates. */
+export async function geoCoverage(db: Executor, countryId: string): Promise<GeoCoverage> {
+  const u = await db.execute<{ level: AdminLevel; total: string; active: string; with_boundary: string; without_code: string }>(sql`
+    SELECT level, count(*) AS total, count(*) FILTER (WHERE status = 'active') AS active,
+           count(*) FILTER (WHERE status = 'active' AND geometry IS NOT NULL) AS with_boundary,
+           count(*) FILTER (WHERE status = 'active' AND national_code IS NULL) AS without_code
+    FROM admin_units WHERE country_id = ${countryId} GROUP BY level`);
+  const byLevel = new Map(u.rows.map((r) => [r.level, r]));
+  const levels = (["region", "district", "commune"] as const).map((level) => {
+    const r = byLevel.get(level);
+    const active = Number(r?.active ?? 0);
+    const withBoundary = Number(r?.with_boundary ?? 0);
+    return { level, total: Number(r?.total ?? 0), active, withBoundary, withoutBoundary: active - withBoundary, withoutCode: Number(r?.without_code ?? 0) };
+  });
+  // Coordinates are mandatory in the table; (0, 0) is the usual placeholder of a site whose position is unknown.
+  const s = await db.execute<{ total: string; active: string; without_unit: string; without_coordinates: string }>(sql`
+    SELECT count(*) AS total, count(*) FILTER (WHERE active) AS active, count(*) FILTER (WHERE unit_id IS NULL) AS without_unit,
+           count(*) FILTER (WHERE latitude = 0 AND longitude = 0) AS without_coordinates
+    FROM sites WHERE country_id = ${countryId}`);
+  const sr = s.rows[0];
+  const b = await db.execute<{ id: string; name: string; source: string; vintage: string }>(
+    sql`SELECT id, name, source, vintage FROM boundary_sets WHERE country_id = ${countryId} AND is_current LIMIT 1`,
+  );
+  return {
+    levels,
+    sites: {
+      total: Number(sr?.total ?? 0),
+      active: Number(sr?.active ?? 0),
+      withoutUnit: Number(sr?.without_unit ?? 0),
+      withoutCoordinates: Number(sr?.without_coordinates ?? 0),
+    },
+    currentBoundarySet: b.rows[0] ?? null,
+  };
 }
 
 // ---- Boundaries (R-GEO-4) -------------------------------------------------------------------------------------
@@ -293,13 +391,30 @@ export interface BoundaryImportResult {
   sitesReassigned: number;
 }
 
-export async function importBoundaries(db: Db, ctx: RequestContext, input: ImportBoundariesInput): Promise<BoundaryImportResult> {
+/**
+ * Imports one boundary file as a new boundary set or, with `appendTo`, one more chunk of a set created by an earlier
+ * call, so that a large file can be sent in several requests. When appending, the set metadata of the body is
+ * ignored and the current-set flag stays as the first chunk left it.
+ */
+export async function importBoundaries(
+  db: Db,
+  ctx: RequestContext,
+  input: ImportBoundariesInput,
+  opts: { appendTo?: string } = {},
+): Promise<BoundaryImportResult> {
   const countryId = ctx.actor.countryId;
   const out = await db.transaction(async (tx) => {
-    if (input.makeCurrent) await tx.execute(sql`UPDATE boundary_sets SET is_current = false WHERE country_id = ${countryId} AND is_current`);
-    const set = await tx.execute<{ id: string }>(sql`INSERT INTO boundary_sets (country_id, name, source, vintage, licence, notes, is_current, imported_by)
-      VALUES (${countryId}, ${input.name}, ${input.source}, ${input.vintage}, ${input.licence ?? null}, ${input.notes ?? null}, ${input.makeCurrent}, ${ctx.actor.id}) RETURNING id`);
-    const setId = set.rows[0]!.id;
+    let setId: string;
+    if (opts.appendTo) {
+      const found = await tx.execute<{ id: string }>(sql`SELECT id FROM boundary_sets WHERE id = ${opts.appendTo} AND country_id = ${countryId}`);
+      if (!found.rows.length) throw new ServiceError("not_found", "Boundary set not found");
+      setId = found.rows[0]!.id;
+    } else {
+      if (input.makeCurrent) await tx.execute(sql`UPDATE boundary_sets SET is_current = false WHERE country_id = ${countryId} AND is_current`);
+      const set = await tx.execute<{ id: string }>(sql`INSERT INTO boundary_sets (country_id, name, source, vintage, licence, notes, is_current, imported_by)
+        VALUES (${countryId}, ${input.name}, ${input.source}, ${input.vintage}, ${input.licence ?? null}, ${input.notes ?? null}, ${input.makeCurrent}, ${ctx.actor.id}) RETURNING id`);
+      setId = set.rows[0]!.id;
+    }
     let attached = 0;
     const unmatched: string[] = [];
     for (const f of input.features) {
@@ -315,8 +430,10 @@ export async function importBoundaries(db: Db, ctx: RequestContext, input: Impor
       if (r.rows.length) attached++;
       else unmatched.push(code);
     }
-    await recordAudit(tx, { ...ctxAudit(ctx), action: "geo.boundaries.import", entityType: "boundary_set", entityId: setId,
-      next: { name: input.name, source: input.source, vintage: input.vintage, level: input.level, attached, unmatched: unmatched.length } });
+    await recordAudit(tx, {
+      ...ctxAudit(ctx), action: opts.appendTo ? "geo.boundaries.append" : "geo.boundaries.import", entityType: "boundary_set", entityId: setId,
+      next: { name: input.name, source: input.source, vintage: input.vintage, level: input.level, features: input.features.length, attached, unmatched: unmatched.length },
+    });
     return { setId, attached, unmatched };
   });
   invalidateGeoIndex(countryId);

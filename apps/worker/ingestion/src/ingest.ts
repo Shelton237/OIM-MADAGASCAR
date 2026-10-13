@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { forms, submissions, type Db, type FormRow } from "@mdp/db";
+import { forms, submissions, type Db, type Executor, type FormRow } from "@mdp/db";
 import { normalisationConfigSchema, type IngestSubmissionJob, type NormalisationConfig } from "@mdp/shared";
 import { getKoboClient } from "./connector";
 import { discoverForms, loadSchemaIndex, resolveSubmissionVersion, syncFormSchema } from "./forms";
@@ -8,10 +8,10 @@ import { KoboClient } from "./kobo";
 import { getGeoIndexFor } from "./geo-index";
 import { resolvePlace, type PlaceResolution } from "./geo-resolve";
 import {
-  displayLabel, extractPlace, locationKey, normaliseSubject, normaliseTime, NORMALISATION_VERSION, type Payload,
+  displayLabel, excludedFieldsOf, extractPlace, locationKey, normaliseSubject, normaliseTime, NORMALISATION_VERSION, stripExcludedFields, type Payload,
 } from "./normalise";
 import { recordQuarantine } from "./quarantine";
-import { sha256, truncate } from "./text";
+import { pgArray, sha256, truncate } from "./text";
 
 export interface IngestDeps {
   db: Db;
@@ -28,6 +28,10 @@ export interface IngestResult {
   koboUuid?: string;
   location?: "resolved" | "quarantined" | "missing";
   reason?: string;
+  /** Earlier revisions of the same KoBo submission that this one superseded (KoBo edit). */
+  superseded?: string[];
+  /** Set when a newer revision is already stored: this row is kept for audit but superseded at once. */
+  supersededBy?: string | null;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,14 +48,122 @@ export function extractKoboUuid(payload: Payload): string | null {
   return null;
 }
 
+/** KoBo timestamps are naive UTC ("2026-03-02T08:15:00") or ISO strings with an offset. */
+export function parseKoboTime(v: unknown): Date | null {
+  if (typeof v !== "string" || !v.trim()) return null;
+  const d = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(v) ? v : `${v}Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function submissionTime(payload: Payload, fallback: Date): Date {
-  const v = payload._submission_time;
-  if (typeof v === "string") {
-    // KoBo gives a naive UTC timestamp ("2026-03-02T08:15:00") or an ISO string with offset.
-    const d = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(v) ? v : `${v}Z`);
-    if (!Number.isNaN(d.getTime())) return d;
+  return parseKoboTime(payload._submission_time) ?? fallback;
+}
+
+function uuidOf(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().replace(/^uuid:/i, "");
+  return UUID_RE.test(s) ? s.toLowerCase() : null;
+}
+
+/** `_validation_status.uid` (validation_status_approved, validation_status_not_approved, validation_status_on_hold), or null. */
+export function koboValidationStatus(payload: Payload): string | null {
+  const v = payload._validation_status;
+  const uid = typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>).uid : v;
+  return typeof uid === "string" && uid.trim() ? truncate(uid.trim(), 100) : null;
+}
+
+/** KoBo `_id`: stable across edits of a submission (the uuid changes, the record id does not). */
+export function koboRecordId(payload: Payload): number | null {
+  const v = payload._id;
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Identity of a submission across KoBo edits. An edit gets a new `_uuid`; `meta/rootUuid` keeps the uuid of the original
+ * and `meta/deprecatedID` names the revision it replaces. An original without rootUuid is its own root.
+ */
+export interface SubmissionIdentity {
+  koboUuid: string;
+  koboId: number | null;
+  rootUuid: string;
+  deprecatedUuid: string | null;
+  lastEditedAt: Date | null;
+  validationStatus: string | null;
+}
+export function submissionIdentity(payload: Payload, koboUuid: string): SubmissionIdentity {
+  return {
+    koboUuid,
+    koboId: koboRecordId(payload),
+    rootUuid: uuidOf(payload["meta/rootUuid"]) ?? koboUuid,
+    deprecatedUuid: uuidOf(payload["meta/deprecatedID"]),
+    lastEditedAt: parseKoboTime(payload._last_edited),
+    validationStatus: koboValidationStatus(payload),
+  };
+}
+
+export interface RevisionOutcome {
+  /** Latest revision of the group (the only one analytics count). */
+  winnerId: string;
+  /** Rows newly marked superseded by this call. */
+  supersededIds: string[];
+  /** Batch (dataset) the latest revision joined because an earlier revision belonged to it, if any. */
+  inheritedDatasetId: string | null;
+}
+
+/**
+ * Keeps exactly one live revision per KoBo submission (same form and same root uuid, or same KoBo `_id`). The latest is
+ * the one no other revision names in meta/deprecatedID, then an edit rather than the original, then the latest
+ * `_last_edited` / `_submission_time`, then the latest ingestion. Earlier revisions stay in the table, unmodified apart
+ * from `superseded_by`, for the audit trail; the latest one joins the batch an earlier revision belonged to. Runs inside
+ * the transaction that inserted the new revision, after the advisory locks taken by ingestSubmission.
+ */
+export async function applySupersession(tx: Executor, s: { formId: string; rootUuid: string; koboId: number | null }): Promise<RevisionOutcome | null> {
+  const keys = await tx.execute<{ id: string; submitted_at: Date }>(sql`SELECT id, submitted_at FROM submission_keys
+    WHERE form_id = ${s.formId} AND (root_uuid = ${s.rootUuid} ${s.koboId !== null ? sql`OR kobo_id = ${s.koboId}` : sql``})`);
+  if (keys.rows.length < 2) return null;
+  const ids = keys.rows.map((k) => k.id);
+  const times = pgArray(keys.rows.map((k) => new Date(k.submitted_at).toISOString()));
+  // submitted_at = ANY(...) lets the planner prune the monthly partitions.
+  const rows = await tx.execute<{ id: string; submitted_at: Date; kobo_uuid: string; root_uuid: string | null; deprecated_uuid: string | null; kobo_last_edited_at: Date | null; ingested_at: Date; superseded_by: string | null }>(
+    sql`SELECT id, submitted_at, kobo_uuid::text AS kobo_uuid, root_uuid::text AS root_uuid, deprecated_uuid::text AS deprecated_uuid,
+               kobo_last_edited_at, ingested_at, superseded_by
+        FROM submissions WHERE submitted_at = ANY(${times}::timestamptz[]) AND id = ANY(${pgArray(ids)}::uuid[])`,
+  );
+  if (rows.rows.length < 2) return null;
+  const replaced = new Set(rows.rows.map((r) => r.deprecated_uuid).filter((x): x is string => !!x));
+  // The original (its own root) is older than any edit of it, whatever the order of arrival.
+  const isOriginal = (r: { kobo_uuid: string; root_uuid: string | null }) => (r.root_uuid ?? r.kobo_uuid) === r.kobo_uuid;
+  const ms = (d: Date | null) => (d ? new Date(d).getTime() : 0);
+  const ranked = [...rows.rows].sort(
+    (a, b) =>
+      Number(replaced.has(a.kobo_uuid)) - Number(replaced.has(b.kobo_uuid)) ||
+      Number(isOriginal(a)) - Number(isOriginal(b)) ||
+      ms(b.kobo_last_edited_at ?? b.submitted_at) - ms(a.kobo_last_edited_at ?? a.submitted_at) ||
+      ms(b.ingested_at) - ms(a.ingested_at) ||
+      (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
+  const winner = ranked[0]!;
+  const losers = ranked.slice(1).filter((r) => r.superseded_by !== winner.id);
+  let supersededIds: string[] = [];
+  if (losers.length) {
+    const r = await tx.execute<{ id: string }>(sql`UPDATE submissions
+      SET superseded_by = ${winner.id}, superseded_at = COALESCE(superseded_at, now()), lifecycle_changed_at = now()
+      WHERE submitted_at = ANY(${pgArray(losers.map((l) => new Date(l.submitted_at).toISOString()))}::timestamptz[])
+        AND id = ANY(${pgArray(losers.map((l) => l.id))}::uuid[]) RETURNING id`);
+    supersededIds = r.rows.map((x) => x.id);
   }
-  return fallback;
+  if (winner.superseded_by) {
+    await tx.execute(sql`UPDATE submissions SET superseded_by = NULL, superseded_at = NULL, lifecycle_changed_at = now()
+      WHERE id = ${winner.id} AND submitted_at = ${winner.submitted_at}`);
+  }
+  // Batch membership follows the submission: the latest revision joins the batch of an earlier one (no-op when it has one).
+  const others = ranked.slice(1).map((r) => r.id);
+  const ds = await tx.execute<{ dataset_id: string }>(sql`INSERT INTO dataset_submissions (dataset_id, submission_id)
+    SELECT ds.dataset_id, ${winner.id}::uuid FROM dataset_submissions ds WHERE ds.submission_id = ANY(${pgArray(others)}::uuid[])
+    ORDER BY ds.added_at DESC LIMIT 1
+    ON CONFLICT DO NOTHING RETURNING dataset_id`);
+  return { winnerId: winner.id, supersededIds, inheritedDatasetId: ds.rows[0]?.dataset_id ?? null };
 }
 
 async function findOrCreateForm(deps: IngestDeps, countryId: string, payload: Payload, assetUid: string | null | undefined): Promise<FormRow> {
@@ -93,8 +205,10 @@ function extractAttachments(payload: Payload): unknown[] {
 
 /**
  * Stores one KoBo submission. Idempotent on the KoBo UUID (R-KB-3, R-NF-8): delivering the same submission twice, by
- * webhook, by catch-up or both, produces one row. The raw payload is stored unmodified (R-KB-5). A normalisation error
- * never loses the submission: it is stored with status 'error' and can be reprocessed.
+ * webhook, by catch-up or both, produces one row. The raw payload is stored as received (R-KB-5) except for the
+ * questions the form excludes as personal data (R-NF-15), which never reach the database. A KoBo edit (new uuid, same
+ * root) supersedes the earlier revision. A normalisation error never loses the submission: it is stored with status
+ * 'error' and can be reprocessed.
  *
  * Throws on infrastructure errors (database, KoBo unreachable) so that the queue retries; returns 'rejected' for payloads
  * that can never be valid.
@@ -105,18 +219,23 @@ export async function ingestSubmission(
   opts: { form?: FormRow; koboClient?: KoboClient | null; retryCount?: number; finalAttempt?: boolean } = {},
 ): Promise<IngestResult> {
   const { db } = deps;
-  const payload = job.payload as Payload;
-  const koboUuid = extractKoboUuid(payload);
+  const received = job.payload as Payload;
+  const koboUuid = extractKoboUuid(received);
   if (!koboUuid) {
     await logIngestion(db, { countryId: job.countryId, source: job.source, result: "failure", errorCode: "invalid_payload", error: "Submission has no valid _uuid", retryCount: opts.retryCount ?? 0 });
     return { status: "rejected", reason: "invalid_payload" };
   }
   let form: FormRow | undefined = opts.form;
   try {
-    form = form ?? (await findOrCreateForm(deps, job.countryId, payload, job.assetUid));
+    form = form ?? (await findOrCreateForm(deps, job.countryId, received, job.assetUid));
+    // Identity and KoBo metadata come from the payload as received; everything stored or normalised uses the copy
+    // without the excluded questions (R-NF-15).
+    const identity = submissionIdentity(received, koboUuid);
+    const payload = stripExcludedFields(received, excludedFieldsOf(form.normalisation));
+    const koboVersion = typeof received.__version__ === "string" ? received.__version__ : null;
     const kobo = opts.koboClient !== undefined ? opts.koboClient : await (deps.kobo ?? (() => getKoboClient(db, job.countryId)))();
     const now = (deps.now ?? (() => new Date()))();
-    const submittedAt = submissionTime(payload, now);
+    const submittedAt = submissionTime(received, now);
 
     // Cheap duplicate check before the heavier work; the unique key below is the real guard.
     const dup = await db.execute(sql`SELECT 1 FROM submission_keys WHERE kobo_uuid = ${koboUuid}`);
@@ -125,10 +244,10 @@ export async function ingestSubmission(
       return { status: "duplicate", koboUuid };
     }
 
-    let version = await resolveSubmissionVersion(db, kobo, form, typeof payload.__version__ === "string" ? payload.__version__ : null);
+    let version = await resolveSubmissionVersion(db, kobo, form, koboVersion);
     if (!version.versionId && kobo) {
       await syncFormSchema(db, kobo, form);
-      version = await resolveSubmissionVersion(db, kobo, form, typeof payload.__version__ === "string" ? payload.__version__ : null);
+      version = await resolveSubmissionVersion(db, kobo, form, koboVersion);
     }
     const schema = await loadSchemaIndex(db, version.versionId);
 
@@ -142,17 +261,22 @@ export async function ingestSubmission(
     }
 
     const outcome = await db.transaction(async (tx) => {
+      // The revisions of one KoBo submission are serialised, so that concurrent deliveries agree on the latest one.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`mdp-submission:${form!.id}:${identity.rootUuid}`}, 0))`);
+      if (identity.koboId !== null) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`mdp-submission:${form!.id}:id:${identity.koboId}`}, 0))`);
       const key = await tx.execute<{ id: string }>(
-        sql`INSERT INTO submission_keys (kobo_uuid, submitted_at) VALUES (${koboUuid}, ${submittedAt}) ON CONFLICT (kobo_uuid) DO NOTHING RETURNING id`,
+        sql`INSERT INTO submission_keys (kobo_uuid, submitted_at, form_id, root_uuid, kobo_id)
+            VALUES (${koboUuid}, ${submittedAt}, ${form!.id}, ${identity.rootUuid}, ${identity.koboId})
+            ON CONFLICT (kobo_uuid) DO NOTHING RETURNING id`,
       );
       const id = key.rows[0]?.id;
       if (!id) return { duplicate: true as const };
       const place = norm?.place;
       await tx.insert(submissions).values({
-        id, koboUuid, koboId: typeof payload._id === "number" ? payload._id : null,
-        rootUuid: typeof payload["meta/rootUuid"] === "string" && UUID_RE.test((payload["meta/rootUuid"] as string).replace(/^uuid:/, "")) ? (payload["meta/rootUuid"] as string).replace(/^uuid:/, "") : null,
+        id, koboUuid, koboId: identity.koboId, rootUuid: identity.rootUuid, deprecatedUuid: identity.deprecatedUuid,
+        koboLastEditedAt: identity.lastEditedAt, validationStatus: identity.validationStatus,
         countryId: job.countryId, projectId: form!.projectId, formId: form!.id, formVersionId: version.versionId,
-        koboVersion: typeof payload.__version__ === "string" ? payload.__version__ : null, versionExact: version.exact,
+        koboVersion, versionExact: version.exact,
         submittedAt, collectedBy: typeof payload._submitted_by === "string" ? payload._submitted_by : null,
         receivedVia: job.source, payload, payloadSha256: sha256(JSON.stringify(payload)), attachments: extractAttachments(payload),
         normalisationStatus: norm ? "ok" : "error", normalisationError: normError, normalisationVersion: NORMALISATION_VERSION,
@@ -167,11 +291,14 @@ export async function ingestSubmission(
         subjectKind: norm?.subject.kind ?? null, subjectCount: norm?.subject.count ?? null, subject: norm?.subject.attributes ?? null,
         normalisedAt: norm ? now : null,
       });
-      if (place?.resolution.status === "quarantined") {
+      const revision = await applySupersession(tx, { formId: form!.id, rootUuid: identity.rootUuid, koboId: identity.koboId });
+      const supersededBy = revision && revision.winnerId !== id ? revision.winnerId : null;
+      // An outdated revision delivered late does not count as an occurrence of an unknown place.
+      if (place?.resolution.status === "quarantined" && !supersededBy) {
         await recordQuarantine(tx, { countryId: job.countryId, place: place.input, reason: place.resolution.reason, projectId: form!.projectId, formId: form!.id });
       }
       await tx.execute(sql`UPDATE forms SET last_submission_at = GREATEST(COALESCE(last_submission_at, ${submittedAt}), ${submittedAt}) WHERE id = ${form!.id}`);
-      return { duplicate: false as const, id, location: place?.resolution.status ?? ("missing" as const) };
+      return { duplicate: false as const, id, location: place?.resolution.status ?? ("missing" as const), revision, supersededBy };
     });
 
     if (outcome.duplicate) {
@@ -182,15 +309,22 @@ export async function ingestSubmission(
       await db.execute(sql`UPDATE kobo_connectors SET last_webhook_at = now() WHERE country_id = ${job.countryId}`);
     }
     const result = outcome.location === "quarantined" ? "quarantined" : normError ? "failure" : "success";
-    if (job.source !== "catchup" || result !== "success") {
+    const revision = outcome.revision
+      ? { revision: { latestId: outcome.revision.winnerId, superseded: outcome.revision.supersededIds, inheritedDatasetId: outcome.revision.inheritedDatasetId } }
+      : null;
+    // Catch-up successes are summarised per run; edits are always journaled (which revision replaced which).
+    if (job.source !== "catchup" || result !== "success" || revision) {
       await logIngestion(db, {
         countryId: job.countryId, formId: form.id, koboUuid, source: job.source, result,
-        error: normError, errorCode: normError ? "normalisation_error" : null, retryCount: opts.retryCount ?? 0,
+        error: normError, errorCode: normError ? "normalisation_error" : null, retryCount: opts.retryCount ?? 0, details: revision,
       });
     }
     if (normError) await recordFailure(db, deps.alert, { countryId: job.countryId, formId: form.id, error: `normalisation: ${normError}` });
     else await recordSuccess(db, { countryId: job.countryId, formId: form.id });
-    return { status: "inserted", submissionId: outcome.id, koboUuid, location: outcome.location };
+    return {
+      status: "inserted", submissionId: outcome.id, koboUuid, location: outcome.location,
+      superseded: outcome.revision?.supersededIds ?? [], supersededBy: outcome.supersededBy,
+    };
   } catch (err) {
     const message = (err as Error).message;
     await logIngestion(db, { countryId: job.countryId, formId: form?.id ?? null, koboUuid, source: job.source, result: "failure", error: message, errorCode: "ingest_error", retryCount: opts.retryCount ?? 0 }).catch(() => undefined);

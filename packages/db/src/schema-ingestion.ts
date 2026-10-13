@@ -1,7 +1,7 @@
 import { bigint, boolean, date, doublePrecision, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /**
- * Typed mirror of migrations 0020-0023 (backend-ingestion). The SQL files are the source of truth (triggers,
+ * Typed mirror of migrations 0020-0023 and 0070 (backend-ingestion). The SQL files are the source of truth (triggers,
  * partial indexes, partitioning); foreign keys are deliberately not repeated here.
  */
 
@@ -83,6 +83,8 @@ export const koboConnectors = pgTable("kobo_connectors", {
   alertedAt: timestamp("alerted_at", { withTimezone: true }),
   lastWebhookAt: timestamp("last_webhook_at", { withTimezone: true }),
   lastCatchupAt: timestamp("last_catchup_at", { withTimezone: true }),
+  /** Period of the reconciliation with KoBo (deletions, edits, validation status), 60-10080 min (0070). */
+  reconcileIntervalMin: integer("reconcile_interval_min").notNull().default(1440),
   updatedBy: uuid("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -99,6 +101,11 @@ export const forms = pgTable("forms", {
   normalisation: jsonb("normalisation").notNull().default({}),
   currentVersionId: uuid("current_version_id"),
   catchUpCursor: timestamp("catch_up_cursor", { withTimezone: true }),
+  /** Set while a full pass is in progress: the point it resumes from (0070). */
+  catchUpBackfillCursor: timestamp("catch_up_backfill_cursor", { withTimezone: true }),
+  /** Last KoBo-side failure of this form; drives the per-form backoff of scheduled runs (0070). */
+  catchUpFailedAt: timestamp("catch_up_failed_at", { withTimezone: true }),
+  lastReconciledAt: timestamp("last_reconciled_at", { withTimezone: true }),
   lastCatchupAt: timestamp("last_catchup_at", { withTimezone: true }),
   lastSubmissionAt: timestamp("last_submission_at", { withTimezone: true }),
   consecutiveFailures: integer("consecutive_failures").notNull().default(0),
@@ -153,6 +160,10 @@ export const submissionKeys = pgTable("submission_keys", {
   koboUuid: uuid("kobo_uuid").notNull(),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Revision lookup without probing the submissions partitions (0070). */
+  formId: uuid("form_id"),
+  rootUuid: uuid("root_uuid"),
+  koboId: bigint("kobo_id", { mode: "number" }),
 });
 
 /** Partitioned by month of `submitted_at` in SQL; the primary key is (id, submitted_at). */
@@ -192,6 +203,14 @@ export const submissions = pgTable("submissions", {
   subject: jsonb("subject"),
   ingestedAt: timestamp("ingested_at", { withTimezone: true }).notNull().defaultNow(),
   normalisedAt: timestamp("normalised_at", { withTimezone: true }),
+  // Lifecycle (0070): KoBo edits, deletions and validation status.
+  deprecatedUuid: uuid("deprecated_uuid"),
+  koboLastEditedAt: timestamp("kobo_last_edited_at", { withTimezone: true }),
+  supersededBy: uuid("superseded_by"),
+  supersededAt: timestamp("superseded_at", { withTimezone: true }),
+  koboDeletedAt: timestamp("kobo_deleted_at", { withTimezone: true }),
+  validationStatus: text("validation_status"),
+  lifecycleChangedAt: timestamp("lifecycle_changed_at", { withTimezone: true }),
 });
 
 export const locationQuarantine = pgTable("location_quarantine", {

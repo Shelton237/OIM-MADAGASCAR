@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
 import type { Db } from "@mdp/db";
-import { INGESTION_QUEUES, type CatchUpJob, type IngestionAlertJob, type IngestSubmissionJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
-import { dueCatchUps, runCatchUp } from "./catchup";
+import { INGESTION_QUEUES, type CatchUpJob, type IngestionAlertJob, type IngestSubmissionJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
+import { dueCatchUps, dueReconciliations, runCatchUp, runReconcile } from "./catchup";
 import { getKoboClient } from "./connector";
 import { logIngestion, type AlertSink } from "./failures";
 import { discoverForms, syncFormSchema } from "./forms";
@@ -54,7 +54,9 @@ export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Pro
     for (const job of jobs) {
       try {
         const r = await runCatchUp(deps, job.data);
-        log("info", "catch-up done", { forms: r.forms.length, skipped: r.skipped });
+        // A run stopped on its time budget is resumed by the next tick (dueCatchUps), not by a queue retry.
+        const pending = r.forms.filter((f) => f.complete === false || f.skipped === "time_budget").length;
+        log("info", "catch-up done", { forms: r.forms.length, skipped: r.skipped, pending });
       } catch (err) {
         // Already journaled and counted by runCatchUp; the next scheduled run waits for the failure backoff, so the
         // queue must not retry on its own (that would count each failure several times).
@@ -63,9 +65,27 @@ export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Pro
     }
   });
 
+  await boss.work<ReconcileJob>(INGESTION_QUEUES.reconcile, async (jobs) => {
+    for (const job of jobs) {
+      try {
+        const r = await runReconcile(deps, job.data);
+        log("info", "reconciliation done", {
+          forms: r.forms.length, skipped: r.skipped,
+          deleted: r.forms.reduce((n, f) => n + f.deleted, 0), missing: r.forms.reduce((n, f) => n + f.missing, 0),
+        });
+      } catch (err) {
+        // Journaled and counted by runReconcile; the next tick retries after the connector backoff.
+        log("warn", "reconciliation failed", { err: (err as Error).message });
+      }
+    }
+  });
+
   await boss.work(INGESTION_QUEUES.catchUpTick, async () => {
     for (const countryId of await dueCatchUps(db)) {
       await boss.send(INGESTION_QUEUES.catchUp, { countryId, mode: "incremental" } satisfies CatchUpJob, { singletonKey: `${countryId}:all:incremental` });
+    }
+    for (const countryId of await dueReconciliations(db)) {
+      await boss.send(INGESTION_QUEUES.reconcile, { countryId } satisfies ReconcileJob, { singletonKey: `${countryId}:all` });
     }
   });
 

@@ -192,6 +192,8 @@ class Computer {
           eq(datasets.projectId, this.report.projectId),
           inArray(datasets.state, this.parameters.states),
           sql`coalesce(${submissions.eventDate}, (${submissions.submittedAt} AT TIME ZONE 'UTC')::date) BETWEEN ${start}::date AND ${end}::date`,
+          // Usable rows only: a KoBo edit (superseded) or a deletion in KoBo must not be counted (migration 0070).
+          sql`${submissions.supersededBy} IS NULL AND ${submissions.koboDeletedAt} IS NULL`,
         ),
       );
     return Number(row?.n ?? 0);

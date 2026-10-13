@@ -12,13 +12,106 @@ export const DEFAULT_TIMEZONE = "Indian/Antananarivo";
 
 export type Payload = Record<string, unknown>;
 
-/** Resolves a question path in a flat KoBo payload ("group/question"); falls back to a unique suffix match. */
+/**
+ * Resolves a question path in a flat KoBo payload ("group/question"); falls back to a unique suffix match among the
+ * top-level keys. Questions inside a repeat group are never read implicitly: the path must use one of the functions
+ * `count(<repeat path>)`, `first(<path>)` or `sum(<path>)` (see readRepeat).
+ */
 export function getValue(payload: Payload, path: string | undefined): unknown {
   if (!path) return undefined;
+  const fn = REPEAT_FN_RE.exec(path.trim());
+  if (fn) return readRepeat(payload, fn[1] as RepeatFn, (fn[2] as string).trim());
   if (path in payload) return payload[path];
   const suffix = `/${path.split("/").at(-1)}`;
   const keys = Object.keys(payload).filter((k) => k === path.split("/").at(-1) || k.endsWith(suffix));
   return keys.length === 1 ? payload[keys[0] as string] : undefined;
+}
+
+// ---- Repeat groups --------------------------------------------------------------------------------------------
+
+type RepeatFn = "count" | "first" | "sum";
+const REPEAT_FN_RE = /^(count|first|sum)\(\s*([^()]+?)\s*\)$/;
+
+const isRecord = (v: unknown): v is Payload => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Every value of `path` found in `container`, descending into repeat groups. KoBo stores a repeat as an array under the
+ * repeat path, whose items use full paths as keys ("menage/age"); items keyed by the relative name ("age") are accepted
+ * too. Nested repeats are flattened.
+ */
+function collectValues(container: Payload, path: string): unknown[] {
+  if (path in container) return [container[path]];
+  const segments = path.split("/");
+  for (let i = segments.length - 1; i >= 1; i--) {
+    const prefix = segments.slice(0, i).join("/");
+    const items = container[prefix];
+    if (!Array.isArray(items)) continue;
+    const rest = segments.slice(i).join("/");
+    return items.filter(isRecord).flatMap((item) => (path in item || !(rest in item) ? collectValues(item, path) : collectValues(item, rest)));
+  }
+  return [];
+}
+
+function toNumber(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Explicit reading of a repeat group: `count` = number of items (0 when the repeat is absent), `first` = value in the
+ * first item that has it, `sum` = sum of the numeric values (undefined when none is numeric).
+ */
+export function readRepeat(payload: Payload, fn: RepeatFn, path: string): unknown {
+  if (fn === "count") {
+    const found = collectValues(payload, path);
+    return found.reduce<number>((n, v) => n + (Array.isArray(v) ? v.length : 0), 0);
+  }
+  const values = collectValues(payload, path).filter((v) => v !== undefined && v !== null && v !== "");
+  if (fn === "first") return values[0];
+  const numbers = values.map(toNumber).filter((n): n is number => n !== null);
+  return numbers.length ? numbers.reduce((a, b) => a + b, 0) : undefined;
+}
+
+// ---- Personal data exclusion (R-NF-15) ---------------------------------------------------------------------------
+
+/** True when a payload key is one of the excluded question paths: same path, or a path ending with the entry. */
+export function isExcludedKey(key: string, excluded: readonly string[]): boolean {
+  return excluded.some((e) => key === e || key.endsWith(`/${e}`));
+}
+
+function stripValue(value: unknown, excluded: readonly string[]): unknown {
+  if (Array.isArray(value)) return value.map((v) => stripValue(v, excluded));
+  if (!isRecord(value)) return value;
+  const out: Payload = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (isExcludedKey(k, excluded)) continue;
+    out[k] = stripValue(v, excluded);
+  }
+  return out;
+}
+
+/**
+ * Copy of a KoBo payload without the excluded questions, at any depth (groups are flat keys, repeat items are nested
+ * objects). Attachment references of an excluded question (`_attachments[].question_xpath`) are dropped as well.
+ * Returns the payload itself when nothing is excluded.
+ */
+export function stripExcludedFields(payload: Payload, excluded: readonly string[]): Payload {
+  const list = excluded.map((e) => e.trim()).filter(Boolean);
+  if (!list.length) return payload;
+  const out = stripValue(payload, list) as Payload;
+  if (Array.isArray(out._attachments)) {
+    out._attachments = out._attachments.filter((a) => {
+      const xpath = isRecord(a) && typeof a.question_xpath === "string" ? a.question_xpath : null;
+      return !xpath || !isExcludedKey(xpath, list);
+    });
+  }
+  return out;
+}
+
+/** Excluded question paths of a form configuration; read leniently so that an otherwise invalid configuration still protects. */
+export function excludedFieldsOf(normalisation: unknown): string[] {
+  const raw = isRecord(normalisation) ? normalisation.excludeFields : undefined;
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : [];
 }
 
 function findByNames(payload: Payload, names: string[]): string | undefined {
@@ -184,13 +277,17 @@ function findGeopointKey(payload: Payload): string | undefined {
   return findByNames(payload, ["gps", "geopoint", "location", "coordinates"]);
 }
 
-/** Key identifying an unresolved place in the quarantine; labels differing only by case, accent or punctuation share it. */
+/**
+ * Key identifying an unresolved place in the quarantine; labels differing only by case, accent or punctuation share it.
+ * A monitoring site code is the key only when it is the sole place information (no label, no point).
+ */
 export function locationKey(input: PlaceInput): string | null {
   const p = input.parts;
   const chain = [p.region, p.district, p.commune, p.label].filter((x): x is string => !!x).map(normaliseKey).filter(Boolean);
   if (chain.length) return chain.join(">");
   if (input.point) return `point:${input.point.latitude.toFixed(3)},${input.point.longitude.toFixed(3)}`;
-  return null;
+  const site = input.site ? normaliseKey(input.site) : "";
+  return site ? `site:${site}` : null;
 }
 
 export function displayLabel(input: PlaceInput): string | null {
@@ -198,7 +295,7 @@ export function displayLabel(input: PlaceInput): string | null {
   const chain = [p.region, p.district, p.commune, p.label].filter((x): x is string => !!x);
   if (chain.length) return chain.join(" / ");
   if (input.point) return `${input.point.latitude.toFixed(4)}, ${input.point.longitude.toFixed(4)}`;
-  return null;
+  return input.site?.trim() ? `site ${input.site.trim()}` : null;
 }
 
 // ---- Subject --------------------------------------------------------------------------------------------------
@@ -217,7 +314,7 @@ export function normaliseSubject(payload: Payload, cfg: NormalisationConfig["sub
   let count: number | null = kind === "individual" ? 1 : null;
   if (cfg?.countField) {
     const raw = getValue(payload, cfg.countField);
-    const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+    const n = toNumber(raw) ?? NaN;
     if (Number.isInteger(n) && n >= 0 && n <= 10_000_000) count = n;
     else {
       flags.push("subject_count_invalid");

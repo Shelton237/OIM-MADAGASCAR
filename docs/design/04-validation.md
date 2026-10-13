@@ -104,6 +104,17 @@ Propositions, à figer par `backend-core` (workflow) ; contrats zod dans `packag
 - **Mise à jour concurrente** : le détail se rafraîchit toutes les 30 s ou par événement serveur ; en cas de changement d'état par un autre utilisateur, bandeau « Ce lot a changé, actualiser ».
 - **Comparaison de délais** : carte statique dans la maquette (« 119 j » contre « 3,4 j »). En production c'est un indicateur calculé (délai moyen réception → publication par période) avec la référence historique configurable ; ne s'affiche que si les données sont réelles (pas de chiffre figé).
 
+### 5.1 Regroupement automatique en lots
+
+Les soumissions KoBo arrivent sans lot ; sans lot, elles n'apparaissent pas dans la validation et ne sont jamais exportées. Une règle par projet les regroupe (contrat : `docs/api/workflow.md`, « Automatic batching ») : période jour, semaine ISO (lundi-dimanche) ou mois ; découpage aucun, par formulaire ou par point de suivi ; fuseau (défaut `Indian/Antananarivo`) pour dater les soumissions sans date d'événement normalisée ; état initial Reçu ou Provisoire (défaut Provisoire) ; modèle de code neutre en langue (défaut `{project}-{period}-{split}`, ex. `FMP-2026-2026-W10-mpx`). Défaut : hebdomadaire, par formulaire, automatique.
+
+- **Panneau « Regroupement en lots »** sous les compteurs, visible si le serveur l'autorise (`dataset:manage` : analyste, chef de projet, administrateur) : nombre de soumissions sans lot, résumé de la règle, bouton « Regrouper maintenant » (désactivé quand tout est regroupé ; toast « 42 soumissions rattachées · 1 lot créé »), bouton « Modifier la règle » si `canConfigure` (`workflow:configure`) ouvrant un formulaire simple (période, découpage, fuseau, état initial, modèle, case « Regrouper automatiquement »). Les champs refusés par le serveur sont signalés (`aria-invalid`).
+- **Tâche planifiée** toutes les 15 minutes (configurable) : chaque soumission sans lot rejoint le dernier lot ouvert (Reçu ou Provisoire) de sa période et de son découpage, créé au besoin. Une soumission déjà dans un lot n'est jamais déplacée ; les lots créés à la main ou par la démo ne sont jamais modifiés.
+- **Arrivées tardives** : un lot en revue, validé, publié ou rejeté ne reçoit plus rien ; un lot complémentaire de la même période est créé (suffixe `-2`), tracé dans l'historique des deux lots.
+- **Historique** : « Lot créé automatiquement (règle hebdomadaire) », « 12 soumissions rattachées automatiquement », « 3 arrivées tardives envoyées vers le lot complémentaire … » ; acteur « Système » pour la tâche planifiée, l'utilisateur pour « Regrouper maintenant ».
+
+Clés i18n : `val.batching.*`, `val.history.autoCreated|autoCreatedBy|followUpOf|autoAttached|autoFollowup`, `val.lastAction.auto_created|auto_attached`.
+
 ## 6. Responsive et accessibilité
 
 **Responsive.**
@@ -223,7 +234,7 @@ Les libellés d'états viennent de `state.*` (00 §11).
 | 10 | Pas de notification (courriel) ni de préférences. | R-VW-6. | Menu utilisateur > préférences ; liens profonds. |
 | 11 | Pas de gestion d'une correction après validation. | R-VW-5. | « Rouvrir pour correction ». |
 | 12 | Carte « 119 j → 3,4 j » : chiffres de démonstration (le Round 2 n'a pas de date de publication). | Non exigé. | Indicateur calculé, masqué tant qu'il n'y a pas de données réelles. Retirer la formulation promotionnelle. |
-| 13 | La notion de « lot » mêle périodes hebdomadaires (S11, S12, S13) et round entier (R1). | §5.2 : Dataset = lot nommé par période, projet et/ou site. | La règle de constitution des lots (hebdomadaire par projet ?) est une décision de produit à confirmer avec le client ; l'écran supporte les deux. |
+| 13 | La notion de « lot » mêle périodes hebdomadaires (S11, S12, S13) et round entier (R1). | §5.2 : Dataset = lot nommé par période, projet et/ou site. | La règle de constitution des lots (hebdomadaire par projet ?) est une décision de produit à confirmer avec le client ; l'écran supporte les deux. Mis en œuvre (§5.1) : règle configurable par projet, défaut hebdomadaire par formulaire. |
 | 14 | Détail sous la liste ; sur écran 1366 × 768 le détail est hors champ. | R-DB-8. | Maître-détail à partir de 1280 px. |
 | 15 | Cases de suivi des comptes en lignes : compteurs de la maquette (Publié 3 121) additionnent des soumissions, les lots portent aussi des soumissions : cohérent, mais le « Reçu 58 » n'apparaît pas dans la table. | Cohérence. | Chaque compteur doit correspondre à un filtre qui retourne ces lots. |
 

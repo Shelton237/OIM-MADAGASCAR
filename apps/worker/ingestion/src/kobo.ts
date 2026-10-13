@@ -52,13 +52,28 @@ export interface KoboAssetVersion {
 
 export type KoboSubmission = Record<string, unknown>;
 
-export type KoboErrorCode = "unauthorized" | "not_found" | "rate_limited" | "server_error" | "network" | "bad_response" | "not_configured";
+/**
+ * `unauthorized` (HTTP 401) concerns the token itself: every call will fail until it is replaced.
+ * `forbidden` (HTTP 403) concerns one resource: the token is valid but has no permission on that asset (for example a
+ * form that was not shared with the service account). Callers treat it as a per-form error, not a connector outage.
+ */
+export type KoboErrorCode =
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "rate_limited"
+  | "server_error"
+  | "network"
+  | "bad_response"
+  | "not_configured";
 
 export class KoboError extends Error {
   constructor(
     readonly code: KoboErrorCode,
     message: string,
     readonly status?: number,
+    /** Delay requested by KoBo (Retry-After) when it exceeded what the client is willing to wait in-request. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "KoboError";
@@ -79,9 +94,33 @@ export interface KoboClientOptions {
   baseUrl: string;
   token: string;
   fetch?: typeof fetch;
+  /** Per attempt. */
   timeoutMs?: number;
   pageSize?: number;
+  /** In-request retries after a 429 or 503 that carries a Retry-After header (default 2). */
+  maxRetries?: number;
+  /** Longest Retry-After honoured in-request (default 60 s); a longer one fails at once with `retryAfterMs` set. */
+  maxRetryAfterMs?: number;
+  /** Injectable for tests. */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+export const DEFAULT_MAX_RETRIES = 2;
+export const DEFAULT_MAX_RETRY_AFTER_MS = 60_000;
+
+/** Retry-After as delta-seconds or HTTP date, in milliseconds; null when absent or unreadable. */
+export function parseRetryAfter(value: string | null, now: number = Date.now()): number | null {
+  if (!value) return null;
+  const v = value.trim();
+  if (/^\d+$/.test(v)) return Number(v) * 1000;
+  const at = Date.parse(v);
+  return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
+/** 403 bodies that mean "no valid credentials" rather than "no permission on this resource". */
+const TOKEN_REFUSED = /invalid token|token (?:has )?expired|authentication credentials were not provided|not authenticated|user inactive/i;
+
+const defaultSleep =(ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export class KoboClient {
   private readonly base: URL;
@@ -89,6 +128,9 @@ export class KoboClient {
   private readonly doFetch: typeof fetch;
   private readonly timeoutMs: number;
   private readonly pageSize: number;
+  private readonly maxRetries: number;
+  private readonly maxRetryAfterMs: number;
+  private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(opts: KoboClientOptions) {
     let base: URL;
@@ -104,6 +146,9 @@ export class KoboClient {
     this.doFetch = opts.fetch ?? fetch;
     this.timeoutMs = opts.timeoutMs ?? 20_000;
     this.pageSize = opts.pageSize ?? 500;
+    this.maxRetries = Math.max(0, opts.maxRetries ?? DEFAULT_MAX_RETRIES);
+    this.maxRetryAfterMs = Math.max(0, opts.maxRetryAfterMs ?? DEFAULT_MAX_RETRY_AFTER_MS);
+    this.sleep = opts.sleep ?? defaultSleep;
   }
 
   private url(pathAndQuery: string): URL {
@@ -117,31 +162,54 @@ export class KoboClient {
     return url;
   }
 
-  private async getJson<T>(url: URL): Promise<T> {
-    let res: Response;
-    try {
-      res = await this.doFetch(url, {
-        headers: { authorization: `Token ${this.token}`, accept: "application/json" },
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-    } catch (err) {
-      throw new KoboError("network", `KoBo unreachable: ${(err as Error).name === "TimeoutError" ? "timeout" : (err as Error).message}`);
-    }
-    if (res.status === 401 || res.status === 403) throw new KoboError("unauthorized", "KoBo rejected the token", res.status);
-    if (res.status === 404) throw new KoboError("not_found", "Not found on the KoBo server", 404);
-    if (res.status === 429) throw new KoboError("rate_limited", "KoBo rate limit reached", 429);
-    if (res.status >= 500) throw new KoboError("server_error", `KoBo server error (${res.status})`, res.status);
-    if (!res.ok) throw new KoboError("bad_response", `Unexpected KoBo status ${res.status}`, res.status);
-    try {
-      return (await res.json()) as T;
-    } catch {
-      throw new KoboError("bad_response", "KoBo returned invalid JSON", res.status);
+  /**
+   * One GET with the token. A 429 or 503 carrying a Retry-After within `maxRetryAfterMs` is retried in-request, at most
+   * `maxRetries` times; without that header the error is raised at once and the scheduled catch-up (with its own
+   * back-off) tries again later. Each attempt has its own timeout.
+   */
+  private async getJson<T>(url: URL, retries: number = this.maxRetries): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      let res: Response;
+      try {
+        res = await this.doFetch(url, {
+          headers: { authorization: `Token ${this.token}`, accept: "application/json" },
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+      } catch (err) {
+        throw new KoboError("network", `KoBo unreachable: ${(err as Error).name === "TimeoutError" ? "timeout" : (err as Error).message}`);
+      }
+      if (res.status === 429 || res.status === 503) {
+        const wait = parseRetryAfter(res.headers.get("retry-after"));
+        const code = res.status === 429 ? "rate_limited" : "server_error";
+        const message = res.status === 429 ? "KoBo rate limit reached" : "KoBo server error (503)";
+        if (wait !== null && wait <= this.maxRetryAfterMs && attempt < retries) {
+          await res.body?.cancel().catch(() => undefined);
+          await this.sleep(wait);
+          continue;
+        }
+        throw new KoboError(code, message, res.status, wait ?? undefined);
+      }
+      if (res.status === 401) throw new KoboError("unauthorized", "KoBo rejected the token", 401);
+      if (res.status === 403) {
+        // Depending on the authentication class order, Django REST Framework answers 403 (not 401) to a bad token,
+        // with a detail such as "Invalid token." or "Authentication credentials were not provided.": token-level.
+        if (TOKEN_REFUSED.test(await res.text().catch(() => ""))) throw new KoboError("unauthorized", "KoBo rejected the token", 403);
+        throw new KoboError("forbidden", "The token has no permission on this KoBo resource", 403);
+      }
+      if (res.status === 404) throw new KoboError("not_found", "Not found on the KoBo server", 404);
+      if (res.status >= 500) throw new KoboError("server_error", `KoBo server error (${res.status})`, res.status);
+      if (!res.ok) throw new KoboError("bad_response", `Unexpected KoBo status ${res.status}`, res.status);
+      try {
+        return (await res.json()) as T;
+      } catch {
+        throw new KoboError("bad_response", "KoBo returned invalid JSON", res.status);
+      }
     }
   }
 
-  /** Cheap authenticated call used by "test connection". */
+  /** Cheap authenticated call used by "test connection". Interactive: no in-request retry, the answer must be quick. */
   async testConnection(): Promise<{ ok: true }> {
-    await this.getJson<unknown>(this.url("api/v2/assets/?format=json&limit=1"));
+    await this.getJson<unknown>(this.url("api/v2/assets/?format=json&limit=1"), 0);
     return { ok: true };
   }
 

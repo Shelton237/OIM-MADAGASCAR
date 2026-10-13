@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { getDataset, listThreads } from "../src";
+import { countUnbatched, getDataset, listThreads, runBatching } from "../src";
 import type { Db } from "../src/client";
 import { memberships, projects } from "../src/schema";
-import { comments, datasets, workflowConfigs } from "../src/schema-core";
+import { comments, datasets, datasetSubmissions, workflowConfigs } from "../src/schema-core";
 import { DEMO_PROJECT_CODE } from "../scripts/demo/config";
 import { resetDemo, seedDemo } from "../scripts/demo/seed";
 import { closeDb, ctxOf, describeDb, makeUser, openDb, reload, TEST_URL } from "./helpers";
@@ -55,6 +55,17 @@ describeDb("demo project validation workflow", () => {
     // Product defaults are unchanged: the shared configuration does not give the administrator any role.
     const [cfg] = await db.select().from(workflowConfigs).where(eq(workflowConfigs.projectId, project!.id));
     expect(JSON.stringify(cfg!.transitions)).toContain("administrator");
+
+    // Automatic batching leaves the demo alone: every demo submission is already in its weekly lot, and lots created
+    // without the rule (batch_key NULL) never receive submissions. No new lot, no new link, no audit event.
+    const linksBefore = await db.select({ n: sql<number>`count(*)::int` }).from(datasetSubmissions).innerJoin(datasets, eq(datasets.id, datasetSubmissions.datasetId)).where(eq(datasets.projectId, project!.id));
+    expect(await countUnbatched(db, project!.id)).toBe(0);
+    const batching = await runBatching(db, project!.id);
+    expect(batching).toMatchObject({ candidates: 0, attached: 0, created: [] });
+    expect(await db.select().from(datasets).where(eq(datasets.projectId, project!.id))).toHaveLength(lots.length);
+    const linksAfter = await db.select({ n: sql<number>`count(*)::int` }).from(datasetSubmissions).innerJoin(datasets, eq(datasets.id, datasetSubmissions.datasetId)).where(eq(datasets.projectId, project!.id));
+    expect(linksAfter).toEqual(linksBefore);
+    expect(lots.every((l) => l.batchKey === null)).toBe(true);
 
     await resetDemo(client);
     const left = await db.select().from(comments).where(eq(comments.projectId, project!.id));

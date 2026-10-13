@@ -5,12 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { isDataState, STATE_LABEL_KEY } from "@/features/shell/lib/states";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { fetchHistory, type HistoryEvent } from "./api";
-import { historyActionKey } from "./labels";
+import { batchingDetails, historyActionKey } from "./labels";
 
 /** Audit timeline of a batch (R-AC-3): who moved it from which state to which, when, and why. */
 export function HistoryPanel({ datasetId }: { datasetId: string }) {
   const t = useTranslations("val.history");
   const ts = useTranslations("state");
+  const tb = useTranslations("val.batching");
   const format = useFormatter();
   const history = useQuery({ queryKey: ["workflow", "history", datasetId], queryFn: ({ signal }) => fetchHistory(datasetId, signal) });
 
@@ -24,6 +25,18 @@ export function HistoryPanel({ datasetId }: { datasetId: string }) {
   const describe = (e: HistoryEvent): string => {
     // A state rebuilt from the batch itself: its earlier transitions were not journaled.
     if (e.derived) return t("derived", { to: label(e.to) });
+    // Automatic batching (docs/api/workflow.md "Automatic batching"): the scheduled job has no actor.
+    if (e.action === "dataset.auto_create") {
+      const d = batchingDetails(e.details);
+      const rule = d.period ? tb(`period.${d.period}`) : tb("period.unknown");
+      const main = e.actor ? t("autoCreatedBy", { rule, actor: e.actor }) : t("autoCreated", { rule });
+      return d.followUpOf ? `${main} · ${t("followUpOf", { code: d.followUpOf })}` : main;
+    }
+    if (e.action === "dataset.auto_attach") return t("autoAttached", { count: batchingDetails(e.details).attached });
+    if (e.action === "dataset.auto_followup") {
+      const d = batchingDetails(e.details);
+      return t("autoFollowup", { count: d.attached, code: d.followUpCode ?? "-" });
+    }
     if (e.from && e.to) return t("event", { actor: actorOf(e), from: label(e.from), to: label(e.to) });
     const key = historyActionKey(e.action);
     if (key) return t("actionEvent", { actor: actorOf(e), action: t(`action.${key}`) });

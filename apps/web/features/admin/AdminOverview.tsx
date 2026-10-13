@@ -14,10 +14,9 @@ import { StatusTag, type Tone } from "@/features/shell/ui/Tags";
 import { fetchAudit, fetchProjects, fetchUsers } from "./api";
 import { useDateTime } from "./common";
 import { fetchMappings, fetchTargets, type ExportTarget } from "./export/api";
-import { connectorStatus, fetchConnector, fetchForms, fetchQuarantine, type ConnectorState } from "./kobo/api";
+import { CONNECTOR_TONE, connectorStatus, fetchConnector, fetchForms, fetchQuarantine, type ConnectorState } from "./kobo/api";
 import { fetchThresholds } from "./thresholds/api";
 
-const CONNECTOR_TONE: Record<ReturnType<typeof connectorStatus>, Tone> = { connected: "success", error: "danger", disconnected: "warning", unconfigured: "neutral" };
 const ROWS = 6;
 
 /** One stacked card of the mock-up: title, optional state tag, body and a quiet link to the detailed section. */
@@ -91,7 +90,7 @@ function KoboCard() {
           <dt>{to("auth")}</dt>
           <dd>
             {c.tokenLast4 ? t("tokenSaved", { last4: c.tokenLast4 }) : t("tokenNone")}
-            {c.lastSuccessAt ? <span className="tiny"> {t("lastSuccess", { when: dt(c.lastSuccessAt) })}</span> : null}
+            {c.lastCheckedAt ? <span className="tiny"> {t("lastChecked", { when: dt(c.lastCheckedAt) })}</span> : null}
           </dd>
           <dt>{to("forms")}</dt>
           <dd>

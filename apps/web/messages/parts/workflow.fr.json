@@ -126,8 +126,16 @@
         "create": "lot créé",
         "submissionsAttach": "enregistrements ajoutés au lot",
         "recordCorrected": "enregistrement corrigé",
-        "stateCurrent": "état actuel du lot"
-      }
+        "stateCurrent": "état actuel du lot",
+        "autoCreate": "lot créé automatiquement",
+        "autoAttach": "soumissions rattachées automatiquement",
+        "autoFollowup": "arrivées tardives envoyées vers un lot complémentaire"
+      },
+      "autoCreated": "Lot créé automatiquement (règle {rule})",
+      "autoCreatedBy": "Lot créé automatiquement (règle {rule}), regroupement lancé par {actor}",
+      "followUpOf": "lot complémentaire de {code} (arrivées tardives)",
+      "autoAttached": "{count, plural, one {# soumission rattachée automatiquement} other {# soumissions rattachées automatiquement}}",
+      "autoFollowup": "{count, plural, one {# arrivée tardive envoyée} other {# arrivées tardives envoyées}} vers le lot complémentaire {code}"
     },
     "actions": {
       "aria": "Actions sur le lot"
@@ -239,10 +247,73 @@
       "rejected": "Rejeté",
       "rejectedBy": "Rejeté par {actor}",
       "reopened": "Rouvert pour correction",
-      "reopenedBy": "Rouvert par {actor}"
+      "reopenedBy": "Rouvert par {actor}",
+      "auto_created": "Créé automatiquement",
+      "auto_createdBy": "Créé automatiquement (regroupement lancé par {actor})",
+      "auto_attached": "Soumissions ajoutées automatiquement",
+      "auto_attachedBy": "Soumissions ajoutées (regroupement lancé par {actor})"
     },
     "period": {
       "range": "du {from} au {to}"
+    },
+    "batching": {
+      "title": "Regroupement en lots",
+      "actions": "Regroupement des soumissions",
+      "unbatched": "{count, plural, one {# soumission sans lot} other {# soumissions sans lot}}",
+      "unbatchedHelp": "Une soumission sans lot n'apparaît pas dans la validation et n'est jamais exportée.",
+      "ruleSummary": "Règle : {period}, {split} ; nouveaux lots à l'état « {state} » ; fuseau {timezone}.",
+      "period": {
+        "day": "quotidienne",
+        "week": "hebdomadaire",
+        "month": "mensuelle",
+        "unknown": "de regroupement"
+      },
+      "split": {
+        "none": "un lot par période",
+        "form": "un lot par formulaire",
+        "site": "un lot par point de suivi"
+      },
+      "auto": {
+        "on": "Regroupement automatique activé.",
+        "off": "Regroupement automatique désactivé : utilisez « Regrouper maintenant »."
+      },
+      "followUp": "Un lot en revue, validé, publié ou rejeté ne reçoit plus de soumissions : les arrivées tardives vont dans un lot complémentaire de la même période (suffixe -2).",
+      "run": "Regrouper maintenant",
+      "running": "Regroupement…",
+      "edit": "Modifier la règle",
+      "done": "{attached, plural, one {# soumission rattachée} other {# soumissions rattachées}} · {created, plural, one {# lot créé} other {# lots créés}}",
+      "error": "Impossible de charger la règle de regroupement.",
+      "form": {
+        "title": "Règle de regroupement",
+        "period": "Période",
+        "periodOption": {
+          "day": "Jour",
+          "week": "Semaine (ISO, du lundi au dimanche)",
+          "month": "Mois"
+        },
+        "split": "Découpage",
+        "splitOption": {
+          "none": "Aucun (un lot par période)",
+          "form": "Par formulaire",
+          "site": "Par point de suivi"
+        },
+        "timezone": "Fuseau horaire (IANA)",
+        "timezoneHelp": "Sert à dater les soumissions dont la date d'événement n'est pas normalisée (heure de soumission).",
+        "initialState": "État des nouveaux lots",
+        "labelPattern": "Modèle de code des lots",
+        "labelPatternHelp": "Lettres, chiffres, - _ . et jetons : {tokens}.",
+        "auto": "Regrouper automatiquement les nouvelles soumissions",
+        "saved": "Règle de regroupement enregistrée",
+        "invalidRule": "La règle est invalide : vérifiez les champs signalés.",
+        "invalid": {
+          "period": "Période invalide.",
+          "splitBy": "Découpage invalide.",
+          "timezone": "Fuseau horaire inconnu (exemple : Indian/Antananarivo).",
+          "autoCreate": "Valeur invalide.",
+          "initialState": "État invalide.",
+          "labelPattern": "Modèle invalide : il doit contenir le jeton de période (ou de début) et, si les lots sont découpés, celui du découpage."
+        }
+      }
     }
   }
 }

@@ -126,8 +126,16 @@
         "create": "batch created",
         "submissionsAttach": "records added to the batch",
         "recordCorrected": "record corrected",
-        "stateCurrent": "current state of the batch"
-      }
+        "stateCurrent": "current state of the batch",
+        "autoCreate": "batch created automatically",
+        "autoAttach": "submissions attached automatically",
+        "autoFollowup": "late arrivals sent to a follow-up batch"
+      },
+      "autoCreated": "Batch created automatically ({rule} rule)",
+      "autoCreatedBy": "Batch created automatically ({rule} rule), grouping run by {actor}",
+      "followUpOf": "follow-up batch of {code} (late arrivals)",
+      "autoAttached": "{count, plural, one {# submission attached automatically} other {# submissions attached automatically}}",
+      "autoFollowup": "{count, plural, one {# late arrival sent} other {# late arrivals sent}} to the follow-up batch {code}"
     },
     "actions": {
       "aria": "Batch actions"
@@ -239,10 +247,73 @@
       "rejected": "Rejected",
       "rejectedBy": "Rejected by {actor}",
       "reopened": "Reopened for correction",
-      "reopenedBy": "Reopened by {actor}"
+      "reopenedBy": "Reopened by {actor}",
+      "auto_created": "Created automatically",
+      "auto_createdBy": "Created automatically (grouping run by {actor})",
+      "auto_attached": "Submissions added automatically",
+      "auto_attachedBy": "Submissions added (grouping run by {actor})"
     },
     "period": {
       "range": "{from} to {to}"
+    },
+    "batching": {
+      "title": "Grouping into batches",
+      "actions": "Grouping of submissions",
+      "unbatched": "{count, plural, one {# submission in no batch} other {# submissions in no batch}}",
+      "unbatchedHelp": "A submission in no batch does not appear in validation and is never exported.",
+      "ruleSummary": "Rule: {period}, {split}; new batches in state \"{state}\"; time zone {timezone}.",
+      "period": {
+        "day": "daily",
+        "week": "weekly",
+        "month": "monthly",
+        "unknown": "grouping"
+      },
+      "split": {
+        "none": "one batch per period",
+        "form": "one batch per form",
+        "site": "one batch per monitoring point"
+      },
+      "auto": {
+        "on": "Automatic grouping is on.",
+        "off": "Automatic grouping is off: use \"Group now\"."
+      },
+      "followUp": "A batch under review, validated, published or rejected receives no more submissions: late arrivals go to a follow-up batch of the same period (suffix -2).",
+      "run": "Group now",
+      "running": "Grouping…",
+      "edit": "Edit the rule",
+      "done": "{attached, plural, one {# submission attached} other {# submissions attached}} · {created, plural, one {# batch created} other {# batches created}}",
+      "error": "Unable to load the grouping rule.",
+      "form": {
+        "title": "Grouping rule",
+        "period": "Period",
+        "periodOption": {
+          "day": "Day",
+          "week": "Week (ISO, Monday to Sunday)",
+          "month": "Month"
+        },
+        "split": "Split",
+        "splitOption": {
+          "none": "None (one batch per period)",
+          "form": "By form",
+          "site": "By monitoring point"
+        },
+        "timezone": "Time zone (IANA)",
+        "timezoneHelp": "Used to date submissions whose event date is not normalised (submission time).",
+        "initialState": "State of new batches",
+        "labelPattern": "Batch code pattern",
+        "labelPatternHelp": "Letters, digits, - _ . and tokens: {tokens}.",
+        "auto": "Group new submissions automatically",
+        "saved": "Grouping rule saved",
+        "invalidRule": "The rule is invalid: check the highlighted fields.",
+        "invalid": {
+          "period": "Invalid period.",
+          "splitBy": "Invalid split.",
+          "timezone": "Unknown time zone (example: Indian/Antananarivo).",
+          "autoCreate": "Invalid value.",
+          "initialState": "Invalid state.",
+          "labelPattern": "Invalid pattern: it must contain the period (or start) token and, when batches are split, the split token."
+        }
+      }
     }
   }
 }

@@ -156,9 +156,60 @@ export interface HistoryEvent {
   reason: string | null;
   /** Rebuilt from the batch itself when the audit log holds no transition for it. */
   derived?: boolean;
+  /** New value of the audit event (e.g. the rule of an automatic creation, the number of records attached). */
+  details?: unknown;
 }
 
 /** History comes from the append-only audit log (R-AC-3). */
 export function fetchHistory(datasetId: string, signal?: AbortSignal) {
   return apiFetch<{ items: HistoryEvent[] }>(`/datasets/${datasetId}/history`, { signal });
+}
+
+// ---- Automatic batching (docs/api/workflow.md "Automatic batching") -----------------------------------------------
+
+export type BatchPeriod = "day" | "week" | "month";
+export type BatchSplit = "none" | "form" | "site";
+export const BATCH_PERIODS: readonly BatchPeriod[] = ["day", "week", "month"];
+export const BATCH_SPLITS: readonly BatchSplit[] = ["none", "form", "site"];
+export const BATCH_INITIAL_STATES: readonly DataState[] = ["ingested", "provisional"];
+
+/** Mirrors batchingRuleSchema of @mdp/db; the server validates the rule and fills the defaults. */
+export interface BatchingRule {
+  period: BatchPeriod;
+  splitBy: BatchSplit;
+  timezone: string;
+  autoCreate: boolean;
+  initialState: DataState;
+  labelPattern: string;
+}
+
+export interface BatchingStatus {
+  projectId: string;
+  rule: BatchingRule;
+  isDefault: boolean;
+  /** Submissions of the project in no batch: invisible to most roles and never exportable. */
+  unbatched: number;
+  canConfigure: boolean;
+}
+
+export interface BatchingRunResult {
+  projectId: string;
+  candidates: number;
+  attached: number;
+  created: { id: string; code: string; followUpOf: string | null }[];
+  datasets: number;
+  unbatched: number;
+}
+
+/** Answers 403 to callers without dataset:manage: the screen then shows no batching panel. */
+export function fetchBatching(projectId: string, signal?: AbortSignal) {
+  return apiFetch<BatchingStatus>("/datasets/batching", { query: { projectId }, signal });
+}
+
+export function updateBatchingRule(projectId: string, rule: BatchingRule) {
+  return apiFetch<BatchingStatus>("/datasets/batching", { method: "PUT", query: { projectId }, body: rule });
+}
+
+export function runBatching(projectId: string) {
+  return apiFetch<BatchingRunResult>("/datasets/batching/run", { method: "POST", body: { projectId } });
 }

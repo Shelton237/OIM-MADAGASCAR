@@ -10,6 +10,11 @@ import { enqueueSubmission, type JobSender } from "./queue";
  * checks, then it enqueues one pg-boss job and returns 202. Everything else happens in the worker. The whole path is
  * bounded to ~2 s (R-KB-3): the enqueue is abandoned after ENQUEUE_TIMEOUT_MS and answered with 503 so that KoBo retries;
  * the scheduled catch-up recovers anything that still slips through.
+ *
+ * Form identification: the endpoint configured in each KoBo REST Service carries the asset uid
+ * (`/api/ingestion/webhook?asset=<uid>`); when the query parameter is absent or malformed, the worker falls back to the
+ * payload's `_xform_id_string`, which KoBo sets to the asset uid. Secret: header `x-mdp-webhook-secret` (KoBo "custom
+ * HTTP header"), or `Authorization: Bearer|Token <secret>`; see verifyWebhookSecret for the database/environment rule.
  */
 
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;

@@ -10,25 +10,43 @@ Schemas: `packages/shared/src/ingestion.ts` (`ADMIN_LEVELS` lives there; analyti
 |---|---|
 | Connector, discovery, global catch-up, reference writes (units, aliases, boundaries, sites) | `connector:manage` (administrator) |
 | Forms, journal, quarantine | Administrator: all. Project manager (`form:map` on a project): only forms mapped to, and quarantine entries touching, his projects. Others: `404`/empty |
-| Reference reads (`units`, `units/search`, `sites`, `boundaries`) | any signed-in user |
+| Reference reads (`units`, `units/search`, `units/codes`, `units/completeness`, `sites`, `boundaries`) | any signed-in user |
 | `webhook` | no session; shared secret |
 
 Errors: `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict` (duplicate code or alias, connector not configured), `422 validation_failed`, `502 kobo_error` (KoBo unreachable or refusing, `details.koboCode`).
 
 ## Connector (R-KB-1, R-KB-8)
 
-`ConnectorView`: `{ configured, source: "database"|"environment"|"none", baseUrl, authStatus: "unconfigured"|"ok"|"error"|"unauthorized", tokenSet, tokenLast4, webhookSecretSet, webhookSecretLast4, restServiceActive, lastWebhookAt, lastCatchupAt, lastSubmissionAt, catchUpIntervalMin, failureCount, alertAfterFailures, alertRecipients[], lastError, lastCheckedAt }`. **The token is never returned**, only `tokenLast4`.
+`ConnectorView`: `{ status, statusMessage, configured, source: "database"|"environment"|"none", baseUrl, authStatus: "unconfigured"|"ok"|"error"|"unauthorized", tokenSet, tokenLast4, webhookSecretSet, webhookSecretSource: "database"|"environment"|"none", webhookSecretLast4, webhookUrl, restServiceActive, lastWebhookAt, lastCatchupAt, lastSubmissionAt, catchUpIntervalMin, failureCount, alertAfterFailures, alertRecipients[], lastError, lastCheckedAt }`. **The token is never returned**, only `tokenLast4`. `webhookUrl` is `${APP_BASE_URL}/api/ingestion/webhook` (null when `APP_BASE_URL` is not a valid URL). `webhookSecretLast4` is only set for a secret generated in the console.
+
+`status` (console state) is derived as follows:
+
+| `status` | When | Console label |
+|---|---|---|
+| `not_configured` | no server URL, or no real token (empty or placeholder such as `not-configured`) | Non configuré |
+| `untested` | URL and real token saved (database or environment) but `authStatus` is still `unconfigured`: saving a new token or a new URL resets to this state | À tester |
+| `ok` | last test or catch-up succeeded | Connecté |
+| `unauthorized` | KoBo answered 401 (or 403 on the asset list) to the last test | Jeton refusé |
+| `error` | last test or catch-up failed otherwise (network, 5xx, unexpected answer) | Erreur |
+
+In `not_configured` and `untested`, `failureCount` is 0, `lastError` is null and the scheduled catch-up makes no call, writes no journal row and sends no alert. `POST /connector/test` works as soon as a URL and a token exist (`tokenSet`), whatever the status; it is the only way out of `untested`. A manual `POST /runs/catch-up` stays possible in every state.
 
 | Method and path | Result |
 |---|---|
 | `GET /connector` | `ConnectorView` |
 | `PUT /connector` any subset of `{ baseUrl, token, catchUpIntervalMin (1-1440), alertAfterFailures (1-100), alertRecipients (emails, max 20) }` | updated `ConnectorView`. `token` is write-only and stored encrypted. Changing `baseUrl` resets the status. Audited without secrets |
-| `POST /connector/test` | `{ ok, status, code?, message? }`; stores the outcome as the connector status |
-| `POST /connector/webhook-secret` | `201 { secret, last4 }`; the secret is shown once, only a hash is kept |
+| `POST /connector/test` | `{ ok, status, code?, message? }`; stores the outcome (`authStatus`, `lastError`, `lastCheckedAt`). One call, no in-request retry. `status` is `unauthorized` for a KoBo 401 or 403, `error` otherwise |
+| `POST /connector/webhook-secret` | `201 { secret, last4 }`; the secret is shown once, only a hash is kept. Rotating invalidates the previous secret immediately. Audited (last 4 only) |
 
 ## Webhook (R-KB-3)
 
-`POST /webhook[?asset=<assetUid>]`, body = the KoBo submission JSON (max 2 MiB). Secret in header `x-mdp-webhook-secret` or `Authorization: Bearer <secret>`. Answers in under 2 s and does no processing.
+`POST /webhook[?asset=<assetUid>]`, body = the KoBo submission JSON (max 2 MiB). Secret in header `x-mdp-webhook-secret` (KoBo REST Service "custom HTTP header") or `Authorization: Bearer <secret>`. Answers in under 2 s and does no processing.
+
+KoBo REST Service settings (one service per KoBo project): endpoint `${APP_BASE_URL}/api/ingestion/webhook?asset=<assetUid>`, type **JSON**, custom HTTP header `x-mdp-webhook-secret` = the shared secret. The console (KoBo connector page and per-form panel) shows these values.
+
+Form identification: the `asset` query parameter (1-64 characters `[A-Za-z0-9_-]`) when present, otherwise the payload's `_xform_id_string` (set by KoBo to the asset uid). An unknown form triggers a discovery; failing that, the submission is kept under a placeholder unmapped form.
+
+Secret precedence (**database wins**): once a secret has been generated with `POST /connector/webhook-secret`, only that secret is accepted and `KOBO_WEBHOOK_SECRET` is ignored. Before that, `KOBO_WEBHOOK_SECRET` is accepted as a bootstrap secret only when it is not a placeholder (`not-configured`, `changeme`, empty, ...) and has at least 16 characters; otherwise every call is refused (`401`).
 
 | Status | Meaning |
 |---|---|
@@ -38,11 +56,21 @@ Errors: `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict` 
 | `429` | rate limited (`retry-after`) |
 | `503` | queue unavailable; KoBo retries, and the scheduled catch-up recovers anyway |
 
-Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number of deliveries, by webhook or catch-up, produce one row. The raw payload is stored unmodified.
+Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number of deliveries, by webhook or catch-up, produce one row. The raw payload is stored as received, except the questions listed in the form's `normalisation.excludeFields` (personal data, R-NF-15), which are removed before anything is written to the `submissions` table (see "Personal data" below).
 
 ## Forms and versions (R-KB-1, R-KB-2, R-KB-4, R-KB-7)
 
-`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy", normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes } }`.
+`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy" (`copy` is stored but not implemented yet: attachments stay referenced; the console offers it as "coming soon"), normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes }, excludeFields?: string[] }`. Every value is a question path from the form catalog. `excludeFields` lists personal questions dropped from the payload before storage (R-NF-15); it applies to data received after the change only. The console ("Correspondance des champs") sends it; ingestion strips those questions (including inside groups and repeat items) for webhook and catch-up alike, and a reprocess removes newly excluded questions from stored payloads. A `422 validation_failed` answer carries `details: [{ path: ["normalisation", ...], message }]`, shown next to the matching control.
+
+Field references in `normalisation` are question paths (`group/question`). A question inside a **repeat group** is never read implicitly (a plain path to it resolves to nothing); it must be wrapped in one of three functions:
+
+| Reference | Value |
+|---|---|
+| `count(<repeat path>)` | number of items of the repeat (0 when absent), e.g. `subject.countField = "count(menage)"` |
+| `first(<path>)` | value of the question in the first item that has it, e.g. `attributes.headSex = "first(menage/sexe)"` |
+| `sum(<path>)` | sum of the numeric values over every item (nested repeats are flattened); no value when none is numeric |
+
+Nothing else of a repeat is normalised: per-item analysis reads the raw payload.
 
 | Method and path | Result |
 |---|---|
@@ -54,7 +82,7 @@ Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number
 | `GET /forms/:id/versions/:versionId/fields` | same shape for any version |
 | `GET /forms/:id/catalog` | `{ items: [{ path, dataTypes[], typeConflict, versions[], label, inCurrentVersion }] }`: fields merged across versions |
 | `POST /forms/:id/sync-schema` | `{ versionId, versionNumber, koboVersionId, created, changes }`; a new version is recorded only when the deployed version changed. Old versions and their data are never altered |
-| `POST /forms/:id/catchup` `{ mode?: "incremental"\|"full" }` | `202 { queued, jobId }` |
+| `POST /forms/:id/catchup` `{ mode?: "incremental"\|"full" }` | `202 { queued, jobId }`. `full` re-reads the whole history of the form (console: "Rattrapage complet", confirmed) |
 | `POST /forms/:id/reprocess` | `202 { queued, jobId }`: re-normalises stored submissions from their raw payload |
 
 `changes`: `{ added[], removed[], typeChanged: [{ path, from, to }] }`.
@@ -68,6 +96,31 @@ Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number
 
 After `alertAfterFailures` consecutive failures (form or connector level) one e-mail alert job is queued to `alertRecipients` (journal row `result: "alert"`); a success re-arms it. A scheduled catch-up runs every `catchUpIntervalMin` and re-reads the last 24 h before the form cursor.
 
+**Error scope.** Only a refused token (HTTP 401), an unreachable KoBo or a KoBo server error stop the run and count at connector level (`authStatus: "unauthorized"` only for 401). An HTTP 403 or 404 on one asset (form shared without the data permission, form deleted in KoBo; KoBo error code `forbidden` / `not_found`) is a failure **of that form only**: form `lastError`, form streak and alert, journal row with `errorCode` = the KoBo code and `details.status`; the other forms are caught up normally. Scheduled runs then skip that form during its backoff (1 min doubling up to 1 h, from `forms.catch_up_failed_at`); a manual run always tries it.
+
+**Large histories (resumable runs).** Pages come sorted by `_submission_time`; after every page stored without error the form cursor (`catch_up_cursor`) is saved, and a page with a failure stops the cursor there so the next run reads it again. Known submissions are recognised per page with one query. A first run, or `mode: "full"`, is a *full pass*: `forms.catch_up_backfill_cursor` records its progress and, when the run stops (time budget = 75 % of the 1 h job expiry, optional `timeBudgetMs` in the job), the next run *resumes* from it (1 s re-read, no 24 h overlap) instead of starting again; a full pass requested while one is pending resumes it. A connector with a pending full pass on a non-failing form is due at the next minute tick, without waiting for `catchUpIntervalMin`. Forms are served least recently caught up first; at least one form per run. Result per form: `{ pass: "incremental"|"full"|"resume", pages, fetched, inserted, duplicates, failed, rejected, superseded, complete, skipped?: "backoff"|"time_budget", error? }`.
+
+### Reconciliation (deletions, validation status, old edits)
+
+A periodic job (`ingestion.reconcile`, every `kobo_connectors.reconcile_interval_min`, default 1440 = daily, 60-10080; not yet exposed by `PUT /connector`, set it in the database) runs for each mapped form whose first full pass is complete. Per form, cheaply:
+
+1. lists `_id`, `_uuid`, `_submission_time`, `_validation_status` of every KoBo submission (`fields` projection, sorted by `_id`, 5000 per page); a listing shorter than the `count` announced by KoBo postpones the form;
+2. **deletions**: a live row whose `_uuid` and `_id` are no longer listed gets `kobo_deleted_at` (soft delete: kept for audit, excluded from analytics); it is restored if KoBo lists it again. Safety net: if more than half of the live rows (and more than 20) would be flagged, nothing is flagged and a form failure `reconcile_mass_deletion` is journaled and alerted (typically a token that sees only part of the submissions);
+3. **validation status**: `_validation_status.uid` (`validation_status_approved`, `validation_status_not_approved`, `validation_status_on_hold`) is stored in `submissions.validation_status` (also at ingestion). Nothing is excluded on it yet; rules can filter `not_approved` later;
+4. **missing revisions**: a listed `_uuid` that is not stored is fetched (`query={"_uuid":{"$in":[...]}}`, at most 2000 per form and run) and ingested when it is an edit (its `_id` is known) or older than the catch-up cursor (a loss the incremental window can no longer see). Newer ones are left to the catch-up.
+
+Journal: `source: "catchup"`, `details.kind: "reconcile"` with `{ listed, deleted, restored, validationUpdated, missing, inserted, superseded, ... }`. Same error scope and per-form backoff as the catch-up. There is no HTTP route to start it by hand yet; `enqueueReconcile({ countryId, formId?, requestedBy })` (`@mdp/ingestion/queue`) is the producer for one.
+
+**Edits are found by the listing, not by `_last_edited`.** KoBo keeps `_submission_time` (and `_id`) when a submission is edited and gives it a new `_uuid`, so an edit older than the 24 h overlap is invisible to the catch-up cursor. `_last_edited` is stored when present (`kobo_last_edited_at`) but is not used as a query cursor: it is not populated and queryable on every KoBo server version. Comparing the `_id` / `_uuid` listing with the stored rows detects every edit regardless, at most one reconciliation interval late.
+
+### KoBo edits (supersession)
+
+An edited submission arrives with a new `_uuid`, the same `_id`, `meta/rootUuid` = the original uuid and `meta/deprecatedID` = the revision it replaces. Revisions of one submission are grouped by (form, root uuid) or (form, `_id`) and exactly one stays live: the one no other revision names in `deprecatedID`, then an edit rather than the original, then the latest `_last_edited` / `_submission_time`, then the latest ingestion; so the order of arrival does not matter. Earlier revisions keep their row and payload with `superseded_by` (id of the live revision) and `superseded_at`; the live revision joins the batch (dataset) an earlier revision belonged to (the old link is kept). Concurrent deliveries of two revisions are serialised by a transaction-level advisory lock. The journal row of an edit carries `details.revision = { latestId, superseded[], inheritedDatasetId }`.
+
+### Personal data (R-NF-15)
+
+`normalisation.excludeFields` (max 200 entries) lists questions that must never be stored: a full path (`contact/telephone`) or a bare name / path ending (`nom` matches `nom`, `identite/nom`, `menage/nom`, never `prenom`), at any depth, including the items of repeat groups; attachment references of an excluded question (`_attachments[].question_xpath`) are dropped too. The removal happens in the ingestion worker before the row is written, for webhook and catch-up alike; identity and KoBo metadata (`_uuid`, `_id`, `meta/rootUuid`, `_submission_time`, `__version__`, `_validation_status`) are read from the payload as received. Excluding a question later and reprocessing the form (`POST /forms/:id/reprocess`) removes it from the stored payloads (`details.purged` in the journal). Limitation: the webhook job waits in the pg-boss queue with the payload as received until the worker processes it (seconds normally); queue retention is a pg-boss setting (devops).
+
 ## Geographic reference (R-GEO-1, R-GEO-4)
 
 `Unit`: `{ id, level: "region"|"district"|"commune", parentId, name, nationalCode, iomCode, dhis2OrgUnitId, status: "active"|"retired", aliases[], hasBoundary, boundary: { setId, source, vintage }|null }`.
@@ -78,10 +131,12 @@ After `alertAfterFailures` consecutive failures (form or connector level) one e-
 | `GET /units/search?q&level&limit` | `{ items: [{ id, level, name, parentName, score, ... }] }`: tolerant to accents, case and variants |
 | `POST /units` `{ level, parentId?, name, nationalCode?, iomCode?, dhis2OrgUnitId?, aliases? }` | `201 Unit`; `409` duplicate code; `422` wrong parent level |
 | `GET /units/:id`, `PATCH /units/:id` `{ name?, parentId?, nationalCode?, iomCode?, dhis2OrgUnitId?, status? }` | `Unit`. Units are never deleted, only retired |
-| `POST /units/import` `{ rows: [{ level, name, nationalCode?, iomCode?, dhis2OrgUnitId?, parentCode?, aliases? }] }` | `{ created, updated, aliasesAdded, errors: [{ row, message }] }` (rows matched on level and code; parents before children) |
+| `POST /units/import[?dryRun=true]` `{ rows: [{ level, name, nationalCode?, iomCode?, dhis2OrgUnitId?, parentCode?, aliases? }] }` (1 to 20 000 rows) | `{ created, updated, unchanged, aliasesAdded, errors: [{ row, message }], dryRun }`. Rows matched on level and code, else on level, name and parent; parents before children. `unchanged`: matched rows whose values are already identical (nothing written). `row` is the 1-based position in the request body. With `dryRun=true` every row is applied in a transaction that is rolled back: same counts and errors as the real import, nothing kept, no audit row. A larger file is sent in several requests ordered region, district, commune, so that parents are committed first |
+| `GET /units/codes?level` | `{ items: [{ id, level, code, name, status, hasBoundary }] }`: every unit having a national code, to compare a boundary or site file with the reference before sending it |
+| `GET /units/completeness` | `{ levels: [{ level, total, active, withBoundary, withoutBoundary, withoutCode }], sites: { total, active, withoutUnit, withoutCoordinates }, currentBoundarySet: { id, name, source, vintage }\|null }`. Boundary and code counts are over active units; `withoutCoordinates` counts sites at (0, 0), the placeholder of an unknown position (coordinates are mandatory) |
 | `GET /units/:id/aliases` / `POST /units/:id/aliases` `{ alias }` / `DELETE /units/:id/aliases/:aliasId` | name variants; `409` if another unit has it |
 | `GET /boundaries` | `{ items }` boundary sets with `source`, `vintage`, `isCurrent`, `units` |
-| `POST /boundaries` `{ name, source, vintage, licence?, notes?, level, codeProperty?, features[] (GeoJSON Polygon/MultiPolygon), makeCurrent? }` | `201 { attached, unmatchedCodes[], ... }`; sites are re-attached by point in polygon |
+| `POST /boundaries[?appendTo=<boundarySetId>]` `{ name, source, vintage, licence?, notes?, level, codeProperty?, features[] (GeoJSON Polygon/MultiPolygon, 1 to 5 000), makeCurrent? }` | `201 { boundarySetId, attached, unmatchedCodes[], sitesReassigned }`; sites are re-attached by point in polygon. A large file is sent in chunks: the first request creates the set, the next ones pass `appendTo` with its `boundarySetId` (the set metadata of their body is then ignored, and the current-set flag stays as the first request left it). `404` if the set is not in the user's country. Each request is audited (`geo.boundaries.import`, then `geo.boundaries.append`) |
 
 ## Monitoring sites (R-GEO-2)
 
@@ -91,11 +146,15 @@ After `alertAfterFailures` consecutive failures (form or connector level) one e-
 |---|---|
 | `GET /sites?type&unitId&q&unattached&limit&offset` | `{ items: Site[], total }` |
 | `POST /sites` `{ code, name, type?, latitude, longitude, unitId?, iomCode?, dhis2OrgUnitId? }` | `201 Site`; the unit is found by point in polygon, `unitId` is the manual fallback |
-| `GET /sites/:id`, `PATCH /sites/:id` | `Site` |
+| `GET /sites/:id`, `PATCH /sites/:id` any subset of `{ name, type, latitude, longitude, unitId \| null, iomCode, dhis2OrgUnitId, active }` | `Site`. The code cannot change. `unitId: null` returns the site to automatic attachment; moving a site that is not attached by hand re-runs point in polygon |
+
+The administration console (Administration › Géographie, tabs Couverture, Sites de suivi, Import du référentiel) uses these endpoints; operating guide: `docs/ops/geo-reference-import.md`.
 
 ## Quarantine (R-GEO-3)
 
-Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, locationKey, parts, levelHint, occurrences, status: "open"|"resolved", reason: "unknown"|"ambiguous"|"outside_boundaries"|..., projectIds[], formIds[], resolvedUnitId, resolvedUnitName, resolvedAt, reintegratedCount, firstSeenAt, lastSeenAt, suggestions?: [{ id, level, name, parentName, score }] }`.
+Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, locationKey, parts, levelHint, occurrences, status: "open"|"resolved", reason: "no_match"|"ambiguous"|"outside_boundaries"|"unknown_site", projectIds[], formIds[], resolvedUnitId, resolvedUnitName, resolvedAt, reintegratedCount, firstSeenAt, lastSeenAt, suggestions?: [{ id, level, name, parentName, score }] }`.
+
+`unknown_site`: the only place information of the submission is a monitoring site code (`place.siteField`) that matches no single active site (no label, no GPS point). The entry has `locationKey` `site:<normalised code>`, label `site <code>`, no `levelHint` and no suggestions. Resolving it maps the code to an administrative unit: held submissions are re-integrated and later submissions with the same code resolve to that unit. Registering the site itself (`POST /sites`) remains the long-term fix. A site code that is unknown while a label or a point resolves the place does not hold the submission (flag `site_unmatched` only).
 
 | Method and path | Result |
 |---|---|
@@ -108,6 +167,12 @@ Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, lo
 
 Each stored submission carries: `eventAt`/`eventDate` (local date in the form time zone), `locationStatus` (`resolved|quarantined|missing`), `unitId`/`unitLevel`/`siteId`/`locationLabel`, `subjectKind`/`subjectCount`/`subject` (aggregates only), `qualityFlags[]`, `normalisationStatus` (`ok|error`). Consumers (analytics) read the `submissions` table; only resolved rows with `normalisationStatus = 'ok'` carry a unit.
 
-## Etat du connecteur (ajout)
+Lifecycle columns (migration 0070): `root_uuid` (always set: `meta/rootUuid` or the own uuid), `deprecated_uuid`, `kobo_last_edited_at`, `superseded_by` / `superseded_at` (KoBo edit), `kobo_deleted_at` (no longer in KoBo), `validation_status` (KoBo `_validation_status.uid`), `lifecycle_changed_at` (last supersession / deletion change). **A usable row has `superseded_by IS NULL AND kobo_deleted_at IS NULL`**: the analytics view `analytics_observations` applies it and `analytics_dirty_days` reports the day of a row that was superseded or deleted, so the incremental refresh removes it from the aggregates. Any other direct reader of `submissions` must apply the same filter.
 
-`GET /connector` renvoie en plus `status: "not_configured"|"ok"|"error"|"unauthorized"` et `statusMessage`. `not_configured` couvre : pas d'URL ou de jeton, jeton vide ou factice (`not-configured`), ou jeton jamais validé par `POST /connector/test`. Dans cet état `failureCount` vaut 0 et `lastError` est null, et le rattrapage planifié ne fait aucun appel, aucune ligne de journal, aucune alerte. `POST /runs/catch-up` reste manuel. Les échecs identiques consécutifs sont regroupés dans une seule ligne du journal (`details.repeatCount`, `details.firstAt`).
+## KoBo client behaviour (apps/worker/ingestion/src/kobo.ts)
+
+`KoboError.code`: `unauthorized` (HTTP 401: the token itself is refused; connector-level), `forbidden` (HTTP 403: the token is valid but may not read this asset; **per-form** error, the catch-up must not stop the other forms; a 403 whose body says the credentials are invalid, e.g. DRF `"Invalid token."`, is reported as `unauthorized`), `not_found`, `rate_limited` (429), `server_error` (5xx), `network` (unreachable or timeout), `bad_response`, `not_configured`. Routes answering `502 kobo_error` put this code in `details.koboCode`.
+
+Throttling: a 429 or 503 carrying `Retry-After` (seconds or HTTP date) of at most 60 s is retried in-request, at most twice; a longer or missing `Retry-After` fails at once (`KoboError.retryAfterMs` carries the requested delay when known) and the scheduled catch-up retries with its own back-off. `POST /connector/test` never retries. Each attempt has its own timeout (20 s by default).
+
+Identical consecutive failures are folded into one journal row (`details.repeatCount`, `details.firstAt`).

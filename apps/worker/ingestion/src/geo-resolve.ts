@@ -224,7 +224,7 @@ export async function locatePoint(
 
 // ---- Resolution -----------------------------------------------------------------------------------------------
 
-export type QuarantineReason = "no_match" | "ambiguous" | "outside_boundaries";
+export type QuarantineReason = "no_match" | "ambiguous" | "outside_boundaries" | "unknown_site";
 
 export type PlaceResolution =
   | { status: "resolved"; unitId: string; level: AdminLevel; siteId: string | null; via: "label" | "mapping" | "point" | "site"; flags: string[] }
@@ -291,7 +291,9 @@ export async function resolvePlace(db: Executor, index: GeoIndex, countryId: str
   if (outcome.kind === "unit") return unitResult(outcome.unit, "label");
 
   const key = locationKey(input);
-  if (outcome.kind !== "empty" && key) {
+  // A site code that matches no single site, given without any other place information.
+  const unknownSiteOnly = outcome.kind === "empty" && !input.point && !!input.site && !siteId;
+  if ((outcome.kind !== "empty" || unknownSiteOnly) && key) {
     // A previous manual mapping of this exact label (R-GEO-3) is reused for every later occurrence.
     const m = await db.execute<{ resolved_unit_id: string }>(
       sql`SELECT resolved_unit_id FROM location_quarantine
@@ -311,6 +313,8 @@ export async function resolvePlace(db: Executor, index: GeoIndex, countryId: str
   }
   if (siteUnit && index.units.has(siteUnit) && outcome.kind === "empty") return unitResult(index.units.get(siteUnit)!, "site");
 
+  // An unknown site code alone is held for an administrator to map (R-GEO-3), like an unknown label.
+  if (unknownSiteOnly) return { status: "quarantined", reason: "unknown_site", siteId, flags };
   if (outcome.kind === "empty" && !input.point) return { status: "missing", siteId, flags };
   const reason: QuarantineReason =
     outcome.kind === "ambiguous" ? "ambiguous" : outcome.kind === "empty" ? "outside_boundaries" : "no_match";

@@ -1,7 +1,40 @@
 import { describe, expect, it, vi } from "vitest";
+import type { PgBoss } from "pg-boss";
+import type { Db } from "@mdp/db";
 import type { NotificationMessage } from "@mdp/shared";
 import { EmailSender, smtpConfigFromEnv } from "./channels";
+import { BATCHING_QUEUE, batchingCron, batchingJobOptions, DEFAULT_BATCHING_CRON, NOTIFICATION_QUEUE, registerCoreJobs } from "./index";
 import { renderNotification } from "./templates";
+
+describe("batching job", () => {
+  it("runs every 15 minutes unless configured otherwise", () => {
+    expect(DEFAULT_BATCHING_CRON).toBe("*/15 * * * *");
+    expect(batchingCron({})).toBe("*/15 * * * *");
+    expect(batchingCron({ DATASET_BATCHING_CRON: "0 * * * *" })).toBe("0 * * * *");
+    expect(batchingCron({ DATASET_BATCHING_CRON: "off" })).toBeNull();
+  });
+
+  it("keeps only well-formed on-demand job data", () => {
+    const id = "0b9e7d4e-1c2f-4a5b-8c6d-7e8f9a0b1c2d";
+    expect(batchingJobOptions({ projectId: id, force: true })).toEqual({ projectId: id, force: true });
+    expect(batchingJobOptions({ projectId: "x'; drop", force: "yes" })).toEqual({});
+    expect(batchingJobOptions(undefined)).toEqual({});
+  });
+
+  it("registers the queue, its worker and its schedule next to the notification job", async () => {
+    const boss = { createQueue: vi.fn(), work: vi.fn(), schedule: vi.fn(), unschedule: vi.fn() };
+    await registerCoreJobs(boss as unknown as PgBoss, {} as Db, () => undefined, [], {});
+    expect(boss.createQueue).toHaveBeenCalledWith(BATCHING_QUEUE);
+    expect(boss.work).toHaveBeenCalledWith(BATCHING_QUEUE, expect.any(Function));
+    expect(boss.schedule).toHaveBeenCalledWith(NOTIFICATION_QUEUE, "* * * * *");
+    expect(boss.schedule).toHaveBeenCalledWith(BATCHING_QUEUE, "*/15 * * * *");
+
+    const off = { createQueue: vi.fn(), work: vi.fn(), schedule: vi.fn(), unschedule: vi.fn() };
+    await registerCoreJobs(off as unknown as PgBoss, {} as Db, () => undefined, [], { DATASET_BATCHING_CRON: "off" });
+    expect(off.schedule).not.toHaveBeenCalledWith(BATCHING_QUEUE, expect.anything());
+    expect(off.unschedule).toHaveBeenCalledWith(BATCHING_QUEUE);
+  });
+});
 
 const message = (over: Partial<NotificationMessage> = {}): NotificationMessage => ({
   outboxId: 1,
