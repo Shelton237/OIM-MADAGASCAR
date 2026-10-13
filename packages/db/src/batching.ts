@@ -171,7 +171,10 @@ function splitSql(split: BatchSplit): SQL {
 
 /** Unbatched submissions of a project (not linked to any dataset), whatever their normalisation status. */
 function unbatchedWhere(projectId: string): SQL {
-  return sql`s.project_id = ${projectId}::uuid AND NOT EXISTS (SELECT 1 FROM dataset_submissions ds WHERE ds.submission_id = s.id)`;
+  // Usable rows only (migration 0070): a superseded revision or a submission deleted in KoBo is never batched;
+  // the live revision of an edit inherits the batch of the one it replaces (ingestion).
+  return sql`s.project_id = ${projectId}::uuid AND s.superseded_by IS NULL AND s.kobo_deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM dataset_submissions ds WHERE ds.submission_id = s.id)`;
 }
 
 export async function countUnbatched(db: Executor, projectId: string): Promise<number> {

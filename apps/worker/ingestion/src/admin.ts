@@ -31,9 +31,9 @@ async function toView(db: Executor, f: FormRow): Promise<FormView> {
     id: string; version_number: number; kobo_version_id: string; status: string; field_count: number; changes: unknown;
     deployed_at: Date | null; created_at: Date; n: string;
   }>(sql`SELECT v.id, v.version_number, v.kobo_version_id, v.status, v.field_count, v.changes, v.deployed_at, v.created_at,
-            (SELECT count(*) FROM submissions s WHERE s.form_version_id = v.id) AS n
+            (SELECT count(*) FROM submissions s WHERE s.form_version_id = v.id AND s.superseded_by IS NULL AND s.kobo_deleted_at IS NULL) AS n
          FROM form_versions v WHERE v.form_id = ${f.id} ORDER BY v.version_number DESC`);
-  const total = await db.execute<{ n: string }>(sql`SELECT count(*) AS n FROM submissions WHERE form_id = ${f.id}`);
+  const total = await db.execute<{ n: string }>(sql`SELECT count(*) AS n FROM submissions WHERE form_id = ${f.id} AND superseded_by IS NULL AND kobo_deleted_at IS NULL`);
   return {
     id: f.id, assetUid: f.assetUid, name: f.name, koboStatus: f.koboStatus, projectId: f.projectId, attachmentsPolicy: f.attachmentsPolicy,
     normalisation: normalisationConfigSchema.parse(f.normalisation ?? {}), currentVersionId: f.currentVersionId,
