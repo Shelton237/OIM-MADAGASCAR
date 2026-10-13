@@ -20,6 +20,10 @@ beforeAll(async () => {
   db = openDb();
   countryId = await ensureCountry(db, "MG");
   kobo = await startMockKobo();
+  // The consumer loads the persisted connector, unlike discoverForms below.
+  // Point it at this file's mock instead of a server closed by another suite.
+  const admin = await makeAdmin(db, countryId);
+  await updateConnector(db, ctxOf(admin), { baseUrl: kobo.url, token: kobo.token });
   boss = new PgBoss({ connectionString: TEST_URL, schema: "pgboss_ingestion_test" });
   boss.on("error", () => undefined);
   await boss.start();
