@@ -259,7 +259,7 @@
     "batching": {
       "title": "Grouping into batches",
       "actions": "Grouping of submissions",
-      "unbatched": "{count, plural, =0 {Every received submission is in a batch.} one {# submission in no batch} other {# submissions in no batch}}",
+      "unbatched": "{count, plural, one {# submission in no batch} other {# submissions in no batch}}",
       "unbatchedHelp": "A submission in no batch does not appear in validation and is never exported.",
       "ruleSummary": "Rule: {period}, {split}; new batches in state \"{state}\"; time zone {timezone}.",
       "period": {

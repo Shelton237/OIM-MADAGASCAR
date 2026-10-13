@@ -140,9 +140,14 @@ export function FormsPage() {
                         </div>
                       </td>
                       <td>
-                        <Button size="sm" aria-expanded={open} aria-controls={`form-panel-${f.id}`} onClick={() => setOpenId(open ? null : f.id)}>
+                        <Button
+                          size="sm"
+                          aria-expanded={open}
+                          aria-controls={`form-panel-${f.id}`}
+                          aria-label={`${open ? t("closePanel") : t("openPanel")} ${f.name}`}
+                          onClick={() => setOpenId(open ? null : f.id)}
+                        >
                           {open ? t("closePanel") : t("openPanel")}
-                          <span className="sr-only"> {f.name}</span>
                         </Button>
                       </td>
                     </tr>

@@ -259,7 +259,7 @@
     "batching": {
       "title": "Regroupement en lots",
       "actions": "Regroupement des soumissions",
-      "unbatched": "{count, plural, =0 {Toutes les soumissions reçues sont dans un lot.} one {# soumission sans lot} other {# soumissions sans lot}}",
+      "unbatched": "{count, plural, one {# soumission sans lot} other {# soumissions sans lot}}",
       "unbatchedHelp": "Une soumission sans lot n'apparaît pas dans la validation et n'est jamais exportée.",
       "ruleSummary": "Règle : {period}, {split} ; nouveaux lots à l'état « {state} » ; fuseau {timezone}.",
       "period": {

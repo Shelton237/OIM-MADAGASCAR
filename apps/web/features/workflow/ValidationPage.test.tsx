@@ -267,7 +267,7 @@ describe("ValidationPage", () => {
       mockBatching({ unbatched: 0 });
       renderPage();
       const panel = await screen.findByRole("region", { name: "Regroupement en lots" });
-      expect(within(panel).getByText("Toutes les soumissions reçues sont dans un lot.")).toBeInTheDocument();
+      expect(within(panel).getByText("0 soumission sans lot")).toBeInTheDocument();
       expect(within(panel).getByRole("button", { name: "Regrouper maintenant" })).toBeDisabled();
     });
 
