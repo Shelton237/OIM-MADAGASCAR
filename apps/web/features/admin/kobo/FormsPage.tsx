@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { accessibleProjectIds } from "@mdp/shared";
@@ -10,9 +11,16 @@ import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States
 import { StatusTag } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
 import { adminErrorMessage } from "../errors";
-import { fetchForms, refreshForms, updateForm, type FormRecord } from "./api";
+import { fetchForms, refreshForms, updateForm, type FormRecord, type FormUpdate } from "./api";
+import { FormPanel } from "./FormPanel";
+import "./kobo.css";
 
-/** Forms discovered on KoBo and their mapping to projects (R-KB-1). Versions archived keep their data (R-KB-4). */
+const COLUMNS = 6;
+
+/**
+ * Forms discovered on KoBo, their mapping to projects (R-KB-1) and, per form, the actions and field mapping.
+ * Versions archived keep their data (R-KB-4).
+ */
 export function FormsPage() {
   const t = useTranslations("adm.forms");
   const te = useTranslations("adm.errors");
@@ -20,6 +28,7 @@ export function FormsPage() {
   const { notify } = useToast();
   const { user } = useSession();
   const mappable = accessibleProjectIds(user, "form:map");
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const forms = useQuery({ queryKey: ["admin", "forms"], queryFn: ({ signal }) => fetchForms(signal) });
   const projects = useQuery({ queryKey: ["context", "projects"], queryFn: ({ signal }) => fetchProjectList(signal) });
@@ -28,13 +37,13 @@ export function FormsPage() {
   const refresh = useMutation({
     mutationFn: refreshForms,
     onSuccess: async (r) => {
-      notify(t("refreshed", { count: r.discovered }));
+      notify(t("refreshed", { count: r.total }));
       await queryClient.invalidateQueries({ queryKey: ["admin", "forms"] });
     },
     onError: (e) => notify(adminErrorMessage(te, e), "error"),
   });
   const save = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Parameters<typeof updateForm>[1] }) => updateForm(id, body),
+    mutationFn: ({ id, body }: { id: string; body: FormUpdate }) => updateForm(id, body),
     onSuccess: async () => {
       notify(te("savedLogged"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "forms"] });
@@ -42,7 +51,7 @@ export function FormsPage() {
     onError: (e) => notify(adminErrorMessage(te, e), "error"),
   });
 
-  const archived = (f: FormRecord) => f.versions.filter((v) => v.state === "archived");
+  const archived = (f: FormRecord) => f.versions.filter((v) => v.status === "archived");
 
   return (
     <section aria-labelledby="forms-title" className="adm-grid">
@@ -73,53 +82,80 @@ export function FormsPage() {
                 <th scope="col" className="hide-narrow">
                   {t("col.attachments")}
                 </th>
+                <th scope="col">{t("col.actions")}</th>
               </tr>
             </thead>
             <tbody>
-              {forms.data.items.map((f) => (
-                <tr key={f.id}>
-                  <td>
-                    <strong>{f.name}</strong>
-                    <br />
-                    <code>{f.assetUid}</code>
-                  </td>
-                  <td>
-                    {f.versions.filter((v) => v.state === "active").map((v) => `v${v.number}`).join(", ") || "-"}
-                    {archived(f).length > 0 ? (
-                      <div className="tiny">{t("archived", { versions: archived(f).map((v) => `v${v.number}`).join(", ") })}</div>
+              {forms.data.items.map((f) => {
+                const open = openId === f.id;
+                return (
+                  <Fragment key={f.id}>
+                    <tr>
+                      <td>
+                        <strong>{f.name}</strong>
+                        <br />
+                        <code>{f.assetUid}</code>
+                      </td>
+                      <td>
+                        {f.versions.filter((v) => v.status === "active").map((v) => `v${v.number}`).join(", ") || "-"}
+                        {archived(f).length > 0 ? (
+                          <div className="tiny">{t("archived", { versions: archived(f).map((v) => `v${v.number}`).join(", ") })}</div>
+                        ) : null}
+                      </td>
+                      <td className="num hide-narrow">{f.submissionCount}</td>
+                      <td>
+                        <select
+                          className="ui-input"
+                          aria-label={t("projectFor", { form: f.name })}
+                          value={f.projectId ?? ""}
+                          disabled={save.isPending}
+                          onChange={(e) => save.mutate({ id: f.id, body: { projectId: e.target.value || null } })}
+                        >
+                          <option value="">{t("unmapped")}</option>
+                          {options.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                        {!f.projectId ? <StatusTag tone="warning">{t("toMap")}</StatusTag> : null}
+                      </td>
+                      <td className="hide-narrow">
+                        <select
+                          className="ui-input"
+                          aria-label={t("attachmentsFor", { form: f.name })}
+                          aria-describedby={`attachments-hint-${f.id}`}
+                          value={f.attachmentsPolicy}
+                          disabled={save.isPending}
+                          onChange={(e) => save.mutate({ id: f.id, body: { attachmentsPolicy: e.target.value as FormRecord["attachmentsPolicy"] } })}
+                        >
+                          <option value="reference">{t("attachments.reference")}</option>
+                          {/* R-KB-7 "copy" is stored by the API but not implemented by the worker yet: offered as unavailable. */}
+                          <option value="copy" disabled>
+                            {t("attachments.copySoon")}
+                          </option>
+                        </select>
+                        <div className="tiny" id={`attachments-hint-${f.id}`}>
+                          {f.attachmentsPolicy === "copy" ? t("attachments.copyStored") : t("attachments.copyHint")}
+                        </div>
+                      </td>
+                      <td>
+                        <Button size="sm" aria-expanded={open} aria-controls={`form-panel-${f.id}`} onClick={() => setOpenId(open ? null : f.id)}>
+                          {open ? t("closePanel") : t("openPanel")}
+                          <span className="sr-only"> {f.name}</span>
+                        </Button>
+                      </td>
+                    </tr>
+                    {open ? (
+                      <tr className="adm-detail-row">
+                        <td colSpan={COLUMNS} id={`form-panel-${f.id}`}>
+                          <FormPanel form={f} />
+                        </td>
+                      </tr>
                     ) : null}
-                  </td>
-                  <td className="num hide-narrow">{f.submissionCount}</td>
-                  <td>
-                    <select
-                      className="ui-input"
-                      aria-label={t("projectFor", { form: f.name })}
-                      value={f.projectId ?? ""}
-                      disabled={save.isPending}
-                      onChange={(e) => save.mutate({ id: f.id, body: { projectId: e.target.value || null } })}
-                    >
-                      <option value="">{t("unmapped")}</option>
-                      {options.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                    {!f.projectId ? <StatusTag tone="warning">{t("toMap")}</StatusTag> : null}
-                  </td>
-                  <td className="hide-narrow">
-                    <select
-                      className="ui-input"
-                      aria-label={t("attachmentsFor", { form: f.name })}
-                      value={f.attachmentsPolicy}
-                      onChange={(e) => save.mutate({ id: f.id, body: { attachmentsPolicy: e.target.value as FormRecord["attachmentsPolicy"] } })}
-                    >
-                      <option value="reference">{t("attachments.reference")}</option>
-                      <option value="copy">{t("attachments.copy")}</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

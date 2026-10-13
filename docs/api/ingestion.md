@@ -17,18 +17,36 @@ Errors: `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict` 
 
 ## Connector (R-KB-1, R-KB-8)
 
-`ConnectorView`: `{ configured, source: "database"|"environment"|"none", baseUrl, authStatus: "unconfigured"|"ok"|"error"|"unauthorized", tokenSet, tokenLast4, webhookSecretSet, webhookSecretLast4, restServiceActive, lastWebhookAt, lastCatchupAt, lastSubmissionAt, catchUpIntervalMin, failureCount, alertAfterFailures, alertRecipients[], lastError, lastCheckedAt }`. **The token is never returned**, only `tokenLast4`.
+`ConnectorView`: `{ status, statusMessage, configured, source: "database"|"environment"|"none", baseUrl, authStatus: "unconfigured"|"ok"|"error"|"unauthorized", tokenSet, tokenLast4, webhookSecretSet, webhookSecretSource: "database"|"environment"|"none", webhookSecretLast4, webhookUrl, restServiceActive, lastWebhookAt, lastCatchupAt, lastSubmissionAt, catchUpIntervalMin, failureCount, alertAfterFailures, alertRecipients[], lastError, lastCheckedAt }`. **The token is never returned**, only `tokenLast4`. `webhookUrl` is `${APP_BASE_URL}/api/ingestion/webhook` (null when `APP_BASE_URL` is not a valid URL). `webhookSecretLast4` is only set for a secret generated in the console.
+
+`status` (console state) is derived as follows:
+
+| `status` | When | Console label |
+|---|---|---|
+| `not_configured` | no server URL, or no real token (empty or placeholder such as `not-configured`) | Non configuré |
+| `untested` | URL and real token saved (database or environment) but `authStatus` is still `unconfigured`: saving a new token or a new URL resets to this state | À tester |
+| `ok` | last test or catch-up succeeded | Connecté |
+| `unauthorized` | KoBo answered 401 (or 403 on the asset list) to the last test | Jeton refusé |
+| `error` | last test or catch-up failed otherwise (network, 5xx, unexpected answer) | Erreur |
+
+In `not_configured` and `untested`, `failureCount` is 0, `lastError` is null and the scheduled catch-up makes no call, writes no journal row and sends no alert. `POST /connector/test` works as soon as a URL and a token exist (`tokenSet`), whatever the status; it is the only way out of `untested`. A manual `POST /runs/catch-up` stays possible in every state.
 
 | Method and path | Result |
 |---|---|
 | `GET /connector` | `ConnectorView` |
 | `PUT /connector` any subset of `{ baseUrl, token, catchUpIntervalMin (1-1440), alertAfterFailures (1-100), alertRecipients (emails, max 20) }` | updated `ConnectorView`. `token` is write-only and stored encrypted. Changing `baseUrl` resets the status. Audited without secrets |
-| `POST /connector/test` | `{ ok, status, code?, message? }`; stores the outcome as the connector status |
-| `POST /connector/webhook-secret` | `201 { secret, last4 }`; the secret is shown once, only a hash is kept |
+| `POST /connector/test` | `{ ok, status, code?, message? }`; stores the outcome (`authStatus`, `lastError`, `lastCheckedAt`). One call, no in-request retry. `status` is `unauthorized` for a KoBo 401 or 403, `error` otherwise |
+| `POST /connector/webhook-secret` | `201 { secret, last4 }`; the secret is shown once, only a hash is kept. Rotating invalidates the previous secret immediately. Audited (last 4 only) |
 
 ## Webhook (R-KB-3)
 
-`POST /webhook[?asset=<assetUid>]`, body = the KoBo submission JSON (max 2 MiB). Secret in header `x-mdp-webhook-secret` or `Authorization: Bearer <secret>`. Answers in under 2 s and does no processing.
+`POST /webhook[?asset=<assetUid>]`, body = the KoBo submission JSON (max 2 MiB). Secret in header `x-mdp-webhook-secret` (KoBo REST Service "custom HTTP header") or `Authorization: Bearer <secret>`. Answers in under 2 s and does no processing.
+
+KoBo REST Service settings (one service per KoBo project): endpoint `${APP_BASE_URL}/api/ingestion/webhook?asset=<assetUid>`, type **JSON**, custom HTTP header `x-mdp-webhook-secret` = the shared secret. The console (KoBo connector page and per-form panel) shows these values.
+
+Form identification: the `asset` query parameter (1-64 characters `[A-Za-z0-9_-]`) when present, otherwise the payload's `_xform_id_string` (set by KoBo to the asset uid). An unknown form triggers a discovery; failing that, the submission is kept under a placeholder unmapped form.
+
+Secret precedence (**database wins**): once a secret has been generated with `POST /connector/webhook-secret`, only that secret is accepted and `KOBO_WEBHOOK_SECRET` is ignored. Before that, `KOBO_WEBHOOK_SECRET` is accepted as a bootstrap secret only when it is not a placeholder (`not-configured`, `changeme`, empty, ...) and has at least 16 characters; otherwise every call is refused (`401`).
 
 | Status | Meaning |
 |---|---|
@@ -42,7 +60,7 @@ Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number
 
 ## Forms and versions (R-KB-1, R-KB-2, R-KB-4, R-KB-7)
 
-`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy", normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes }, excludeFields: string[] }`.
+`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy" (`copy` is stored but not implemented yet: attachments stay referenced; the console offers it as "coming soon"), normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes }, excludeFields?: string[] }`. Every value is a question path from the form catalog. `excludeFields` lists personal questions dropped from the payload before storage (R-NF-15); it applies to data received after the change only. The console ("Correspondance des champs") sends it; ingestion strips those questions (including inside groups and repeat items) for webhook and catch-up alike, and a reprocess removes newly excluded questions from stored payloads. A `422 validation_failed` answer carries `details: [{ path: ["normalisation", ...], message }]`, shown next to the matching control.
 
 Field references in `normalisation` are question paths (`group/question`). A question inside a **repeat group** is never read implicitly (a plain path to it resolves to nothing); it must be wrapped in one of three functions:
 
@@ -64,7 +82,7 @@ Nothing else of a repeat is normalised: per-item analysis reads the raw payload.
 | `GET /forms/:id/versions/:versionId/fields` | same shape for any version |
 | `GET /forms/:id/catalog` | `{ items: [{ path, dataTypes[], typeConflict, versions[], label, inCurrentVersion }] }`: fields merged across versions |
 | `POST /forms/:id/sync-schema` | `{ versionId, versionNumber, koboVersionId, created, changes }`; a new version is recorded only when the deployed version changed. Old versions and their data are never altered |
-| `POST /forms/:id/catchup` `{ mode?: "incremental"\|"full" }` | `202 { queued, jobId }` |
+| `POST /forms/:id/catchup` `{ mode?: "incremental"\|"full" }` | `202 { queued, jobId }`. `full` re-reads the whole history of the form (console: "Rattrapage complet", confirmed) |
 | `POST /forms/:id/reprocess` | `202 { queued, jobId }`: re-normalises stored submissions from their raw payload |
 
 `changes`: `{ added[], removed[], typeChanged: [{ path, from, to }] }`.
@@ -147,6 +165,10 @@ Each stored submission carries: `eventAt`/`eventDate` (local date in the form ti
 
 Lifecycle columns (migration 0070): `root_uuid` (always set: `meta/rootUuid` or the own uuid), `deprecated_uuid`, `kobo_last_edited_at`, `superseded_by` / `superseded_at` (KoBo edit), `kobo_deleted_at` (no longer in KoBo), `validation_status` (KoBo `_validation_status.uid`), `lifecycle_changed_at` (last supersession / deletion change). **A usable row has `superseded_by IS NULL AND kobo_deleted_at IS NULL`**: the analytics view `analytics_observations` applies it and `analytics_dirty_days` reports the day of a row that was superseded or deleted, so the incremental refresh removes it from the aggregates. Any other direct reader of `submissions` must apply the same filter.
 
-## Etat du connecteur (ajout)
+## KoBo client behaviour (apps/worker/ingestion/src/kobo.ts)
 
-`GET /connector` renvoie en plus `status: "not_configured"|"ok"|"error"|"unauthorized"` et `statusMessage`. `not_configured` couvre : pas d'URL ou de jeton, jeton vide ou factice (`not-configured`), ou jeton jamais validé par `POST /connector/test`. Dans cet état `failureCount` vaut 0 et `lastError` est null, et le rattrapage planifié ne fait aucun appel, aucune ligne de journal, aucune alerte. `POST /runs/catch-up` reste manuel. Les échecs identiques consécutifs sont regroupés dans une seule ligne du journal (`details.repeatCount`, `details.firstAt`).
+`KoboError.code`: `unauthorized` (HTTP 401: the token itself is refused; connector-level), `forbidden` (HTTP 403: the token is valid but may not read this asset; **per-form** error, the catch-up must not stop the other forms; a 403 whose body says the credentials are invalid, e.g. DRF `"Invalid token."`, is reported as `unauthorized`), `not_found`, `rate_limited` (429), `server_error` (5xx), `network` (unreachable or timeout), `bad_response`, `not_configured`. Routes answering `502 kobo_error` put this code in `details.koboCode`.
+
+Throttling: a 429 or 503 carrying `Retry-After` (seconds or HTTP date) of at most 60 s is retried in-request, at most twice; a longer or missing `Retry-After` fails at once (`KoboError.retryAfterMs` carries the requested delay when known) and the scheduled catch-up retries with its own back-off. `POST /connector/test` never retries. Each attempt has its own timeout (20 s by default).
+
+Identical consecutive failures are folded into one journal row (`details.repeatCount`, `details.firstAt`).

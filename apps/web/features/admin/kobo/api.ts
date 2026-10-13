@@ -1,21 +1,36 @@
+import type { NormalisationConfig } from "@mdp/shared";
 import { ApiError, apiFetch } from "@/features/shell/lib/api";
+import type { Tone } from "@/features/shell/ui/Tags";
 
 /**
  * Ingestion zone client (KoBo connector, forms, ingestion log, geography). Request schemas: `ingestion.ts` of
- * `@mdp/shared`. Response shapes follow docs/design/06-administration.md section 3 until docs/api/ingestion.md exists.
+ * `@mdp/shared`. Response shapes: docs/api/ingestion.md (server: apps/worker/ingestion/src/connector.ts and admin.ts).
  */
 
+/** Stored outcome of the last check, server vocabulary (`kobo_connectors.auth_status`). */
+export type AuthStatus = "unconfigured" | "ok" | "error" | "unauthorized";
+
 export interface ConnectorState {
-  /** Set to "not_configured" by the API while no connection is defined; mapped to authStatus "unconfigured". */
-  status?: "not_configured" | "configured";
+  /** Server summary: not_configured | untested | ok | error | unauthorized (absent on older servers). */
+  status?: "not_configured" | "untested" | "ok" | "error" | "unauthorized";
   baseUrl: string | null;
-  /** connected | error | disconnected | unconfigured, computed from the last successful call. */
-  authStatus: "connected" | "error" | "disconnected" | "unconfigured";
+  authStatus: AuthStatus;
+  /** True when a real (non placeholder) token is available, from the database or the environment. */
+  tokenSet?: boolean;
   /** Last four characters only; the token is never returned (R-NF-10). */
   tokenLast4: string | null;
+  webhookSecretSet?: boolean;
+  /** "database" once a secret was generated here; the environment secret is then refused. */
+  webhookSecretSource?: "database" | "environment" | "none";
+  webhookSecretLast4?: string | null;
+  /** Absolute receiver URL from APP_BASE_URL; the console falls back to the browser origin. */
+  webhookUrl?: string | null;
   restServiceActive: boolean;
+  lastWebhookAt?: string | null;
   lastSubmissionAt: string | null;
-  lastSuccessAt: string | null;
+  lastCatchupAt?: string | null;
+  /** Time of the last test or catch-up that updated the status. */
+  lastCheckedAt?: string | null;
   lastError: string | null;
   catchUpIntervalMin: number;
   failureCount: number;
@@ -38,7 +53,6 @@ const NOT_CONFIGURED: ConnectorState = {
   tokenLast4: null,
   restServiceActive: false,
   lastSubmissionAt: null,
-  lastSuccessAt: null,
   lastError: null,
   catchUpIntervalMin: 15,
   failureCount: 0,
@@ -46,15 +60,37 @@ const NOT_CONFIGURED: ConnectorState = {
   alertRecipients: [],
 };
 
-/** Display state of the connector: a missing configuration is "unconfigured", never an error. */
-export function connectorStatus(c: ConnectorState): ConnectorState["authStatus"] {
-  return c.status === "not_configured" ? "unconfigured" : c.authStatus;
+/**
+ * Display state of the connector:
+ * - unconfigured: no server URL or no token (neutral, never an error);
+ * - untested: URL and token saved, never verified ("À tester"): the Test button is the next step;
+ * - ok / unauthorized / error: outcome of the last test or catch-up.
+ */
+export type ConnectorDisplayStatus = "unconfigured" | "untested" | "ok" | "unauthorized" | "error";
+
+export const CONNECTOR_TONE: Record<ConnectorDisplayStatus, Tone> = {
+  unconfigured: "neutral",
+  untested: "info",
+  ok: "success",
+  unauthorized: "danger",
+  error: "danger",
+};
+
+/** True when a URL and a token exist, so that "Test connection" can be run. */
+export function canTestConnector(c: ConnectorState): boolean {
+  return !!c.baseUrl && (c.tokenSet ?? !!c.tokenLast4);
+}
+
+export function connectorStatus(c: ConnectorState): ConnectorDisplayStatus {
+  if (c.status === "not_configured" || !canTestConnector(c)) return "unconfigured";
+  if (c.status === "untested" || c.authStatus === "unconfigured") return "untested";
+  return c.authStatus;
 }
 
 export async function fetchConnector(signal?: AbortSignal): Promise<ConnectorState> {
   try {
     const c = await apiFetch<ConnectorState>("/connector", { zone: "ingestion", signal });
-    return c.status === "not_configured" ? { ...NOT_CONFIGURED, ...c, authStatus: "unconfigured" } : c;
+    return { ...NOT_CONFIGURED, ...c };
   } catch (e) {
     // Older servers answered an error while no connection existed.
     if (e instanceof ApiError && (e.status === 404 || /not_configured|unconfigured/i.test(e.code))) return NOT_CONFIGURED;
@@ -66,28 +102,69 @@ export function updateConnector(body: ConnectorUpdate) {
   return apiFetch<ConnectorState>("/connector", { zone: "ingestion", method: "PUT", body });
 }
 
-export function testConnector() {
-  return apiFetch<{ ok: boolean; message?: string; code?: string }>("/connector/test", { zone: "ingestion", method: "POST", body: {} });
+export interface ConnectionTestResult {
+  ok: boolean;
+  status: AuthStatus;
+  code?: string;
+  message?: string;
 }
+
+export function testConnector() {
+  return apiFetch<ConnectionTestResult>("/connector/test", { zone: "ingestion", method: "POST", body: {} });
+}
+
+/** New webhook secret, returned once (only its hash is kept). Never cache it. */
+export function rotateWebhookSecret() {
+  return apiFetch<{ secret: string; last4: string }>("/connector/webhook-secret", { zone: "ingestion", method: "POST", body: {} });
+}
+
+/** Receiver URL for one form: the asset uid in the query identifies the form (payload `_xform_id_string` otherwise). */
+export function webhookEndpoint(c: Pick<ConnectorState, "webhookUrl">, assetUid: string): string {
+  const base = c.webhookUrl || `${typeof window !== "undefined" ? window.location.origin : ""}/api/ingestion/webhook`;
+  return `${base}?asset=${encodeURIComponent(assetUid)}`;
+}
+
+/** Custom HTTP header KoBo REST Services must send (webhook.ts). */
+export const WEBHOOK_HEADER = "x-mdp-webhook-secret";
 
 export function runCatchUp(mode: "incremental" | "full" = "incremental") {
   return apiFetch<{ queued: boolean }>("/runs/catch-up", { zone: "ingestion", method: "POST", body: { mode } });
 }
 
+// ---- Forms ----------------------------------------------------------------------------------------------------
+
 export interface FormVersion {
+  id: string;
   number: number;
-  at: string | null;
-  state: "active" | "archived";
+  koboVersionId: string;
+  status: "active" | "archived";
+  fieldCount: number;
+  deployedAt: string | null;
+  createdAt: string;
+  submissionCount: number;
 }
+
+/**
+ * Normalisation settings of a form. `excludeFields` (question paths dropped before storage, R-NF-15) is declared here
+ * as optional until the shared schema carries it; the server ignores it until then.
+ */
+export type FormNormalisation = NormalisationConfig & { excludeFields?: string[] };
 
 export interface FormRecord {
   id: string;
   assetUid: string;
   name: string;
+  koboStatus?: string;
   versions: FormVersion[];
   projectId: string | null;
   submissionCount: number;
   attachmentsPolicy: "reference" | "copy";
+  normalisation?: FormNormalisation;
+  currentVersionId?: string | null;
+  lastSubmissionAt?: string | null;
+  lastCatchupAt?: string | null;
+  consecutiveFailures?: number;
+  lastError?: string | null;
 }
 
 export function fetchForms(signal?: AbortSignal) {
@@ -95,20 +172,86 @@ export function fetchForms(signal?: AbortSignal) {
 }
 
 export function refreshForms() {
-  return apiFetch<{ discovered: number }>("/forms/discover", { zone: "ingestion", method: "POST", body: {} });
+  return apiFetch<{ total: number; created: number; updated: number }>("/forms/discover", { zone: "ingestion", method: "POST", body: {} });
 }
 
-export function updateForm(id: string, body: { projectId?: string | null; attachmentsPolicy?: "reference" | "copy" }) {
+export interface FormUpdate {
+  projectId?: string | null;
+  attachmentsPolicy?: "reference" | "copy";
+  normalisation?: FormNormalisation;
+}
+
+export function updateForm(id: string, body: FormUpdate) {
   return apiFetch<FormRecord>(`/forms/${id}`, { zone: "ingestion", method: "PATCH", body });
 }
+
+export interface CatalogField {
+  path: string;
+  dataTypes: string[];
+  typeConflict: boolean;
+  versions: number[];
+  /** Label per language code ("fr", "en", "default", or the KoBo translation name). */
+  label: Record<string, string> | null;
+  inCurrentVersion: boolean;
+}
+
+/** Fields merged across every version of the form (needs a schema synchronisation first). */
+export function fetchCatalog(id: string, signal?: AbortSignal) {
+  return apiFetch<{ items: CatalogField[] }>(`/forms/${id}/catalog`, { zone: "ingestion", signal });
+}
+
+export interface SchemaSyncResult {
+  versionId: string;
+  versionNumber: number;
+  koboVersionId: string;
+  created: boolean;
+}
+
+export function syncFormSchema(id: string) {
+  return apiFetch<SchemaSyncResult>(`/forms/${id}/sync-schema`, { zone: "ingestion", method: "POST", body: {} });
+}
+
+export function reprocessForm(id: string) {
+  return apiFetch<{ queued: boolean; jobId: string | null }>(`/forms/${id}/reprocess`, { zone: "ingestion", method: "POST", body: {} });
+}
+
+export function catchUpForm(id: string, mode: "incremental" | "full") {
+  return apiFetch<{ queued: boolean; jobId: string | null }>(`/forms/${id}/catchup`, { zone: "ingestion", method: "POST", body: { mode } });
+}
+
+/** Label of a question in the UI language, falling back to the default label, any label, then the path. */
+export function fieldLabel(label: Record<string, string> | null | undefined, locale: string, fallback: string): string {
+  if (!label) return fallback;
+  const lang = locale.slice(0, 2).toLowerCase();
+  const exact = label[lang] ?? Object.entries(label).find(([k]) => k.toLowerCase().startsWith(lang))?.[1];
+  return exact ?? label.default ?? Object.values(label).find(Boolean) ?? fallback;
+}
+
+/** `{ path: message }` from a 422 answer; paths are relative to `prefix` (e.g. "normalisation"). */
+export function validationIssues(error: unknown, prefix: string): Record<string, string> {
+  if (!(error instanceof ApiError) || error.code !== "validation_failed" || !Array.isArray(error.details)) return {};
+  const out: Record<string, string> = {};
+  for (const issue of error.details as { path?: unknown; message?: unknown }[]) {
+    if (!Array.isArray(issue.path)) continue;
+    const parts = issue.path.map(String);
+    const key = parts[0] === prefix ? parts.slice(1).join(".") : parts.join(".");
+    if (typeof issue.message === "string") out[key] = issue.message;
+  }
+  return out;
+}
+
+// ---- Ingestion log --------------------------------------------------------------------------------------------
 
 export interface RunRecord {
   id: string;
   at: string;
-  formName: string | null;
+  formId?: string | null;
+  /** Form name (server field `form`). */
+  form: string | null;
   source: string;
   result: "success" | "duplicate" | "failure" | "quarantined" | "ignored" | "alert";
   error: string | null;
+  errorCode?: string | null;
   retryCount: number;
 }
 

@@ -10,6 +10,8 @@ import { sha256, truncate } from "./text";
 /**
  * KoBo connection settings (R-KB-8): server URL and API token come from the database (token encrypted, write-only) and,
  * when nothing is stored, from the environment (KOBO_BASE_URL, KOBO_API_TOKEN, KOBO_WEBHOOK_SECRET).
+ * Precedence is always "database wins": once a token or a webhook secret has been saved from the console, the
+ * environment value is ignored.
  */
 
 /** Values that stand for "no token" in templates and environments; they must never trigger a network call. */
@@ -18,10 +20,25 @@ export function isPlaceholderToken(token: string | null | undefined): boolean {
   return t === "" || /^(not[-_ ]?configured|change[-_ ]?me|none|null|undefined|todo|xxx+)$/i.test(t);
 }
 
-export type ConnectorStatus = "not_configured" | "ok" | "error" | "unauthorized";
+/** Shortest environment webhook secret accepted; shorter values are treated as placeholders. */
+export const MIN_ENV_WEBHOOK_SECRET_LENGTH = 16;
+
+/** KOBO_WEBHOOK_SECRET when it is a usable secret (not empty, not a template placeholder, long enough), else null. */
+export function envWebhookSecret(): string | null {
+  const v = (process.env.KOBO_WEBHOOK_SECRET ?? "").trim();
+  if (isPlaceholderToken(v) || v.length < MIN_ENV_WEBHOOK_SECRET_LENGTH) return null;
+  return v;
+}
+
+/**
+ * Single state for the console:
+ * - `not_configured`: no server URL or no real token;
+ * - `untested`: URL and token saved but never verified (a new token or URL resets to this state);
+ * - `ok` / `error` / `unauthorized`: outcome of the last test or catch-up.
+ */
+export type ConnectorStatus = "not_configured" | "untested" | "ok" | "error" | "unauthorized";
 
 export interface ConnectorView {
-  /** Single state for the console: `not_configured` until a real token has been verified by a successful test. */
   status: ConnectorStatus;
   statusMessage: string | null;
   configured: boolean;
@@ -32,7 +49,11 @@ export interface ConnectorView {
   tokenLast4: string | null;
   tokenSet: boolean;
   webhookSecretSet: boolean;
+  /** `database` once a secret was generated in the console (the environment one is then refused). */
+  webhookSecretSource: "database" | "environment" | "none";
   webhookSecretLast4: string | null;
+  /** Absolute URL of the webhook receiver built from APP_BASE_URL, null when it is not set. */
+  webhookUrl: string | null;
   restServiceActive: boolean;
   lastWebhookAt: Date | null;
   lastCatchupAt: Date | null;
@@ -84,12 +105,14 @@ export async function getConnectorView(db: Executor, countryId: string): Promise
     status = "not_configured";
     statusMessage = "KoBo is not configured: set the server URL and a real API token.";
   } else if (authStatus === "unconfigured") {
-    status = "not_configured";
+    status = "untested";
     statusMessage = "The token has not been verified yet: use Test connection.";
   } else {
     status = authStatus;
   }
-  const quiet = status === "not_configured";
+  const quiet = status === "not_configured" || status === "untested";
+  const envSecret = envWebhookSecret();
+  const webhookSecretSource = row?.webhookSecretHash ? "database" : envSecret ? "environment" : "none";
   return {
     status,
     statusMessage,
@@ -99,8 +122,10 @@ export async function getConnectorView(db: Executor, countryId: string): Promise
     authStatus,
     tokenLast4: row?.tokenLast4 ?? (fromEnv && envToken && !isPlaceholderToken(envToken) ? last4(envToken) : null),
     tokenSet: !!creds,
-    webhookSecretSet: !!row?.webhookSecretHash || !!process.env.KOBO_WEBHOOK_SECRET,
-    webhookSecretLast4: row?.webhookSecretLast4 ?? null,
+    webhookSecretSet: webhookSecretSource !== "none",
+    webhookSecretSource,
+    webhookSecretLast4: row?.webhookSecretHash ? (row.webhookSecretLast4 ?? null) : null,
+    webhookUrl: webhookUrl(),
     // The REST Service is considered active when a notification arrived within three catch-up intervals (at least one hour).
     restServiceActive: !!lastWebhookAt && Date.now() - lastWebhookAt.getTime() < Math.max(3 * interval, 60) * 60_000,
     lastWebhookAt,
@@ -113,6 +138,17 @@ export async function getConnectorView(db: Executor, countryId: string): Promise
     lastError: quiet ? null : (row?.lastError ?? null),
     lastCheckedAt: row?.lastCheckedAt ?? null,
   };
+}
+
+/** `${APP_BASE_URL}/api/ingestion/webhook`, or null when APP_BASE_URL is not a valid URL. */
+export function webhookUrl(): string | null {
+  const base = process.env.APP_BASE_URL;
+  if (!base) return null;
+  try {
+    return new URL("/api/ingestion/webhook", base).toString();
+  } catch {
+    return null;
+  }
 }
 
 export async function updateConnector(db: Db, ctx: RequestContext, patch: UpdateConnectorInput): Promise<ConnectorView> {
@@ -163,7 +199,9 @@ export async function testConnection(db: Db, countryId: string, fetchImpl?: type
     result = { ok: true, status: "ok" };
   } catch (err) {
     const e = err instanceof KoboError ? err : new KoboError("network", (err as Error).message);
-    result = { ok: false, status: e.code === "unauthorized" ? "unauthorized" : e.code === "not_configured" ? "unconfigured" : "error", code: e.code, message: truncate(e.message, 300) };
+    // 401 and 403 on the asset list both mean the token cannot be used: shown as "token refused".
+    const status = e.code === "unauthorized" || e.code === "forbidden" ? "unauthorized" : e.code === "not_configured" ? "unconfigured" : "error";
+    result = { ok: false, status, code: e.code, message: truncate(e.message, 300) };
   }
   await db.insert(koboConnectors).values({ countryId, authStatus: result.status, lastError: result.ok ? null : (result.message ?? null), lastCheckedAt: new Date() })
     .onConflictDoUpdate({ target: koboConnectors.countryId, set: { authStatus: result.status, lastError: result.ok ? null : (result.message ?? null), lastCheckedAt: new Date() } });
@@ -182,12 +220,16 @@ export async function rotateWebhookSecret(db: Db, ctx: RequestContext): Promise<
   return { secret, last4: last4(secret) };
 }
 
-/** Constant-time check of the secret presented by KoBo (database hash, or KOBO_WEBHOOK_SECRET). */
+/**
+ * Constant-time check of the secret presented by KoBo. The secret generated in the console (database hash) wins: once
+ * it exists, KOBO_WEBHOOK_SECRET is no longer accepted. The environment secret is only a bootstrap fallback, and a
+ * placeholder ("not-configured", "changeme", too short...) is never accepted.
+ */
 export async function verifyWebhookSecret(db: Executor, countryId: string, presented: string | null): Promise<boolean> {
   if (!presented) return false;
   const row = await getConnectorRow(db, countryId);
-  if (row?.webhookSecretHash && matchesSecretHash(presented, row.webhookSecretHash)) return true;
-  const envSecret = process.env.KOBO_WEBHOOK_SECRET;
+  if (row?.webhookSecretHash) return matchesSecretHash(presented, row.webhookSecretHash);
+  const envSecret = envWebhookSecret();
   return !!envSecret && matchesSecretHash(presented, sha256(envSecret));
 }
 
