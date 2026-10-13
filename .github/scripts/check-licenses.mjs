@@ -1,4 +1,4 @@
-// Reads `pnpm licenses list --prod --json` from a file, writes a report
+// Reads `pnpm --recursive licenses list --prod --json` from a file, writes a report
 // (JSON + Markdown) and exits 1 when a production dependency uses a
 // GPL, AGPL or SSPL license (R-CT-4). LGPL is reported as a warning.
 // Usage: node check-licenses.mjs <input.json> <output-dir>
@@ -34,6 +34,10 @@ const classify = (license) => {
 };
 
 const classified = rows.map((r) => ({ ...r, status: classify(r.license) }));
+if (!classified.length) {
+  console.error("No production dependencies found: run pnpm --recursive licenses list --prod --json from the workspace root.");
+  process.exit(1);
+}
 const count = (s) => classified.filter((r) => r.status === s).length;
 const forbidden = classified.filter((r) => r.status === "forbidden");
 const review = classified.filter((r) => r.status === "review");

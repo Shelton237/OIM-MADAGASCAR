@@ -1,6 +1,6 @@
 import { ServiceError, type Db, type SessionUser } from "@mdp/db";
 import { parseQuery, readCookie, requireSession } from "@mdp/db/http";
-import { LOCALE_COOKIE, isLocale } from "../../../../features/shell/lib/preferences";
+import { LOCALE_COOKIE, isLocale } from "../../../../features/shell/lib/locale";
 import {
   contractContext,
   contractQuerySchema,

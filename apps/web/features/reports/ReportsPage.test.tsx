@@ -205,7 +205,8 @@ describe("ReportsPage", () => {
     mockReports();
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
     await userEvent.click(await screen.findByLabelText("Inclure les données provisoires"));
-    expect(await screen.findByText(/Brouillon : données provisoires/)).toBeInTheDocument();
+    expect(await screen.findByText(/Le rapport portera la mention/)).toBeInTheDocument();
+    expect(await screen.findByText("Brouillon : données provisoires", { exact: true })).toBeInTheDocument();
     expect(screen.getByTestId("data-state-banner")).toBeInTheDocument();
   });
 

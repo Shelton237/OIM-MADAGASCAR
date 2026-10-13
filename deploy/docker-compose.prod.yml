@@ -61,7 +61,7 @@ services:
 
   migrate:
     build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: tools }
-    image: mdp-tools:${IMAGE_TAG:-local}
+    image: ${TOOLS_IMAGE:-mdp-tools:${IMAGE_TAG:-local}}
     restart: "no"
     command: ["pnpm", "db:migrate"]
     environment:
@@ -74,7 +74,7 @@ services:
 
   bootstrap-admin:
     build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: tools }
-    image: mdp-tools:${IMAGE_TAG:-local}
+    image: ${TOOLS_IMAGE:-mdp-tools:${IMAGE_TAG:-local}}
     profiles: ["bootstrap"]
     restart: "no"
     command: ["pnpm", "db:bootstrap-admin"]
@@ -92,7 +92,7 @@ services:
 
   web:
     build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: runtime }
-    image: mdp-web:${IMAGE_TAG:-local}
+    image: ${WEB_IMAGE:-mdp-web:${IMAGE_TAG:-local}}
     restart: unless-stopped
     # Host port bound to loopback only; the host Apache proxies to it. One replica per host port.
     ports:
@@ -111,7 +111,7 @@ services:
 
   worker:
     build: { context: .., dockerfile: deploy/docker/worker.Dockerfile, target: runtime }
-    image: mdp-worker:${IMAGE_TAG:-local}
+    image: ${WORKER_IMAGE:-mdp-worker:${IMAGE_TAG:-local}}
     restart: unless-stopped
     mem_limit: ${WORKER_MEM_LIMIT:-256m}
     environment:
