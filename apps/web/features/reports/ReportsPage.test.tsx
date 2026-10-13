@@ -67,7 +67,7 @@ function mockReports(ai = { allowed: false, enabled: false, provider: null as st
         footer: "1 / 1",
         runningTitle: "Madagascar - Suivi",
         provisional: false,
-        dataState: { states: ["validated", "published"], provisional: false, dataAsOf: null },
+        dataState: { states: ["validated", "published"], provisional: false, dataAsOf: null, submissions: 75 },
         blocks: [
           { type: "heading", text: "Apercu" },
           { type: "text", parts: [{ text: "Total : " }, { text: "1 234", computed: true, source: "arrivals (national)" }] },
@@ -121,6 +121,7 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Madagascar - Suivi")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Flux/ })).toBeInTheDocument();
     expect(screen.getByText("38 %")).toBeInTheDocument();
+    expect(screen.getByText("Base : lots validés et publiés (75 soumissions)")).toBeInTheDocument();
     expect(seen.reports).toHaveLength(1);
     expect(seen.reports[0]).toMatchObject({ templateId: "tpl1", parameters: { period: { start: "2026-01-01", end: "2026-01-31" }, states: ["validated", "published"] } });
     expect(seen.runs).toHaveLength(0);
@@ -151,6 +152,35 @@ describe("ReportsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Exporter en Word" }));
     await waitFor(() => expect(seen.runs).toHaveLength(1));
     expect(seen.reports).toHaveLength(1);
+  });
+
+  it("says when the exported file is ready and links to it", async () => {
+    mockReports();
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Exporter en Word" }));
+    expect(await screen.findByText("Rapport prêt")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Télécharger rapport.docx" })).toHaveAttribute("href", expect.stringContaining("/report-runs/run1/download"));
+  });
+
+  it("lists the generated version in the history after an export", async () => {
+    mockReports();
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Exporter en Word" }));
+    expect(await screen.findByText("Rapport prêt")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Historique des versions" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("link", { name: "Télécharger rapport.docx" })).toBeInTheDocument();
+    expect(within(dialog).getByText(/Bob Analyst · Word/)).toBeInTheDocument();
+    expect(within(dialog).queryByText("Aucune version générée.")).not.toBeInTheDocument();
+  });
+
+  it("states the data basis including provisional batches when they are included", async () => {
+    mockReports();
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    await userEvent.click(await screen.findByLabelText("Inclure les données provisoires"));
+    expect(await screen.findByText("Base : tous les lots, y compris provisoires (75 soumissions)")).toBeInTheDocument();
   });
 
   it("loads another report when provisional data is included, since the parameters change", async () => {

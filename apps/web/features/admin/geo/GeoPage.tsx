@@ -30,7 +30,7 @@ function ResolveRow({ item, alias }: { item: QuarantineItem; alias: boolean }) {
 
   const found = useQuery({ queryKey: ["admin", "geo", "search", term], queryFn: ({ signal }) => searchUnits(term, signal), enabled: term.length >= 2 });
   const options = [
-    ...item.suggestions.map((s) => ({ id: s.unitId, name: s.name })),
+    ...(item.suggestions ?? []).map((s) => ({ id: s.unitId, name: s.name })),
     ...(found.data?.items ?? []).map((u) => ({ id: u.id, name: u.parentName ? `${u.name} (${u.parentName})` : u.name })),
   ].filter((o, i, all) => all.findIndex((x) => x.id === o.id) === i);
 
@@ -114,7 +114,7 @@ function Quarantine() {
             </tr>
           </thead>
           <tbody>
-            {list.data.items.map((i) => (
+            {(list.data.items ?? []).map((i) => (
               <ResolveRow key={i.id} item={i} alias={alias} />
             ))}
           </tbody>
@@ -172,7 +172,7 @@ function Reference() {
                 </tr>
               </thead>
               <tbody>
-                {units.data.items.map((u) => (
+                {(units.data.items ?? []).map((u) => (
                   <tr key={u.id}>
                     <td>
                       {u.name}

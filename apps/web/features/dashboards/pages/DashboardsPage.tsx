@@ -28,6 +28,7 @@ import { localized } from "../lib/localized";
 import { ReferenceLayout, useArrangement } from "./ReferenceLayout";
 import { move, newWidget, resize } from "../lib/widgets";
 import { useUrlParam } from "../lib/url-state";
+import { useRefetchOnLocaleChange } from "../lib/locale-refresh";
 import { WIDGET_TYPES, type DashboardConfig, type DashboardDraft, type FilterSet, type Visibility, type WidgetConfig, type WidgetType } from "../types";
 
 const EMPTY_FILTERS: FilterSet = { period: { kind: "preset", preset: "last30" } };
@@ -66,6 +67,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
   const format = useFormatter();
   const { notify } = useToast();
   const qc = useQueryClient();
+  useRefetchOnLocaleChange();
   const { user } = useSession();
   const canBuild = can(user, "dashboard:build", { id: projectId, countryId: user.countryId });
 

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { BusIcon, PlaneIcon, ShipIcon } from "./LoginIcons";
+import { isDemoMode } from "../server/demo";
 import { LoginLanguage } from "./LoginLanguage";
 
 /**
@@ -36,6 +37,7 @@ function HeroNetwork() {
 export async function LoginFrame({ children }: { children: ReactNode }) {
   const t = await getTranslations("auth");
   const year = new Date().getFullYear();
+  const demo = isDemoMode();
   return (
     <div className="lg-page">
       <aside className="lg-hero">
@@ -79,6 +81,7 @@ export async function LoginFrame({ children }: { children: ReactNode }) {
 
       <main className="lg-main" id="main">
         <div className="lg-topbar">
+          {demo ? <span className="lg-demo-badge">{t("demoBadge")}</span> : null}
           <LoginLanguage />
         </div>
         <div className="lg-center">

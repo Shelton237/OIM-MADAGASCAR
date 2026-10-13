@@ -19,7 +19,7 @@ export interface TimeSliderProps {
   onSpeed: (speed: Speed) => void;
   reducedMotion: boolean;
   disabled?: boolean;
-  /** Text on the right of the play bar (for example "269 entrées · 141 sorties ce jour"). */
+  /** Text on the right of the play bar (for example "02/06/2026 : 269 entrées · 141 sorties"). */
   summary?: ReactNode;
 }
 

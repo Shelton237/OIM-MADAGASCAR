@@ -12,3 +12,25 @@ export function parseDay(iso: string | null | undefined): Date | null {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+/** Label of a record answer in the given locale: form choice label, then any other language, then the raw value. */
+export function recordValueText(v: { value: string; label: Record<string, string> | null } | null | undefined, locale: string): string | null {
+  if (!v) return null;
+  const labels = v.label ?? {};
+  const exact = labels[locale] ?? labels[locale.split("-")[0] ?? ""] ?? labels.default;
+  if (exact && exact.trim() !== "") return exact;
+  const other = Object.values(labels).find((x) => typeof x === "string" && x.trim() !== "");
+  return other ?? v.value;
+}
+
+/** Readable key (under `val.history.action`) of a non-transition audit action of a batch; null for an unknown action. */
+const HISTORY_ACTIONS = {
+  "dataset.create": "create",
+  "dataset.submissions_attach": "submissionsAttach",
+  "dataset.record_corrected": "recordCorrected",
+  "dataset.state_current": "stateCurrent",
+} as const;
+
+export function historyActionKey(action: string): (typeof HISTORY_ACTIONS)[keyof typeof HISTORY_ACTIONS] | null {
+  return (HISTORY_ACTIONS as Record<string, (typeof HISTORY_ACTIONS)[keyof typeof HISTORY_ACTIONS]>)[action] ?? null;
+}

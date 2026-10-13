@@ -7,6 +7,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { can } from "@mdp/shared";
 import { useSession } from "@/features/shell/auth/SessionProvider";
+import { useDemoMode } from "@/features/shell/context/DemoModeContext";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { DataStateBanner } from "@/features/shell/components/DataStateBanner";
 import { SelectField } from "@/features/shell/ui/Fields";
@@ -28,6 +29,7 @@ import { useProvisionalCollector } from "../lib/context";
 import { localized } from "../lib/localized";
 import { parseZone } from "../lib/zone";
 import { useUrlParam } from "../lib/url-state";
+import { useRefetchOnLocaleChange } from "../lib/locale-refresh";
 import type { PeriodPreset, QuerySpec, ShareTable, Site, SiteKpis, SiteMeta, SiteProfile } from "../types";
 import { BarRows, SeriesTable } from "../ui/primitives";
 import { QueryFrame } from "../ui/QueryFrame";
@@ -61,6 +63,7 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
   const t = useTranslations("fmp");
   const locale = useLocale();
   const { user } = useSession();
+  useRefetchOnLocaleChange();
   const sites = useSites(projectId);
   const siteParam = useUrlParam("site");
   const periodParam = useUrlParam("period");
@@ -416,21 +419,24 @@ function Split({ female, male }: { female: number; male: number }) {
   );
 }
 
-/** "6 min", "3 h" or "2 j", completed by the translated "il y a {duration}". */
-function ago(iso: string | null | undefined): string | null {
+/** Duration since a date in the interface language ("6 min", "3 h", "2 j" / "2 days"), completed by the translated "il y a {duration}". */
+function ago(iso: string | null | undefined, locale: string): string | null {
   const minutes = minutesSince(iso);
   if (minutes === null) return null;
-  if (minutes < 60) return `${Math.max(1, minutes)} min`;
-  if (minutes < 60 * 48) return `${Math.floor(minutes / 60)} h`;
-  return `${Math.floor(minutes / 1440)} j`;
+  const [value, unit]: [number, "minute" | "hour" | "day"] =
+    minutes < 60 ? [Math.max(1, minutes), "minute"] : minutes < 60 * 48 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / 1440), "day"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short" }).format(value);
 }
 
 function SiteAbout({ meta, canAdmin }: { meta: SiteMeta; canAdmin: boolean }) {
   const t = useTranslations("fmp");
   const locale = useLocale();
-  const minutes = minutesSince(meta.lastSubmissionAt);
+  const format = useFormatter();
+  // Synthetic data is never presented as live collection: absolute date and a demo mention instead of "6 min ago".
+  const demo = useDemoMode();
+  const minutes = demo ? null : minutesSince(meta.lastSubmissionAt);
   const silent = minutes !== null && meta.silentAfterHours !== undefined && minutes >= meta.silentAfterHours * 60;
-  const duration = ago(meta.lastSubmissionAt);
+  const duration = demo ? null : ago(meta.lastSubmissionAt, locale);
   return (
     <div className="fmp-about">
       {meta.description ? <p>{localized(meta.description, locale)}</p> : null}
@@ -450,6 +456,8 @@ function SiteAbout({ meta, canAdmin }: { meta: SiteMeta; canAdmin: boolean }) {
               ) : null}
               {t("about.lastSubmissionAgo", { duration })}
             </>
+          ) : demo && meta.lastSubmissionAt ? (
+            t("about.lastSubmissionDemo", { date: format.dateTime(new Date(meta.lastSubmissionAt), { dateStyle: "short" }) })
           ) : (
             "-"
           )}

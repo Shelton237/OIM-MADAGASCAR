@@ -82,11 +82,8 @@
       "next": "Next period",
       "announce": "Displayed period: {period}",
       "disabled": "Slider unavailable: no data for the period",
-      "summary": "{entries} entries · {exits} exits {when}",
-      "summaryTotal": "{value} {unit} {when}",
-      "whenDay": "today",
-      "whenWeek": "this week",
-      "whenMonth": "this month",
+      "summary": "{date}: {entries} entries · {exits} exits",
+      "summaryTotal": "{date}: {value} {unit}",
       "options": "Step and speed"
     },
     "panel": {

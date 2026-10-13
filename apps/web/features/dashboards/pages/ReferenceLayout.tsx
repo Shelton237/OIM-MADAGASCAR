@@ -20,7 +20,8 @@ export function useArrangement(widgets: WidgetConfig[], indicators: readonly Ind
 
 /**
  * Entries and exits of the last day for the map: the exits are the movements of the day minus its entries
- * (every observed traveller is either an entry or an exit).
+ * (every observed traveller is either an entry or an exit). The indicators are handed over too, so that the map
+ * shows the figures of the day displayed by its time slider rather than those of the last day.
  */
 function useDaySummary(a: Arrangement): MapSummary | null {
   const [movements, entries] = useResolvedMany([a.day, a.dayEntries].filter((w): w is WidgetConfig => Boolean(w)));
@@ -28,7 +29,8 @@ function useDaySummary(a: Arrangement): MapSummary | null {
   const total = movements?.value;
   const inbound = entries?.value;
   if (total === null || total === undefined || inbound === null || inbound === undefined) return null;
-  return { entries: inbound, exits: Math.max(0, total - inbound) };
+  const indicators = a.day.indicatorId && a.dayEntries.indicatorId ? { total: a.day.indicatorId, entries: a.dayEntries.indicatorId } : undefined;
+  return { entries: inbound, exits: Math.max(0, total - inbound), ...(indicators ? { indicators } : {}) };
 }
 
 /**

@@ -22,11 +22,12 @@ if (!url || !outFile) {
   process.exit(1);
 }
 
+// Fictitious people with Malagasy names, so screens read like a real mission; emails stay on the reserved ".test" domain.
 const ACCOUNTS: { email: string; name: string; role: Role; projectScoped: boolean }[] = [
-  { email: "admin@demo.mdp.test", name: "Demo Administrateur", role: "administrator", projectScoped: false },
-  { email: "chef-projet@demo.mdp.test", name: "Demo Chef de projet", role: "project_manager", projectScoped: true },
-  { email: "analyste@demo.mdp.test", name: "Demo Analyste pays", role: "country_analyst", projectScoped: true },
-  { email: "validateur@demo.mdp.test", name: "Demo Validateur siege", role: "hq_reviewer", projectScoped: true },
+  { email: "admin@demo.mdp.test", name: "Haingo Rasoanaivo", role: "administrator", projectScoped: false },
+  { email: "chef-projet@demo.mdp.test", name: "Tojo Randriamanana", role: "project_manager", projectScoped: true },
+  { email: "analyste@demo.mdp.test", name: "Fanja Rakotoarisoa", role: "country_analyst", projectScoped: true },
+  { email: "validateur@demo.mdp.test", name: "Claire Moreau", role: "hq_reviewer", projectScoped: true },
 ];
 
 const reset = process.argv.includes("--reset");
@@ -49,7 +50,11 @@ try {
     const lines: string[] = [];
     for (const a of ACCOUNTS) {
       const [existing] = await db.select().from(users).where(eq(users.email, a.email));
-      if (existing) continue;
+      if (existing) {
+        // Keep the account and its password; only refresh the display name if it changed.
+        if (existing.name !== a.name) await db.update(users).set({ name: a.name }).where(eq(users.id, existing.id));
+        continue;
+      }
       const password = generatePassword(DEFAULT_AUTH_POLICY);
       const [user] = await db
         .insert(users)

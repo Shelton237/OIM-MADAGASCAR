@@ -1,8 +1,10 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
 import {
   accessibleProjectIds,
   allowedTransitions,
   can,
+  fieldPathSchema,
   isExportableState,
   isProvisionalState,
   rolesOnProject,
@@ -17,7 +19,7 @@ import { recordAudit } from "./audit";
 import type { Db, Executor } from "./client";
 import { auditActor, type RequestContext, type SessionUser } from "./context";
 import { isUniqueViolation, ServiceError } from "./errors";
-import { auditEvents, projects, users, type ProjectRow } from "./schema";
+import { auditEvents, formChoices, formFields, forms, indicators, projects, sites, submissions, users, type ProjectRow } from "./schema";
 import { comments, datasets, datasetSubmissions, type DatasetRow } from "./schema-core";
 import { loadWorkflowConfig } from "./workflow-config";
 
@@ -322,44 +324,288 @@ export async function attachSubmissions(
   });
 }
 
-/** Record-level overview of a dataset (ids only, no respondent identity: R-NF-13) with comment counters. */
+// ------------------------------------------------------------------------------------------------ records
+
+/** Business roles shown for each record on the Validation screen, in display order. */
+export const RECORD_ROLES = ["direction", "origin", "destination"] as const;
+export type RecordRole = (typeof RECORD_ROLES)[number];
+type RecordFieldConfig = Record<RecordRole, string[]> & {
+  /** Keys named in `settings.validation.recordFields`: used as given, never filtered out. */
+  explicit: Set<string>;
+};
+
+/** A business value read from a record payload, with the localised choice label from the form catalog when one exists. */
+export interface RecordValue {
+  field: string;
+  value: string;
+  /** Language code -> label, as stored in form_choices; null for free-text answers. */
+  label: Record<string, string> | null;
+}
+
+export interface DatasetRecordView {
+  submissionId: string;
+  submittedAt: Date | null;
+  eventAt: Date | null;
+  /** Normalised monitoring point (sites table), null when the record has none. */
+  site: { code: string; name: string } | null;
+  direction: RecordValue | null;
+  origin: RecordValue | null;
+  destination: RecordValue | null;
+  commentCount: number;
+  openThreads: number;
+}
+
+const MAX_FIELDS_PER_ROLE = 10;
+const fieldListSchema = z.array(fieldPathSchema).max(MAX_FIELDS_PER_ROLE);
+/** Optional explicit override, `projects.settings.validation.recordFields`: role -> payload keys tried in order. */
+const recordFieldsSettingSchema = z.object({ direction: fieldListSchema, origin: fieldListSchema, destination: fieldListSchema }).partial();
+
+/** Fields compared by equality in an indicator filter (where a direction is selected, e.g. `direction = entry`). */
+function equalityFields(node: unknown): string[] {
+  if (!node || typeof node !== "object") return [];
+  const n = node as { op?: unknown; field?: unknown; conditions?: unknown; condition?: unknown };
+  if ((n.op === "eq" || n.op === "in") && typeof n.field === "string") return [n.field];
+  if ((n.op === "and" || n.op === "or") && Array.isArray(n.conditions)) return n.conditions.flatMap(equalityFields);
+  return [];
+}
+
+function breakdownField(definition: unknown): string | null {
+  const d = (definition ?? {}) as { kind?: unknown; field?: unknown };
+  return d.kind === "breakdown" && typeof d.field === "string" ? d.field : null;
+}
+
+const uniq = (list: (string | null | undefined)[]): string[] => [...new Set(list.filter((x): x is string => typeof x === "string" && x !== ""))];
+
+/**
+ * Payload keys holding the direction, origin and destination of a record. Nothing is hardcoded: an explicit
+ * `settings.validation.recordFields` comes first, then what the project's indicator catalog already says through
+ * `settings.analytics.sitePages`: the equality filters of the entries/exits indicators give the direction field,
+ * the breakdown field of the origin/destination indicators and the drill-down fields of entries/exits give the
+ * origin and destination fields.
+ */
+async function recordFieldConfig(db: Executor, project: ProjectRow): Promise<RecordFieldConfig> {
+  const settings = (project.settings ?? {}) as { validation?: { recordFields?: unknown }; analytics?: { sitePages?: Record<string, unknown> } };
+  const explicit = recordFieldsSettingSchema.safeParse(settings.validation?.recordFields ?? {});
+  const fromSettings = explicit.success ? explicit.data : {};
+
+  const pages = settings.analytics?.sitePages ?? {};
+  const codeOf = (key: string): string | null => (typeof pages[key] === "string" ? (pages[key] as string) : null);
+  const codes = uniq([codeOf("entries"), codeOf("exits"), codeOf("origin"), codeOf("destination")]);
+  const rows: { code: string; definition: unknown; drilldownFields: string[] }[] = codes.length
+    ? await db
+        .select({ code: indicators.code, definition: indicators.definition, drilldownFields: indicators.drilldownFields })
+        .from(indicators)
+        .where(and(eq(indicators.projectId, project.id), inArray(indicators.code, codes)))
+    : [];
+  const byCode = new Map(rows.map((r) => [r.code, r]));
+  const ind = (key: string) => {
+    const code = codeOf(key);
+    return code ? byCode.get(code) : undefined;
+  };
+  const entries = ind("entries");
+  const exits = ind("exits");
+  const definitionFilter = (definition: unknown) => (definition as { filter?: unknown } | null)?.filter;
+
+  const direction = uniq([...(fromSettings.direction ?? []), ...equalityFields(definitionFilter(entries?.definition)), ...equalityFields(definitionFilter(exits?.definition))]);
+  const notDirection = (list: string[]) => list.filter((f) => !direction.includes(f));
+  return {
+    explicit: new Set([...(fromSettings.direction ?? []), ...(fromSettings.origin ?? []), ...(fromSettings.destination ?? [])]),
+    direction: direction.slice(0, MAX_FIELDS_PER_ROLE),
+    origin: notDirection(uniq([...(fromSettings.origin ?? []), breakdownField(ind("origin")?.definition), ...(entries?.drilldownFields ?? [])])).slice(0, MAX_FIELDS_PER_ROLE),
+    destination: notDirection(uniq([...(fromSettings.destination ?? []), breakdownField(ind("destination")?.definition), ...(exits?.drilldownFields ?? [])])).slice(
+      0,
+      MAX_FIELDS_PER_ROLE,
+    ),
+  };
+}
+
+/** Fields of a form that describe where and when the record was taken, never its origin or destination (forms.normalisation). */
+function placeAndTimeFields(normalisation: unknown): string[] {
+  const n = (normalisation ?? {}) as { time?: { field?: unknown }; place?: Record<string, unknown> };
+  const place = n.place ?? {};
+  return uniq([
+    typeof n.time?.field === "string" ? n.time.field : null,
+    ...["siteField", "regionField", "districtField", "communeField", "geopointField"].map((k) => (typeof place[k] === "string" ? (place[k] as string) : null)),
+  ]);
+}
+
+function scalarText(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() === "" ? null : value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return null;
+}
+
+/**
+ * Record-level overview of a dataset for the Validation screen: submission date, normalised monitoring point and the
+ * direction, origin and destination answers (field keys from configuration, labels from the form catalog), with comment
+ * counters. Only these business values leave the server, never the payload or the respondent identity (R-NF-13).
+ */
 export async function listDatasetRecords(
   db: Executor,
   user: SessionUser,
   datasetId: string,
   page: { limit: number; offset: number },
-): Promise<{ items: { submissionId: string; commentCount: number; openThreads: number }[]; total: number }> {
-  await loadDatasetAccess(db, user, datasetId);
+): Promise<{ items: DatasetRecordView[]; total: number }> {
+  const { project } = await loadDatasetAccess(db, user, datasetId);
+  const config = await recordFieldConfig(db, project);
+  const keys = uniq(RECORD_ROLES.flatMap((r) => config[r]));
+  const picked = keys.length
+    ? sql<Record<string, unknown> | null>`jsonb_build_object(${sql.join(
+        keys.map((k) => sql`${k}::text, ${submissions.payload} -> ${k}::text`),
+        sql`, `,
+      )})`
+    : sql<Record<string, unknown> | null>`NULL::jsonb`;
+
   const [rows, [total]] = await Promise.all([
     db
       .select({
         submissionId: datasetSubmissions.submissionId,
-        commentCount: sql<number>`count(${comments.id})::int`,
-        openThreads: sql<number>`count(${comments.id}) filter (where ${comments.parentId} is null and ${comments.resolvedAt} is null)::int`,
+        submittedAt: submissions.submittedAt,
+        eventAt: submissions.eventAt,
+        formId: submissions.formId,
+        formVersionId: submissions.formVersionId,
+        siteCode: sites.code,
+        siteName: sites.name,
+        values: picked,
       })
       .from(datasetSubmissions)
-      .leftJoin(comments, and(eq(comments.datasetId, datasetSubmissions.datasetId), eq(comments.submissionId, datasetSubmissions.submissionId)))
+      .leftJoin(submissions, eq(submissions.id, datasetSubmissions.submissionId))
+      .leftJoin(sites, eq(sites.id, submissions.siteId))
       .where(eq(datasetSubmissions.datasetId, datasetId))
-      .groupBy(datasetSubmissions.submissionId)
-      .orderBy(asc(datasetSubmissions.submissionId))
+      .orderBy(asc(submissions.submittedAt), asc(datasetSubmissions.submissionId))
       .limit(page.limit)
       .offset(page.offset),
     db.select({ n: count() }).from(datasetSubmissions).where(eq(datasetSubmissions.datasetId, datasetId)),
   ]);
-  return { items: rows, total: Number(total?.n ?? 0) };
+  if (!rows.length) return { items: [], total: Number(total?.n ?? 0) };
+
+  const ids = rows.map((r) => r.submissionId);
+  const formIds = uniq(rows.map((r) => r.formId));
+  const versionIds = uniq(rows.map((r) => r.formVersionId));
+  const [counters, formRows, fieldRows] = await Promise.all([
+    db
+      .select({
+        submissionId: comments.submissionId,
+        commentCount: sql<number>`count(*)::int`,
+        openThreads: sql<number>`(count(*) filter (where ${comments.parentId} is null and ${comments.resolvedAt} is null))::int`,
+      })
+      .from(comments)
+      .where(and(eq(comments.datasetId, datasetId), inArray(comments.submissionId, ids)))
+      .groupBy(comments.submissionId),
+    formIds.length
+      ? db.select({ id: forms.id, normalisation: forms.normalisation }).from(forms).where(inArray(forms.id, formIds))
+      : Promise.resolve([] as { id: string; normalisation: unknown }[]),
+    versionIds.length && keys.length
+      ? db
+          .select({ versionId: formFields.formVersionId, path: formFields.path, name: formFields.name, list: formFields.choiceList })
+          .from(formFields)
+          .where(and(inArray(formFields.formVersionId, versionIds), or(inArray(formFields.path, keys), inArray(formFields.name, keys))))
+      : Promise.resolve([] as { versionId: string; path: string; name: string; list: string | null }[]),
+  ]);
+
+  // Choice labels of the fields in play, per form version (a choice list may differ between versions).
+  const listOf = new Map<string, string>();
+  for (const f of fieldRows) {
+    if (!f.list) continue;
+    listOf.set(`${f.versionId}|${f.path}`, f.list);
+    if (!listOf.has(`${f.versionId}|${f.name}`)) listOf.set(`${f.versionId}|${f.name}`, f.list);
+  }
+  const lists = uniq([...listOf.values()]);
+  const choiceRows: { versionId: string; listName: string; name: string; label: unknown }[] =
+    lists.length && versionIds.length
+      ? await db
+          .select({ versionId: formChoices.formVersionId, listName: formChoices.listName, name: formChoices.name, label: formChoices.label })
+          .from(formChoices)
+          .where(and(inArray(formChoices.formVersionId, versionIds), inArray(formChoices.listName, lists)))
+      : [];
+  const choiceLabel = new Map(choiceRows.map((c) => [`${c.versionId}|${c.listName}|${c.name}`, c.label as Record<string, string>]));
+
+  const excluded = new Map(formRows.map((f) => [f.id, placeAndTimeFields(f.normalisation)]));
+  const counts = new Map(counters.map((c) => [c.submissionId, c]));
+
+  const items = rows.map((r): DatasetRecordView => {
+    const values = r.values ?? {};
+    const skip = (r.formId ? excluded.get(r.formId) : undefined) ?? [];
+    const pick = (role: RecordRole): RecordValue | null => {
+      for (const field of config[role]) {
+        if (skip.includes(field) && !config.explicit.has(field)) continue;
+        const value = scalarText(values[field]);
+        if (value === null) continue;
+        const list = r.formVersionId ? listOf.get(`${r.formVersionId}|${field}`) : undefined;
+        const label = list ? (choiceLabel.get(`${r.formVersionId}|${list}|${value}`) ?? null) : null;
+        return { field, value, label: label && Object.keys(label).length ? label : null };
+      }
+      return null;
+    };
+    const c = counts.get(r.submissionId);
+    return {
+      submissionId: r.submissionId,
+      submittedAt: r.submittedAt,
+      eventAt: r.eventAt,
+      site: r.siteCode && r.siteName ? { code: r.siteCode, name: r.siteName } : null,
+      direction: pick("direction"),
+      origin: pick("origin"),
+      destination: pick("destination"),
+      commentCount: c?.commentCount ?? 0,
+      openThreads: c?.openThreads ?? 0,
+    };
+  });
+  return { items, total: Number(total?.n ?? 0) };
 }
 
-/** Dataset history (R-AC-3): who moved it where, when and why, read from the append-only audit log. */
-export async function datasetHistory(db: Executor, user: SessionUser, datasetId: string) {
-  await loadDatasetAccess(db, user, datasetId);
+// ------------------------------------------------------------------------------------------------ history
+
+export interface DatasetHistoryEvent {
+  at: Date;
+  /** Display name of the actor (email when the account no longer exists); null for system actions. */
+  actor: string | null;
+  action: string;
+  from: string | null;
+  to: string | null;
+  reason: string | null;
+  details: unknown;
+  /** True for the entry rebuilt from the dataset row when the audit log holds no transition for it. */
+  derived?: boolean;
+}
+
+/**
+ * Dataset history (R-AC-3): who moved it where, when and why, read from the append-only audit log, newest first.
+ * A dataset whose state was set without any audited transition (data loaded before the transition events existed)
+ * still shows its current state, flagged `derived`, so the history never contradicts the state tag.
+ */
+export async function datasetHistory(db: Executor, user: SessionUser, datasetId: string): Promise<DatasetHistoryEvent[]> {
+  const { dataset } = await loadDatasetAccess(db, user, datasetId);
   const rows = await db
     .select()
     .from(auditEvents)
     .where(and(eq(auditEvents.entityType, "dataset"), eq(auditEvents.entityId, datasetId)))
     .orderBy(desc(auditEvents.occurredAt), desc(auditEvents.id));
-  return rows.map((r) => {
+  const names = await userNames(db, [...rows.map((r) => r.actorId), dataset.lastActionBy]);
+  const items: DatasetHistoryEvent[] = rows.map((r) => {
     const prev = (r.previousValue ?? {}) as { state?: string };
     const next = (r.newValue ?? {}) as { state?: string; reason?: string | null };
-    return { at: r.occurredAt, actor: r.actorEmail, action: r.action, from: prev.state ?? null, to: next.state ?? null, reason: next.reason ?? null, details: r.newValue };
+    return {
+      at: r.occurredAt,
+      actor: (r.actorId ? names.get(r.actorId) : undefined) ?? r.actorEmail,
+      action: r.action,
+      from: prev.state ?? null,
+      to: next.state ?? null,
+      reason: next.reason ?? null,
+      details: r.newValue,
+    };
   });
+  if (dataset.state !== "ingested" && !rows.some((r) => r.action === "dataset.transition")) {
+    items.push({
+      at: dataset.stateChangedAt,
+      actor: dataset.lastActionBy ? (names.get(dataset.lastActionBy) ?? null) : null,
+      action: "dataset.state_current",
+      from: null,
+      to: dataset.state,
+      reason: null,
+      details: null,
+      derived: true,
+    });
+    items.sort((a, b) => b.at.getTime() - a.at.getTime());
+  }
+  return items;
 }

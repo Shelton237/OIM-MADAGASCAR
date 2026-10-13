@@ -95,7 +95,12 @@
         "record": "Enregistrement",
         "comments": "Commentaires",
         "actions": "Actions",
-        "openThreads": "Fils ouverts"
+        "openThreads": "Fils ouverts",
+        "submittedAt": "Date de soumission",
+        "site": "Point de suivi",
+        "direction": "Direction",
+        "origin": "Origine",
+        "destination": "Destination"
       },
       "comment": "Commenter l'enregistrement {record}",
       "commentShort": "Commenter",
@@ -105,7 +110,8 @@
       "pagination": "Pagination des enregistrements",
       "range": "{from}–{to} sur {total}",
       "previous": "Précédent",
-      "next": "Suivant"
+      "next": "Suivant",
+      "noValue": "Non renseigné"
     },
     "history": {
       "aria": "Historique du lot",
@@ -113,7 +119,15 @@
       "error": "Impossible de charger l'historique.",
       "system": "Système",
       "event": "{actor} : {from} → {to}",
-      "reason": "Motif : {reason}"
+      "reason": "Motif : {reason}",
+      "derived": "État actuel : {to} (les transitions antérieures n'ont pas été journalisées)",
+      "actionEvent": "{actor} : {action}",
+      "action": {
+        "create": "lot créé",
+        "submissionsAttach": "enregistrements ajoutés au lot",
+        "recordCorrected": "enregistrement corrigé",
+        "stateCurrent": "état actuel du lot"
+      }
     },
     "actions": {
       "aria": "Actions sur le lot"

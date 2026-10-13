@@ -77,7 +77,8 @@ export interface SectionPreview {
   runningTitle?: string;
   /** The parameters include states outside validated and published. */
   provisional?: boolean;
-  dataState?: { states: DatasetState[]; provisional: boolean; dataAsOf: string | null };
+  /** `submissions`: submissions in batches of these states dated within the period (absent or null when not counted). */
+  dataState?: { states: DatasetState[]; provisional: boolean; dataAsOf: string | null; submissions?: number | null };
   blocks: PreviewBlock[];
   aiDraft: { text: string; model: string; generatedAt: string; status: AiDraftStatus } | null;
 }

@@ -852,3 +852,59 @@
   bottom: -4px;
   z-index: 3;
 }
+
+/* Narrow screens (< 480px): the head, the layer buttons and the play bar wrap instead of overflowing the page. */
+.map-layout,
+.map-card,
+.map-side,
+.map-head > *,
+.map-head-actions,
+.map-chips {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 479px) {
+  .map-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .map-head-actions {
+    justify-content: flex-start;
+  }
+  .map-chips {
+    flex: 1 1 100%;
+  }
+  .map-chip,
+  .map-natbtn {
+    white-space: normal;
+    text-align: center;
+    padding: 4px 12px;
+  }
+  .map-timeline-row {
+    gap: var(--sp-2);
+  }
+  .map-timeline-summary {
+    flex: 1 1 100%;
+  }
+  .map-timeline-track {
+    min-width: 0;
+  }
+  .map-options {
+    max-width: calc(100% - 24px);
+  }
+}
+
+/* Placeholder while the map loads: same footprint as the map, so nothing jumps when it appears. */
+.map-skeleton {
+  padding: var(--sp-3);
+}
+.map-skeleton-shape {
+  height: min(60vh, 520px);
+  min-height: 260px;
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-skeleton-shape {
+    animation: none;
+  }
+}

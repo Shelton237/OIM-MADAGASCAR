@@ -16,7 +16,9 @@
       "acknowledged": "Alert acknowledged",
       "ackFailed": "Unable to acknowledge the alert.",
       "history": "Alert history"
-    }
+    },
+    "demoBadge": "Demo environment",
+    "demoBadgeHint": "Synthetic data, for demonstration only."
   },
   "state": {
     "banner": {
@@ -51,7 +53,7 @@
       "pointsLabel": "Types of points of entry tracked"
     },
     "footer": {
-      "copyright": "© {year} MDP – IOM Madagascar",
+      "copyright": "© {year} Mobility Data Platform – IOM Madagascar",
       "privacy": "Privacy",
       "terms": "Terms of use",
       "help": "Help",
@@ -77,6 +79,7 @@
       "help": {
         "title": "Help"
       }
-    }
+    },
+    "demoBadge": "Demo environment"
   }
 }

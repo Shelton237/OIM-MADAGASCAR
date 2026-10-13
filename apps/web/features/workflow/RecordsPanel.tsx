@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useProjectCan } from "@/features/shell/context/useProjectCan";
 import { Button } from "@/features/shell/ui/Button";
@@ -11,8 +11,21 @@ import { useToast } from "@/features/shell/ui/Toast";
 import { fetchRecords, postComment, type RecordItem } from "./api";
 import { commentsKey, CommentComposer } from "./CommentsPanel";
 import { workflowErrorMessage } from "./errors";
+import { recordValueText } from "./labels";
 
 const PAGE_SIZE = 25;
+/** Business answers shown per record, in column order (mirrors RECORD_ROLES of @mdp/db). */
+const BUSINESS_ROLES = ["direction", "origin", "destination"] as const satisfies readonly (keyof RecordItem)[];
+
+/** Empty business cell: a dash for the eye, words for screen readers. */
+function NoValue({ label }: { label: string }) {
+  return (
+    <>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
 
 function RecordCommentForm({ datasetId, record, onDone }: { datasetId: string; record: RecordItem; onDone: () => void }) {
   const t = useTranslations("val.records");
@@ -60,10 +73,16 @@ function RecordCommentForm({ datasetId, record, onDone }: { datasetId: string; r
   );
 }
 
-/** Records of the batch (aggregated summary only, no respondent identity, R-NF-13) with record and field comments. */
+/**
+ * Records of the batch with record and field comments. Business columns first (submission date, monitoring point,
+ * direction, origin, destination; the server resolves the fields from the project configuration and the form catalog),
+ * then the record id and the comment counters. No respondent identity (R-NF-13).
+ */
 export function RecordsPanel({ datasetId, projectId }: { datasetId: string; projectId: string }) {
   const t = useTranslations("val.records");
   const te = useTranslations("val.errors");
+  const locale = useLocale();
+  const format = useFormatter();
   const canWrite = useProjectCan("comment:write", projectId);
   const [offset, setOffset] = useState(0);
   const [commenting, setCommenting] = useState<string | null>(null);
@@ -87,6 +106,11 @@ export function RecordsPanel({ datasetId, projectId }: { datasetId: string; proj
           <caption className="sr-only">{t("caption", { count: total })}</caption>
           <thead>
             <tr>
+              <th scope="col">{t("col.submittedAt")}</th>
+              <th scope="col">{t("col.site")}</th>
+              <th scope="col">{t("col.direction")}</th>
+              <th scope="col">{t("col.origin")}</th>
+              <th scope="col">{t("col.destination")}</th>
               <th scope="col">{t("col.record")}</th>
               <th scope="col">{t("col.comments")}</th>
               <th scope="col">{t("col.openThreads")}</th>
@@ -99,7 +123,19 @@ export function RecordsPanel({ datasetId, projectId }: { datasetId: string; proj
             {items.map((r) => (
               <tr key={r.submissionId}>
                 <td>
-                  <code>{r.submissionId.slice(0, 8)}</code>
+                  {r.submittedAt ? (
+                    <time dateTime={r.submittedAt}>{format.dateTime(new Date(r.submittedAt), { dateStyle: "short", timeStyle: "short" })}</time>
+                  ) : (
+                    <NoValue label={t("noValue")} />
+                  )}
+                </td>
+                <td>{r.site ? <span title={r.site.code}>{r.site.name}</span> : <NoValue label={t("noValue")} />}</td>
+                {BUSINESS_ROLES.map((role) => {
+                  const v = r[role];
+                  return <td key={role}>{v ? <span title={v.field}>{recordValueText(v, locale)}</span> : <NoValue label={t("noValue")} />}</td>;
+                })}
+                <td>
+                  <code title={r.submissionId}>{r.submissionId.slice(0, 8)}</code>
                 </td>
                 <td className="num">{r.commentCount}</td>
                 <td className="num">{r.openThreads}</td>

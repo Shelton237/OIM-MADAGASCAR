@@ -80,7 +80,7 @@ export function LoginForm({ next, reason }: LoginFormProps) {
   }
 
   return (
-    <form className="lg-form" onSubmit={onSubmit} noValidate aria-labelledby="login-title">
+    <form className="lg-form" method="post" onSubmit={onSubmit} noValidate aria-labelledby="login-title">
       <h1 id="login-title" className="lg-title">
         {t("login.title")}
       </h1>

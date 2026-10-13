@@ -24,7 +24,8 @@
       },
       "national": {
         "title": "Madagascar - national view",
-        "sparkAria": "Daily trend: minimum {min}, maximum {max}, last day {last}"
+        "sparkAria": "Daily trend: minimum {min}, maximum {max}, last day {last}",
+        "dayTitle": "{label} on {date}"
       },
       "quality": {
         "title": "Data quality",
@@ -240,6 +241,7 @@
       "schedule": "Collection",
       "lastSubmission": "Last submission",
       "lastSubmissionAgo": "{duration} ago",
+      "lastSubmissionDemo": "{date} · demonstration data",
       "geocoding": "Geocoding",
       "geocodingOk": "resolved",
       "geocodingTodo": "{count, plural, one {# label to resolve} other {# labels to resolve}}",

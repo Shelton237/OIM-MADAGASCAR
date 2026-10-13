@@ -18,6 +18,7 @@ import { DashboardProvider, useProvisionalCollector } from "../lib/context";
 import { DEFAULT_MIN_COUNT, sampleStatus } from "../lib/format";
 import { localized } from "../lib/localized";
 import { useUrlParam } from "../lib/url-state";
+import { useRefetchOnLocaleChange } from "../lib/locale-refresh";
 import type { PeriodPreset, QuerySpec, SurveyQuestion } from "../types";
 import { BarRows } from "../ui/primitives";
 import { WidgetFrame } from "../ui/WidgetFrame";
@@ -50,6 +51,7 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   const format = useFormatter();
   const { user } = useSession();
   const canAdmin = can(user, "form:map", { id: projectId, countryId: user.countryId });
+  useRefetchOnLocaleChange();
   const sites = useSites(projectId);
   const siteParam = useUrlParam("site");
   const periodParam = useUrlParam("period");
@@ -61,6 +63,7 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   const [formId, setFormId] = useState<string | null>(null);
   const activeForm = forms.data?.find((f) => f.formId === formId) ?? forms.data?.[0];
   const siteId = siteParam.value && sites.data?.some((s) => s.id === siteParam.value) ? siteParam.value : undefined;
+  const selectedSite = siteId ? sites.data?.find((s) => s.id === siteId) : undefined;
   const params = { ...period, siteId, projectId };
 
   const summary = useQuery({
@@ -112,6 +115,7 @@ export function ProjectFms({ projectId }: { projectId: string }) {
                 format.number(summary.data.respondentCount, { useGrouping: "always" }),
               )}
               {summary.data.description ? ` · ${localized(summary.data.description, locale)}` : ""}
+              {selectedSite ? ` · ${selectedSite.shortName}` : ""}
             </p>
           ) : null}
         </div>
@@ -210,7 +214,8 @@ function ChoiceCard({ q, spec, report }: { q: SurveyQuestion; spec: QuerySpec; r
       headingLevel={2}
       bare
     >
-      <p className="sr-only">{t("card.base", { count: format.number(q.base) })}</p>
+      {/* Visible base: it changes with the monitoring point filter even when the shares are close. */}
+      <p className="tiny fms-base">{t("card.base", { count: format.number(q.base) })}</p>
       {status === "suppressed" ? (
         <p className="small">{t("suppressed")}</p>
       ) : (

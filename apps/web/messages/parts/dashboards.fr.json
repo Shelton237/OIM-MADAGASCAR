@@ -24,7 +24,8 @@
       },
       "national": {
         "title": "Madagascar - vue nationale",
-        "sparkAria": "Évolution quotidienne : minimum {min}, maximum {max}, dernier jour {last}"
+        "sparkAria": "Évolution quotidienne : minimum {min}, maximum {max}, dernier jour {last}",
+        "dayTitle": "{label} le {date}"
       },
       "quality": {
         "title": "Qualité des données",
@@ -240,6 +241,7 @@
       "schedule": "Collecte",
       "lastSubmission": "Dernière soumission",
       "lastSubmissionAgo": "il y a {duration}",
+      "lastSubmissionDemo": "{date} · données de démonstration",
       "geocoding": "Géocodage",
       "geocodingOk": "résolu",
       "geocodingTodo": "{count, plural, one {# libellé à résoudre} other {# libellés à résoudre}}",

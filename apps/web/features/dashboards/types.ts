@@ -132,6 +132,8 @@ export interface Indicator {
   id: string;
   code: string;
   label: Localized;
+  /** Name in every language (GET /indicators); `label` is already picked for the request language. */
+  nameI18n?: Localized | null;
   unit?: string | null;
   /** Dimensions the indicator can be broken down by; the builder only offers these. */
   dimensions?: GroupBy[];

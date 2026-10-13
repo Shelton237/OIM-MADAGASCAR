@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Shell } from "@/features/shell/components/Shell";
+import { isDemoMode } from "@/features/shell/server/demo";
 import { guard } from "@/features/shell/server/guard";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { session } = await guard();
   return (
-    <Shell user={session.user} expiresAt={session.expiresAt.toISOString()}>
+    <Shell user={session.user} expiresAt={session.expiresAt.toISOString()} demo={isDemoMode()}>
       {children}
     </Shell>
   );

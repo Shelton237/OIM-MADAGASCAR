@@ -7,7 +7,7 @@ import { queryWidget } from "../api/endpoints";
 import { useIndicators, useWidgetQuery } from "../api/hooks";
 import { buildSpec, isConfigured } from "../lib/filters";
 import { useDashboardContext } from "../lib/context";
-import { localized } from "../lib/localized";
+import { widgetTitle } from "../lib/localized";
 import type { QueryResult, QuerySpec, WidgetConfig } from "../types";
 
 export type ResolvedStatus = "loading" | "ready" | "error";
@@ -35,7 +35,7 @@ export function useResolved(widget: WidgetConfig | undefined, patch?: Partial<Wi
   const query = useWidgetQuery(spec, enabled);
   if (!widget || !effective) return null;
   const indicator = indicators.data?.find((i) => i.id === widget.indicatorId || i.code === widget.indicatorId);
-  const title = widget.title.trim() || (indicator ? localized(indicator.label, locale) : "");
+  const title = widgetTitle(widget.title, indicator, locale);
   const status: ResolvedStatus = query.data ? "ready" : query.isError ? "error" : "loading";
   return { widget: effective, spec, title, result: query.data, status, refetch: () => void query.refetch() };
 }

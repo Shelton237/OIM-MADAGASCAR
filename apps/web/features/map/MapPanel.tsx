@@ -12,13 +12,14 @@ import { createHttpMapDataSource } from "./api/http";
 import { ADMIN_LEVELS, type AdminLevel, type Classification, type MapDataSource, type GeoProvider, type Selection, type TimeStep } from "./api/types";
 import SvgMapCanvas from "./components/SvgMapCanvas";
 import { HubInset } from "./components/HubInset";
+import { MapSkeleton } from "./components/MapSkeleton";
 import { DetailPanel, type NationalSummary } from "./components/DetailPanel";
 import type { AlertBadge, MapCanvasHandle, MapCanvasProps } from "./components/MapCanvas";
 import { MapLegend } from "./components/MapLegend";
 import { MapTable } from "./components/MapTable";
 import { TimeSlider } from "./components/TimeSlider";
 import { createDefaultGeoProvider } from "./geo/providers";
-import { useFullscreen, useMapTheme, usePrefersReducedMotion } from "./hooks";
+import { useFullscreen, useMapTheme, usePrefersReducedMotion, useRefetchOnLocaleChange } from "./hooks";
 import { classIndex } from "./lib/classify";
 import { canvasToBlob, composeExportCanvas, downloadBlob, exportFileName } from "./lib/export";
 import { formatPercent, formatValue, provisionalShareOf } from "./lib/format";
@@ -31,7 +32,7 @@ import { MAP_MESSAGES } from "./messages";
 
 const DynamicCanvas = dynamic(() => import("./components/MapCanvas"), {
   ssr: false,
-  loading: () => <LoadingState rows={6} />,
+  loading: () => <MapSkeleton />,
 }) as ComponentType<MapCanvasProps>;
 
 export interface MapPanelProps {
@@ -58,8 +59,12 @@ export interface MapPanelProps {
   initialLevel?: AdminLevel;
   /** Name of the hub where the monitoring points are grouped (label, inset, legend caption); defaults to the message "map.hubName". */
   hubName?: string;
-  /** Entries and exits of the displayed period, shown right of the play bar; otherwise the sum of the circles is shown. */
-  summary?: { entries: number; exits: number } | null;
+  /**
+   * Entries and exits for the play bar. With `indicators` (movements and entries), the map recomputes both figures from
+   * their daily series for the period shown by the slider; without them, the figures describe the last day only.
+   * Otherwise the sum of the circles of the displayed period is shown.
+   */
+  summary?: { entries: number; exits: number; indicators?: { total: string; entries: string } } | null;
 }
 
 export type MapMode = "origin" | "destination" | "points";
@@ -78,6 +83,14 @@ export function MapPanel(props: MapPanelProps) {
 }
 
 const DEFAULT_COUNTRY = "Madagascar";
+
+/** Sum of the daily values that fall within a period (inclusive ISO bounds); null while the series is unknown. */
+function sumOver(values: readonly { date: string; value: number }[] | undefined, period: { start: string; end: string }): number | null {
+  if (!values) return null;
+  let sum = 0;
+  for (const p of values) if (p.date >= period.start && p.date <= period.end) sum += p.value;
+  return sum;
+}
 
 /** A two-letter country code (for example "MG") is shown as the country name in the interface language. */
 function countryName(value: string, locale: string): string {
@@ -111,6 +124,7 @@ function MapPanelContent({
   const id = useId();
   const source = useMemo(() => dataSource ?? createHttpMapDataSource({ projectId }), [dataSource, projectId]);
   const geo = useMemo(() => geoProvider ?? createDefaultGeoProvider(), [geoProvider]);
+  useRefetchOnLocaleChange();
 
   const theme = useMapTheme();
   const reducedMotion = usePrefersReducedMotion();
@@ -158,6 +172,18 @@ function MapPanelContent({
     enabled: !!indicator,
   });
   const timeline = timelineQ.data;
+  // Daily series behind the play bar figures (same cache entries as the timeline of these indicators).
+  const summaryIds = summary?.indicators;
+  const summaryTotalQ = useQuery({
+    queryKey: ["map", "timeline", projectId, summaryIds?.total],
+    queryFn: ({ signal }) => source.getTimeline(summaryIds!.total, signal),
+    enabled: !!summaryIds,
+  });
+  const summaryEntriesQ = useQuery({
+    queryKey: ["map", "timeline", projectId, summaryIds?.entries],
+    queryFn: ({ signal }) => source.getTimeline(summaryIds!.entries, signal),
+    enabled: !!summaryIds,
+  });
   const steps = timeline?.steps?.length ? timeline.steps : (["day"] as TimeStep[]);
   const activeStep = steps.includes(step) ? step : (steps[0] as TimeStep);
   const periods = useMemo(() => (timeline ? buildPeriods(timeline.start, timeline.end, activeStep) : []), [timeline, activeStep]);
@@ -352,13 +378,30 @@ function MapPanelContent({
     }
   };
 
-  const when = t(`timeline.${activeStep === "day" ? "whenDay" : activeStep === "week" ? "whenWeek" : "whenMonth"}`);
+  // Figures of the play bar follow the period shown by the slider and are labelled with its date, never with "today".
+  const lastIndex = periods.length - 1;
+  const hasSummaryIds = Boolean(summaryIds);
+  const hostEntries = summary?.entries;
+  const hostExits = summary?.exits;
+  const periodFlows = useMemo<{ entries: number; exits: number } | null>(() => {
+    if (!period) return null;
+    if (hasSummaryIds) {
+      const total = sumOver(summaryTotalQ.data?.valueByPeriod, period);
+      const entries = sumOver(summaryEntriesQ.data?.valueByPeriod, period);
+      return total !== null && entries !== null ? { entries, exits: Math.max(0, total - entries) } : null;
+    }
+    // Host figures without their indicators describe the last day of the data only.
+    if (hostEntries !== undefined && hostExits !== undefined && activeStep === "day" && activeIndex === lastIndex) return { entries: hostEntries, exits: hostExits };
+    return null;
+  }, [period, hasSummaryIds, summaryTotalQ.data, summaryEntriesQ.data, hostEntries, hostExits, activeStep, activeIndex, lastIndex]);
   const symbolTotal = (symbolsQ.data?.items ?? []).reduce((sum, i) => sum + i.value, 0);
-  const summaryText = summary
-    ? t("timeline.summary", { entries: f.number(summary.entries), exits: f.number(summary.exits), when })
-    : indicator && (symbolsQ.data?.items.length ?? 0) > 0
-      ? t("timeline.summaryTotal", { value: f.number(symbolTotal), unit: indicator.unit, when })
-      : null;
+  const summaryText = !period
+    ? null
+    : periodFlows
+      ? t("timeline.summary", { date: periodText, entries: f.number(periodFlows.entries), exits: f.number(periodFlows.exits) })
+      : !hasSummaryIds && indicator && (symbolsQ.data?.items.length ?? 0) > 0
+        ? t("timeline.summaryTotal", { date: periodText, value: f.number(symbolTotal), unit: indicator.unit })
+        : null;
   const helpId = `${id}-help`;
   const loadingMap = layersQ.isPending || geoSourceQ.isPending || unitsQ.isPending;
   const hasData = !model.noData;
@@ -421,7 +464,7 @@ function MapPanelContent({
             {geoSourceQ.isError || unitsQ.isError ? (
               <ErrorState message={t("geoError")} onRetry={() => { void geoSourceQ.refetch(); void unitsQ.refetch(); }} />
             ) : loadingMap || !geoSourceQ.data ? (
-              <LoadingState rows={6} />
+              <MapSkeleton />
             ) : (
               <Canvas
                 theme={theme}

@@ -463,3 +463,9 @@
 .fms-ring-legend h3 {
   margin-bottom: 7px;
 }
+
+/* Respondent base of a survey card, visible so that the monitoring point filter shows its effect. */
+.fms-base {
+  margin: 0 0 var(--sp-2);
+  color: var(--ink-3);
+}

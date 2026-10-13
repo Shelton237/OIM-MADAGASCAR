@@ -9,6 +9,7 @@ import { sparklineValues, timeSeriesOption } from "../charts/options";
 import { EChart } from "../charts/EChart";
 import { ROLE_CODES, splitBySex, type Arrangement } from "../lib/arrange";
 import { useDashboardContext } from "../lib/context";
+import { resolvePeriod } from "../lib/filters";
 import { formatIsoDay, formatIsoRange, largestRemainder, provisionalPercent } from "../lib/format";
 import { localized } from "../lib/localized";
 import { parseZone } from "../lib/zone";
@@ -224,8 +225,15 @@ function useShareRows(r: Resolved | null): BarRowItem[] {
 export function NationalPanel({ a }: { a: Arrangement }) {
   const t = useTranslations("dsb.ref");
   const format = useFormatter();
+  const locale = useLocale();
   const day = useResolved(a.day);
   const spark = useResolved(a.day, SPARK_PATCH);
+  // Without a typed title, the figure of the day is named after its indicator and dated in the interface language.
+  const dayEnd = a.day ? resolvePeriod(a.day.filters.period).to : undefined;
+  const dayTitle =
+    day && a.day && !a.day.title.trim() && day.title && dayEnd
+      ? t("national.dayTitle", { label: day.title, date: formatIsoDay(dayEnd, locale, { day: "2-digit", month: "2-digit" }) })
+      : day?.title;
   const origin = useResolved(a.origin);
   useReportShare(a.day?.id, day?.result);
   useReportShare(a.origin?.id, origin?.result);
@@ -238,7 +246,7 @@ export function NationalPanel({ a }: { a: Arrangement }) {
       {day ? (
         <div className="dsb-national-day">
           <div className="dsb-national-row">
-            <span>{day.title}</span>
+            <span>{dayTitle}</span>
             <strong className="num dsb-national-value">
               {day.result ? <BigValue result={day.result} /> : day.status === "error" ? <Retry onRetry={day.refetch} /> : <Skeleton height={26} />}
             </strong>
@@ -314,7 +322,8 @@ export function FlowsBlock({ a }: { a: Arrangement }) {
   const r = useResolved(a.flows);
   useReportShare(a.flows?.id, r?.result);
   const [showTable, setShowTable] = useState(false);
-  const title = r?.title || t("flows.title");
+  // A typed title wins; otherwise the translated title of the block (a stored title has a single language).
+  const title = (a.flows?.title.trim() ? r?.title : undefined) || t("flows.title");
   const ctx = useOptionContext(r?.result, title);
   const series = useMemo(() => r?.result?.series ?? [], [r?.result?.series]);
   const option = useMemo(() => timeSeriesOption(series, ctx, { flows: true }), [series, ctx]);

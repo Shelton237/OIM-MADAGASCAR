@@ -356,7 +356,9 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
           projectId,
           code,
           `Lot Round 1 - semaine ${w + 1} (démo)`,
-          `Semaine du ${dayIso(startDay)}`,
+          // Language-neutral period label (ISO dates): screens format the period from period_start / period_end in the
+          // interface language; this text is only a fallback and must not stay French in the English interface.
+          `${dayIso(startDay)} / ${dayIso(endDay)}`,
           dayIso(startDay),
           dayIso(endDay),
           state,
@@ -369,6 +371,7 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
     }
     await linkLots(client, lotIds, data.records);
     await seedDemoWorkflow(client, countryId, projectId, log);
+    await seedLotHistory(client, countryId, projectId, log);
 
     // ---- indicators
     const indicatorId = new Map<string, string>();
@@ -572,21 +575,7 @@ async function seedDemoWorkflow(client: pg.Client, countryId: string, projectId:
   // Review comments (synthetic, French) on the lots under review and provisional. Authors: demo accounts holding a role on the
   // project, otherwise the administrator. Ids are derived from the lot, so re-runs insert nothing twice; comments are immutable
   // and are removed by the reset.
-  const who = async (role: string): Promise<string | null> => {
-    const r = await client.query<{ id: string }>(
-      `SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.project_id = $1 AND m.role = $2 AND u.status = 'active' ORDER BY u.created_at LIMIT 1`,
-      [projectId, role],
-    );
-    return r.rows[0]?.id ?? null;
-  };
-  const admin = (
-    await client.query<{ id: string }>(
-      `SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.role = 'administrator' AND m.project_id IS NULL AND u.status = 'active' ORDER BY u.created_at LIMIT 1`,
-    )
-  ).rows[0]?.id;
-  const analyst = (await who("country_analyst")) ?? admin;
-  const reviewer = (await who("hq_reviewer")) ?? admin;
-  const manager = (await who("project_manager")) ?? admin;
+  const { analyst, reviewer, manager } = await demoActors(client, projectId);
   if (!analyst || !reviewer || !manager) {
     log("review comments skipped (no demo account)");
     return;
@@ -630,6 +619,88 @@ async function seedDemoWorkflow(client: pg.Client, countryId: string, projectId:
     }
   }
   log(`workflow configured for the demo (administrator delegated), review comments added: ${n}`);
+}
+
+/** Demo accounts holding a role on the project (first active one per role), the global administrator otherwise. */
+async function demoActors(client: pg.Client, projectId: string): Promise<{ analyst: string | null; reviewer: string | null; manager: string | null }> {
+  const who = async (role: string): Promise<string | null> => {
+    const r = await client.query<{ id: string }>(
+      `SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.project_id = $1 AND m.role = $2 AND u.status = 'active' ORDER BY u.created_at LIMIT 1`,
+      [projectId, role],
+    );
+    return r.rows[0]?.id ?? null;
+  };
+  const admin =
+    (
+      await client.query<{ id: string }>(
+        `SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.role = 'administrator' AND m.project_id IS NULL AND u.status = 'active' ORDER BY u.created_at LIMIT 1`,
+      )
+    ).rows[0]?.id ?? null;
+  return { analyst: (await who("country_analyst")) ?? admin, reviewer: (await who("hq_reviewer")) ?? admin, manager: (await who("project_manager")) ?? admin };
+}
+
+/** Path of states a demo lot went through to reach its current state (default workflow, SRS 6.2). */
+const HAPPY_PATH = ["ingested", "provisional", "under_review", "validated", "published"] as const;
+function lotPath(state: string): string[] {
+  if (state === "rejected") return ["ingested", "provisional", "under_review", "rejected"];
+  const i = (HAPPY_PATH as readonly string[]).indexOf(state);
+  return i < 0 ? ["ingested"] : HAPPY_PATH.slice(0, i + 1);
+}
+
+/**
+ * Writes the history of the demo lots in the audit log, the same events the application writes (`dataset.create`, then one
+ * `dataset.transition` per step with previous and new state), so the History tab of the Validation screen shows who moved
+ * each lot, when and from which state. The lots are inserted directly in their state, hence this replay: creation the day
+ * after the week ends, the last step at the lot's state_changed_at, the steps in between evenly spaced. A lot that already
+ * has events (earlier run, or a state changed by a user) is left alone. No project_id, like every audit event of the seed.
+ */
+async function seedLotHistory(client: pg.Client, countryId: string, projectId: string, log: Log): Promise<void> {
+  const actors = await demoActors(client, projectId);
+  const ids = [...new Set([actors.analyst, actors.reviewer, actors.manager].filter((x): x is string => !!x))];
+  const emails = new Map<string, string>(
+    ids.length
+      ? (await client.query<{ id: string; email: string }>("SELECT id, email FROM users WHERE id = ANY($1::uuid[])", [ids])).rows.map((u): [string, string] => [u.id, u.email])
+      : [],
+  );
+  const actorFor: Record<string, string | null> = {
+    provisional: actors.analyst,
+    under_review: actors.analyst,
+    validated: actors.reviewer,
+    rejected: actors.reviewer,
+    published: actors.manager,
+  };
+  const lots = await client.query<{ id: string; state: string; start_ms: number; end_ms: number }>(
+    `SELECT d.id, d.state,
+            (extract(epoch from (d.period_end::timestamp + interval '18 hours')) * 1000)::float8 AS start_ms,
+            (extract(epoch from d.state_changed_at) * 1000)::float8 AS end_ms
+       FROM datasets d
+      WHERE d.project_id = $1
+        AND NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.entity_type = 'dataset' AND a.entity_id = d.id::text AND a.action IN ('dataset.create', 'dataset.transition'))
+      ORDER BY d.code`,
+    [projectId],
+  );
+  const insert = (at: number, actor: string | null, action: string, entityId: string, previous: unknown, next: unknown) =>
+    client.query(
+      `INSERT INTO audit_events (occurred_at, country_id, actor_id, actor_email, action, entity_type, entity_id, previous_value, new_value)
+       VALUES ($1::timestamptz, $2, $3::uuid, $4, $5, 'dataset', $6, $7::jsonb, $8::jsonb)`,
+      [new Date(at).toISOString(), countryId, actor, actor ? (emails.get(actor) ?? null) : null, action, entityId, previous === null ? null : JSON.stringify(previous), JSON.stringify(next)],
+    );
+  let events = 0;
+  for (const lot of lots.rows) {
+    const path = lotPath(lot.state);
+    const steps = path.length - 1;
+    const start = Number(lot.start_ms);
+    const end = Math.max(Number(lot.end_ms), start + steps * 3_600_000);
+    await insert(start, null, "dataset.create", lot.id, null, { state: "ingested", seeded: true });
+    events++;
+    for (let k = 1; k <= steps; k++) {
+      const to = path[k] as string;
+      const at = start + Math.round(((end - start) * k) / steps);
+      await insert(at, actorFor[to] ?? null, "dataset.transition", lot.id, { state: path[k - 1] }, { state: to, reason: null, trigger: "transition", seeded: true });
+      events++;
+    }
+  }
+  log(`lot history: ${events} audit events written for ${lots.rows.length} lots`);
 }
 
 // ------------------------------------------------------------------------------------------------ reset

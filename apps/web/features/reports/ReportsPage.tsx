@@ -14,7 +14,6 @@ import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States
 import { STATE_LABEL_KEY } from "@/features/shell/lib/states";
 import { StateTag } from "@/features/shell/ui/StateTag";
 import { StatusTag } from "@/features/shell/ui/Tags";
-import { useToast } from "@/features/shell/ui/Toast";
 import { fetchSummary } from "@/features/workflow/api";
 import { provisionalShare } from "@/features/workflow/PipelineCard";
 import {
@@ -34,13 +33,40 @@ import { AiCard } from "./AiCard";
 import { ReportPreview } from "./ReportPreview";
 import "./reports.css";
 
-function VersionHistory({ runs, onClose }: { runs: ReportRun[]; onClose: () => void }) {
+/** A version of any report (Word or Excel) sharing the current period and data states, with the format of its template. */
+type HistoryRun = ReportRun & { format: ReportFormat | null };
+
+/** Export started from this screen: the version is polled until the worker has generated (or failed to generate) its file. */
+interface ExportJob {
+  reportId: string;
+  runId: string;
+}
+
+const isActive = (r: Pick<ReportRun, "status"> | undefined | null) => Boolean(r && (r.status === "queued" || r.status === "running"));
+
+function VersionHistory({
+  runs,
+  loading,
+  failed,
+  onRetry,
+  onClose,
+}: {
+  runs: HistoryRun[];
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
   const t = useTranslations("rep");
   const ts = useTranslations("state");
   const format = useFormatter();
   return (
     <Dialog title={t("versions.title")} onClose={onClose}>
-      {runs.length === 0 ? (
+      {loading ? (
+        <LoadingState rows={2} />
+      ) : failed ? (
+        <ErrorState message={t("versions.error")} onRetry={onRetry} />
+      ) : runs.length === 0 ? (
         <p>{t("versions.none")}</p>
       ) : (
         <ul className="rep-versions">
@@ -49,6 +75,8 @@ function VersionHistory({ runs, onClose }: { runs: ReportRun[]; onClose: () => v
               <p>
                 <strong>{format.dateTime(new Date(r.createdAt), { dateStyle: "medium", timeStyle: "short" })}</strong>
                 {r.author ? ` · ${r.author}` : ""}
+                {" · "}
+                {t("versions.format", { format: r.format ?? "other" })}
               </p>
               <p className="small">
                 {t("versions.params", {
@@ -82,7 +110,6 @@ function VersionHistory({ runs, onClose }: { runs: ReportRun[]; onClose: () => v
 export function ReportsPage() {
   const t = useTranslations("rep");
   const locale = useLocale();
-  const { notify } = useToast();
   const queryClient = useQueryClient();
   const { projectId, projectsLoading, rounds, roundId, setRoundId, roundsLoading } = useProjectContext();
   const canDraft = useProjectCan("report:draft", projectId);
@@ -90,11 +117,11 @@ export function ReportsPage() {
   const [includeProvisional, setIncludeProvisional] = useState(false);
   // Reports created during this visit, by template and parameters; avoids a second POST while the list is refreshing.
   const created = useRef<Map<string, string>>(new Map());
-  const [activeReport, setActiveReport] = useState<string | null>(null);
+  const [job, setJob] = useState<ExportJob | null>(null);
   const [section, setSection] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const announced = useRef<Set<string>>(new Set());
+  const settled = useRef<Set<string>>(new Set());
 
   const templates = useQuery({ queryKey: ["reports", "templates", projectId], queryFn: ({ signal }) => fetchTemplates(projectId, signal), enabled: Boolean(projectId) });
   const list = useMemo(() => (templates.data?.items ?? []).filter((x) => x.active), [templates.data]);
@@ -115,7 +142,8 @@ export function ReportsPage() {
 
   // The report (entity) exists as soon as a template and a dated round are known, so the preview needs no export first.
   // Same template and same period and states: the existing report is reused; otherwise one is created, without any file.
-  const reportKey = (tplId: string, p: ReportParametersBody) => `${tplId}|${p.period.start}|${p.period.end}|${[...p.states].sort().join(",")}`;
+  const paramsKey = (p: ReportParametersBody) => `${p.period.start}|${p.period.end}|${[...p.states].sort().join(",")}`;
+  const reportKey = (tplId: string, p: ReportParametersBody) => `${tplId}|${paramsKey(p)}`;
   async function ensureReport(tpl: ReportTemplate, p: ReportParametersBody): Promise<string> {
     if (!projectId) throw new Error("no-project");
     const key = reportKey(tpl.id, p);
@@ -141,29 +169,56 @@ export function ReportsPage() {
     retry: false,
   });
   const previewReport = ensured.data ?? null;
-  const runsReport = activeReport ?? previewReport;
 
-  const runs = useQuery({
-    queryKey: ["reports", "runs", runsReport],
-    queryFn: ({ signal }) => fetchRuns(runsReport as string, signal),
-    enabled: Boolean(runsReport),
-    refetchInterval: (q) => (q.state.data?.items.some((r) => r.status === "queued" || r.status === "running") ? 2000 : false),
+  // The export just started: its version is polled until the worker settles it.
+  const jobRuns = useQuery({
+    queryKey: ["reports", "runs", job?.reportId ?? null],
+    queryFn: ({ signal }) => fetchRuns((job as ExportJob).reportId, signal),
+    enabled: Boolean(job),
+    refetchInterval: (q) => {
+      const run = q.state.data?.items.find((r) => r.id === job?.runId);
+      return !run || isActive(run) ? 2000 : false;
+    },
   });
-  const runList = runs.data?.items ?? [];
-  const latest = runList[0];
-  const generating = Boolean(latest && (latest.status === "queued" || latest.status === "running"));
+  const jobRun = job ? (jobRuns.data?.items.find((r) => r.id === job.runId) ?? null) : null;
 
-  // Announce the end of a generation once.
-  useEffect(() => {
-    if (!activeReport || !latest || announced.current.has(latest.id)) return;
-    if (latest.status === "succeeded") {
-      announced.current.add(latest.id);
-      notify(t("export.done", { name: latest.files[0]?.name ?? "" }));
-    } else if (latest.status === "failed") {
-      announced.current.add(latest.id);
-      notify(t("export.error", { reason: latest.error ?? "-" }), "error");
+  /**
+   * Versions are report runs, stored per report; Word and Excel use different templates, hence different reports. The
+   * history lists the runs of every report of this project sharing the current period and states, whatever the format.
+   */
+  async function loadHistory(p: ReportParametersBody, signal?: AbortSignal): Promise<HistoryRun[]> {
+    if (!projectId) return [];
+    const wanted = paramsKey(p);
+    const formatOf = new Map<string, ReportFormat>(list.map((x) => [x.id, x.format] as const));
+    const reportFormat = new Map<string, ReportFormat | null>();
+    const listed = await fetchReports(projectId, signal);
+    for (const r of listed.items) {
+      if (r.parameters && paramsKey(r.parameters) === wanted) reportFormat.set(r.id, formatOf.get(r.templateId) ?? null);
     }
-  }, [activeReport, latest, notify, t]);
+    // Reports created during this visit may not be listed yet.
+    for (const [key, id] of created.current) {
+      const sep = key.indexOf("|");
+      if (key.slice(sep + 1) === wanted && !reportFormat.has(id)) reportFormat.set(id, formatOf.get(key.slice(0, sep)) ?? null);
+    }
+    const perReport = await Promise.all(
+      [...reportFormat].map(async ([id, fmt]) => (await fetchRuns(id, signal)).items.map((r): HistoryRun => ({ ...r, format: r.files[0]?.format ?? fmt }))),
+    );
+    return perReport.flat().sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  }
+  const versions = useQuery({
+    queryKey: ["reports", "history", projectId, parameters ? paramsKey(parameters) : null],
+    queryFn: ({ signal }) => loadHistory(parameters as ReportParametersBody, signal),
+    enabled: Boolean(history && projectId && parameters && list.length > 0),
+    staleTime: 0,
+    refetchInterval: (q) => (q.state.data?.some((r) => isActive(r)) ? 2000 : false),
+  });
+
+  // Once the version settles, the history is refreshed so it lists the new file.
+  useEffect(() => {
+    if (!jobRun || isActive(jobRun) || settled.current.has(jobRun.id)) return;
+    settled.current.add(jobRun.id);
+    void queryClient.invalidateQueries({ queryKey: ["reports", "history"] });
+  }, [jobRun, queryClient]);
 
   const sections = useQuery({
     queryKey: ["reports", "sections", previewReport],
@@ -182,16 +237,21 @@ export function ReportsPage() {
       const chosen = list.find((x) => x.format === format);
       if (!chosen) throw new Error("no-template");
       const reportId = await ensureReport(chosen, parameters);
-      await generateRun(reportId, { parameters });
-      return reportId;
+      const run = await generateRun(reportId, { parameters });
+      return { reportId, runId: run.id };
     },
-    onSuccess: async (reportId) => {
+    onMutate: () => {
       setError(null);
-      setActiveReport(reportId);
-      await queryClient.invalidateQueries({ queryKey: ["reports", "runs", reportId] });
+      setJob(null);
+    },
+    onSuccess: async (started) => {
+      setJob(started);
+      await queryClient.invalidateQueries({ queryKey: ["reports", "history"] });
     },
     onError: () => setError(t("export.startFailed")),
   });
+
+  const generating = exportMutation.isPending || (Boolean(job) && !jobRuns.isError && (!jobRun || isActive(jobRun)));
 
   const hasFormat = (f: ReportFormat) => list.some((x) => x.format === f);
   const whyNot = !projectId
@@ -213,7 +273,7 @@ export function ReportsPage() {
           <p className="rep-sub">{t("subtitle")}</p>
         </div>
         <div className="rep-toolbar">
-          <Button disabled={Boolean(whyNot) || !hasFormat("docx") || exportMutation.isPending} aria-describedby="rep-why" onClick={() => exportMutation.mutate("docx")}>
+          <Button disabled={Boolean(whyNot) || !hasFormat("docx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("docx")}>
             {t("export.docx")}
           </Button>
           <Button disabled={!previewReady} aria-describedby="rep-why" onClick={() => window.print()}>
@@ -222,10 +282,25 @@ export function ReportsPage() {
         </div>
       </div>
       <p id="rep-why" className="small rep-why" role="status">
-        {generating ? t("export.running") : (whyNot ?? "")}
+        {generating ? "" : (whyNot ?? "")}
       </p>
+      <div id="rep-job" className="rep-job" role="status" aria-live="polite">
+        {generating ? (
+          <p className="small">{t("export.status.running")}</p>
+        ) : jobRun?.status === "succeeded" ? (
+          <p className="small rep-job-ready">
+            <strong>{t("export.status.ready")}</strong>
+            {jobRun.files.map((f) => (
+              <a key={f.name} href={downloadUrl(jobRun.id, f.format)} className="ui-btn" data-size="sm">
+                {t("versions.download", { name: f.name })}
+              </a>
+            ))}
+          </p>
+        ) : jobRun?.status === "failed" ? (
+          <p className="small ui-error">{t("export.error", { reason: jobRun.error ?? "-" })}</p>
+        ) : null}
+      </div>
       {error ? <FormError>{error}</FormError> : null}
-      {activeReport && latest?.status === "failed" ? <FormError>{t("export.error", { reason: latest.error ?? "-" })}</FormError> : null}
 
       {projectsLoading || (templates.isPending && projectId) ? (
         <LoadingState rows={4} />
@@ -267,10 +342,10 @@ export function ReportsPage() {
                 )}
               </div>
               <div className="rep-more">
-                <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("xlsx") || exportMutation.isPending} aria-describedby="rep-why" onClick={() => exportMutation.mutate("xlsx")}>
+                <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("xlsx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("xlsx")}>
                   {t("export.xlsx")}
                 </Button>
-                <Button size="sm" disabled={!runsReport} onClick={() => setHistory(true)}>
+                <Button size="sm" disabled={!projectId || !parameters} onClick={() => setHistory(true)}>
                   {t("versions.open")}
                 </Button>
               </div>
@@ -317,7 +392,15 @@ export function ReportsPage() {
         </div>
       )}
 
-      {history ? <VersionHistory runs={runList} onClose={() => setHistory(false)} /> : null}
+      {history ? (
+        <VersionHistory
+          runs={versions.data ?? []}
+          loading={versions.isPending}
+          failed={versions.isError}
+          onRetry={() => versions.refetch()}
+          onClose={() => setHistory(false)}
+        />
+      ) : null}
     </section>
   );
 }

@@ -16,7 +16,9 @@
       "acknowledged": "Alerte prise en compte",
       "ackFailed": "Impossible de prendre l'alerte en compte.",
       "history": "Historique des alertes"
-    }
+    },
+    "demoBadge": "Environnement de démonstration",
+    "demoBadgeHint": "Données fictives, à des fins de démonstration uniquement."
   },
   "state": {
     "banner": {
@@ -51,7 +53,7 @@
       "pointsLabel": "Types de points d'entrée suivis"
     },
     "footer": {
-      "copyright": "© {year} MDP – OIM Madagascar",
+      "copyright": "© {year} Mobility Data Platform – OIM Madagascar",
       "privacy": "Confidentialité",
       "terms": "Conditions d'utilisation",
       "help": "Aide",
@@ -77,6 +79,7 @@
       "help": {
         "title": "Aide"
       }
-    }
+    },
+    "demoBadge": "Environnement de démonstration"
   }
 }
