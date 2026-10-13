@@ -10,7 +10,9 @@ import { readFileSync } from "node:fs";
 import { getConnectorView, isPlaceholderToken, rotateWebhookSecret, testConnection, updateConnector } from "../src/connector";
 import { recordFailure, recordSuccess } from "../src/failures";
 import { discoverForms, syncFormSchema } from "../src/forms";
-import { addUnitAlias, createSite, createUnit, importBoundaries, importUnits, listBoundarySets, reassignSites } from "../src/geo-admin";
+import {
+  addUnitAlias, createSite, createUnit, geoCoverage, importBoundaries, importUnits, listBoundarySets, listUnitCodes, reassignSites,
+} from "../src/geo-admin";
 import { invalidateGeoIndex } from "../src/geo-resolve";
 import { ingestSubmission, type IngestDeps } from "../src/ingest";
 import { getQuarantine, listQuarantine, resolveQuarantine, resolveQuarantineBulk } from "../src/quarantine";
@@ -273,7 +275,10 @@ describeDb("reference, boundaries and sites (R-GEO-1, R-GEO-2, R-GEO-4)", () => 
     });
     expect(imp).toMatchObject({ created: 3, updated: 0, aliasesAdded: 1 });
     expect(imp.errors).toEqual([{ row: 4, message: expect.stringContaining("not found") }]);
-    expect((await importUnits(db, ctxOf(admin), { rows: [{ level: "region", name: "Boeny", nationalCode: "R-BOE" }] })).updated).toBe(1);
+    // Same values: counted unchanged, nothing written; a renamed row is an update.
+    expect(await importUnits(db, ctxOf(admin), { rows: [{ level: "region", name: "Boeny", nationalCode: "R-BOE" }] })).toMatchObject({ updated: 0, unchanged: 1 });
+    expect((await importUnits(db, ctxOf(admin), { rows: [{ level: "region", name: "Boeny Region", nationalCode: "R-BOE" }] })).updated).toBe(1);
+    await importUnits(db, ctxOf(admin), { rows: [{ level: "region", name: "Boeny", nationalCode: "R-BOE" }] });
 
     const b = await importBoundaries(db, ctxOf(admin), {
       name: "Synthetic communes", source: "Synthetic test file", vintage: "2026", level: "commune", codeProperty: "pcode", makeCurrent: true,
@@ -321,6 +326,64 @@ describeDb("reference, boundaries and sites (R-GEO-1, R-GEO-2, R-GEO-4)", () => 
   it("adds a name variant used by later imports", async () => {
     await addUnitAlias(db, ctxOf(admin), ref.ambovombe!, "Ambovombe-Androy");
     await expect(addUnitAlias(db, ctxOf(admin), ref.ambovombe!, "ambovombe androy")).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("previews an import without keeping anything, then applies exactly what the dry run announced", async () => {
+    const units = () => count(sql`SELECT count(*) AS n FROM admin_units WHERE country_id = ${countryId}`);
+    const audits = () => count(sql`SELECT count(*) AS n FROM audit_events WHERE action = 'geo.units.import'`);
+    const before = { units: await units(), audits: await audits() };
+    const rows = {
+      rows: [
+        { level: "region" as const, name: "Sofia", nationalCode: "R-SOF" },
+        { level: "district" as const, name: "Analalava", nationalCode: "D-ANL", parentCode: "R-SOF" },
+        { level: "district" as const, name: "Nowhere", nationalCode: "D-NOW", parentCode: "R-NOPE" },
+      ],
+    };
+    const dry = await importUnits(db, ctxOf(admin), rows, { dryRun: true });
+    expect(dry).toMatchObject({ created: 2, updated: 0, unchanged: 0, dryRun: true });
+    expect(dry.errors).toEqual([{ row: 3, message: expect.stringContaining("not found") }]);
+    expect(await units()).toBe(before.units);
+    expect(await audits()).toBe(before.audits);
+    const real = await importUnits(db, ctxOf(admin), rows);
+    expect(real).toMatchObject({ created: dry.created, updated: dry.updated, unchanged: dry.unchanged, dryRun: false });
+    expect(await units()).toBe(before.units + 2);
+    expect(await audits()).toBe(before.audits + 1);
+  });
+
+  it("appends boundary chunks to one set, and reports coverage and codes", async () => {
+    await importUnits(db, ctxOf(admin), {
+      rows: [
+        { level: "region", name: "Chunk A", nationalCode: "R-CHA" },
+        { level: "region", name: "Chunk B", nationalCode: "R-CHB" },
+      ],
+    });
+    const meta = { name: "Chunked regions", source: "Synthetic test file", vintage: "2026", level: "region" as const, codeProperty: "pcode", makeCurrent: true };
+    const first = await importBoundaries(db, ctxOf(admin), {
+      ...meta, features: [{ type: "Feature", properties: { pcode: "R-CHA" }, geometry: squareGeometry(10, 10, 11, 11) as never }],
+    });
+    const second = await importBoundaries(
+      db, ctxOf(admin),
+      { ...meta, features: [{ type: "Feature", properties: { pcode: "R-CHB" }, geometry: squareGeometry(12, 12, 13, 13) as never }] },
+      { appendTo: first.boundarySetId },
+    );
+    expect(second).toMatchObject({ boundarySetId: first.boundarySetId, attached: 1, unmatchedCodes: [] });
+    const set = (await listBoundarySets(db, countryId)).find((s) => s.id === first.boundarySetId);
+    expect(set).toMatchObject({ isCurrent: true, units: 2 });
+    await expect(
+      importBoundaries(db, ctxOf(admin), { ...meta, features: [{ type: "Feature", properties: { pcode: "R-CHB" }, geometry: squareGeometry(0, 0, 1, 1) as never }] }, { appendTo: randomUUID() }),
+    ).rejects.toMatchObject({ code: "not_found" });
+
+    const codes = await listUnitCodes(db, countryId, "region");
+    expect(codes.find((c) => c.code === "R-CHA")).toMatchObject({ level: "region", name: "Chunk A", hasBoundary: true });
+    expect(codes.every((c) => c.level === "region")).toBe(true);
+
+    const cov = await geoCoverage(db, countryId);
+    const region = cov.levels.find((l) => l.level === "region")!;
+    expect(region.withBoundary).toBeGreaterThanOrEqual(2);
+    expect(region.withoutBoundary).toBe(region.active - region.withBoundary);
+    expect(cov.levels.map((l) => l.level)).toEqual(["region", "district", "commune"]);
+    expect(cov.sites.withoutUnit).toBeGreaterThanOrEqual(1);
+    expect(cov.currentBoundarySet).toMatchObject({ id: first.boundarySetId, source: "Synthetic test file" });
   });
 });
 
