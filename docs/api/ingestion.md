@@ -148,7 +148,7 @@ An edited submission arrives with a new `_uuid`, the same `_id`, `meta/rootUuid`
 | `POST /sites` `{ code, name, type?, latitude, longitude, unitId?, iomCode?, dhis2OrgUnitId? }` | `201 Site`; the unit is found by point in polygon, `unitId` is the manual fallback |
 | `GET /sites/:id`, `PATCH /sites/:id` any subset of `{ name, type, latitude, longitude, unitId \| null, iomCode, dhis2OrgUnitId, active }` | `Site`. The code cannot change. `unitId: null` returns the site to automatic attachment; moving a site that is not attached by hand re-runs point in polygon |
 
-The administration console (Administration › Géographie, tabs Couverture, Sites de suivi, Import du référentiel) uses these endpoints; operating guide: `docs/ops/geo-reference-import.md`.
+The administration console (Administration › Géographie, tabs Couverture, Sites de suivi, Import du référentiel) uses these endpoints; operating guide: `docs/runbooks/import-referentiel-geo.md`.
 
 ## Quarantine (R-GEO-3)
 

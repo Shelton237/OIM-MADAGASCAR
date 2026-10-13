@@ -24,7 +24,7 @@ export function buildSenders(env: Record<string, string | undefined> = process.e
   return smtp ? [new EmailSender(smtp, env.APP_BASE_URL ?? "http://localhost:3000")] : [];
 }
 
-/** Cron of the batching job from the environment; empty or "off" disables the schedule (on-demand jobs still run). */
+/** Cron of the batching job from the environment; unset or empty gives the default, "off" disables the schedule (on-demand jobs still run). */
 export function batchingCron(env: Record<string, string | undefined> = process.env): string | null {
   const value = env.DATASET_BATCHING_CRON?.trim();
   if (value === undefined || value === "") return DEFAULT_BATCHING_CRON;
