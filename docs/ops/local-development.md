@@ -33,7 +33,7 @@ Voir `.env.example` à la racine : `DATABASE_URL`, `SECRET_KEY`, `APP_BASE_URL`,
 - `quality` : install (cache pnpm), lint, typecheck, migrations et tests sur un service PostGIS du runner (accès `trust`, conteneur éphémère sans mot de passe), build.
 - `licenses` : `pnpm --recursive licenses list --prod --json` puis `.github/scripts/check-licenses.mjs`. Échec si le rapport est vide ou si une dépendance de production est GPL, AGPL ou SSPL ; LGPL, MPL et licences inconnues sont marquées « à revoir » sans bloquer. Rapport en artefact `license-report` (`licenses.md`, `licenses.json`).
 - `docker` : après réussite des contrôles, construction des images web, worker et tools. Publication sur GHCR uniquement pour `main`, avec le SHA du commit.
-- `Deploy production` : déploiement manuel d'un commit validé de `main`, sauvegarde PostgreSQL, migrations et healthchecks. Configuration GitHub et serveur : [production-deployment.md](production-deployment.md).
+- `Deploy production` : déploiement automatique après une CI réussie sur `main`, sauvegarde PostgreSQL, migrations et healthchecks ; lancement manuel également disponible pour les reprises. Configuration GitHub et serveur : [production-deployment.md](production-deployment.md).
 
 ## Dépannage
 

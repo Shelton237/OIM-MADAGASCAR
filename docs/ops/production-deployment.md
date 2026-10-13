@@ -18,7 +18,7 @@ Les pull requests construisent sans publication. Le déploiement enregistre les 
 
 ## Configuration GitHub à effectuer une fois
 
-Créer l'environnement **production** dans Settings → Environments et restreindre ses branches à `main`. Des reviewers requis peuvent être ajoutés si le forfait le permet. Le déclenchement reste manuel sans reviewer.
+L'environnement **production** identifie les déploiements. Dans Settings → Environments, restreindre ses branches à `main` si ce réglage est disponible. Ne pas configurer de reviewers requis ou de délai d'attente pour que le déploiement reste automatique.
 
 | Secret de l'environnement | Valeur |
 |---|---|
@@ -51,12 +51,14 @@ Les secrets applicatifs et de base restent sur le serveur. Prévoir une rétenti
 
 ## Lancer une mise à jour
 
-1. Pousser sur `main` et attendre la réussite de **CI**, publication comprise.
-2. Actions → **Deploy production** → Run workflow : sélectionner `main` et renseigner le SHA complet de 40 caractères.
-3. Le workflow vérifie l'appartenance à `main` et une CI réussie issue d'un push ou d'un lancement manuel, puis transfère les fichiers `deploy/` de ce commit.
+1. Pousser sur `main`. **CI** exécute les contrôles et publie les images du commit.
+2. Après sa réussite, **Deploy production** démarre automatiquement via `workflow_run`. Une CI en échec ou annulée et les pull requests ne déclenchent pas de déploiement.
+3. Le workflow utilise le SHA exact de la CI réussie, vérifie son appartenance à `main`, puis transfère les fichiers `deploy/` de ce commit.
 4. Le script verrouille les déploiements, télécharge les trois images, enregistre leurs digests, valide Compose et sauvegarde PostgreSQL en format `pg_dump -Fc`.
 5. Il recrée le conteneur de migration et vérifie son code de sortie, puis met à jour web et worker et attend leurs healthchecks pendant 180 secondes.
 6. Il enregistre `current-release` uniquement après succès. Vérifier ensuite le domaine public, la connexion et les fonctions essentielles.
+
+Le lancement manuel reste disponible pour une reprise : Actions → **Deploy production** → Run workflow, branche `main`, SHA complet d'un commit avec une CI réussie. Aucun lancement manuel n'est nécessaire pour un push sur `main`.
 
 Releases : `releases/<SHA>/`. Sauvegardes : `backups/pre-<SHA>-<date UTC>.dump`. `previous-release` garde la référence de la précédente release réussie. Avant le premier déploiement CI, conserver l'ancien code et les références des images historiques : elles n'ont pas encore de manifeste CI.
 
