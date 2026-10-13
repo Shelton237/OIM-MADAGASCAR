@@ -7,7 +7,7 @@ import { fieldCatalog, getForm, listRuns, updateForm } from "../src/admin";
 import { backoffMinutes, dueCatchUps, runCatchUp } from "../src/catchup";
 import { encryptSecret } from "../src/crypto";
 import { readFileSync } from "node:fs";
-import { getConnectorView, isPlaceholderToken, rotateWebhookSecret, testConnection, updateConnector } from "../src/connector";
+import { envWebhookSecret, getConnectorView, isPlaceholderToken, rotateWebhookSecret, testConnection, updateConnector, verifyWebhookSecret } from "../src/connector";
 import { recordFailure, recordSuccess } from "../src/failures";
 import { discoverForms, syncFormSchema } from "../src/forms";
 import { addUnitAlias, createSite, createUnit, importBoundaries, importUnits, listBoundarySets, reassignSites } from "../src/geo-admin";
@@ -431,6 +431,31 @@ describeDb("webhook receiver (R-KB-3a)", () => {
     expect(statuses).toEqual([202, 202, 429, 429]);
   });
 
+  it("never accepts a placeholder environment secret, and refuses the environment secret once one is generated", async () => {
+    const saved = process.env.KOBO_WEBHOOK_SECRET;
+    const stored = await db.execute<{ h: string | null; l: string | null }>(sql`SELECT webhook_secret_hash AS h, webhook_secret_last4 AS l FROM kobo_connectors WHERE country_id = ${countryId}`);
+    try {
+      await db.execute(sql`UPDATE kobo_connectors SET webhook_secret_hash = NULL, webhook_secret_last4 = NULL WHERE country_id = ${countryId}`);
+      for (const placeholder of ["not-configured", "changeme", "", "short-secret"]) {
+        process.env.KOBO_WEBHOOK_SECRET = placeholder;
+        expect(envWebhookSecret()).toBeNull();
+        expect(await verifyWebhookSecret(db, countryId, placeholder)).toBe(false);
+      }
+      expect(await getConnectorView(db, countryId)).toMatchObject({ webhookSecretSet: false, webhookSecretSource: "none" });
+      process.env.KOBO_WEBHOOK_SECRET = "env-bootstrap-secret-0123456789";
+      expect(await verifyWebhookSecret(db, countryId, "env-bootstrap-secret-0123456789")).toBe(true);
+      expect(await getConnectorView(db, countryId)).toMatchObject({ webhookSecretSet: true, webhookSecretSource: "environment", webhookSecretLast4: null });
+      const generated = (await rotateWebhookSecret(db, ctxOf(admin))).secret;
+      expect(await verifyWebhookSecret(db, countryId, generated)).toBe(true);
+      expect(await verifyWebhookSecret(db, countryId, "env-bootstrap-secret-0123456789")).toBe(false);
+      expect(await getConnectorView(db, countryId)).toMatchObject({ webhookSecretSource: "database", webhookSecretLast4: generated.slice(-4) });
+    } finally {
+      if (saved === undefined) delete process.env.KOBO_WEBHOOK_SECRET;
+      else process.env.KOBO_WEBHOOK_SECRET = saved;
+      await db.execute(sql`UPDATE kobo_connectors SET webhook_secret_hash = ${stored.rows[0]?.h ?? null}, webhook_secret_last4 = ${stored.rows[0]?.l ?? null} WHERE country_id = ${countryId}`);
+    }
+  });
+
   it("answers 503 within 2 seconds when the queue does not respond, so KoBo retries", async () => {
     const hang = { send: () => new Promise<string | null>(() => undefined) };
     const t0 = Date.now();
@@ -504,9 +529,9 @@ describeDb("unconfigured connector and failure storms", () => {
     expect(await runCatchUp({ db, alert: collector.sink }, { countryId, mode: "incremental" })).toMatchObject({ skipped: "not_configured" });
     expect(await recordFailure(db, collector.sink, { countryId, error: "KoBo unreachable" })).toBe(0);
 
-    // A real token that was never verified is still not_configured for the scheduler.
+    // A real token that was never verified is "untested": testable from the console, still ignored by the scheduler.
     await updateConnector(db, ctxOf(admin), { baseUrl: kobo.url, token: kobo.token });
-    expect(await getConnectorView(db, countryId)).toMatchObject({ status: "not_configured", configured: true });
+    expect(await getConnectorView(db, countryId)).toMatchObject({ status: "untested", authStatus: "unconfigured", configured: true, tokenSet: true, failureCount: 0, lastError: null });
     expect(await dueCatchUps(db)).not.toContain(countryId);
     expect(await runCatchUp({ db, alert: collector.sink }, { countryId, mode: "incremental" })).toMatchObject({ skipped: "not_configured" });
     expect(kobo.requests.length).toBe(calls);

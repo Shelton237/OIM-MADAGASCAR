@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deriveSchema, diffSchemas } from "../src/derive";
 import { buildSchemaIndex } from "../src/forms";
-import { KoboClient, KoboError } from "../src/kobo";
+import { KoboClient, KoboError, parseRetryAfter } from "../src/kobo";
 import { extractPlace, locationKey, normaliseSubject, normaliseTime, parseTemporal } from "../src/normalise";
 import { bboxOf, pointInGeometry } from "../src/geo-resolve";
 import { normaliseKey, similarity } from "../src/text";
@@ -143,6 +143,64 @@ describe("KoBo client against the simulated server (R-KB-1, R-KB-8)", () => {
     } finally {
       await kobo.close();
     }
+  });
+  it("tells a refused token (401) from a form the token may not read (403)", async () => {
+    const stub = (status: number, detail = "You do not have permission to perform this action.") =>
+      (async () => new Response(JSON.stringify({ detail }), { status })) as unknown as typeof fetch;
+    const c401 = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: stub(401) });
+    await expect(c401.getAsset("aQ1")).rejects.toMatchObject({ code: "unauthorized", status: 401, retriable: false });
+    const c403 = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: stub(403) });
+    await expect(c403.getAsset("aQ1")).rejects.toMatchObject({ code: "forbidden", status: 403, retriable: false });
+    // DRF may answer 403 to a bad token: still a token-level refusal.
+    const badToken = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: stub(403, "Invalid token.") });
+    await expect(badToken.getAsset("aQ1")).rejects.toMatchObject({ code: "unauthorized", status: 403 });
+  });
+  it("honours a bounded Retry-After on 429 and 503, at most twice per request", async () => {
+    expect(parseRetryAfter("7")).toBe(7000);
+    expect(parseRetryAfter(new Date(10_000).toUTCString(), 4_000)).toBe(6000);
+    expect(parseRetryAfter(null)).toBeNull();
+    expect(parseRetryAfter("soon")).toBeNull();
+    const queue = (statuses: { status: number; retryAfter?: string }[]) => {
+      let calls = 0;
+      const fetchStub = (async () => {
+        const next = statuses[Math.min(calls++, statuses.length - 1)]!;
+        const headers: Record<string, string> = { "content-type": "application/json" };
+        if (next.retryAfter !== undefined) headers["retry-after"] = next.retryAfter;
+        return new Response(JSON.stringify({ results: [{ uid: "aQ1", name: "x" }], next: null }), { status: next.status, headers });
+      }) as unknown as typeof fetch;
+      return { fetchStub, calls: () => calls };
+    };
+    const waits: number[] = [];
+    const sleep = async (ms: number) => void waits.push(ms);
+
+    const twice = queue([{ status: 429, retryAfter: "1" }, { status: 503, retryAfter: "2" }, { status: 200 }]);
+    const ok = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: twice.fetchStub, sleep });
+    expect((await ok.listAssets()).map((a) => a.uid)).toEqual(["aQ1"]);
+    expect(waits).toEqual([1000, 2000]);
+    expect(twice.calls()).toBe(3);
+
+    waits.length = 0;
+    const always = queue([{ status: 429, retryAfter: "0" }]);
+    const limited = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: always.fetchStub, sleep });
+    await expect(limited.listAssets()).rejects.toMatchObject({ code: "rate_limited", retriable: true });
+    expect(always.calls()).toBe(3);
+
+    waits.length = 0;
+    const tooLong = queue([{ status: 503, retryAfter: "3600" }]);
+    const far = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: tooLong.fetchStub, sleep });
+    await expect(far.listAssets()).rejects.toMatchObject({ code: "server_error", retryAfterMs: 3_600_000 });
+    expect(waits).toEqual([]);
+    expect(tooLong.calls()).toBe(1);
+
+    const noHeader = queue([{ status: 503 }]);
+    const fast = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: noHeader.fetchStub, sleep });
+    await expect(fast.listAssets()).rejects.toMatchObject({ code: "server_error" });
+    expect(noHeader.calls()).toBe(1);
+
+    const interactive = queue([{ status: 429, retryAfter: "1" }, { status: 200 }]);
+    const test = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: interactive.fetchStub, sleep });
+    await expect(test.testConnection()).rejects.toMatchObject({ code: "rate_limited" });
+    expect(interactive.calls()).toBe(1);
   });
   it("refuses pagination links to another server", async () => {
     const other = await startMockKobo();

@@ -32,24 +32,33 @@ beforeEach(() => {
 
 describe("KoBo connector", () => {
   const connector = {
+    status: "ok",
     baseUrl: "https://kobo.example.org",
-    authStatus: "connected",
+    authStatus: "ok",
+    tokenSet: true,
     tokenLast4: "9f3a",
+    webhookSecretSet: true,
+    webhookSecretSource: "database",
+    webhookSecretLast4: "k9Zq",
+    webhookUrl: "https://mdp.example.org/api/ingestion/webhook",
     restServiceActive: true,
     lastSubmissionAt: "2026-03-01T10:00:00Z",
-    lastSuccessAt: "2026-03-01T10:05:00Z",
+    lastCheckedAt: "2026-03-01T10:05:00Z",
     lastError: null,
     catchUpIntervalMin: 15,
     failureCount: 0,
     alertAfterFailures: 3,
     alertRecipients: ["ops@example.org"],
   };
+  const runs = http.get("*/api/ingestion/runs", () =>
+    HttpResponse.json({ items: [{ id: "r1", at: "2026-03-01T10:00:00Z", form: "FMP", source: "webhook", result: "failure", error: "timeout", errorCode: "network", retryCount: 2 }], total: 1 }),
+  );
 
   it("never shows the token, only its last characters, and sends it only when typed", async () => {
     const puts: unknown[] = [];
     server.use(
       http.get("*/api/ingestion/connector", () => HttpResponse.json(connector)),
-      http.get("*/api/ingestion/runs", () => HttpResponse.json({ items: [{ id: "r1", at: "2026-03-01T10:00:00Z", formName: "FMP", source: "webhook", result: "failure", error: "timeout", retryCount: 2 }], total: 1 })),
+      runs,
       http.put("*/api/ingestion/connector", async ({ request }) => {
         puts.push(await request.json());
         return HttpResponse.json(connector);
@@ -57,6 +66,8 @@ describe("KoBo connector", () => {
     );
     renderWithProviders(<KoboPage />, { user: ADMIN });
     expect(await screen.findByText("Enregistré · se termine par 9f3a")).toBeInTheDocument();
+    expect(screen.getByText("Connecté")).toBeInTheDocument();
+    expect(screen.getByText("FMP")).toBeInTheDocument();
     expect(screen.getByText("timeout", { exact: false })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Modifier la configuration" }));
     const dialog = await screen.findByRole("dialog");
@@ -68,6 +79,67 @@ describe("KoBo connector", () => {
     await waitFor(() => expect(puts).toEqual([{ token: "new-secret-token" }]));
   });
 
+  it("lets a saved but never verified token be tested, then shows the stored outcome", async () => {
+    let current: Record<string, unknown> = { ...connector, status: "untested", authStatus: "unconfigured", lastCheckedAt: null };
+    let tests = 0;
+    server.use(
+      http.get("*/api/ingestion/connector", () => HttpResponse.json(current)),
+      runs,
+      http.post("*/api/ingestion/connector/test", () => {
+        tests++;
+        current = { ...connector, status: "unauthorized", authStatus: "unauthorized", lastError: "KoBo rejected the token" };
+        return HttpResponse.json({ ok: false, status: "unauthorized", code: "unauthorized", message: "KoBo rejected the token" });
+      }),
+    );
+    renderWithProviders(<KoboPage />, { user: ADMIN });
+    expect(await screen.findByText("À tester")).toBeInTheDocument();
+    const test = screen.getByRole("button", { name: "Tester la connexion" });
+    expect(test).toBeEnabled();
+    await userEvent.click(test);
+    await waitFor(() => expect(tests).toBe(1));
+    expect(await screen.findByText("Jeton refusé par KoBo")).toBeInTheDocument();
+    expect(await screen.findByText("Jeton refusé")).toBeInTheDocument();
+    expect(screen.getByText("Dernière erreur : KoBo rejected the token")).toBeInTheDocument();
+  });
+
+  it("keeps Test disabled while no URL or token is saved", async () => {
+    server.use(
+      http.get("*/api/ingestion/connector", () => HttpResponse.json({ ...connector, status: "not_configured", baseUrl: null, authStatus: "unconfigured", tokenSet: false, tokenLast4: null })),
+      runs,
+    );
+    renderWithProviders(<KoboPage />, { user: ADMIN });
+    expect(await screen.findByText("Non configuré")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tester la connexion" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Configurer le connecteur" })).toBeInTheDocument();
+  });
+
+  it("rotates the webhook secret after confirmation and shows it once with the KoBo REST Service settings", async () => {
+    let rotations = 0;
+    server.use(
+      http.get("*/api/ingestion/connector", () => HttpResponse.json(connector)),
+      runs,
+      http.post("*/api/ingestion/connector/webhook-secret", () => {
+        rotations++;
+        return HttpResponse.json({ secret: "s3cr3t-value-shown-once", last4: "once" }, { status: 201 });
+      }),
+    );
+    renderWithProviders(<KoboPage />, { user: ADMIN });
+    expect(await screen.findByText("Généré dans la console · se termine par k9Zq")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Renouveler le secret" }));
+    const confirm = await screen.findByRole("dialog");
+    expect(rotations).toBe(0);
+    await userEvent.click(within(confirm).getByRole("button", { name: "Renouveler" }));
+    const shown = await screen.findByTestId("webhook-secret");
+    expect(shown).toHaveTextContent("s3cr3t-value-shown-once");
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("https://mdp.example.org/api/ingestion/webhook?asset=UID_DU_FORMULAIRE")).toBeInTheDocument();
+    expect(within(dialog).getByText("x-mdp-webhook-secret")).toBeInTheDocument();
+    expect(within(dialog).getByText("JSON")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "J'ai copié le secret" }));
+    await waitFor(() => expect(screen.queryByTestId("webhook-secret")).not.toBeInTheDocument());
+    expect(rotations).toBe(1);
+  });
+
   it("shows an access error to a caller without the right", async () => {
     renderWithProviders(<KoboPage />, { user: analyst });
     expect(await screen.findByText(/pas le droit/)).toBeInTheDocument();
@@ -75,24 +147,141 @@ describe("KoBo connector", () => {
 });
 
 describe("Forms", () => {
-  it("maps a form to a project the user can map", async () => {
+  const form = {
+    id: "f1",
+    assetUid: "aXyz",
+    name: "Flow monitoring v3",
+    koboStatus: "deployed",
+    versions: [
+      { id: "v3", number: 3, koboVersionId: "vK3", status: "active", fieldCount: 12, deployedAt: null, createdAt: "2026-03-01T00:00:00Z", submissionCount: 40 },
+      { id: "v1", number: 1, koboVersionId: "vK1", status: "archived", fieldCount: 10, deployedAt: null, createdAt: "2026-01-01T00:00:00Z", submissionCount: 2 },
+    ],
+    projectId: null as string | null,
+    submissionCount: 42,
+    attachmentsPolicy: "reference",
+    normalisation: { time: { timezone: "Indian/Antananarivo" }, place: { regionField: "lieu/region" }, subject: { kind: "individual", attributes: { sex: "sexe" } } },
+    currentVersionId: "v3",
+    lastSubmissionAt: null,
+    lastCatchupAt: null,
+    consecutiveFailures: 0,
+    lastError: null,
+  };
+  const catalog = {
+    items: [
+      { path: "lieu", dataTypes: ["group"], typeConflict: false, versions: [1, 3], label: { fr: "Lieu" }, inCurrentVersion: true },
+      { path: "lieu/region", dataTypes: ["select_one"], typeConflict: false, versions: [1, 3], label: { fr: "Région", en: "Region" }, inCurrentVersion: true },
+      { path: "lieu/district", dataTypes: ["select_one"], typeConflict: false, versions: [3], label: { fr: "District", en: "District" }, inCurrentVersion: true },
+      { path: "date_arrivee", dataTypes: ["date"], typeConflict: false, versions: [1, 3], label: { fr: "Date d'arrivée", en: "Arrival date" }, inCurrentVersion: true },
+      { path: "nom", dataTypes: ["text"], typeConflict: false, versions: [1, 3], label: { fr: "Nom du répondant", en: "Respondent name" }, inCurrentVersion: true },
+      { path: "telephone", dataTypes: ["text"], typeConflict: false, versions: [1], label: { fr: "Téléphone", en: "Phone" }, inCurrentVersion: false },
+      { path: "sexe", dataTypes: ["select_one"], typeConflict: false, versions: [1, 3], label: { fr: "Sexe", en: "Sex" }, inCurrentVersion: true },
+    ],
+  };
+
+  it("maps a form to a project the user can map, and offers attachment copy only as coming soon", async () => {
     const patches: unknown[] = [];
     server.use(
-      http.get("*/api/ingestion/forms", () =>
-        HttpResponse.json({
-          items: [{ id: "f1", assetUid: "aXyz", name: "Flow monitoring v3", versions: [{ number: 3, at: null, state: "active" }, { number: 1, at: null, state: "archived" }], projectId: null, submissionCount: 42, attachmentsPolicy: "reference" }],
-        }),
-      ),
+      http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: [form] })),
       http.patch("*/api/ingestion/forms/f1", async ({ request }) => {
         patches.push(await request.json());
-        return HttpResponse.json({});
+        return HttpResponse.json(form);
       }),
     );
     renderWithProviders(<FormsPage />, { user: manager });
     expect(await screen.findByText("Flow monitoring v3")).toBeInTheDocument();
     expect(screen.getByText(/v1 archivées, données conservées/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Copier dans la plateforme (bientôt disponible)" })).toBeDisabled();
     await userEvent.selectOptions(await screen.findByLabelText("Projet du formulaire Flow monitoring v3"), PROJECT.id);
     await waitFor(() => expect(patches).toEqual([{ projectId: PROJECT.id }]));
+  });
+
+  it("runs the per-form actions, confirming the heavy ones", async () => {
+    const calls: string[] = [];
+    server.use(
+      http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: [{ ...form, projectId: PROJECT.id }] })),
+      http.get("*/api/ingestion/forms/f1/catalog", () => HttpResponse.json(catalog)),
+      http.post("*/api/ingestion/forms/f1/sync-schema", () => {
+        calls.push("sync");
+        return HttpResponse.json({ versionId: "v4", versionNumber: 4, koboVersionId: "vK4", created: true, changes: null });
+      }),
+      http.post("*/api/ingestion/forms/f1/reprocess", () => {
+        calls.push("reprocess");
+        return HttpResponse.json({ queued: true, jobId: "j1" }, { status: 202 });
+      }),
+      http.post("*/api/ingestion/forms/f1/catchup", async ({ request }) => {
+        calls.push(`catchup:${((await request.json()) as { mode: string }).mode}`);
+        return HttpResponse.json({ queued: true, jobId: "j2" }, { status: 202 });
+      }),
+    );
+    renderWithProviders(<FormsPage />, { user: manager });
+    await userEvent.click(await screen.findByRole("button", { name: "Configurer Flow monitoring v3" }));
+    expect(await screen.findByText("http://localhost:3000/api/ingestion/webhook?asset=aXyz")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Synchroniser le schéma" }));
+    await waitFor(() => expect(calls).toEqual(["sync"]));
+
+    await userEvent.click(screen.getByRole("button", { name: "Retraiter" }));
+    let dialog = await screen.findByRole("dialog");
+    expect(calls).toEqual(["sync"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Retraiter" }));
+    await waitFor(() => expect(calls).toEqual(["sync", "reprocess"]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: "Rattrapage complet" }));
+    dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Lancer le rattrapage" }));
+    await waitFor(() => expect(calls).toEqual(["sync", "reprocess", "catchup:full"]));
+  });
+
+  it("edits the field mapping with labels in the interface language and excluded personal fields", async () => {
+    const patches: Record<string, unknown>[] = [];
+    server.use(
+      http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: [{ ...form, projectId: PROJECT.id }] })),
+      http.get("*/api/ingestion/forms/f1/catalog", () => HttpResponse.json(catalog)),
+      http.patch("*/api/ingestion/forms/f1", async ({ request }) => {
+        patches.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(form);
+      }),
+    );
+    renderWithProviders(<FormsPage />, { user: manager });
+    await userEvent.click(await screen.findByRole("button", { name: "Configurer Flow monitoring v3" }));
+    const region = await screen.findByLabelText("Région");
+    expect(region).toHaveValue("lieu/region");
+    await userEvent.selectOptions(screen.getByLabelText("Date de l'événement"), "date_arrivee");
+    expect(screen.getByRole("option", { name: "Date d'arrivée · date_arrivee" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Rechercher une question"), "zzz");
+    expect(screen.getByText("Aucune question ne correspond à la recherche.")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Rechercher une question"));
+    await userEvent.type(screen.getByLabelText("Rechercher une question"), "nom");
+    await userEvent.click(screen.getByLabelText("Nom du répondant · nom"));
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer la correspondance" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toEqual({
+      normalisation: {
+        time: { timezone: "Indian/Antananarivo", field: "date_arrivee" },
+        place: { regionField: "lieu/region" },
+        subject: { kind: "individual", attributes: { sex: "sexe" } },
+        excludeFields: ["nom"],
+      },
+    });
+  });
+
+  it("shows the API validation errors next to the field concerned", async () => {
+    server.use(
+      http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: [{ ...form, projectId: PROJECT.id }] })),
+      http.get("*/api/ingestion/forms/f1/catalog", () => HttpResponse.json(catalog)),
+      http.patch("*/api/ingestion/forms/f1", () =>
+        HttpResponse.json(
+          { error: { code: "validation_failed", message: "Invalid input", details: [{ path: ["normalisation", "time", "timezone"], message: "Too big" }] } },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<FormsPage />, { user: manager });
+    await userEvent.click(await screen.findByRole("button", { name: "Configurer Flow monitoring v3" }));
+    await screen.findByLabelText("Région");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer la correspondance" }));
+    expect(await screen.findByText("Valeur refusée : Too big")).toBeInTheDocument();
+    expect(screen.getByLabelText("Fuseau horaire")).toHaveAttribute("aria-invalid", "true");
   });
 });
 
@@ -282,7 +471,7 @@ describe("Settings", () => {
 describe("Administration overview", () => {
   it("shows a not configured connector as a neutral state, not as an error, and only the cards the user may see", async () => {
     server.use(
-      http.get("*/api/ingestion/connector", () => HttpResponse.json({ status: "not_configured", baseUrl: null, authStatus: "unconfigured", tokenLast4: null, restServiceActive: false, lastSubmissionAt: null, lastSuccessAt: null, lastError: null, catchUpIntervalMin: 15, failureCount: 0, alertAfterFailures: 3, alertRecipients: [] })),
+      http.get("*/api/ingestion/connector", () => HttpResponse.json({ status: "not_configured", baseUrl: null, authStatus: "unconfigured", tokenLast4: null, restServiceActive: false, lastSubmissionAt: null, lastCheckedAt: null, lastError: null, catchUpIntervalMin: 15, failureCount: 0, alertAfterFailures: 3, alertRecipients: [] })),
       http.get("*/api/ingestion/forms", () => HttpResponse.json({ items: [] })),
       http.get("*/api/integrations/export-targets", () => HttpResponse.json({ items: [] })),
       http.get("*/api/ingestion/quarantine", () => HttpResponse.json({ items: [{ id: "q1", label: "Majunga", occurrences: 96, status: "open", suggestions: [] }], total: 1 })),

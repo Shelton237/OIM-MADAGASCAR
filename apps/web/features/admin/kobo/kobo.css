@@ -1,0 +1,85 @@
+/* KoBo connector and forms console: REST Service settings, per-form panel, field mapping editor. Prefix kobo-. */
+.kobo-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kobo-settings {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+.kobo-settings dt {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.kobo-settings dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.kobo-settings code {
+  word-break: break-all;
+}
+@media (max-width: 640px) {
+  .kobo-settings {
+    grid-template-columns: 1fr;
+  }
+}
+.kobo-panel {
+  display: grid;
+  gap: 16px;
+  padding: 8px 0;
+}
+.kobo-panel h3,
+.kobo-panel h4 {
+  margin: 0 0 6px;
+}
+.kobo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kobo-map {
+  display: grid;
+  gap: 12px;
+}
+.kobo-map-grid {
+  display: grid;
+  gap: 4px 16px;
+}
+@media (min-width: 900px) {
+  .kobo-map-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.kobo-attr {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(160px, 2fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .kobo-attr {
+    grid-template-columns: 1fr;
+  }
+}
+.kobo-exclude {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin: 0;
+}
+.kobo-exclude-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+}
+.kobo-muted {
+  color: var(--ink-3);
+}
