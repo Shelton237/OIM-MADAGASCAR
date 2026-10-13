@@ -1,0 +1,146 @@
+/* Administration > Geography: coverage, sites and reference imports. Prefix geo-. Tokens: features/shell/styles/tokens.css. */
+.geo-stack {
+  display: grid;
+  gap: var(--sp-4);
+}
+.geo-card h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: 16px;
+  font-weight: 700;
+}
+.geo-card > * + * {
+  margin-top: var(--sp-3);
+}
+.geo-file {
+  padding: 6px;
+}
+.geo-howto pre {
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+  overflow-x: auto;
+  font-size: 13px;
+  color: var(--ink);
+}
+.geo-mapping {
+  margin: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.geo-mapping legend {
+  padding: 0 var(--sp-1);
+  font-weight: 700;
+}
+.geo-mapping-grid,
+.geo-form-grid {
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.geo-preview {
+  max-height: 260px;
+  overflow: auto;
+}
+.geo-preview td {
+  white-space: pre-wrap;
+}
+.geo-issues {
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.geo-issues-title {
+  margin: 0 0 var(--sp-1);
+  font-weight: 700;
+  color: var(--warn-ink);
+}
+.geo-issues ul {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 13px;
+}
+.geo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.geo-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.geo-progress progress {
+  flex: 1;
+  max-width: 420px;
+  height: 10px;
+  accent-color: var(--brand);
+}
+.geo-result h4 {
+  margin: 0 0 var(--sp-2);
+  font-size: 14px;
+}
+.geo-result dl,
+.geo-kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+}
+.geo-result dl > div,
+.geo-kv > div {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.geo-result dt,
+.geo-kv dt {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.geo-result dd,
+.geo-kv dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.geo-match ul {
+  margin: 0 0 var(--sp-2);
+  padding-left: 18px;
+}
+.geo-codes summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 600;
+}
+.geo-code-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.geo-code-list code {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 13px;
+}
+.geo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.geo-toolbar .ui-field {
+  flex: 1 1 260px;
+  max-width: 420px;
+}

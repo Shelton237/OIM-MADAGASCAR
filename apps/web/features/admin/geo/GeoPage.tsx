@@ -9,8 +9,13 @@ import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States
 import { StatusTag } from "@/features/shell/ui/Tags";
 import { Tabs } from "@/features/shell/ui/Tabs";
 import { useToast } from "@/features/shell/ui/Toast";
+import { useCan } from "@/features/shell/auth/SessionProvider";
 import { adminErrorMessage } from "../errors";
 import { fetchQuarantine, fetchUnits, resolveQuarantine, searchUnits, type QuarantineItem } from "../kobo/api";
+import { CoveragePanel } from "./CoveragePanel";
+import { ReferenceImport } from "./ReferenceImport";
+import { SitesPanel } from "./SitesPanel";
+import "./geo-import.css";
 
 /** Unit picker with search on the reference (not a short fixed list), ranked suggestions first (06-administration.md 5.2). */
 function ResolveRow({ item, alias }: { item: QuarantineItem; alias: boolean }) {
@@ -201,23 +206,39 @@ function Reference() {
   );
 }
 
-/** Geographic reference and unresolved places in quarantine (R-GEO-1, R-GEO-3, R-GEO-4). */
+type GeoTab = "quarantine" | "reference" | "coverage" | "sites" | "import";
+
+/**
+ * Geographic reference and unresolved places in quarantine (R-GEO-1 to R-GEO-4). Coverage and sites are readable by
+ * everyone with access to the section; imports and site edition need `connector:manage`, as the API requires.
+ */
 export function GeoPage() {
   const t = useTranslations("adm.geo");
-  const [tab, setTab] = useState<"quarantine" | "reference">("quarantine");
+  const ti = useTranslations("adm.geoImport");
+  const canManage = useCan("connector:manage");
+  const [tab, setTab] = useState<GeoTab>("quarantine");
+  const tabs: { id: GeoTab; label: string }[] = [
+    { id: "quarantine", label: t("quarantine") },
+    { id: "reference", label: t("reference") },
+    { id: "coverage", label: ti("tabs.coverage") },
+    { id: "sites", label: ti("tabs.sites") },
+    ...(canManage ? [{ id: "import" as const, label: ti("tabs.import") }] : []),
+  ];
   return (
     <section aria-labelledby="geo-title">
       <h1 id="geo-title">{t("title")}</h1>
-      <Tabs
-        label={t("tabs")}
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "quarantine", label: t("quarantine") },
-          { id: "reference", label: t("reference") },
-        ]}
-      >
-        {tab === "quarantine" ? <Quarantine /> : <Reference />}
+      <Tabs label={t("tabs")} value={tab} onChange={setTab} tabs={tabs}>
+        {tab === "quarantine" ? (
+          <Quarantine />
+        ) : tab === "reference" ? (
+          <Reference />
+        ) : tab === "coverage" ? (
+          <CoveragePanel />
+        ) : tab === "sites" ? (
+          <SitesPanel canManage={canManage} />
+        ) : canManage ? (
+          <ReferenceImport />
+        ) : null}
       </Tabs>
     </section>
   );

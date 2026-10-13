@@ -10,7 +10,7 @@ Schemas: `packages/shared/src/ingestion.ts` (`ADMIN_LEVELS` lives there; analyti
 |---|---|
 | Connector, discovery, global catch-up, reference writes (units, aliases, boundaries, sites) | `connector:manage` (administrator) |
 | Forms, journal, quarantine | Administrator: all. Project manager (`form:map` on a project): only forms mapped to, and quarantine entries touching, his projects. Others: `404`/empty |
-| Reference reads (`units`, `units/search`, `sites`, `boundaries`) | any signed-in user |
+| Reference reads (`units`, `units/search`, `units/codes`, `units/completeness`, `sites`, `boundaries`) | any signed-in user |
 | `webhook` | no session; shared secret |
 
 Errors: `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict` (duplicate code or alias, connector not configured), `422 validation_failed`, `502 kobo_error` (KoBo unreachable or refusing, `details.koboCode`).
@@ -131,10 +131,12 @@ An edited submission arrives with a new `_uuid`, the same `_id`, `meta/rootUuid`
 | `GET /units/search?q&level&limit` | `{ items: [{ id, level, name, parentName, score, ... }] }`: tolerant to accents, case and variants |
 | `POST /units` `{ level, parentId?, name, nationalCode?, iomCode?, dhis2OrgUnitId?, aliases? }` | `201 Unit`; `409` duplicate code; `422` wrong parent level |
 | `GET /units/:id`, `PATCH /units/:id` `{ name?, parentId?, nationalCode?, iomCode?, dhis2OrgUnitId?, status? }` | `Unit`. Units are never deleted, only retired |
-| `POST /units/import` `{ rows: [{ level, name, nationalCode?, iomCode?, dhis2OrgUnitId?, parentCode?, aliases? }] }` | `{ created, updated, aliasesAdded, errors: [{ row, message }] }` (rows matched on level and code; parents before children) |
+| `POST /units/import[?dryRun=true]` `{ rows: [{ level, name, nationalCode?, iomCode?, dhis2OrgUnitId?, parentCode?, aliases? }] }` (1 to 20 000 rows) | `{ created, updated, unchanged, aliasesAdded, errors: [{ row, message }], dryRun }`. Rows matched on level and code, else on level, name and parent; parents before children. `unchanged`: matched rows whose values are already identical (nothing written). `row` is the 1-based position in the request body. With `dryRun=true` every row is applied in a transaction that is rolled back: same counts and errors as the real import, nothing kept, no audit row. A larger file is sent in several requests ordered region, district, commune, so that parents are committed first |
+| `GET /units/codes?level` | `{ items: [{ id, level, code, name, status, hasBoundary }] }`: every unit having a national code, to compare a boundary or site file with the reference before sending it |
+| `GET /units/completeness` | `{ levels: [{ level, total, active, withBoundary, withoutBoundary, withoutCode }], sites: { total, active, withoutUnit, withoutCoordinates }, currentBoundarySet: { id, name, source, vintage }\|null }`. Boundary and code counts are over active units; `withoutCoordinates` counts sites at (0, 0), the placeholder of an unknown position (coordinates are mandatory) |
 | `GET /units/:id/aliases` / `POST /units/:id/aliases` `{ alias }` / `DELETE /units/:id/aliases/:aliasId` | name variants; `409` if another unit has it |
 | `GET /boundaries` | `{ items }` boundary sets with `source`, `vintage`, `isCurrent`, `units` |
-| `POST /boundaries` `{ name, source, vintage, licence?, notes?, level, codeProperty?, features[] (GeoJSON Polygon/MultiPolygon), makeCurrent? }` | `201 { attached, unmatchedCodes[], ... }`; sites are re-attached by point in polygon |
+| `POST /boundaries[?appendTo=<boundarySetId>]` `{ name, source, vintage, licence?, notes?, level, codeProperty?, features[] (GeoJSON Polygon/MultiPolygon, 1 to 5 000), makeCurrent? }` | `201 { boundarySetId, attached, unmatchedCodes[], sitesReassigned }`; sites are re-attached by point in polygon. A large file is sent in chunks: the first request creates the set, the next ones pass `appendTo` with its `boundarySetId` (the set metadata of their body is then ignored, and the current-set flag stays as the first request left it). `404` if the set is not in the user's country. Each request is audited (`geo.boundaries.import`, then `geo.boundaries.append`) |
 
 ## Monitoring sites (R-GEO-2)
 
@@ -144,7 +146,9 @@ An edited submission arrives with a new `_uuid`, the same `_id`, `meta/rootUuid`
 |---|---|
 | `GET /sites?type&unitId&q&unattached&limit&offset` | `{ items: Site[], total }` |
 | `POST /sites` `{ code, name, type?, latitude, longitude, unitId?, iomCode?, dhis2OrgUnitId? }` | `201 Site`; the unit is found by point in polygon, `unitId` is the manual fallback |
-| `GET /sites/:id`, `PATCH /sites/:id` | `Site` |
+| `GET /sites/:id`, `PATCH /sites/:id` any subset of `{ name, type, latitude, longitude, unitId \| null, iomCode, dhis2OrgUnitId, active }` | `Site`. The code cannot change. `unitId: null` returns the site to automatic attachment; moving a site that is not attached by hand re-runs point in polygon |
+
+The administration console (Administration › Géographie, tabs Couverture, Sites de suivi, Import du référentiel) uses these endpoints; operating guide: `docs/ops/geo-reference-import.md`.
 
 ## Quarantine (R-GEO-3)
 
