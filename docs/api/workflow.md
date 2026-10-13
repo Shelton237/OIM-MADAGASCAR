@@ -26,7 +26,7 @@ Exportable states (R-VW-4): default `validated` and `published`, configurable pe
 
 ## Permissions (added to `can()`)
 
-`dataset:manage` (analyst, manager), `dataset:transition` (analyst, reviewer, manager), `comment:write` (analyst, reviewer, manager), `comment:resolve` (same; the author of a thread may also resolve it), `workflow:configure` (manager). Administrators hold all. The role required for each transition comes from the workflow configuration, not from the matrix.
+`dataset:manage` (analyst, manager), `dataset:transition` (analyst, reviewer, manager), `comment:write` (analyst, reviewer, manager), `comment:resolve` (same; the author of a thread may also resolve it), `workflow:configure` (manager). Administrators hold all. The role required for each transition comes from the workflow configuration, not from the matrix. Automatic batching: reading the rule and the unbatched count and "Regrouper maintenant" need `dataset:manage`; changing the rule needs `workflow:configure`.
 
 ## Errors specific to this module
 
@@ -52,6 +52,29 @@ Dataset: `{ id, countryId, projectId, projectName, code, name, periodLabel, peri
 | `GET /datasets/:id/records?limit&offset` | visible dataset | `{ items: [{ submissionId, commentCount, openThreads }], total }`; ids only, no respondent identity (R-NF-13) |
 | `GET /datasets/:id/history` | visible dataset | `{ items: [{ at, actor, action, from, to, reason, details }] }`, newest first, from the audit log |
 | `POST /datasets/:id/corrections` `{ submissionId, field?, previousValue?, newValue?, reason }` | `data:edit` | `{ reopened, datasetId, state }`. See R-VW-5 |
+| `GET /datasets/batching?projectId` | `dataset:manage` | `{ projectId, rule, isDefault, unbatched, canConfigure }` (see Automatic batching) |
+| `PUT /datasets/batching?projectId` `BatchingRule` | `workflow:configure` | Same shape; missing fields take their default; `422` on an invalid rule |
+| `POST /datasets/batching/run` `{ projectId }` | `dataset:manage` | `{ projectId, candidates, attached, created: [{ id, code, followUpOf }], datasets, unbatched }`; runs synchronously |
+
+### Automatic batching
+KoBo submissions arrive without a dataset; a submission in no dataset does not appear in the validation workflow and is never exportable. Each project therefore has a batching rule (table `dataset_batching_rules`, service `packages/db/src/batching.ts`, schema `batchingRuleSchema`):
+
+| Field | Values | Default |
+|---|---|---|
+| `period` | `day`, `week` (ISO, Monday to Sunday), `month` | `week` |
+| `splitBy` | `none`, `form`, `site` (monitoring point; records without site go to the `NA` batch) | `form` |
+| `timezone` | IANA zone, also checked against PostgreSQL | `DEFAULT_TIMEZONE` env, else `Indian/Antananarivo` |
+| `autoCreate` | boolean: the scheduled job processes the project | `true` |
+| `initialState` | `ingested`, `provisional` | `provisional` |
+| `labelPattern` | letters, digits, `- _ .` and tokens `{project}`, `{period}` (`2026-W10`, `2026-03`, `2026-03-02`), `{split}` (form `xform_id_string` or asset uid, site code), `{start}`, `{end}`; must hold `{period}` or `{start}`, and `{split}` when split | `{project}-{period}-{split}` |
+
+Each submission of the project in no dataset gets a key: period of its normalised event date (`event_date`), or of its submission time in the rule's zone when there is none, plus the split value. It is attached to the latest **open** batch (`ingested` or `provisional`) of that key, created when missing (`period_label` = `start / end` ISO dates, `batch_key`, `batch_seq` on `datasets`). Rules:
+- a submission already in a dataset is never moved; datasets created by hand or by the demo seed (`batch_key` NULL) never receive submissions;
+- a batch `under_review`, `validated`, `published` or `rejected` is closed: late arrivals of its period go to a **follow-up batch** with the same key, `batch_seq + 1` and code suffix `-2`, `-3`… (a code taken by another dataset gets `.2`, `.3`…); the closed batch records `dataset.auto_followup`;
+- changing the rule never changes existing batches: it applies to submissions not yet batched;
+- one transaction per project under an advisory lock: idempotent, concurrent runs attach each submission once. The unbatched submissions are scanned once (temporary table), attached with one `INSERT … SELECT`; only the few new batches are created one by one.
+
+Worker job `core.datasets.batch` (`apps/worker/core`): scheduled by `DATASET_BATCHING_CRON` (default `*/15 * * * *`, `off` disables the schedule), processes every active project whose rule has `autoCreate`. On demand: `boss.send("core.datasets.batch", { projectId, force? })` (`force` ignores `autoCreate`). "Regrouper maintenant" (`POST /datasets/batching/run`) applies the rule immediately, even when `autoCreate` is off, with the caller as audit actor.
 
 ### Post-validation corrections (R-VW-5)
 Any module that edits a record calls `applyCorrectionRule(tx, ctx, { datasetId?, submissionId, field, previousValue, newValue, reason })` (`@mdp/db`) in the same transaction as the edit, or the HTTP route above. The correction is always audited (`dataset.record_corrected`); if the dataset is `validated` or `published` it returns to `under_review` (`dataset.transition` with `trigger: "post_validation_correction"`), whatever the project configuration, and reviewers are notified. Without `datasetId` the dataset is found from the submission link (returns `null` if none).
@@ -86,8 +109,8 @@ Delivery: rows are inserted in `notification_outbox` in the transaction of the c
 
 ## Audit actions recorded
 
-`dataset.create`, `dataset.submissions_attach`, `dataset.transition` (previous `{state, version}`, new `{state, version, reason, trigger}`), `dataset.record_corrected`, `comment.create`, `comment.resolve`, `comment.reopen`, `workflow.config_update`, `notification_preferences.update`. Dataset events have `entity_type = "dataset"`, `entity_id = dataset id`; read them with `GET /datasets/:id/history` (any viewer of the dataset) or `GET /audit` (project manager).
+`dataset.create`, `dataset.submissions_attach`, `dataset.transition` (previous `{state, version}`, new `{state, version, reason, trigger}`), `dataset.record_corrected`, `comment.create`, `comment.resolve`, `comment.reopen`, `workflow.config_update`, `notification_preferences.update`. Automatic batching: `dataset.auto_create` (new `{code, state, periodLabel, periodStart, periodEnd, split, rule: {period, splitBy, timezone}, followUpOf, trigger: "schedule"|"manual"}`), `dataset.auto_attach` (`{attached, rule, trigger}`), `dataset.auto_followup` on the closed batch (`{followUpId, followUpCode, attached, closedState, trigger}`), `dataset_batching.rule_update` (entity `dataset_batching_rule`, id = project id, previous and new rule). The actor is null for the scheduled job (history: "Système"). Dataset events have `entity_type = "dataset"`, `entity_id = dataset id`; read them with `GET /datasets/:id/history` (any viewer of the dataset; items carry `details` = new value) or `GET /audit` (project manager). A batch created in `provisional` by the rule shows no "derived" history entry: its creation event gives the initial state.
 
 ## Database
 
-Migrations `0002_datasets` (datasets, dataset_submissions), `0003_comments` (comments, immutability trigger), `0004_workflow_config`, `0005_notifications` (notification_preferences, notification_outbox). `dataset_submissions.submission_id` and `comments.submission_id` have no foreign key to `submissions` (see report).
+Migrations `0002_datasets` (datasets, dataset_submissions), `0003_comments` (comments, immutability trigger), `0004_workflow_config`, `0005_notifications` (notification_preferences, notification_outbox), `0072_dataset_batching` (`datasets.batch_key`, `datasets.batch_seq`, unique per project on both when set; `dataset_batching_rules`). `dataset_submissions.submission_id` and `comments.submission_id` have no foreign key to `submissions` (see report).
