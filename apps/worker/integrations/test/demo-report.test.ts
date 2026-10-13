@@ -49,7 +49,8 @@ async function freshSchema(url: string): Promise<void> {
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61)) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
+      // 0073 only alters integrations tables (AI providers, drafts, payload logs) and is needed by the report code.
+      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 73) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
     }
     await migrateUp(url, dir);
   } finally {
