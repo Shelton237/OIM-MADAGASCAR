@@ -18,6 +18,8 @@ export const INGESTION_QUEUES = {
   schemaSync: "ingestion.schema-sync",
   /** Re-normalise stored submissions from their raw payload. Data: ReprocessJob. */
   reprocess: "ingestion.reprocess",
+  /** Periodic reconciliation with KoBo (deletions, edits, validation status). Data: ReconcileJob. */
+  reconcile: "ingestion.reconcile",
   /** Monthly partition maintenance (cron). */
   partitions: "ingestion.partitions",
   /** E-mail alert request consumed by the notification worker. Data: IngestionAlertJob. */
@@ -38,6 +40,15 @@ export interface CatchUpJob {
   /** incremental: since the cursor minus the overlap; full: every submission of the form. */
   mode: "incremental" | "full";
   requestedBy?: string | null;
+  /** Wall-clock budget of the run; forms left over are resumed by the next run. Defaults to a share of the job expiry. */
+  timeBudgetMs?: number | null;
+}
+export interface ReconcileJob {
+  countryId: string;
+  /** One form, or every mapped form that is due. */
+  formId?: string | null;
+  requestedBy?: string | null;
+  timeBudgetMs?: number | null;
 }
 export interface SchemaSyncJob {
   countryId: string;
@@ -228,6 +239,11 @@ export type UpdateConnectorInput = z.infer<typeof updateConnectorSchema>;
 
 export const ATTACHMENT_POLICIES = ["reference", "copy"] as const;
 
+/**
+ * Where time, place and subject are found in a form. Every field reference is a question path; a question inside a
+ * repeat group is read only through an explicit function: `count(<repeat path>)` (number of items),
+ * `first(<path>)` (value in the first item) or `sum(<path>)` (sum of the numeric values of every item).
+ */
 export const normalisationConfigSchema = z.object({
   time: z
     .object({
@@ -258,6 +274,12 @@ export const normalisationConfigSchema = z.object({
       attributes: z.record(z.string().max(60), z.string().max(300)).default({}),
     })
     .default({ kind: "individual", attributes: {} }),
+  /**
+   * Personal data never stored (R-NF-15): question paths ("group/question") or bare question names, removed from the
+   * payload before it is stored, at any depth (groups, repeat items). A bare name or a partial path matches every
+   * question whose path ends with it.
+   */
+  excludeFields: z.array(z.string().trim().min(1).max(300)).max(200).default([]),
 });
 export type NormalisationConfig = z.infer<typeof normalisationConfigSchema>;
 

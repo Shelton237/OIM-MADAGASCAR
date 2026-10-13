@@ -38,11 +38,21 @@ Errors: `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict` 
 | `429` | rate limited (`retry-after`) |
 | `503` | queue unavailable; KoBo retries, and the scheduled catch-up recovers anyway |
 
-Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number of deliveries, by webhook or catch-up, produce one row. The raw payload is stored unmodified.
+Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number of deliveries, by webhook or catch-up, produce one row. The raw payload is stored as received, except the questions listed in the form's `normalisation.excludeFields` (personal data, R-NF-15), which are removed before anything is written to the `submissions` table (see "Personal data" below).
 
 ## Forms and versions (R-KB-1, R-KB-2, R-KB-4, R-KB-7)
 
-`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy", normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes } }`.
+`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy", normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes }, excludeFields: string[] }`.
+
+Field references in `normalisation` are question paths (`group/question`). A question inside a **repeat group** is never read implicitly (a plain path to it resolves to nothing); it must be wrapped in one of three functions:
+
+| Reference | Value |
+|---|---|
+| `count(<repeat path>)` | number of items of the repeat (0 when absent), e.g. `subject.countField = "count(menage)"` |
+| `first(<path>)` | value of the question in the first item that has it, e.g. `attributes.headSex = "first(menage/sexe)"` |
+| `sum(<path>)` | sum of the numeric values over every item (nested repeats are flattened); no value when none is numeric |
+
+Nothing else of a repeat is normalised: per-item analysis reads the raw payload.
 
 | Method and path | Result |
 |---|---|
@@ -67,6 +77,31 @@ Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number
 | `POST /runs/catch-up` `{ mode? }` | admin. `202 { queued, jobId }`: catch-up of every mapped form |
 
 After `alertAfterFailures` consecutive failures (form or connector level) one e-mail alert job is queued to `alertRecipients` (journal row `result: "alert"`); a success re-arms it. A scheduled catch-up runs every `catchUpIntervalMin` and re-reads the last 24 h before the form cursor.
+
+**Error scope.** Only a refused token (HTTP 401), an unreachable KoBo or a KoBo server error stop the run and count at connector level (`authStatus: "unauthorized"` only for 401). An HTTP 403 or 404 on one asset (form shared without the data permission, form deleted in KoBo; KoBo error code `forbidden` / `not_found`) is a failure **of that form only**: form `lastError`, form streak and alert, journal row with `errorCode` = the KoBo code and `details.status`; the other forms are caught up normally. Scheduled runs then skip that form during its backoff (1 min doubling up to 1 h, from `forms.catch_up_failed_at`); a manual run always tries it.
+
+**Large histories (resumable runs).** Pages come sorted by `_submission_time`; after every page stored without error the form cursor (`catch_up_cursor`) is saved, and a page with a failure stops the cursor there so the next run reads it again. Known submissions are recognised per page with one query. A first run, or `mode: "full"`, is a *full pass*: `forms.catch_up_backfill_cursor` records its progress and, when the run stops (time budget = 75 % of the 1 h job expiry, optional `timeBudgetMs` in the job), the next run *resumes* from it (1 s re-read, no 24 h overlap) instead of starting again; a full pass requested while one is pending resumes it. A connector with a pending full pass on a non-failing form is due at the next minute tick, without waiting for `catchUpIntervalMin`. Forms are served least recently caught up first; at least one form per run. Result per form: `{ pass: "incremental"|"full"|"resume", pages, fetched, inserted, duplicates, failed, rejected, superseded, complete, skipped?: "backoff"|"time_budget", error? }`.
+
+### Reconciliation (deletions, validation status, old edits)
+
+A periodic job (`ingestion.reconcile`, every `kobo_connectors.reconcile_interval_min`, default 1440 = daily, 60-10080; not yet exposed by `PUT /connector`, set it in the database) runs for each mapped form whose first full pass is complete. Per form, cheaply:
+
+1. lists `_id`, `_uuid`, `_submission_time`, `_validation_status` of every KoBo submission (`fields` projection, sorted by `_id`, 5000 per page); a listing shorter than the `count` announced by KoBo postpones the form;
+2. **deletions**: a live row whose `_uuid` and `_id` are no longer listed gets `kobo_deleted_at` (soft delete: kept for audit, excluded from analytics); it is restored if KoBo lists it again. Safety net: if more than half of the live rows (and more than 20) would be flagged, nothing is flagged and a form failure `reconcile_mass_deletion` is journaled and alerted (typically a token that sees only part of the submissions);
+3. **validation status**: `_validation_status.uid` (`validation_status_approved`, `validation_status_not_approved`, `validation_status_on_hold`) is stored in `submissions.validation_status` (also at ingestion). Nothing is excluded on it yet; rules can filter `not_approved` later;
+4. **missing revisions**: a listed `_uuid` that is not stored is fetched (`query={"_uuid":{"$in":[...]}}`, at most 2000 per form and run) and ingested when it is an edit (its `_id` is known) or older than the catch-up cursor (a loss the incremental window can no longer see). Newer ones are left to the catch-up.
+
+Journal: `source: "catchup"`, `details.kind: "reconcile"` with `{ listed, deleted, restored, validationUpdated, missing, inserted, superseded, ... }`. Same error scope and per-form backoff as the catch-up. There is no HTTP route to start it by hand yet; `enqueueReconcile({ countryId, formId?, requestedBy })` (`@mdp/ingestion/queue`) is the producer for one.
+
+**Edits are found by the listing, not by `_last_edited`.** KoBo keeps `_submission_time` (and `_id`) when a submission is edited and gives it a new `_uuid`, so an edit older than the 24 h overlap is invisible to the catch-up cursor. `_last_edited` is stored when present (`kobo_last_edited_at`) but is not used as a query cursor: it is not populated and queryable on every KoBo server version. Comparing the `_id` / `_uuid` listing with the stored rows detects every edit regardless, at most one reconciliation interval late.
+
+### KoBo edits (supersession)
+
+An edited submission arrives with a new `_uuid`, the same `_id`, `meta/rootUuid` = the original uuid and `meta/deprecatedID` = the revision it replaces. Revisions of one submission are grouped by (form, root uuid) or (form, `_id`) and exactly one stays live: the one no other revision names in `deprecatedID`, then an edit rather than the original, then the latest `_last_edited` / `_submission_time`, then the latest ingestion; so the order of arrival does not matter. Earlier revisions keep their row and payload with `superseded_by` (id of the live revision) and `superseded_at`; the live revision joins the batch (dataset) an earlier revision belonged to (the old link is kept). Concurrent deliveries of two revisions are serialised by a transaction-level advisory lock. The journal row of an edit carries `details.revision = { latestId, superseded[], inheritedDatasetId }`.
+
+### Personal data (R-NF-15)
+
+`normalisation.excludeFields` (max 200 entries) lists questions that must never be stored: a full path (`contact/telephone`) or a bare name / path ending (`nom` matches `nom`, `identite/nom`, `menage/nom`, never `prenom`), at any depth, including the items of repeat groups; attachment references of an excluded question (`_attachments[].question_xpath`) are dropped too. The removal happens in the ingestion worker before the row is written, for webhook and catch-up alike; identity and KoBo metadata (`_uuid`, `_id`, `meta/rootUuid`, `_submission_time`, `__version__`, `_validation_status`) are read from the payload as received. Excluding a question later and reprocessing the form (`POST /forms/:id/reprocess`) removes it from the stored payloads (`details.purged` in the journal). Limitation: the webhook job waits in the pg-boss queue with the payload as received until the worker processes it (seconds normally); queue retention is a pg-boss setting (devops).
 
 ## Geographic reference (R-GEO-1, R-GEO-4)
 
@@ -95,7 +130,9 @@ After `alertAfterFailures` consecutive failures (form or connector level) one e-
 
 ## Quarantine (R-GEO-3)
 
-Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, locationKey, parts, levelHint, occurrences, status: "open"|"resolved", reason: "unknown"|"ambiguous"|"outside_boundaries"|..., projectIds[], formIds[], resolvedUnitId, resolvedUnitName, resolvedAt, reintegratedCount, firstSeenAt, lastSeenAt, suggestions?: [{ id, level, name, parentName, score }] }`.
+Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, locationKey, parts, levelHint, occurrences, status: "open"|"resolved", reason: "no_match"|"ambiguous"|"outside_boundaries"|"unknown_site", projectIds[], formIds[], resolvedUnitId, resolvedUnitName, resolvedAt, reintegratedCount, firstSeenAt, lastSeenAt, suggestions?: [{ id, level, name, parentName, score }] }`.
+
+`unknown_site`: the only place information of the submission is a monitoring site code (`place.siteField`) that matches no single active site (no label, no GPS point). The entry has `locationKey` `site:<normalised code>`, label `site <code>`, no `levelHint` and no suggestions. Resolving it maps the code to an administrative unit: held submissions are re-integrated and later submissions with the same code resolve to that unit. Registering the site itself (`POST /sites`) remains the long-term fix. A site code that is unknown while a label or a point resolves the place does not hold the submission (flag `site_unmatched` only).
 
 | Method and path | Result |
 |---|---|
@@ -107,6 +144,8 @@ Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, lo
 ## Submission normalisation (SRS 5.1)
 
 Each stored submission carries: `eventAt`/`eventDate` (local date in the form time zone), `locationStatus` (`resolved|quarantined|missing`), `unitId`/`unitLevel`/`siteId`/`locationLabel`, `subjectKind`/`subjectCount`/`subject` (aggregates only), `qualityFlags[]`, `normalisationStatus` (`ok|error`). Consumers (analytics) read the `submissions` table; only resolved rows with `normalisationStatus = 'ok'` carry a unit.
+
+Lifecycle columns (migration 0070): `root_uuid` (always set: `meta/rootUuid` or the own uuid), `deprecated_uuid`, `kobo_last_edited_at`, `superseded_by` / `superseded_at` (KoBo edit), `kobo_deleted_at` (no longer in KoBo), `validation_status` (KoBo `_validation_status.uid`), `lifecycle_changed_at` (last supersession / deletion change). **A usable row has `superseded_by IS NULL AND kobo_deleted_at IS NULL`**: the analytics view `analytics_observations` applies it and `analytics_dirty_days` reports the day of a row that was superseded or deleted, so the incremental refresh removes it from the aggregates. Any other direct reader of `submissions` must apply the same filter.
 
 ## Etat du connecteur (ajout)
 

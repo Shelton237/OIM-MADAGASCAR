@@ -78,6 +78,8 @@ export interface MockKobo {
   requests: { path: string; auth: string | undefined }[];
   /** When set, every call answers with this status. */
   failWith: number | null;
+  /** Per asset uid: every call about that asset (detail, versions, data) answers with this status. */
+  failAsset: Map<string, number>;
   pageSize: number;
   close(): Promise<void>;
   client(): KoboClient;
@@ -127,6 +129,7 @@ export async function startMockKobo(): Promise<MockKobo> {
     submissions: new Map(),
     requests: [],
     failWith: null,
+    failAsset: new Map(),
     pageSize: 2,
     close: async () => undefined,
     client: () => new KoboClient({ baseUrl: state.url, token }),
@@ -142,6 +145,8 @@ export async function startMockKobo(): Promise<MockKobo> {
     if (state.failWith) return send(state.failWith, { detail: "forced" });
     if (req.headers.authorization !== `Token ${token}`) return send(401, { detail: "Invalid token" });
     const p = u.pathname.replace(/\/$/, "");
+    const assetFailure = /^\/api\/v2\/assets\/([^/]+)/.exec(p)?.[1];
+    if (assetFailure && state.failAsset.has(assetFailure)) return send(state.failAsset.get(assetFailure)!, { detail: "forced for this asset" });
     if (p === "/api/v2/assets") {
       const results = [...state.assets.values()].map((a) => ({ uid: a.uid, name: a.name, asset_type: "survey", has_deployment: true, deployment__active: true, deployed_version_id: a.deployedVersion }));
       return send(200, { count: results.length, next: null, previous: null, results });
@@ -156,11 +161,22 @@ export async function startMockKobo(): Promise<MockKobo> {
     if (m) {
       const all = state.submissions.get(m[1] as string);
       if (!all) return send(404, { detail: "Not found" });
-      let rows = [...all].sort((a, b) => String(a._submission_time).localeCompare(String(b._submission_time)));
+      // Subset of the KoBo data API: sort on one field, `$gt` on _submission_time, `$in` on _uuid, `fields` projection.
+      const sort = JSON.parse(u.searchParams.get("sort") ?? '{"_submission_time":1}') as Record<string, number>;
+      const [sortKey, dir] = Object.entries(sort)[0] ?? ["_submission_time", 1];
+      let rows = [...all].sort((a, b) => (String(a[sortKey]).localeCompare(String(b[sortKey]), undefined, { numeric: true })) * (dir === -1 ? -1 : 1));
       const q = u.searchParams.get("query");
       if (q) {
-        const gt = (JSON.parse(q) as { _submission_time?: { $gt?: string } })._submission_time?.$gt;
+        const query = JSON.parse(q) as { _submission_time?: { $gt?: string }; _uuid?: { $in?: string[] } };
+        const gt = query._submission_time?.$gt;
         if (gt) rows = rows.filter((r) => new Date(`${r._submission_time}Z`).getTime() > new Date(gt).getTime());
+        const uuids = query._uuid?.$in;
+        if (uuids) rows = rows.filter((r) => uuids.includes(String(r._uuid)));
+      }
+      const fields = u.searchParams.get("fields");
+      if (fields) {
+        const keep = JSON.parse(fields) as string[];
+        rows = rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => keep.includes(k))));
       }
       const start = Number(u.searchParams.get("start") ?? 0);
       const limit = Math.min(Number(u.searchParams.get("limit") ?? state.pageSize), state.pageSize);

@@ -1,5 +1,5 @@
 import { PgBoss } from "pg-boss";
-import { INGESTION_QUEUES, type CatchUpJob, type IngestSubmissionJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
+import { INGESTION_QUEUES, type CatchUpJob, type IngestSubmissionJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
 
 /**
  * Producer side of the ingestion queues (pg-boss, stored in PostgreSQL). Used by the web process (webhook, "run catch-up
@@ -8,13 +8,21 @@ import { INGESTION_QUEUES, type CatchUpJob, type IngestSubmissionJob, type Repro
 
 export const SUBMISSION_RETRY_LIMIT = 5;
 
+/**
+ * pg-boss expiry of the long-running KoBo pulls. A run stops by itself well before (see RUN_BUDGET_SHARE in catchup.ts)
+ * and saves its progress, so an expiry never throws away the work done.
+ */
+export const KOBO_PULL_EXPIRE_SECONDS = 3600;
+
 export interface JobSender {
   send(name: string, data: object, options?: { singletonKey?: string; startAfter?: number }): Promise<string | null>;
 }
 
 const QUEUE_OPTIONS: Record<string, { retryLimit: number; retryDelay: number; retryBackoff: boolean; expireInSeconds?: number }> = {
   [INGESTION_QUEUES.submission]: { retryLimit: SUBMISSION_RETRY_LIMIT, retryDelay: 30, retryBackoff: true },
-  [INGESTION_QUEUES.catchUp]: { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 3600 },
+  [INGESTION_QUEUES.catchUp]: { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: KOBO_PULL_EXPIRE_SECONDS },
+  // Failures are journaled and counted by the run itself; the next periodic tick retries.
+  [INGESTION_QUEUES.reconcile]: { retryLimit: 0, retryDelay: 0, retryBackoff: false, expireInSeconds: KOBO_PULL_EXPIRE_SECONDS },
   [INGESTION_QUEUES.schemaSync]: { retryLimit: 3, retryDelay: 60, retryBackoff: true },
   [INGESTION_QUEUES.reprocess]: { retryLimit: 1, retryDelay: 60, retryBackoff: false, expireInSeconds: 6 * 3600 },
   [INGESTION_QUEUES.catchUpTick]: { retryLimit: 0, retryDelay: 0, retryBackoff: false },
@@ -60,6 +68,9 @@ export function enqueueSubmission(sender: JobSender, job: IngestSubmissionJob, k
 }
 export function enqueueCatchUp(sender: JobSender, job: CatchUpJob): Promise<string | null> {
   return sender.send(INGESTION_QUEUES.catchUp, job, { singletonKey: `${job.countryId}:${job.formId ?? "all"}:${job.mode}` });
+}
+export function enqueueReconcile(sender: JobSender, job: ReconcileJob): Promise<string | null> {
+  return sender.send(INGESTION_QUEUES.reconcile, job, { singletonKey: `${job.countryId}:${job.formId ?? "all"}` });
 }
 export function enqueueSchemaSync(sender: JobSender, job: SchemaSyncJob): Promise<string | null> {
   return sender.send(INGESTION_QUEUES.schemaSync, job, { singletonKey: `${job.countryId}:${job.formId ?? "all"}` });

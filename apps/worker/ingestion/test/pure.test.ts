@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { deriveSchema, diffSchemas } from "../src/derive";
 import { buildSchemaIndex } from "../src/forms";
 import { KoboClient, KoboError } from "../src/kobo";
-import { extractPlace, locationKey, normaliseSubject, normaliseTime, parseTemporal } from "../src/normalise";
+import { extractPlace, getValue, isExcludedKey, locationKey, normaliseSubject, normaliseTime, parseTemporal, stripExcludedFields } from "../src/normalise";
 import { bboxOf, pointInGeometry } from "../src/geo-resolve";
 import { normaliseKey, similarity } from "../src/text";
 import { decryptSecret, encryptSecret } from "../src/crypto";
-import { extractKoboUuid } from "../src/ingest";
+import { extractKoboUuid, koboValidationStatus, submissionIdentity } from "../src/ingest";
+import { isConnectorKoboError, isFormScopedKoboError } from "../src/catchup";
 import { SURVEY_V1, SURVEY_V2, startMockKobo, addAsset, squareGeometry, submission } from "./helpers";
 
 describe("schema derivation (R-KB-2)", () => {
@@ -97,6 +98,72 @@ describe("place and subject extraction", () => {
     expect(extractKoboUuid({ _uuid: "0b6e8f1e-6d0e-4d3e-9d5a-1f2e3d4c5b6a" })).toBe("0b6e8f1e-6d0e-4d3e-9d5a-1f2e3d4c5b6a");
     expect(extractKoboUuid({ "meta/instanceID": "uuid:0B6E8F1E-6D0E-4D3E-9D5A-1F2E3D4C5B6A" })).toBe("0b6e8f1e-6d0e-4d3e-9d5a-1f2e3d4c5b6a");
     expect(extractKoboUuid({ _uuid: "nope" })).toBeNull();
+  });
+});
+
+describe("repeat groups (read only when configured)", () => {
+  const payload = {
+    "lieu/region": "x",
+    menage: [{ "menage/age": 7, "menage/sexe": "f" }, { "menage/age": "40" }, { "menage/sexe": "m" }],
+    "g/rep": [{ "g/rep/sub": [{ "g/rep/sub/x": 2 }, { "g/rep/sub/x": 3 }] }, { "g/rep/sub": [{ "g/rep/sub/x": "4" }] }],
+    rel: [{ age: 30 }],
+  };
+  it("counts items, takes the first value, sums numeric values, including nested repeats", () => {
+    expect(getValue(payload, "count(menage)")).toBe(3);
+    expect(getValue(payload, "first(menage/sexe)")).toBe("f");
+    expect(getValue(payload, "sum(menage/age)")).toBe(47);
+    expect(getValue(payload, "count(g/rep/sub)")).toBe(3);
+    expect(getValue(payload, "sum(g/rep/sub/x)")).toBe(9);
+    expect(getValue(payload, "first(rel/age)")).toBe(30);
+    expect(getValue({}, "count(menage)")).toBe(0);
+    expect(getValue({}, "sum(menage/age)")).toBeUndefined();
+  });
+  it("never reads a repeat question implicitly", () => {
+    expect(getValue(payload, "menage/age")).toBeUndefined();
+    expect(getValue(payload, "age")).toBeUndefined();
+  });
+  it("feeds the subject count from a repeat", () => {
+    expect(normaliseSubject(payload, { kind: "household", countField: "count(menage)", attributes: {} }).count).toBe(3);
+    expect(normaliseSubject(payload, { kind: "household", countField: "sum(menage/age)", attributes: { firstSex: "first(menage/sexe)" } })).toMatchObject({ count: 47, attributes: { firstSex: "f" } });
+  });
+});
+
+describe("personal data exclusion (R-NF-15)", () => {
+  it("matches full paths and path endings, never a mere suffix of a name", () => {
+    expect(isExcludedKey("nom", ["nom"])).toBe(true);
+    expect(isExcludedKey("identite/nom", ["nom"])).toBe(true);
+    expect(isExcludedKey("prenom", ["nom"])).toBe(false);
+    expect(isExcludedKey("menage/chef/telephone", ["chef/telephone"])).toBe(true);
+  });
+  it("strips groups, repeat items and the attachments of excluded questions, without touching the input", () => {
+    const p = {
+      _uuid: "u", nom: "A", "contact/telephone": "1", "contact/ville": "T",
+      menage: [{ "menage/prenom": "B", "menage/age": 3 }],
+      _attachments: [{ filename: "id.jpg", question_xpath: "photo_id" }, { filename: "site.jpg", question_xpath: "photo_site" }],
+    };
+    const out = stripExcludedFields(p, ["nom", "contact/telephone", "prenom", "photo_id"]);
+    expect(out).toEqual({ _uuid: "u", "contact/ville": "T", menage: [{ "menage/age": 3 }], _attachments: [{ filename: "site.jpg", question_xpath: "photo_site" }] });
+    expect(p.nom).toBe("A");
+    expect(stripExcludedFields(p, [])).toBe(p);
+  });
+});
+
+describe("KoBo submission identity and error scope", () => {
+  it("reads the root, the replaced revision, the record id and the validation status", () => {
+    const root = "0b6e8f1e-6d0e-4d3e-9d5a-1f2e3d4c5b6a";
+    const id = submissionIdentity({ _id: 42, "meta/rootUuid": `uuid:${root.toUpperCase()}`, "meta/deprecatedID": `uuid:${root}`, _validation_status: { uid: "validation_status_on_hold" }, _last_edited: "2026-03-05T10:00:00" }, "11111111-2222-4333-8444-555555555555");
+    expect(id).toMatchObject({ koboId: 42, rootUuid: root, deprecatedUuid: root, validationStatus: "validation_status_on_hold" });
+    expect(id.lastEditedAt?.toISOString()).toBe("2026-03-05T10:00:00.000Z");
+    expect(submissionIdentity({}, "11111111-2222-4333-8444-555555555555")).toMatchObject({ koboId: null, rootUuid: "11111111-2222-4333-8444-555555555555", deprecatedUuid: null });
+    expect(koboValidationStatus({ _validation_status: {} })).toBeNull();
+  });
+  it("keeps 403 and 404 on one form, and only 401 / outages at the connector level", () => {
+    expect(isFormScopedKoboError(new KoboError("not_found", "x", 404))).toBe(true);
+    expect(isFormScopedKoboError(new KoboError("unauthorized", "x", 403))).toBe(true);
+    expect(isConnectorKoboError(new KoboError("unauthorized", "x", 403))).toBe(false);
+    expect(isConnectorKoboError(new KoboError("unauthorized", "x", 401))).toBe(true);
+    expect(isConnectorKoboError(new KoboError("server_error", "x", 502))).toBe(true);
+    expect(isConnectorKoboError(new Error("x"))).toBe(false);
   });
 });
 
