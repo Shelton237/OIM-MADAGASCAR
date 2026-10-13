@@ -19,7 +19,7 @@ Préparation du branchement KoBo réel de l'OIM, livraison continue et base docu
 - **Réconciliation KoBo** quotidienne : suppressions, `_validation_status`, révisions manquantes (ADR-0010).
 - **Exclusion des données personnelles** avant stockage (`normalisation.excludeFields`, ADR-0011).
 - Lecture des groupes répétés via `count()`, `first()`, `sum()`.
-- Base documentaire : `CLAUDE.md`, `.claude/agents/` (7 agents), `docs/architecture.md`, `docs/design-system.md`, `docs/decisions/` (16 ADR), `docs/runbooks/`, `docs/roadmap.md`, `docs/README.md`, ce journal, gabarit de PR.
+- Base documentaire : `CLAUDE.md`, `.claude/agents/` (7 agents), `docs/architecture.md`, `docs/design-system.md`, `docs/decisions/` (17 ADR), `docs/runbooks/`, `docs/roadmap.md`, `docs/README.md`, ce journal, gabarit de PR.
 - **Livraison continue** (Saturin) : images `web`, `worker`, `tools` publiées sur GHCR par commit de `main`, déploiement automatique après CI réussie avec sauvegarde, migrations et sondes de santé (ADR-0017).
 
 ### Modifié
