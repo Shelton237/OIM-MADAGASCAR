@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States
 import { StateTag } from "@/features/shell/ui/StateTag";
 import { fetchDatasets, fetchSummary } from "./api";
 import { BatchDetail } from "./BatchDetail";
+import { BatchingPanel } from "./BatchingPanel";
 import { BatchTable } from "./BatchTable";
 import { PipelineCard, provisionalShare } from "./PipelineCard";
 
@@ -88,6 +89,7 @@ export function ValidationPage() {
 
       {summary.isPending && !projectsLoading ? <LoadingState rows={2} /> : null}
       {summary.data ? <PipelineCard summary={summary.data} active={state} onFilter={applyFilter} /> : null}
+      {projectId && !projectsLoading ? <BatchingPanel key={projectId} projectId={projectId} /> : null}
 
       <div className="val-stack">
         <section className="ui-card val-master" aria-labelledby="val-list-title">

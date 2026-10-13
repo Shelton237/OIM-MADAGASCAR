@@ -564,7 +564,7 @@ export interface DatasetHistoryEvent {
   to: string | null;
   reason: string | null;
   details: unknown;
-  /** True for the entry rebuilt from the dataset row when the audit log holds no transition for it. */
+  /** True for the entry rebuilt from the dataset row when the audit log holds no transition for it (nor a creation in its current state). */
   derived?: boolean;
 }
 
@@ -594,7 +594,10 @@ export async function datasetHistory(db: Executor, user: SessionUser, datasetId:
       details: r.newValue,
     };
   });
-  if (dataset.state !== "ingested" && !rows.some((r) => r.action === "dataset.transition")) {
+  // A batch created by the batching rule may start in another state than `ingested`: its creation event says which.
+  const creation = rows.find((r) => r.action === "dataset.create" || r.action === "dataset.auto_create");
+  const initialState = ((creation?.newValue ?? {}) as { state?: string }).state ?? "ingested";
+  if (dataset.state !== initialState && !rows.some((r) => r.action === "dataset.transition")) {
     items.push({
       at: dataset.stateChangedAt,
       actor: dataset.lastActionBy ? (names.get(dataset.lastActionBy) ?? null) : null,

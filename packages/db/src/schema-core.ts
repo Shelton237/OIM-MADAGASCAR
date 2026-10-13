@@ -3,7 +3,7 @@ import { bigint, boolean, date, index, integer, jsonb, pgTable, primaryKey, text
 import type { DatasetState, TransitionRule } from "@mdp/shared";
 import { countries, projects, users } from "./schema";
 
-/** Typed mirror of migrations 0002-0005 (backend-core workflow tables). The SQL files are the source of truth. */
+/** Typed mirror of migrations 0002-0005 and 0072 (backend-core workflow tables). The SQL files are the source of truth. */
 
 export const datasets = pgTable(
   "datasets",
@@ -26,10 +26,15 @@ export const datasets = pgTable(
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Grouping key of a batch created by the batching rule (0072); null for manual and demo datasets. */
+    batchKey: text("batch_key"),
+    /** 1 for the first batch of a key, 2, 3... for follow-up batches of late arrivals. */
+    batchSeq: integer("batch_seq"),
   },
   (t) => [
     uniqueIndex("datasets_project_code_uq").on(t.projectId, t.code),
     index("datasets_project_state_idx").on(t.projectId, t.state),
+    uniqueIndex("datasets_batch_uq").on(t.projectId, t.batchKey, t.batchSeq).where(sql`batch_key IS NOT NULL`),
   ],
 );
 
@@ -72,6 +77,15 @@ export const workflowConfigs = pgTable("workflow_configs", {
   transitions: jsonb("transitions").$type<TransitionRule[]>().notNull(),
   exportableStates: jsonb("exportable_states").$type<DatasetState[]>().notNull(),
   blockOnOpenThreads: boolean("block_on_open_threads").notNull().default(false),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Batching rule per project (0072); the JSON is validated by batchingRuleSchema (./batching.ts). */
+export const datasetBatchingRules = pgTable("dataset_batching_rules", {
+  projectId: uuid("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  countryId: uuid("country_id").notNull().references(() => countries.id),
+  rule: jsonb("rule").notNull(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

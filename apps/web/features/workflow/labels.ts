@@ -1,5 +1,18 @@
 /** Readable key (under `val.lastAction`) of the raw last-action code of a batch; null for an unknown code. */
-const KNOWN = ["created", "ingested", "provisional", "under_review", "validated", "published", "rejected", "submitted", "review_started", "reopened"] as const;
+const KNOWN = [
+  "created",
+  "auto_created",
+  "auto_attached",
+  "ingested",
+  "provisional",
+  "under_review",
+  "validated",
+  "published",
+  "rejected",
+  "submitted",
+  "review_started",
+  "reopened",
+] as const;
 
 export function lastActionKey(label: string): (typeof KNOWN)[number] | null {
   const name = label.replace(/^state:/, "").replace(/^workflow\./, "");
@@ -29,7 +42,34 @@ const HISTORY_ACTIONS = {
   "dataset.submissions_attach": "submissionsAttach",
   "dataset.record_corrected": "recordCorrected",
   "dataset.state_current": "stateCurrent",
+  "dataset.auto_create": "autoCreate",
+  "dataset.auto_attach": "autoAttach",
+  "dataset.auto_followup": "autoFollowup",
 } as const;
+
+const PERIODS = ["day", "week", "month"] as const;
+
+/** What the batching audit events carry (packages/db/src/batching.ts); unknown shapes give empty values. */
+export function batchingDetails(details: unknown): {
+  period: (typeof PERIODS)[number] | null;
+  followUpOf: string | null;
+  followUpCode: string | null;
+  attached: number;
+} {
+  const d = (details && typeof details === "object" ? details : {}) as {
+    rule?: { period?: unknown };
+    followUpOf?: unknown;
+    followUpCode?: unknown;
+    attached?: unknown;
+  };
+  const period = d.rule?.period;
+  return {
+    period: (PERIODS as readonly unknown[]).includes(period) ? (period as (typeof PERIODS)[number]) : null,
+    followUpOf: typeof d.followUpOf === "string" ? d.followUpOf : null,
+    followUpCode: typeof d.followUpCode === "string" ? d.followUpCode : null,
+    attached: typeof d.attached === "number" ? d.attached : 0,
+  };
+}
 
 export function historyActionKey(action: string): (typeof HISTORY_ACTIONS)[keyof typeof HISTORY_ACTIONS] | null {
   return (HISTORY_ACTIONS as Record<string, (typeof HISTORY_ACTIONS)[keyof typeof HISTORY_ACTIONS]>)[action] ?? null;

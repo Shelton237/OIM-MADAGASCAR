@@ -12,5 +12,6 @@ export * from "./projects";
 export * from "./datasets";
 export * from "./workflow-config";
 export * from "./workflow";
+export * from "./batching";
 export * from "./comments";
 export * from "./notifications";

@@ -220,4 +220,107 @@ describe("ValidationPage", () => {
     expect(await screen.findByText("Impossible de charger les lots.", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
   });
+
+  describe("automatic batching", () => {
+    const RULE = { period: "week", splitBy: "form", timezone: "Indian/Antananarivo", autoCreate: true, initialState: "provisional", labelPattern: "{project}-{period}-{split}" };
+    function mockBatching(status: Partial<{ unbatched: number; canConfigure: boolean; rule: typeof RULE }> = {}) {
+      const calls = { runs: [] as unknown[], updates: [] as { query: string | null; body: unknown }[] };
+      server.use(
+        http.get("*/api/core/datasets/batching", () =>
+          HttpResponse.json({ projectId: PROJECT.id, rule: status.rule ?? RULE, isDefault: true, unbatched: status.unbatched ?? 42, canConfigure: status.canConfigure ?? false }),
+        ),
+        http.post("*/api/core/datasets/batching/run", async ({ request }) => {
+          calls.runs.push(await request.json());
+          return HttpResponse.json({ projectId: PROJECT.id, candidates: 42, attached: 42, created: [{ id: "d9", code: "FMP-2026-2026-W10-mpx", followUpOf: null }], datasets: 1, unbatched: 0 });
+        }),
+        http.put("*/api/core/datasets/batching", async ({ request }) => {
+          const body = (await request.json()) as typeof RULE;
+          calls.updates.push({ query: new URL(request.url).searchParams.get("projectId"), body });
+          if (!body.labelPattern.includes("{split}")) {
+            return HttpResponse.json(
+              { error: { code: "validation_failed", message: "Invalid batching rule", details: [{ path: ["labelPattern"], message: "x" }] } },
+              { status: 422 },
+            );
+          }
+          return HttpResponse.json({ projectId: PROJECT.id, rule: body, isDefault: false, unbatched: 0, canConfigure: true });
+        }),
+      );
+      return calls;
+    }
+
+    it("shows the submissions in no batch and groups them on demand", async () => {
+      mockWorkflow();
+      const calls = mockBatching();
+      renderPage();
+      const panel = await screen.findByRole("region", { name: "Regroupement en lots" });
+      expect(within(panel).getByText("42 soumissions sans lot")).toBeInTheDocument();
+      expect(within(panel).getByText(/Règle : hebdomadaire, un lot par formulaire/)).toBeInTheDocument();
+      // An analyst may run the rule but not change it (canConfigure comes from the server).
+      expect(within(panel).queryByRole("button", { name: "Modifier la règle" })).not.toBeInTheDocument();
+      await userEvent.click(within(panel).getByRole("button", { name: "Regrouper maintenant" }));
+      await waitFor(() => expect(calls.runs).toEqual([{ projectId: PROJECT.id }]));
+      expect(await screen.findByText("42 soumissions rattachées · 1 lot créé")).toBeInTheDocument();
+    });
+
+    it("disables the run when every submission is in a batch", async () => {
+      mockWorkflow();
+      mockBatching({ unbatched: 0 });
+      renderPage();
+      const panel = await screen.findByRole("region", { name: "Regroupement en lots" });
+      expect(within(panel).getByText("Toutes les soumissions reçues sont dans un lot.")).toBeInTheDocument();
+      expect(within(panel).getByRole("button", { name: "Regrouper maintenant" })).toBeDisabled();
+    });
+
+    it("shows no panel to a caller the server refuses", async () => {
+      mockWorkflow();
+      server.use(http.get("*/api/core/datasets/batching", () => HttpResponse.json({ error: { code: "forbidden", message: "Not allowed" } }, { status: 403 })));
+      renderPage();
+      expect(await screen.findByRole("table", { name: "Lots à traiter" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Regroupement en lots" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Regrouper maintenant" })).not.toBeInTheDocument();
+    });
+
+    it("lets a project manager edit the rule and shows the field the server refuses", async () => {
+      mockWorkflow();
+      const calls = mockBatching({ canConfigure: true });
+      renderPage(ADMIN);
+      const panel = await screen.findByRole("region", { name: "Regroupement en lots" });
+      await userEvent.click(within(panel).getByRole("button", { name: "Modifier la règle" }));
+      const dialog = await screen.findByRole("dialog", { name: "Règle de regroupement" });
+      await userEvent.selectOptions(within(dialog).getByLabelText("Période"), "month");
+      const pattern = within(dialog).getByLabelText("Modèle de code des lots");
+      await userEvent.clear(pattern);
+      await userEvent.type(pattern, "LOT-{{period}");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      expect(await within(dialog).findByText("La règle est invalide : vérifiez les champs signalés.")).toBeInTheDocument();
+      expect(within(dialog).getByLabelText("Modèle de code des lots")).toHaveAttribute("aria-invalid", "true");
+
+      await userEvent.selectOptions(within(dialog).getByLabelText("Découpage"), "none");
+      await userEvent.clear(pattern);
+      await userEvent.type(pattern, "LOT-{{period}-{{split}");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(calls.updates.at(-1)).toEqual({ query: PROJECT.id, body: { ...RULE, period: "month", splitBy: "none", labelPattern: "LOT-{period}-{split}" } });
+      expect(await screen.findByText("Règle de regroupement enregistrée")).toBeInTheDocument();
+    });
+
+    it("tells in the history that a batch was created by the weekly rule", async () => {
+      mockWorkflow();
+      server.use(
+        http.get("*/api/core/datasets/:id/history", () =>
+          HttpResponse.json({
+            items: [
+              { at: "2026-03-12T10:15:00Z", actor: null, action: "dataset.auto_attach", from: null, to: null, reason: null, details: { attached: 12, rule: { period: "week", splitBy: "form" } } },
+              { at: "2026-03-12T10:15:00Z", actor: null, action: "dataset.auto_create", from: null, to: "provisional", reason: null, details: { state: "provisional", rule: { period: "week", splitBy: "form", timezone: "Indian/Antananarivo" }, followUpOf: null } },
+            ],
+          }),
+        ),
+      );
+      renderPage();
+      await userEvent.click(await screen.findByRole("tab", { name: "Historique" }));
+      const timeline = await screen.findByRole("list", { name: "Historique du lot" });
+      expect(within(timeline).getByText("Lot créé automatiquement (règle hebdomadaire)")).toBeInTheDocument();
+      expect(within(timeline).getByText("12 soumissions rattachées automatiquement")).toBeInTheDocument();
+    });
+  });
 });
