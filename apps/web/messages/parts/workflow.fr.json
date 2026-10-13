@@ -281,7 +281,7 @@
       "run": "Regrouper maintenant",
       "running": "Regroupement…",
       "edit": "Modifier la règle",
-      "done": "{attached, plural, =0 {Aucune soumission à regrouper} one {# soumission rattachée} other {# soumissions rattachées}} · {created, plural, =0 {aucun lot créé} one {# lot créé} other {# lots créés}}",
+      "done": "{attached, plural, one {# soumission rattachée} other {# soumissions rattachées}} · {created, plural, one {# lot créé} other {# lots créés}}",
       "error": "Impossible de charger la règle de regroupement.",
       "form": {
         "title": "Règle de regroupement",

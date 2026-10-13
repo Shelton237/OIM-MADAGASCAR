@@ -281,7 +281,7 @@
       "run": "Group now",
       "running": "Grouping…",
       "edit": "Edit the rule",
-      "done": "{attached, plural, =0 {No submission to group} one {# submission attached} other {# submissions attached}} · {created, plural, =0 {no batch created} one {# batch created} other {# batches created}}",
+      "done": "{attached, plural, one {# submission attached} other {# submissions attached}} · {created, plural, one {# batch created} other {# batches created}}",
       "error": "Unable to load the grouping rule.",
       "form": {
         "title": "Grouping rule",
