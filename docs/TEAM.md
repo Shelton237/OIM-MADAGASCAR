@@ -1,3 +1,5 @@
+> **Historique.** Ces règles d'équipe datent des sprints 1-2. Depuis le 13 oct. 2026, la référence est `CLAUDE.md` à la racine (agents `.claude/agents/`, ADR-0013). Les règles ci-dessous restent valables quand elles ne contredisent pas `CLAUDE.md` ; la répartition des agents est remplacée, et l'implémentation a retenu des sessions serveur (ADR-0006) et Apache (ADR-0007) au lieu d'Auth.js et Caddy.
+
 # Équipe MDP - règles communes
 
 Chaque agent lit ce fichier avant de commencer.

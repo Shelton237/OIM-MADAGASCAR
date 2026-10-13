@@ -1,0 +1,122 @@
+# Architecture de MDP
+
+Document de référence pour comprendre le système avant d'y toucher. Les raisons des choix sont dans `docs/decisions/` ; les contrats d'API détaillés dans `docs/api/`. À mettre à jour dans la PR qui change ce qu'il décrit.
+
+## 1. Vue d'ensemble
+
+```mermaid
+flowchart LR
+  subgraph OIM
+    KF[KoboToolbox\nformulaires terrain]
+  end
+  subgraph Serveur["Serveur (Docker Compose)"]
+    AP[Apache de l'hôte\nTLS, en-têtes]
+    WEB[apps/web\nNext.js : écrans + API]
+    WK[apps/worker\nNode : files pg-boss]
+    PGB[PgBouncer]
+    DB[(PostgreSQL 16\n+ PostGIS)]
+  end
+  U[Utilisateurs\nmission, siège, admin] -->|HTTPS| AP --> WEB
+  KF -->|webhook REST Services| AP
+  WK -->|API v2 : rattrapage, réconciliation| KF
+  WEB --> PGB --> DB
+  WK -->|connexion directe\nLISTEN/NOTIFY| DB
+  WK -->|export| DHIS2[(DHIS2)]
+  WK -->|courriel| SMTP[(SMTP)]
+  WK -. optionnel .-> IA[(API d'IA)]
+```
+
+- **Un seul langage** (TypeScript), un monorepo pnpm + Turborepo (ADR-0001).
+- **Une seule base** : PostgreSQL porte les données, les agrégats, la file de tâches (pg-boss) et la géographie (PostGIS). Pas de Redis ni de stockage objet (ADR-0002, ADR-0003).
+- Le web est **sans état** (sessions en base) : on peut en lancer plusieurs. Le worker peut aussi tourner en plusieurs exemplaires (pg-boss gère la concurrence).
+
+## 2. Modules du dépôt
+
+| Chemin | Paquet | Rôle | Agent |
+|---|---|---|---|
+| `apps/web/app/` | `@mdp/web` | Pages (App Router) et routes API groupées par domaine : `api/(core)`, `(ingestion)`, `(analytics)`, `(integrations)`, `health` | frontend / chaque domaine pour ses routes |
+| `apps/web/features/shell` | | Socle : en-tête, navigation, contexte projet/round, session, i18n, thème, composants `ui/`, jetons `styles/` | frontend, design-system |
+| `apps/web/features/dashboards`, `map` | | Tableau de bord, Points de suivi (`/fmp`), Enquête santé (`/fms`), carte | frontend |
+| `apps/web/features/workflow`, `reports` | | Validation (`/validation`), Rapports (`/reports`) | workflow-reports |
+| `apps/web/features/admin` | | Console d'administration (`/admin/*` : utilisateurs, audit, KoBo, formulaires, géographie, seuils, export, paramètres) | frontend (+ contrat ingestion) |
+| `apps/web/messages` | | Textes FR/EN : base + une partie par domaine | chaque agent pour sa partie |
+| `apps/worker/src` | `@mdp/worker` | Point d'entrée : démarre pg-boss, enregistre les domaines, sonde de santé `/health` | data-core |
+| `apps/worker/core` | | Notifications, regroupement automatique en lots | workflow-reports |
+| `apps/worker/ingestion` | `@mdp/ingestion` | KoBo, normalisation, géographie, quarantaine | ingestion |
+| `apps/worker/analytics` | `@mdp/analytics` | Indicateurs, agrégats, seuils, alertes, exports de données | analytics |
+| `apps/worker/integrations` | `@mdp/integrations` | Rapports DOCX/XLSX, IA, exports, DHIS2 | workflow-reports |
+| `packages/db` | `@mdp/db` | Schéma Drizzle, migrations, sessions, audit, workflow, lots, helpers HTTP (`route`, `requireSession`) | data-core |
+| `packages/shared` | `@mdp/shared` | zod, permissions, rôles, états du workflow, schéma d'environnement | data-core |
+| `deploy/` | | Dockerfiles, Compose de production, modèle Apache, en-têtes de sécurité | exploitation (Saturin) |
+
+Règles de dépendance : `shared` ne dépend de rien d'interne ; `db` dépend de `shared` ; les domaines du worker dépendent de `db` et `shared` ; `apps/web` importe les domaines du worker pour exécuter les mêmes services dans ses routes (une route = authentifier, valider l'entrée, appeler un service). Un domaine ne lit pas directement les tables d'un autre quand une fonction exposée existe.
+
+## 3. Flux de données
+
+```mermaid
+flowchart TD
+  A[KoBo : soumission] -->|webhook ou rattrapage| B[ingest : unicité _uuid,\nexclusion des champs personnels]
+  B --> C[normalise : date, lieu, site,\neffectif, attributs]
+  C -->|lieu inconnu| Q[quarantaine\nrésolue par un admin]
+  Q -->|alias créé, retraitement| C
+  C --> S[(submissions\npartitionnée)]
+  S -->|révision KoBo| S2[ancienne ligne superseded_by]
+  S -->|réconciliation quotidienne| S3[supprimée dans KoBo : kobo_deleted_at\n_validation_status]
+  S --> L[regroupement en lots\nrègle par projet]
+  L --> W[workflow : provisoire → en revue\n→ validé → publié]
+  S --> AG[agrégats pré-calculés\njours sales]
+  W --> AG
+  AG --> E[écrans, carte, alertes]
+  W --> R[rapports, exports, DHIS2\nvalidé + publié par défaut]
+```
+
+1. **Arrivée** : webhook (`/api/ingestion/webhook?asset=<uid>`, secret dans l'en-tête `x-mdp-webhook-secret`), réponse 202 immédiate, traitement en file ; ou rattrapage planifié (tick chaque minute, intervalle par connecteur) ; ou réconciliation quotidienne.
+2. **Stockage** : charge brute en JSONB, **après** retrait des champs exclus. Une soumission par `_uuid` ; une seule révision vivante par soumission KoBo (ADR-0010).
+3. **Normalisation** pilotée par la configuration du formulaire (`forms.normalisation`, éditée dans la console) ; géographie résolue par libellé, alias, point dans un polygone ou site ; sinon quarantaine.
+4. **Lots** : regroupement automatique par période (semaine par défaut) et par formulaire ou site (ADR-0012), puis workflow de validation.
+5. **Agrégats** : recalcul incrémental des jours touchés ; les écrans ne lisent jamais les soumissions brutes (ADR-0005). Chaque réponse porte sa fraîcheur (`asOf`) et sa part provisoire.
+6. **Sorties** : rapports et exports sur les états validé et publié par défaut ; « Données provisoires » si l'utilisateur inclut le reste.
+
+## 4. Tâches du worker (pg-boss)
+
+| File | Fréquence | Rôle |
+|---|---|---|
+| `ingestion.catch-up` (tick) | chaque minute | Rattrapage des formulaires dus, avec reprise et back-off |
+| partitions d'ingestion | 02:17 chaque jour | Création des partitions mensuelles à venir |
+| `ingestion.reconcile` | quotidienne (réglable par connecteur) | Suppressions, statuts de validation, révisions manquantes |
+| `analytics.tick` | chaque minute | Recalcul des agrégats des jours sales, seuils, alertes |
+| `analytics.reconcile` | 02:00 (fuseau du projet) | Recalcul de contrôle |
+| `analytics.export`, `analytics.drilldown_records` | à la demande | Exports de données |
+| `core.notifications.dispatch` | chaque minute | Envoi des notifications (courriel) |
+| `core.datasets.batch` | toutes les 15 min (`DATASET_BATCHING_CRON`) | Regroupement automatique en lots |
+| `report_runs` (integrations) | interrogée toutes les 5 s | Génération des rapports Word/Excel |
+
+Le worker doit se connecter **directement** à PostgreSQL (pas via PgBouncer en mode transaction) à cause de LISTEN/NOTIFY.
+
+## 5. Modèle de données (repères)
+
+- **Pays** dès le départ (`countries`, `country_id` partout) ; Madagascar seul en phase 1.
+- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots) + `dataset_submissions`, `dataset_batching_rules`, commentaires, `workflow_configs`, notifications.
+- **Ingestion** : `kobo_connectors` (URL, jeton chiffré, état), `forms` / `form_versions` / champs et choix, `submissions` (partitionnée par mois, colonnes de cycle de vie `root_uuid`, `superseded_by`, `kobo_deleted_at`, `validation_status`), unités administratives, frontières, `sites`, alias de lieux, quarantaine, journal d'ingestion.
+- **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils, alertes, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement).
+- **Integrations** : modèles de rapport, `report_runs`, cibles et correspondances d'export, tâches d'export, journaux d'IA.
+
+Migrations : `packages/db/migrations/`, lues dans l'ordre numérique, réversibles (ADR-0016).
+
+## 6. Sécurité (résumé)
+
+- Sessions côté serveur en base, cookie `HttpOnly`, délais d'inactivité et absolu, mots de passe Argon2, verrouillage et limite de débit à la connexion (ADR-0006).
+- Rôles (4) : administrateur, chef de projet, analyste pays, validateur siège (l'enquêteur terrain n'a pas de compte : il saisit dans KoBo) ; permissions par action (`packages/shared/src/permissions.ts`), vérifiées côté serveur ; le menu n'est qu'un indice.
+- Journal d'audit en écriture seule pour toute écriture sensible.
+- Jeton KoBo chiffré (AES-256-GCM avec `SECRET_KEY`), jamais renvoyé ; secret du webhook en base.
+- Champs personnels exclus avant stockage ; IA désactivée par défaut et sans données personnelles.
+- En-têtes : `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP en `Report-Only` (application) ; HSTS et masquage de version (Apache, `deploy/apache/security-headers.conf`).
+
+## 7. Environnements
+
+| Environnement | Où | Données | Particularités |
+|---|---|---|---|
+| Local | poste du développeur, `pnpm dev` | synthétiques | `docs/ops/local-development.md` |
+| CI | GitHub Actions, service `postgis:16-3.4` | tests | lint, typecheck, migrations, tests, build, licences, images |
+| Démonstration | https://oim-madagascar.carebusinessconsulting.com | synthétiques (`DEMO_MODE=true`) | serveur partagé, `/opt/oim-madagascar` |
+| Production OIM | à décider (hébergement, question ouverte) | réelles | `DEMO_MODE=false`, supervision et sauvegardes obligatoires (`docs/roadmap.md`) |

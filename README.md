@@ -7,6 +7,14 @@ et export (DHIS2 en premier connecteur).
 Prepared by Care Business Consulting (CBC) / Thara Services.
 **Confidentiel** - voir `docs/` (SRS MDP-SRS-001 v0.1, provisoire).
 
+## Pour commencer
+
+- **Agents de développement et développeurs** : lire `CLAUDE.md` (consignes), puis `docs/architecture.md`.
+- **Exploitation** : `docs/runbooks/` ; ce qui change à chaque version : `CHANGELOG.md`.
+- **Index de toute la documentation** : `docs/README.md`.
+
+Version courante : **1.2.0** (voir `CHANGELOG.md`).
+
 ## Contenu
 
 | Chemin | Description |

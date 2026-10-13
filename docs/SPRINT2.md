@@ -1,3 +1,5 @@
+> **Historique.** Règles de coordination du sprint 2. Remplacées par `CLAUDE.md` (ADR-0013) ; numérotation des migrations : ADR-0016. L'interdiction des fichiers de consignes d'outils ne s'applique plus à `CLAUDE.md` et `.claude/agents/`.
+
 # Sprint 2 - règles de coordination (7 développeurs en parallèle)
 
 Tous travaillent dans le même dossier, sans commit ni push : le scrum-master (ou l'utilisateur) commite.

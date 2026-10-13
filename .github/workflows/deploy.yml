@@ -1,0 +1,110 @@
+# Deploys a released version (tag vX.Y.Z) to the shared server over SSH.
+# Procedure and one-time setup: docs/runbooks/deploiement.md (section 6).
+# Requires the GitHub environment "production" (manual approval) with secrets DEPLOY_HOST, DEPLOY_USER,
+# DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS and variable DEPLOY_PATH. Without them the job stops before doing anything.
+name: Deploy
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to deploy (e.g. v1.2.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.tag || github.ref_name }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/oim-madagascar' }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ]; then
+            echo "::warning::Deployment secrets are not configured (docs/runbooks/deploiement.md section 6). Nothing deployed."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::Not a release tag: $TAG"; exit 1;; esac
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - name: Verify the tag is on main
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$TAG" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+
+      - name: Build source archive
+        if: steps.cfg.outputs.ready == 'true'
+        run: git archive --format=tar.gz -o "mdp-$TAG.tar.gz" "$TAG"
+
+      - name: Configure SSH
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload, back up, build and start
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes $USER@$HOST"
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes "mdp-$TAG.tar.gz" "$USER@$HOST:/tmp/"
+          $SSH "TAG='$TAG' DEPLOY_PATH='$DEPLOY_PATH' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_PATH/deploy"
+          dc() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
+          mkdir -p "$DEPLOY_PATH/backups"
+          BACKUP="$DEPLOY_PATH/backups/mdp-$(date +%F-%H%M)-before-$TAG.dump"
+          dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$BACKUP"
+          test -s "$BACKUP"
+          cd "$DEPLOY_PATH" && tar xzf "/tmp/mdp-$TAG.tar.gz" && rm -f "/tmp/mdp-$TAG.tar.gz"
+          cd "$DEPLOY_PATH/deploy"
+          IMAGE_TAG="$TAG" dc build
+          IMAGE_TAG="$TAG" dc up -d
+          if grep -q '^IMAGE_TAG=' .env; then sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env; else echo "IMAGE_TAG=$TAG" >> .env; fi
+          sleep 20
+          dc ps
+          echo "Backup: $BACKUP"
+          REMOTE
+
+      - name: Health check
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$USER@$HOST" "curl -fsS http://127.0.0.1:\${WEB_PORT:-3210}/api/health"; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Health check failed after deployment of $TAG. Roll back: docs/runbooks/deploiement.md section 5."
+          exit 1

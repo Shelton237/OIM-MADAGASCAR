@@ -1,4 +1,6 @@
-# Déploiement en production (squelette)
+# Déploiement en production (historique et référence)
+
+> **Procédure à suivre : `docs/runbooks/deploiement.md`** (déploiement, retour arrière, workflow automatique) et `docs/runbooks/reprise-apres-sinistre.md`. La première partie ci-dessous décrit le squelette initial (Caddy), remplacé par Apache de l'hôte (ADR-0007) ; la section « Déploiement réalisé » reste exacte.
 
 Cible : `oim-madagascar.carebusinessconsulting.com`. Serveur de production partagé : ne rien déployer sans plan validé par l'utilisateur. Ce document décrit les fichiers ; il ne constitue pas une procédure exécutée.
 
