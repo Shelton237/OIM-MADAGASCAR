@@ -13,7 +13,7 @@ export type MapRenderer = (props: {
   mode: MapMode;
   /** Name of the hub where the monitoring points are grouped (from the project zone), when known. */
   hubName?: string;
-  /** Entries and exits of the last day, when both are known. */
+  /** Entries and exits of the last day with the indicators behind them, so the map can follow its own time slider. */
   summary: MapSummary | null;
   /** Blocks of the dashboard to show in the side column of the map (national panel, data quality). */
   aside?: ReactNode;
@@ -24,6 +24,8 @@ export const MAP_MODES: readonly MapMode[] = ["origin", "destination", "points"]
 export interface MapSummary {
   entries: number;
   exits: number;
+  /** Indicators of the figures (all movements, entries): the map recomputes them for the period it displays. */
+  indicators?: { total: string; entries: string };
 }
 
 /** What the page tells the map about the dashboard around it. */

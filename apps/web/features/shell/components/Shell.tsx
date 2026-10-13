@@ -13,6 +13,7 @@ import { isActive, visibleNav, type NavItem } from "../nav";
 import type { ClientUser } from "../types";
 import { fetchSummary } from "../../workflow/api";
 import { DataStateProvider } from "../context/DataStateContext";
+import { DemoModeProvider } from "../context/DemoModeContext";
 import { ProjectContextProvider, useProjectContext } from "../context/ProjectContext";
 import { AlertsBell } from "./AlertsBell";
 import { ContextBar } from "./ContextBar";
@@ -120,11 +121,16 @@ function NavList({ items, pathname, short, pending }: { items: NavItem[]; pathna
     <ul>
       {items.map((item) => (
         <li key={item.key}>
-          <Link href={item.href} aria-current={isActive(item, pathname) ? "page" : undefined}>
+          <Link
+            href={item.href}
+            aria-current={isActive(item, pathname) ? "page" : undefined}
+            // The badge is visual only: the link name carries the count ("Validation, 2 lots à valider"), not "Validation2".
+            aria-label={item.key === "validation" && pending > 0 ? `${t(`nav.${item.key}`)}, ${t("pendingLots", { count: pending })}` : undefined}
+          >
             {short ? null : <NavIcon name={item.key} />}
             <span>{short ? t(`navShort.${item.key}`) : t(`nav.${item.key}`)}</span>
             {item.key === "validation" && pending > 0 ? (
-              <span className="shell-nav-count" aria-label={t("pendingLots", { count: pending })}>
+              <span className="shell-nav-count" aria-hidden="true">
                 {pending}
               </span>
             ) : null}
@@ -147,7 +153,16 @@ function usePendingLots(enabled: boolean): number {
   return summary.data?.states.find((s) => s.state === "under_review")?.datasets ?? 0;
 }
 
-function ShellFrame({ children }: { children: ReactNode }) {
+function DemoBadge() {
+  const t = useTranslations("shell");
+  return (
+    <span className="shell-demo-badge" title={t("demoBadgeHint")}>
+      {t("demoBadge")}
+    </span>
+  );
+}
+
+function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: boolean }) {
   const t = useTranslations("shell");
   const tc = useTranslations("common");
   const pathname = usePathname();
@@ -169,6 +184,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
       </a>
       <header className="shell-topbar" role="banner">
         <BrandLogo />
+        {demo ? <DemoBadge /> : null}
         <ContextBar />
         <div className="shell-actions">
           <AlertsBell />
@@ -204,14 +220,16 @@ function ShellFrame({ children }: { children: ReactNode }) {
   );
 }
 
-export function Shell({ user, expiresAt, children }: { user: ClientUser; expiresAt: string; children: ReactNode }) {
+export function Shell({ user, expiresAt, demo = false, children }: { user: ClientUser; expiresAt: string; demo?: boolean; children: ReactNode }) {
   return (
     <SessionProvider user={user} expiresAt={expiresAt}>
-      <ProjectContextProvider>
-        <DataStateProvider>
-          <ShellFrame>{children}</ShellFrame>
-        </DataStateProvider>
-      </ProjectContextProvider>
+      <DemoModeProvider demo={demo}>
+        <ProjectContextProvider>
+          <DataStateProvider>
+            <ShellFrame demo={demo}>{children}</ShellFrame>
+          </DataStateProvider>
+        </ProjectContextProvider>
+      </DemoModeProvider>
     </SessionProvider>
   );
 }

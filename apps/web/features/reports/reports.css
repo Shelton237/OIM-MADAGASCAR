@@ -37,6 +37,22 @@
 .rep-why:empty {
   display: none;
 }
+/* Status of the export just started (generating, ready with its download link, failed); announced politely. */
+.rep-job {
+  margin: 0 0 8px;
+}
+.rep-job:empty {
+  display: none;
+}
+.rep-job p {
+  margin: 0;
+}
+.rep-job-ready {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
 .rep-toolbar {
   display: flex;
   gap: var(--sp-2);
@@ -343,6 +359,12 @@
 .rep-page .rep-toolbar {
   font-family: var(--font);
 }
+/* Data basis of the figures (states included, number of submissions). */
+.rep-basis {
+  font-family: var(--font);
+  color: var(--ink-2);
+  margin: 0 0 var(--sp-3);
+}
 .rep-watermark {
   font-family: var(--font);
   color: var(--warn-ink);
@@ -381,6 +403,7 @@
   .shell-bottomnav,
   .rep-head,
   .rep-why,
+  .rep-job,
   .rep-side,
   .rep-note-print,
   [data-testid="data-state-banner"] {

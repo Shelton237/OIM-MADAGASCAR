@@ -1,5 +1,6 @@
 import { ServiceError, type Db, type SessionUser } from "@mdp/db";
-import { parseQuery, requireSession } from "@mdp/db/http";
+import { parseQuery, readCookie, requireSession } from "@mdp/db/http";
+import { LOCALE_COOKIE, isLocale } from "../../../../features/shell/lib/preferences";
 import {
   contractContext,
   contractQuerySchema,
@@ -19,7 +20,18 @@ export interface Parsed {
 
 export async function parseRead(req: Request, db: Db): Promise<Parsed> {
   const session = await requireSession(req, db);
-  return { user: session.user, q: parseQuery(req, contractQuerySchema) };
+  return { user: session.user, q: withUiLocale(req, parseQuery(req, contractQuerySchema)) };
+}
+
+/**
+ * Labels (indicator names, units, answer choices) follow the language shown on screen: an explicit `locale`
+ * parameter first, then the interface language cookie. Without this, the stored user preference was used and a
+ * French screen could receive English labels (and the reverse).
+ */
+export function withUiLocale<T extends { locale?: ContractQuery["locale"] }>(req: Request, q: T): T {
+  if (q.locale) return q;
+  const cookie = readCookie(req, LOCALE_COOKIE);
+  return isLocale(cookie) ? { ...q, locale: cookie } : q;
 }
 
 export function needProject(q: ContractQuery): string {

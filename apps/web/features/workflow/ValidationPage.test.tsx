@@ -140,6 +140,79 @@ describe("ValidationPage", () => {
     expect(replace).toHaveBeenCalledWith("/validation", { scroll: false });
   });
 
+  it("shows the business columns of the records first, with form choice labels", async () => {
+    mockWorkflow();
+    server.use(
+      http.get("*/api/core/datasets/:id/records", () =>
+        HttpResponse.json({
+          items: [
+            {
+              submissionId: "aaaaaaaa-1111-4111-8111-111111111111",
+              submittedAt: "2026-03-04T09:30:00Z",
+              eventAt: "2026-03-04T09:00:00Z",
+              site: { code: "MJ-PORT", name: "Port de Mahajanga" },
+              direction: { field: "direction", value: "entry", label: { fr: "Entrée", en: "Entry" } },
+              origin: { field: "origin_group", value: "boeny", label: { fr: "Boeny", en: "Boeny" } },
+              destination: null,
+              commentCount: 2,
+              openThreads: 1,
+            },
+          ],
+          total: 1,
+        }),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Enregistrements" }));
+    const table = await screen.findByRole("table", { name: "1 enregistrement" });
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(headers.slice(0, 6)).toEqual(["Date de soumission", "Point de suivi", "Direction", "Origine", "Destination", "Enregistrement"]);
+    expect(within(table).getByText("Port de Mahajanga")).toHaveAttribute("title", "MJ-PORT");
+    expect(within(table).getByText("Entrée")).toBeInTheDocument();
+    expect(within(table).getByText("Boeny")).toBeInTheDocument();
+    expect(within(table).getByText("Non renseigné")).toBeInTheDocument();
+    expect(within(table).getByText("aaaaaaaa")).toBeInTheDocument();
+  });
+
+  it("shows the current state of a batch whose transitions were not journaled", async () => {
+    search = "lot=d2";
+    mockWorkflow();
+    server.use(
+      http.get("*/api/core/datasets/:id/history", () =>
+        HttpResponse.json({ items: [{ at: "2026-03-12T10:00:00Z", actor: null, action: "dataset.state_current", from: null, to: "under_review", reason: null, derived: true }] }),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Historique" }));
+    expect(await screen.findByText("État actuel : En revue (les transitions antérieures n'ont pas été journalisées)")).toBeInTheDocument();
+  });
+
+  it("shows the state transitions of a batch in its history", async () => {
+    mockWorkflow();
+    server.use(
+      http.get("*/api/core/datasets/:id/history", ({ params }) =>
+        HttpResponse.json({
+          items:
+            params.id === "d1"
+              ? [
+                  { at: "2026-03-12T10:00:00Z", actor: "Alice Chief", action: "dataset.transition", from: "ingested", to: "provisional", reason: "Données reçues" },
+                  { at: "2026-03-11T10:00:00Z", actor: null, action: "dataset.create", from: null, to: "ingested", reason: null },
+                ]
+              : [],
+        }),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Historique" }));
+    const timeline = await screen.findByRole("list", { name: "Historique du lot" });
+    expect(within(timeline).getByText("Alice Chief : Reçu → Provisoire")).toBeInTheDocument();
+    expect(within(timeline).getByText("Motif : Données reçues")).toBeInTheDocument();
+    expect(within(timeline).getByText("Système : lot créé")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun événement enregistré.")).not.toBeInTheDocument();
+  });
+
   it("shows an error state with retry", async () => {
     mockWorkflow();
     server.use(http.get("*/api/core/datasets", () => HttpResponse.json({ error: { code: "internal", message: "x" } }, { status: 500 })));

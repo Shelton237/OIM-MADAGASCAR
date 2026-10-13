@@ -13,6 +13,11 @@ export const serverEnvSchema = z.object({
   /** Login rate limit: attempts per window, per IP and per account. */
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
   LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).default(300),
+  /** Demonstration instance: shows an "environment" badge on the sign-in page and in the header. Off in production. */
+  DEMO_MODE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 

@@ -82,11 +82,8 @@
       "next": "Période suivante",
       "announce": "Période affichée : {period}",
       "disabled": "Curseur indisponible : aucune donnée sur la période",
-      "summary": "{entries} entrées · {exits} sorties {when}",
-      "summaryTotal": "{value} {unit} {when}",
-      "whenDay": "ce jour",
-      "whenWeek": "cette semaine",
-      "whenMonth": "ce mois",
+      "summary": "{date} : {entries} entrées · {exits} sorties",
+      "summaryTotal": "{date} : {value} {unit}",
       "options": "Pas et vitesse"
     },
     "panel": {

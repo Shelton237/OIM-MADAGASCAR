@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useIndicators, useWidgetQuery } from "../api/hooks";
 import { buildSpec, isConfigured, overriddenKeys } from "../lib/filters";
 import { useDashboardContext, type MapSummary } from "../lib/context";
-import { localized } from "../lib/localized";
+import { widgetTitle } from "../lib/localized";
 import { DATA_WIDGET_TYPES, type QueryResult, type WidgetConfig } from "../types";
 import { WidgetFrame, type FrameStatus } from "../ui/WidgetFrame";
 import { ChartBody, GaugeBody, KeyFigureBody, TableBody, TextBody } from "./bodies";
@@ -58,7 +58,7 @@ export function WidgetRenderer({ widget, actions, headingLevel }: WidgetRenderer
   const query = useWidgetQuery(spec, isData && configured);
   const indicators = useIndicators(ctx.projectId);
   const indicator = indicators.data?.find((i) => i.id === widget.indicatorId);
-  const title = widget.title.trim() || (indicator ? localized(indicator.label, locale) : t(`widget.type.${widget.type}`));
+  const title = widgetTitle(widget.title, indicator, locale, t(`widget.type.${widget.type}`));
 
   const result = query.data;
   const empty = result ? isEmptyResult(widget.type, result) : false;

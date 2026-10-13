@@ -123,8 +123,22 @@ export function setThreadResolved(threadId: string, resolved: boolean) {
   return apiFetch<CommentThread>(`/comments/${threadId}/resolve`, { method: "POST", body: { resolved } });
 }
 
+/** A business answer of a record; `label` holds the form choice label per language code, null for free text. */
+export interface RecordValue {
+  field: string;
+  value: string;
+  label: Record<string, string> | null;
+}
+
+/** One record of a batch: business columns (keys come from the project configuration server-side) and comment counters. */
 export interface RecordItem {
   submissionId: string;
+  submittedAt?: string | null;
+  eventAt?: string | null;
+  site?: { code: string; name: string } | null;
+  direction?: RecordValue | null;
+  origin?: RecordValue | null;
+  destination?: RecordValue | null;
   commentCount: number;
   openThreads: number;
 }
@@ -140,6 +154,8 @@ export interface HistoryEvent {
   from: string | null;
   to: string | null;
   reason: string | null;
+  /** Rebuilt from the batch itself when the audit log holds no transition for it. */
+  derived?: boolean;
 }
 
 /** History comes from the append-only audit log (R-AC-3). */

@@ -13,7 +13,11 @@
       "needProject": "Choose a project in the context bar.",
       "needPeriod": "Choose a dated round to export.",
       "noRight": "You are not allowed to generate a report for this project.",
-      "pdf": "Export as PDF"
+      "pdf": "Export as PDF",
+      "status": {
+        "running": "Generating…",
+        "ready": "Report ready"
+      }
     },
     "versions": {
       "open": "Version history",
@@ -21,7 +25,9 @@
       "none": "No version generated.",
       "params": "Parameters: {template} · {period} · {states}",
       "provisional": "{percent} provisional data",
-      "download": "Download {name}"
+      "download": "Download {name}",
+      "format": "{format, select, docx {Word} xlsx {Excel} other {-}}",
+      "error": "Unable to load the version history."
     },
     "params": {
       "title": "Parameters",
@@ -84,7 +90,11 @@
       "generateFirst": "Generate the report (Word or Excel) to display the section preview.",
       "error": "Unable to load the preview.",
       "running": "MADAGASCAR - POPULATION MOVEMENT TRACKING DASHBOARD",
-      "empty": "No section to show for this template."
+      "empty": "No section to show for this template.",
+      "basisValidated": "Basis: validated and published batches",
+      "basisValidatedCount": "Basis: validated and published batches ({count, plural, one {# submission} other {# submissions}})",
+      "basisAll": "Basis: all batches, including provisional",
+      "basisAllCount": "Basis: all batches, including provisional ({count, plural, one {# submission} other {# submissions}})"
     },
     "manual": {
       "label": "Section text",

@@ -466,7 +466,11 @@ export function thresholdSpecs(absoluteLimit: number): ThresholdSpec[] {
   ];
 }
 
-export const RECIPIENTS = [{ channel: "email", address: "point.focal@example.invalid" }];
+// Fictitious but readable recipients; the reserved ".test" domain guarantees no message ever leaves the server (RFC 6761).
+export const RECIPIENTS = [
+  { channel: "email", address: "point-focal.mahajanga@demo.mdp.test" },
+  { channel: "email", address: "surveillance.boeny@demo.mdp.test" },
+];
 export const ALL_STATES = ["ingested", "provisional", "under_review", "validated", "published"];
 
 // ---------------------------------------------------------------------------------------------- dashboard
@@ -492,8 +496,10 @@ export function demoDashboard(): { filters: Record<string, unknown>; widgets: Fe
       kpi("Sorties", "exits"),
       kpi("Points de suivi actifs", "active_points"),
       kpi("Alertes ouvertes", "open_alerts"),
-      kpi("Mouvements le 02/06", "observed", { filters: LAST_DAY }),
-      kpi("Entrées le 02/06", "entries", { filters: LAST_DAY }),
+      // No typed title: the dashboard names these figures after their indicator, dated in the interface language
+      // (a stored title has a single language and stayed French in the English interface).
+      kpi("", "observed", { filters: LAST_DAY }),
+      kpi("", "entries", { filters: LAST_DAY }),
       { type: "map", title: "Carte des flux - Madagascar", layout: { w: 8, h: 3 }, indicatorId: "entries", filters: {}, options: { mapLayer: "entries" } },
       {
         type: "bar",
@@ -511,7 +517,7 @@ export function demoDashboard(): { filters: Record<string, unknown>; widgets: Fe
       kpi("Lieux non résolus", "unresolved_locations"),
       {
         type: "stackedBar",
-        title: "Flux enregistrés aux points d'entrée",
+        title: "", // translated block title of the dashboard
         layout: { w: 12, h: 2 },
         indicatorId: "flow_direction",
         groupBy: "time",

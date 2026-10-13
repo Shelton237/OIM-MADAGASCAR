@@ -4,7 +4,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { isDataState, STATE_LABEL_KEY } from "@/features/shell/lib/states";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
-import { fetchHistory } from "./api";
+import { fetchHistory, type HistoryEvent } from "./api";
+import { historyActionKey } from "./labels";
 
 /** Audit timeline of a batch (R-AC-3): who moved it from which state to which, when, and why. */
 export function HistoryPanel({ datasetId }: { datasetId: string }) {
@@ -19,6 +20,16 @@ export function HistoryPanel({ datasetId }: { datasetId: string }) {
   if (items.length === 0) return <EmptyState>{t("none")}</EmptyState>;
 
   const label = (value: string | null) => (isDataState(value) ? ts(STATE_LABEL_KEY[value]) : (value ?? "-"));
+  const actorOf = (e: HistoryEvent) => e.actor ?? t("system");
+  const describe = (e: HistoryEvent): string => {
+    // A state rebuilt from the batch itself: its earlier transitions were not journaled.
+    if (e.derived) return t("derived", { to: label(e.to) });
+    if (e.from && e.to) return t("event", { actor: actorOf(e), from: label(e.from), to: label(e.to) });
+    const key = historyActionKey(e.action);
+    if (key) return t("actionEvent", { actor: actorOf(e), action: t(`action.${key}`) });
+    if (e.from || e.to) return t("event", { actor: actorOf(e), from: label(e.from), to: label(e.to) });
+    return `${actorOf(e)} · ${e.action}`;
+  };
 
   return (
     <ol className="val-timeline" aria-label={t("aria")}>
@@ -27,11 +38,7 @@ export function HistoryPanel({ datasetId }: { datasetId: string }) {
           <time dateTime={e.at} className="small">
             {format.dateTime(new Date(e.at), { dateStyle: "medium", timeStyle: "short" })}
           </time>
-          <p>
-            {e.from || e.to
-              ? t("event", { actor: e.actor ?? t("system"), from: label(e.from), to: label(e.to) })
-              : `${e.actor ?? t("system")} · ${e.action}`}
-          </p>
+          <p title={e.action}>{describe(e)}</p>
           {e.reason ? <p className="small">{t("reason", { reason: e.reason })}</p> : null}
         </li>
       ))}

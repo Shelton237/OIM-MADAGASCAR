@@ -730,3 +730,45 @@
 .dsb-ref .map-side > aside.map-panel:not(:has(.map-panel-head)) {
   display: none;
 }
+
+/* Narrow screens: heads and toolbars never push the page wider than the viewport (no horizontal page scroll at 360px). */
+.dsb-pagehead > *,
+.dsb-headtools,
+.dsb-toolbar > *,
+.dsb-viewbar > *,
+.dsb-chips {
+  min-width: 0;
+  max-width: 100%;
+}
+.dsb-toolbar select,
+.dsb-toolbar .ui-input {
+  max-width: 100%;
+}
+@media (max-width: 479px) {
+  .dsb-pagehead,
+  .dsb-headtools,
+  .dsb-viewbar {
+    justify-content: flex-start;
+  }
+  .dsb-pagehead > *,
+  .dsb-headtools,
+  .dsb-viewbar > .dsb-toolbar,
+  .dsb-viewbar > .dsb-filterbar {
+    flex: 1 1 100%;
+  }
+  .dsb-chips {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+  .dsb-chip {
+    white-space: normal;
+    text-align: center;
+  }
+  .dsb-toolbar > * {
+    flex: 1 1 auto;
+  }
+  .dsb-toolbar .ui-field,
+  .dsb-toolbar select {
+    width: 100%;
+  }
+}

@@ -37,7 +37,8 @@ describe("ProjectFmp (02 Points de suivi)", () => {
     expect(await screen.findByText("Échantillon faible (20 entretiens)")).toBeInTheDocument();
     expect(screen.getAllByRole("img", { name: "Femmes 38 %, hommes 62 %" }).length).toBeGreaterThan(0);
     // Silent collection and unresolved geocoding are written, not only coloured.
-    expect(await screen.findByText(/il y a \d+ (min|h|j)/)).toBeInTheDocument();
+    // Units come from Intl (non-breaking space in French).
+    expect(await screen.findByText(/il y a \d+\s(min|h|j)/)).toBeInTheDocument();
     expect(screen.getByText(/1 libellé à résoudre/)).toBeInTheDocument();
     // Every card is timestamped.
     expect((await screen.findAllByText(/Données au/)).length).toBeGreaterThan(3);
@@ -96,10 +97,15 @@ describe("ProjectFms (03 Enquete sante)", () => {
 
   it("applies the site filter to every request and to the URL", async () => {
     const sites: (string | null)[] = [];
+    const summarySites: (string | null)[] = [];
     server.use(
       http.get("*/api/analytics/survey/:id/questions", ({ request }) => {
         sites.push(new URL(request.url).searchParams.get("siteId"));
         return HttpResponse.json({ items: [] });
+      }),
+      http.get("*/api/analytics/survey/:id/summary", ({ request }) => {
+        summarySites.push(new URL(request.url).searchParams.get("siteId"));
+        return HttpResponse.json({ form: { name: { fr: "Enquête test", en: "Test survey" } }, respondentCount: 12, asOf: "2026-06-02T05:00:00Z", provisionalShare: 0 });
       }),
       ...dashboardsHandlers(),
     );
@@ -107,6 +113,7 @@ describe("ProjectFms (03 Enquete sante)", () => {
     renderWithProviders(<ProjectFms projectId={PROJECT_ID} />, { user: ANALYST });
     await u.click(await screen.findByRole("button", { name: "Gare" }));
     await waitFor(() => expect(sites).toContain("s2"));
+    await waitFor(() => expect(summarySites).toContain("s2"));
     expect(window.location.search).toBe("?site=s2");
     expect(screen.getByRole("button", { name: "Gare" })).toHaveAttribute("aria-pressed", "true");
   });

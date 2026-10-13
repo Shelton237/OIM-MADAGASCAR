@@ -7,7 +7,7 @@ import { server } from "@/test-utils/server";
 import { MapPanel } from "./MapPanel";
 import type { GeoProvider } from "./api/types";
 import type { MapCanvasProps } from "./components/MapCanvas";
-import { DEMO } from "./mocks/fixtures";
+import { DEMO, TIMELINE } from "./mocks/fixtures";
 import { mapHandlers } from "./mocks/handlers";
 
 const geo: GeoProvider = {
@@ -203,17 +203,38 @@ describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
     const inset = await screen.findByRole("complementary", { name: "Encart : points de suivi de Mahajanga" });
     for (const site of DEMO.sites) expect(within(inset).getByText(site.name)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rejouer la période" })).toBeInTheDocument();
-    expect(await screen.findByText(/ ce jour$/)).toBeInTheDocument();
+    // Labelled with the date of the displayed period (the last day of the timeline), never with "today".
+    expect(await screen.findByText(/^30\/09\/2026 : /)).toBeInTheDocument();
   });
 
   it("shows entries and exits when the host provides them, and no choropleth in points mode", async () => {
     server.use(...mapHandlers);
     renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} mode="points" summary={{ entries: 269, exits: 141 }} />);
-    expect(await screen.findByText("269 entrées · 141 sorties ce jour")).toBeInTheDocument();
+    expect(await screen.findByText("30/09/2026 : 269 entrées · 141 sorties")).toBeInTheDocument();
     expect(await screen.findByText("Points de suivi", { selector: ".map-legend-caption" })).toBeInTheDocument();
     await waitFor(() => expect(lastProps).not.toBeNull());
     expect(lastProps!.states).toEqual({});
     expect(lastProps!.unitLabels).toBe(false);
+  });
+});
+
+describe("MapPanel, play bar figures", { timeout: 20000 }, () => {
+  it("recomputes entries and exits for the day shown by the slider and labels them with its date", async () => {
+    server.use(...mapHandlers);
+    const daily: Record<string, Record<string, number>> = { obs: { "2026-09-29": 50, "2026-09-30": 410 }, in: { "2026-09-29": 30, "2026-09-30": 269 } };
+    server.use(
+      http.get("*/api/analytics/map/timeline", ({ request }) => {
+        const values = daily[new URL(request.url).searchParams.get("indicator") ?? ""] ?? {};
+        return HttpResponse.json({ ...TIMELINE, valueByPeriod: Object.entries(values).map(([date, value]) => ({ date, value })) });
+      }),
+    );
+    const u = userEvent.setup();
+    renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} summary={{ entries: 1, exits: 1, indicators: { total: "obs", entries: "in" } }} />);
+    expect(await screen.findByText("30/09/2026 : 269 entrées · 141 sorties")).toBeInTheDocument();
+    const slider = screen.getByLabelText("Période affichée");
+    slider.focus();
+    await u.keyboard("{ArrowLeft}");
+    expect(await screen.findByText("29/09/2026 : 30 entrées · 20 sorties")).toBeInTheDocument();
   });
 });
 

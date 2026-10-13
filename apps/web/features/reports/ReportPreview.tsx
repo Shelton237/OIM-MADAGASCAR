@@ -102,6 +102,18 @@ export function ReportPreview({
     onError: () => notify(t("ai.reviewFailed"), "error"),
   });
 
+  // Basis of the figures: which batches the preview reads and how many submissions they hold for the period.
+  const allBatches = provisional || Boolean(preview.data?.dataState?.provisional ?? preview.data?.provisional);
+  const count = preview.data?.dataState?.submissions;
+  const basis =
+    typeof count === "number"
+      ? allBatches
+        ? t("preview.basisAllCount", { count })
+        : t("preview.basisValidatedCount", { count })
+      : allBatches
+        ? t("preview.basisAll")
+        : t("preview.basisValidated");
+
   return (
     <section className="rep-page" role="region" aria-label={t("preview.aria", { title })} aria-live="polite">
       <header className="rep-page-hd">
@@ -109,6 +121,7 @@ export function ReportPreview({
         <span>{preview.data?.footer ?? t("preview.page", { current: page, total })}</span>
       </header>
       {preview.data?.blocks.some((b) => b.type === "heading") ? null : <h3 className="rep-page-title">{title}</h3>}
+      {preview.data ? <p className="small rep-basis">{basis}</p> : null}
       {provisional || preview.data?.provisional ? <p className="rep-watermark">{t("preview.watermark")}</p> : null}
       {preview.isPending ? (
         <LoadingState rows={4} />

@@ -153,7 +153,8 @@ export interface QuarantineItem {
   projectId?: string | null;
   status: "open" | "resolved";
   resolvedUnitName?: string | null;
-  suggestions: { unitId: string; name: string; score?: number }[];
+  /** Only the first open items carry ranked suggestions (worker quarantine.ts); absent on the rest. */
+  suggestions?: { unitId: string; name: string; score?: number }[];
 }
 
 export function fetchQuarantine(status: "open" | "resolved" | "all", signal?: AbortSignal) {

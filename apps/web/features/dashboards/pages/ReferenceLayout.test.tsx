@@ -53,7 +53,8 @@ describe("reference layout of the default dashboard", () => {
   it("groups the movements of the day, their trend and the origins into one national panel with a provisional badge", async () => {
     setup();
     const panel = await screen.findByRole("region", { name: /Madagascar - vue nationale/ });
-    expect(await within(panel).findByText("Mouvements le 02/06")).toBeInTheDocument();
+    // No typed title: indicator label of the interface language, dated with the day of the widget.
+    expect(await within(panel).findByText("Voyageurs observés le 02/06")).toBeInTheDocument();
     expect(await within(panel).findByText("410")).toBeInTheDocument();
     expect(await within(panel).findByRole("img", { name: /Évolution quotidienne/ })).toBeInTheDocument();
     expect(await within(panel).findByText("Principales régions d'origine")).toBeInTheDocument();

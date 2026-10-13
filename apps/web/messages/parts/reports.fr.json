@@ -13,7 +13,11 @@
       "needProject": "Choisissez un projet dans la barre de contexte.",
       "needPeriod": "Choisissez un round daté pour exporter.",
       "noRight": "Vous n'avez pas le droit de générer un rapport pour ce projet.",
-      "pdf": "Exporter en PDF"
+      "pdf": "Exporter en PDF",
+      "status": {
+        "running": "Génération en cours…",
+        "ready": "Rapport prêt"
+      }
     },
     "versions": {
       "open": "Historique des versions",
@@ -21,7 +25,9 @@
       "none": "Aucune version générée.",
       "params": "Paramètres : {template} · {period} · {states}",
       "provisional": "{percent} de données provisoires",
-      "download": "Télécharger {name}"
+      "download": "Télécharger {name}",
+      "format": "{format, select, docx {Word} xlsx {Excel} other {-}}",
+      "error": "Impossible de charger l'historique des versions."
     },
     "params": {
       "title": "Paramètres",
@@ -84,7 +90,11 @@
       "generateFirst": "Générez le rapport (Word ou Excel) pour afficher l'aperçu des sections.",
       "error": "Impossible de charger l'aperçu.",
       "running": "MADAGASCAR - TABLEAU DE BORD DU SUIVI DES MOUVEMENTS DE POPULATION",
-      "empty": "Aucune section à afficher pour ce modèle."
+      "empty": "Aucune section à afficher pour ce modèle.",
+      "basisValidated": "Base : lots validés et publiés",
+      "basisValidatedCount": "Base : lots validés et publiés ({count, plural, one {# soumission} other {# soumissions}})",
+      "basisAll": "Base : tous les lots, y compris provisoires",
+      "basisAllCount": "Base : tous les lots, y compris provisoires ({count, plural, one {# soumission} other {# soumissions}})"
     },
     "manual": {
       "label": "Texte de la section",

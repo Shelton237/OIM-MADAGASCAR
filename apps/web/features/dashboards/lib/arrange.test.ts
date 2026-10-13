@@ -17,8 +17,9 @@ describe("arrange (reference layout)", () => {
       "Points de suivi actifs",
       "Alertes ouvertes",
     ]);
-    expect(a.day?.title).toBe("Mouvements le 02/06");
-    expect(a.dayEntries?.title).toBe("Entrées le 02/06");
+    // The daily figures carry no typed title: the national panel names and dates them in the interface language.
+    expect(a.day?.indicatorId).toBe("ind-observed");
+    expect(a.dayEntries?.indicatorId).toBe("ind-entries");
   });
 
   it("recognises the blocks by indicator code and leaves nothing over", () => {

@@ -53,7 +53,7 @@ export function ChangePasswordForm({ forced, next }: { forced: boolean; next?: s
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate aria-labelledby="cp-title">
+    <form method="post" onSubmit={onSubmit} noValidate aria-labelledby="cp-title">
       <h1 id="cp-title">{t("title")}</h1>
       {forced ? <Banner tone="warning">{t("forced")}</Banner> : null}
       {formError ? <FormError>{formError}</FormError> : null}

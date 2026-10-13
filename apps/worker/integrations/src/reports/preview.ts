@@ -1,5 +1,5 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { auditActor, projects, recordAudit, reportAiDrafts, type Db, type ReportRow, type RequestContext } from "@mdp/db";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { auditActor, datasets, datasetSubmissions, projects, recordAudit, reportAiDrafts, submissions, type Db, type ReportRow, type RequestContext } from "@mdp/db";
 import { DEFAULT_EXPORTABLE_STATES, reportParametersSchema, type ReportParameters } from "@mdp/shared";
 import { fail } from "../errors";
 import { getProviders, type ValuesResult } from "../providers";
@@ -36,7 +36,11 @@ export interface SectionPreview {
   footer: string;
   runningTitle: string;
   provisional: boolean;
-  dataState: { states: string[]; provisional: boolean; dataAsOf: string | null };
+  /**
+   * Basis of the figures: the states included and, in `submissions`, the number of submissions in batches of those states
+   * whose date falls in the period (null when it cannot be counted).
+   */
+  dataState: { states: string[]; provisional: boolean; dataAsOf: string | null; submissions: number | null };
   blocks: PreviewBlock[];
   aiDraft: { text: string; model: string; generatedAt: string; status: "pending" | "accepted" | "edited" | "rejected" } | null;
 }
@@ -161,6 +165,36 @@ class Computer {
       this.values.set(key, p);
     }
     return p;
+  }
+
+  private submissionCount: Promise<number | null> | null = null;
+
+  /**
+   * Number of submissions the report is based on: submissions linked to a batch (dataset) of the project whose state is
+   * one of the report states, dated (event date, else submission date) within the period. A count only (R-RP-7);
+   * computed once per preview or export.
+   */
+  submissions(): Promise<number | null> {
+    if (!this.submissionCount) this.submissionCount = this.countSubmissions().catch(() => null);
+    return this.submissionCount;
+  }
+
+  private async countSubmissions(): Promise<number> {
+    const { start, end } = this.parameters.period;
+    const [row] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(datasetSubmissions)
+      .innerJoin(datasets, eq(datasets.id, datasetSubmissions.datasetId))
+      .innerJoin(submissions, eq(submissions.id, datasetSubmissions.submissionId))
+      .where(
+        and(
+          eq(datasets.countryId, this.report.countryId),
+          eq(datasets.projectId, this.report.projectId),
+          inArray(datasets.state, this.parameters.states),
+          sql`coalesce(${submissions.eventDate}, (${submissions.submittedAt} AT TIME ZONE 'UTC')::date) BETWEEN ${start}::date AND ${end}::date`,
+        ),
+      );
+    return Number(row?.n ?? 0);
   }
 
   private seen(asOf: string) {
@@ -401,7 +435,7 @@ async function previewWith(c: Computer, loaded: Loaded, manual: ManualStore): Pr
     footer: `${index + 1} / ${layout.sections.length}`,
     runningTitle: layout.runningTitle,
     provisional,
-    dataState: { states: [...c.parameters.states].sort(), provisional, dataAsOf: c.dataAsOf },
+    dataState: { states: [...c.parameters.states].sort(), provisional, dataAsOf: c.dataAsOf, submissions: await c.submissions() },
     blocks,
     aiDraft: await draftOf(c.db, c.report, def.key),
   };

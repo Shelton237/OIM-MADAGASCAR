@@ -95,7 +95,12 @@
         "record": "Record",
         "comments": "Comments",
         "actions": "Actions",
-        "openThreads": "Open threads"
+        "openThreads": "Open threads",
+        "submittedAt": "Submission date",
+        "site": "Monitoring point",
+        "direction": "Direction",
+        "origin": "Origin",
+        "destination": "Destination"
       },
       "comment": "Comment on record {record}",
       "commentShort": "Comment",
@@ -105,7 +110,8 @@
       "pagination": "Records pagination",
       "range": "{from}–{to} of {total}",
       "previous": "Previous",
-      "next": "Next"
+      "next": "Next",
+      "noValue": "Not provided"
     },
     "history": {
       "aria": "Batch history",
@@ -113,7 +119,15 @@
       "error": "Unable to load the history.",
       "system": "System",
       "event": "{actor}: {from} → {to}",
-      "reason": "Reason: {reason}"
+      "reason": "Reason: {reason}",
+      "derived": "Current state: {to} (earlier transitions were not journaled)",
+      "actionEvent": "{actor}: {action}",
+      "action": {
+        "create": "batch created",
+        "submissionsAttach": "records added to the batch",
+        "recordCorrected": "record corrected",
+        "stateCurrent": "current state of the batch"
+      }
     },
     "actions": {
       "aria": "Batch actions"

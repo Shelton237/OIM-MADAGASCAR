@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocale } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { effectiveTheme } from "@/features/shell/lib/preferences";
 import type { MapTheme } from "./lib/palette";
 
@@ -48,4 +50,19 @@ export function useFullscreen(target: React.RefObject<HTMLElement | null>): { ac
     else void target.current?.requestFullscreen?.();
   };
   return { active, toggle };
+}
+
+/**
+ * Layer, indicator and unit labels come localized from the analytics API (interface language cookie); the query keys
+ * do not carry the language, so the map queries are refetched when the user switches language.
+ */
+export function useRefetchOnLocaleChange(): void {
+  const locale = useLocale();
+  const qc = useQueryClient();
+  const previous = useRef(locale);
+  useEffect(() => {
+    if (previous.current === locale) return;
+    previous.current = locale;
+    void qc.invalidateQueries({ queryKey: ["map"] });
+  }, [locale, qc]);
 }
