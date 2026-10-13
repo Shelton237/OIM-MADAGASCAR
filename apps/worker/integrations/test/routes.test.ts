@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { login } from "@mdp/db";
 import { makeUser, strongPassword } from "../../../../packages/db/test/helpers";
 import { describeDb, useWorld } from "./db-helpers";
@@ -162,6 +162,56 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     const payload = await call(aiPayload.POST!, "POST", analyst.cookie, { projectId: w.projectId, templateId: tpl.id, parameters });
     expect(payload.status).toBe(409);
     expect((await payload.json()).error.code).toBe("ai_disabled");
+  });
+
+  it("configures the AI provider (write-only key bound to its origin), tests it and sets the project context", async () => {
+    const w = world();
+    const admin = await cookieFor([{ role: "administrator" }]);
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const provider = (await import("../../../web/app/api/(integrations)/integrations/ai/provider/route")) as unknown as Record<string, Handler>;
+    const test = (await import("../../../web/app/api/(integrations)/integrations/ai/provider/test/route")) as unknown as Record<string, Handler>;
+    const projectAi = (await import("../../../web/app/api/(integrations)/integrations/projects/[projectId]/ai/route")) as unknown as Record<string, Handler>;
+    const KEY = "sk-route-synthetic-key-00004321";
+
+    const put = await call(provider.PUT!, "PUT", admin.cookie, { endpoint: "https://res-mdp.openai.azure.com", model: "gpt4o-reports", protocol: "azure_openai", apiVersion: "2024-10-21", apiKey: KEY });
+    expect(put.status).toBe(200);
+    const putText = await put.text();
+    expect(putText).not.toContain(KEY);
+    expect(JSON.parse(putText)).toMatchObject({ protocol: "azure_openai", apiVersion: "2024-10-21", maxOutputTokens: 2000, temperature: 0.2, credentialsSet: true, credentialsHint: "4321" });
+
+    // Another origin without a new key: 422 credentials_required.
+    const moved = await call(provider.PUT!, "PUT", admin.cookie, { endpoint: "https://other.example.test", model: "m", protocol: "openai_chat" });
+    expect(moved.status).toBe(422);
+    expect((await moved.json()).error.code).toBe("credentials_required");
+
+    // Connection test: administrators only; the request goes to the Azure URL with the api-key header and no project data.
+    expect((await call(test.POST!, "POST", analyst.cookie, {})).status).toBe(403);
+    const seen: { url: string; headers: Record<string, string>; body: string }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      seen.push({ url, headers: init?.headers as Record<string, string>, body: String(init?.body) });
+      return new Response(JSON.stringify({ model: "gpt-4o-2024-08-06", choices: [{ finish_reason: "stop", message: { content: '{"ping":"ok"}' } }] }), { status: 200 });
+    });
+    try {
+      const res = await call(test.POST!, "POST", admin.cookie, {});
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain(KEY);
+      expect(JSON.parse(text)).toMatchObject({ ok: true, model: "gpt-4o-2024-08-06", structured: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(seen[0]!.url).toBe("https://res-mdp.openai.azure.com/openai/deployments/gpt4o-reports/chat/completions?api-version=2024-10-21");
+    expect(seen[0]!.headers["api-key"]).toBe(KEY);
+    expect(seen[0]!.body).not.toMatch(/Analamanga|arrivals/);
+
+    // Project setting: allowed + drafting context; administrators only for the write.
+    expect((await call(projectAi.PUT!, "PUT", analyst.cookie, { context: { fr: "x" } }, { projectId: w.projectId })).status).toBe(403);
+    const ctxPut = await call(projectAi.PUT!, "PUT", admin.cookie, { enabled: true, context: { fr: "Public : bailleurs.", en: "Audience: donors." } }, { projectId: w.projectId });
+    expect(ctxPut.status).toBe(200);
+    const got = await call(projectAi.GET!, "GET", analyst.cookie, undefined, { projectId: w.projectId });
+    expect(await got.json()).toEqual({ projectId: w.projectId, enabled: true, context: { fr: "Public : bailleurs.", en: "Audience: donors." } });
+    expect((await call(projectAi.PUT!, "PUT", admin.cookie, { context: { fr: "x".repeat(2001) } }, { projectId: w.projectId })).status).toBe(422);
+    expect((await call(projectAi.PUT!, "PUT", admin.cookie, {}, { projectId: w.projectId })).status).toBe(422);
   });
 });
 

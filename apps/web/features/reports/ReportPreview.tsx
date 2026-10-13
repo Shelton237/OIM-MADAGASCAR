@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/features/shell/ui/Button";
+import { ConfirmDialog } from "@/features/shell/ui/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { useToast } from "@/features/shell/ui/Toast";
 import { BarList, LineChart } from "./LineChart";
 import { fetchPreview, reviewAiDraft, saveManualSection, type DraftReview, type PreviewBlock } from "./api";
 import { InfoGlyph } from "@/features/shell/ui/Glyph";
+import { Banner } from "@/features/shell/ui/Tags";
 
 function Block({ block }: { block: PreviewBlock }) {
   if (block.type === "text") {
@@ -90,17 +92,23 @@ export function ReportPreview({
   const { notify } = useToast();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  const [confirmAccept, setConfirmAccept] = useState(false);
 
   const preview = useQuery({ queryKey: ["reports", "preview", reportId, section], queryFn: ({ signal }) => fetchPreview(reportId, section, signal) });
   const review = useMutation({
     mutationFn: (body: DraftReview) => reviewAiDraft(reportId, section, body),
     onSuccess: async () => {
       setEditing(false);
+      setConfirmAccept(false);
       notify(t("ai.reviewed"));
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
     },
     onError: () => notify(t("ai.reviewFailed"), "error"),
   });
+
+  // Numbers of the draft absent from the payload sent: shown, and accepting them needs an explicit confirmation.
+  const unverified = preview.data?.aiDraft?.checks?.unverifiedNumbers ?? [];
+  const unverifiedList = unverified.join(", ");
 
   // Basis of the figures: which batches the preview reads and how many submissions they hold for the period.
   const allBatches = provisional || Boolean(preview.data?.dataState?.provisional ?? preview.data?.provisional);
@@ -144,6 +152,11 @@ export function ReportPreview({
                   {preview.data.aiDraft.model} · {format.dateTime(new Date(preview.data.aiDraft.generatedAt), { dateStyle: "short", timeStyle: "short" })}
                 </span>
               </p>
+              {unverified.length > 0 ? (
+                <Banner tone="warning">
+                  <strong id={`ai-unverified-${section}`} data-testid="ai-unverified">{t("ai.checkTitle", { numbers: unverifiedList })}</strong> <span className="small">{t("ai.checkHelp")}</span>
+                </Banner>
+              ) : null}
               {editing ? (
                 <div className="ui-field">
                   <label className="ui-label" htmlFor="ai-edit">
@@ -163,7 +176,13 @@ export function ReportPreview({
                 <>
                   <p className="val-body">{preview.data.aiDraft.text}</p>
                   <div className="rep-toolbar">
-                    <Button size="sm" variant="primary" disabled={review.isPending} onClick={() => review.mutate({ action: "accept" })}>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={review.isPending}
+                      aria-describedby={unverified.length > 0 ? `ai-unverified-${section}` : undefined}
+                      onClick={() => (unverified.length > 0 ? setConfirmAccept(true) : review.mutate({ action: "accept" }))}
+                    >
                       {t("ai.accept")}
                     </Button>
                     <Button
@@ -185,6 +204,18 @@ export function ReportPreview({
           ) : null}
         </>
       )}
+      {confirmAccept ? (
+        <ConfirmDialog
+          title={t("ai.confirmUnverifiedTitle")}
+          confirmLabel={t("ai.confirmUnverified")}
+          busy={review.isPending}
+          error={review.isError ? t("ai.reviewFailed") : null}
+          onCancel={() => setConfirmAccept(false)}
+          onConfirm={() => review.mutate({ action: "accept" })}
+        >
+          <p>{t("ai.confirmUnverifiedBody", { numbers: unverifiedList })}</p>
+        </ConfirmDialog>
+      ) : null}
       <p className="tiny rep-note-print">{t("preview.legend")}</p>
       <p className="tiny rep-note-print">{t("preview.approx")}</p>
     </section>

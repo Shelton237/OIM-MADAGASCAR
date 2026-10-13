@@ -14,5 +14,5 @@ export const POST = route(async (args) => {
   await requireProject(args.db, user, body.projectId, "report:draft");
   await getTemplate(args.db, user.countryId, body.templateId);
   const p = await previewPayloadFor(args.db, { countryId: user.countryId, projectId: body.projectId, templateId: body.templateId, parameters: body.parameters }, body.sections);
-  return json({ provider: p.provider.endpoint, model: p.provider.model, payload: p.payload, payloadSha256: p.payloadSha256, sections: p.sections });
+  return json({ provider: p.provider.endpoint, model: p.provider.model, protocol: p.provider.protocol, payload: p.payload, payloadSha256: p.payloadSha256, systemPrompt: p.systemPrompt, sections: p.sections });
 });

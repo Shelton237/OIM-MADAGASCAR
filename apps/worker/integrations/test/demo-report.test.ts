@@ -324,7 +324,7 @@ describeDb("demonstration report templates filled with the demonstration figures
     expect(sent).not.toMatch(/kobo|submission|phone|email/i);
     await expect(previewPayloadFor(db, scope, ["acknowledgements"])).rejects.toMatchObject({ code: "unknown_section" });
 
-    const ai: AiClient = { complete: async () => JSON.stringify({ overview: "Le suivi couvre quatre points." }) };
+    const ai: AiClient = { complete: async () => ({ text: JSON.stringify({ overview: "Le suivi couvre quatre points." }), usage: null, model: "model-x", attempts: 1, structured: true }) };
     const drafted = await requestDrafts(db, ctx(analyst), report.id, { sections: ["overview"] }, ai);
     expect(drafted.drafts[0]).toMatchObject({ sectionKey: "overview", status: "pending", isDraft: true });
     expect((await previewSection(db, report, "overview")).aiDraft).toMatchObject({ text: "Le suivi couvre quatre points.", status: "pending", model: "model-x" });

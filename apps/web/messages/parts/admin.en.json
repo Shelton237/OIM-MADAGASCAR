@@ -885,6 +885,97 @@
         "export_target": "Export target",
         "audit_log": "Audit log"
       }
+    },
+    "ai": {
+      "title": "Artificial intelligence (assisted drafting)",
+      "intro": "Optional and off by default. Only aggregated figures are sent to the provider, never individual data; every request is logged and every draft must be reviewed.",
+      "provider": {
+        "title": "Provider",
+        "notConfigured": "No provider configured: AI assistance stays unavailable on the Reports screen."
+      },
+      "protocol": "Provider type",
+      "protocols": {
+        "openai_chat": {
+          "label": "OpenAI-compatible",
+          "help": "OpenAI or any server speaking the chat completions format (Mistral, vLLM, Ollama…). Key sent in the Authorization header.",
+          "endpointPlaceholder": "https://api.openai.com/v1",
+          "endpointHelp": "Base address of the API; /chat/completions is added when missing.",
+          "modelLabel": "Model",
+          "modelPlaceholder": "gpt-4o-mini",
+          "modelHelp": "Model name as the provider expects it."
+        },
+        "azure_openai": {
+          "label": "Azure OpenAI",
+          "help": "The organisation's Azure OpenAI resource (often required by institutions). Key sent in the api-key header.",
+          "endpointPlaceholder": "https://NOM-RESSOURCE.openai.azure.com",
+          "endpointHelp": "Endpoint of the resource (Azure portal, Keys and Endpoint).",
+          "modelLabel": "Deployment name",
+          "modelPlaceholder": "gpt-4o-reports",
+          "modelHelp": "Name given to the deployment in Azure AI Foundry, not the model name."
+        },
+        "anthropic": {
+          "label": "Anthropic Claude",
+          "help": "Anthropic Messages API. Key created in the Anthropic console, sent in the x-api-key header.",
+          "endpointPlaceholder": "https://api.anthropic.com",
+          "endpointHelp": "Leave empty to use https://api.anthropic.com.",
+          "modelLabel": "Model",
+          "modelPlaceholder": "claude-sonnet-5-5",
+          "modelHelp": "For example claude-sonnet-5-5 (quality, default choice) or claude-haiku-5-5 (lower cost)."
+        }
+      },
+      "endpoint": "Service address",
+      "urlInvalid": "Invalid address: it must start with https://.",
+      "apiVersion": "API version (optional)",
+      "apiVersionPlaceholder": "2024-10-21",
+      "apiVersionHelp": "With a version: deployment address (api-version). Without: Azure OpenAI v1 API.",
+      "apiKey": "API key",
+      "apiKeyHelp": "Never shown again. Leave empty to keep the stored key.",
+      "apiKeyOriginHelp": "The address points to another domain: the stored key will not be sent to it.",
+      "apiKeyRequired": "The address moved to another domain: enter the key of this service or remove the stored key.",
+      "apiKeySaved": "Key stored · ends with {last4}",
+      "apiKeySavedNoHint": "Key stored",
+      "apiKeyNone": "No key stored",
+      "removeKey": "Remove the stored key",
+      "timeout": "Timeout per attempt (seconds)",
+      "maxOutputTokens": "Maximum answer size (tokens)",
+      "maxOutputTokensHelp": "Ceiling of the answer; 2000 is enough for a few sections. Raise it if the provider reports a truncated answer.",
+      "temperature": "Temperature (0 to 1)",
+      "temperatureHelp": "A low value gives a steadier text; 0.2 is recommended.",
+      "range": "Value between {min} and {max}.",
+      "testButton": "Test the connection",
+      "testing": "Testing…",
+      "testNeedsSave": "Save the configuration before testing it.",
+      "test": {
+        "ok": "Connection succeeded · {model} · {latency} ms",
+        "detail": "Detail: {message}",
+        "errors": {
+          "unauthorized": "Key refused by the provider",
+          "not_found": "Address, model or deployment not found",
+          "bad_request": "Request refused by the provider",
+          "rate_limited": "Quota or rate limit reached",
+          "provider_unavailable": "Provider unavailable",
+          "timeout": "No answer within the timeout",
+          "network": "Provider unreachable",
+          "provider_refused": "The model refused to answer",
+          "max_tokens": "Truncated answer: raise the maximum size",
+          "empty_answer": "Empty answer",
+          "invalid_answer": "Unusable answer (expected format not followed)",
+          "other": "Test failed"
+        }
+      },
+      "project": {
+        "title": "Projects: authorisation and drafting context",
+        "select": "Project",
+        "noProjects": "No project.",
+        "enabled": "Allow AI assistance for this project",
+        "enabledHelp": "Users still have to switch it on in the Reports screen; nothing is sent without their confirmation.",
+        "contextHelp": "Drafting context: audience, domain, tone, expected length. It is added to the instructions sent to the provider.",
+        "contextFr": "Drafting context (French)",
+        "contextEn": "Drafting context (English)",
+        "contextPlaceholder": "Audience: donors and partners. Factual, sober tone. About 150 words per section.",
+        "chars": "{count} / {max} characters",
+        "privacy": "Do not write personal data or confidential information here: this text leaves the platform with every request."
+      }
     }
   }
 }

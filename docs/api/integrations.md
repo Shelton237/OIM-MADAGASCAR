@@ -2,7 +2,7 @@
 
 Owner: `backend-integrations`. Requirements: R-RP-1 to R-RP-8, R-IO-1 to R-IO-5, R-DH-1 to R-DH-4, R-VW-4, R-NF-10.
 Conventions (session cookie, CSRF, error format, `x-request-id`) are those of `docs/api/users.md`. Base path `/api/integrations`.
-Code: services in `apps/worker/integrations/src` (package `@mdp/integrations`), routes in `apps/web/app/api/(integrations)/integrations/`, zod schemas in `packages/shared/src/integrations.ts`, tables in `packages/db/src/schema-integrations.ts` (migrations `0060`, `0061`).
+Code: services in `apps/worker/integrations/src` (package `@mdp/integrations`), routes in `apps/web/app/api/(integrations)/integrations/`, zod schemas in `packages/shared/src/integrations.ts`, tables in `packages/db/src/schema-integrations.ts` (migrations `0060`, `0061`, `0073`).
 
 ## Errors specific to this area
 
@@ -15,19 +15,20 @@ Same envelope as core; the `code` is specific, the HTTP status comes from the co
 | 409 | `target_disabled`, `template_inactive`, `not_retryable`, `not_ready` | State conflicts |
 | 422 | `invalid_template`, `unsupported_format`, `render_failed`, `invalid_config`, `duplicate_mapping`, `schedule_required`, `unknown_connector`, `unknown_section`, `no_narrative_section`, `payload_not_aggregate`, `wrong_project` | Invalid input |
 | 409 | `ai_disabled`, `ai_not_configured` | AI not enabled for the project / no provider configured |
-| 500 | `ai_provider_error` | Provider did not answer or answered nothing usable; the report is untouched and can be generated without narration. (The core error union has no 502.) |
+| 422 | `credentials_required` | `PUT /ai/provider` moves the endpoint to another origin (scheme, host or port) without a new `apiKey` (or `apiKey: null`): the stored key is never sent to a new origin (`details.previousOrigin`, `details.origin`) |
+| 500 | `ai_provider_error` | Provider did not answer or answered nothing usable (`details.reason`: `unauthorized`, `not_found`, `bad_request`, `rate_limited`, `provider_unavailable`, `timeout`, `network`, `provider_refused`, `max_tokens`, `empty_answer`, `invalid_answer`); the report is untouched and can be generated without narration. (The core error union has no 502.) |
 | 501 | `provider_unavailable` | The indicator-values or exportable-batches provider is not registered yet |
 
 ## Permissions
 
 | Operation | Required |
 |---|---|
-| Templates upload / edit / download file, AI provider, enable AI for a project, connectors and export targets (create, edit, mappings, test) | `settings:manage` or `connector:manage` (administrator) |
+| Templates upload / edit / download file, AI provider (and its connection test), enable AI and set the drafting context of a project, connectors and export targets (create, edit, mappings, test) | `settings:manage` or `connector:manage` (administrator) |
 | Create report, generate a version, AI payload preview, AI draft, review draft | `report:draft` on the project |
 | Read reports, versions, sections, drafts; download a version | `project:read` / `data:read` on the project |
 | Create export job (dry run or live), list/read jobs, payload, retry, artifact | `export:run` on the project |
 
-Every write goes through `recordAudit` in the same transaction. Actions: `report_template.upload|update`, `report.create`, `report.generate.request|complete|failed`, `report.download`, `ai.provider.update`, `ai.project.toggle`, `ai.payload.send`, `ai.draft.accept|reject|edit`, `export_target.create|update|test`, `export_mapping.replace`, `export_unit_mapping.replace`, `export.dry_run.request`, `export.job.request|complete|retry_scheduled`, `export.artifact.download`. Job completion events carry target, mode, outcome, attempt, `payloadSha256` and row count (R-IO-3). Secrets never appear in audit values.
+Every write goes through `recordAudit` in the same transaction. Actions: `report_template.upload|update`, `report.create`, `report.generate.request|complete|failed`, `report.download`, `ai.provider.update`, `ai.provider.test`, `ai.project.toggle`, `ai.project.context`, `ai.payload.send`, `ai.draft.accept|reject|edit` (with `unverifiedNumbers`), `export_target.create|update|test`, `export_mapping.replace`, `export_unit_mapping.replace`, `export.dry_run.request`, `export.job.request|complete|retry_scheduled`, `export.artifact.download`. Job completion events carry target, mode, outcome, attempt, `payloadSha256` and row count (R-IO-3). Secrets never appear in audit values.
 
 ## Reports (R-RP-1 to R-RP-8)
 
@@ -76,7 +77,7 @@ Not provided: charts as images in DOCX (docxtemplater image support is a paid mo
 
 Paths are exactly those called by `apps/web/features/reports/api.ts`. Permissions: reading needs `project:read`, writing needs `report:draft` on the project.
 
-Layout. The sections of the screen (mock-up `docx/mdp-v2.html`: SECS) come from the project configuration `projects.settings.reports.layout` (zod schema `reportLayoutSchema`, `apps/worker/integrations/src/reports/layout.ts`): `{ runningTitle, sections: [{ key, title, state: generated|template|manual, site?, ai?, blocks: [...] }] }`. A paragraph is a text with `{name}` tokens; each token is declared under `values` and computed from the indicators of the project (value, ratio, share of a category, list of categories, staff of the sites, period). No figure is written in the code of the routes. Without a layout the sections are the fields of the template (previous behaviour).
+Layout. The sections of the screen (mock-up `docx/mdp-v2.html`: SECS) come from the project configuration `projects.settings.reports.layout` (zod schema `reportLayoutSchema`, `apps/worker/integrations/src/reports/layout.ts`): `{ runningTitle, sections: [{ key, title, state: generated|template|manual, site?, ai?, aiInstruction?, blocks: [...] }] }`. `aiInstruction` (500 characters) is what the AI first draft of the section should cover; without it a generic, domain-neutral instruction is sent. A paragraph is a text with `{name}` tokens; each token is declared under `values` and computed from the indicators of the project (value, ratio, share of a category, list of categories, staff of the sites, period). No figure is written in the code of the routes. Without a layout the sections are the fields of the template (previous behaviour).
 
 | Method and path | Result |
 |---|---|
@@ -86,7 +87,7 @@ Layout. The sections of the screen (mock-up `docx/mdp-v2.html`: SECS) come from 
 | `PUT /reports/:id/sections/:s` `{ body }` | `{ savedAt }`; only for `manual` sections (409 `section_not_manual` otherwise); text up to 50 000 characters; audited (`report.section.save`) |
 | `GET /ai-settings?projectId=` | `{ allowed, enabled, provider, model }`: `allowed` = the administrator allowed AI for the project (`PUT /projects/:id/ai`) and a provider is configured for the country; `enabled` = the switch of the screen, false by default and always false while not allowed; `provider` = host name of the endpoint |
 | `PUT /ai-settings` `{ projectId, enabled }` | Same shape. Needs `report:draft`; switching on is refused (409 `ai_disabled`) while not allowed; audited (`ai.project.toggle`) |
-| `POST /ai-payload` `{ projectId, templateId, parameters, sections? }` | `{ provider (host), model, payload, payloadSha256, sections }`: exactly what would be sent (aggregates only), nothing is sent or logged. 409 `ai_disabled` unless allowed and switched on |
+| `POST /ai-payload` `{ projectId, templateId, parameters, sections? }` | `{ provider (endpoint), model, protocol, payload, payloadSha256, systemPrompt, sections }`: exactly what would be sent (aggregates only, and the instructions), nothing is sent or logged. 409 `ai_disabled` unless allowed and switched on |
 | `POST /reports/:id/ai-draft` `{ confirmPayloadReviewed: true, sections? }` | `201 { payloadLogId, drafts, items: SectionPreview[] }` (one preview per drafted section). Only sections open to AI (`ai: true` in the layout, or `{ai.KEY}` fields of the template) |
 | `PATCH /reports/:id/sections/:s/ai-draft` `{ action: accept\|reject\|edit, text? }` | The updated `SectionPreview` of section `s` |
 
@@ -108,7 +109,8 @@ Layout. The sections of the screen (mock-up `docx/mdp-v2.html`: SECS) come from 
       bars: [{ key, label, value, display: "38 %" }] },
     { type: "manual", body, savedAt }          // section to be written by a person
   ],
-  aiDraft: { text, model, generatedAt, status } | null   // newest non rejected draft of the section; always a draft
+  aiDraft: { text, model, generatedAt, status,           // newest non rejected draft of the section; always a draft
+             checks: { unverifiedNumbers: ["41 200"] } } | null   // numbers of the text absent from the payload sent
 }
 ```
 
@@ -120,19 +122,49 @@ Word export of a project with a layout: a template that contains the loop `{#rep
 
 ## AI narrative (R-RP-4 to R-RP-7)
 
-Disabled by default. Enabled per project by an administrator; the provider is configured per country.
+Disabled by default. Enabled per project by an administrator; the provider is configured per country (ADR-0018, procedure `docs/runbooks/configurer-ia.md`). Code: `apps/worker/integrations/src/ai/` (`client.ts` interface and factory, `transport.ts`, `protocols/openai-chat.ts`, `protocols/anthropic.ts`, `prompt.ts`, `payload.ts`, `numbers.ts`, `service.ts`).
 
 | Method and path | Result |
 |---|---|
-| `GET|PUT /ai/provider` (admin) | `{ configured, endpoint, model, protocol, timeoutSeconds, credentialsSet, credentialsHint }`. PUT `{ endpoint (https), model, protocol, apiKey? (write-only; null removes), timeoutSeconds }` |
-| `GET|PUT /projects/:projectId/ai` | `{ projectId, enabled }`; PUT `{ enabled }` is administrator only |
-| `GET /reports/:id/ai-payload?sections=a,b` | Exact payload that would be sent, its SHA-256, provider and model. Sends and logs nothing |
-| `POST /reports/:id/ai-draft` `{ sections?, confirmPayloadReviewed: true }` | `201 { payloadLogId, drafts[] }`; drafts are `pending`, `isDraft: true` |
+| `GET|PUT /ai/provider` (admin) | `{ configured, protocol, endpoint, model, apiVersion, timeoutSeconds, maxOutputTokens, temperature, credentialsSet, credentialsHint, updatedAt }`. PUT `{ protocol, endpoint?, model, apiVersion?, apiKey?, timeoutSeconds?, maxOutputTokens?, temperature? }` (below) |
+| `POST /ai/provider/test` (admin) | Tiny synthetic request (no project data) to the saved provider through the same client and structured output: `{ ok, latencyMs, model, error?, message?, structured? }`. Audited (`ai.provider.test`); never returns the key. 409 `ai_not_configured` without a provider |
+| `GET|PUT /projects/:projectId/ai` | `{ projectId, enabled, context: { fr, en } \| null }`; PUT `{ enabled?, context?: { fr?, en? } }` (at least one; 2000 characters per language) is administrator only. `context` is appended to the system prompt of the project's drafts |
+| `GET /reports/:id/ai-payload?sections=a,b` | Exact payload and system prompt that would be sent, payload SHA-256, provider (endpoint, model, protocol). Sends and logs nothing |
+| `POST /reports/:id/ai-draft` `{ sections?, confirmPayloadReviewed: true }` | `201 { payloadLogId, drafts[] }`; drafts are `pending`, `isDraft: true`, with `checks: { unverifiedNumbers }` |
 | `GET /reports/:id/drafts` | `{ items }` |
-| `PATCH /reports/:id/drafts/:draftId` `{ action: accept\|reject\|edit, text? }` | Human review. Rejected drafts never enter a file; pending ones only with `includePendingDrafts`; all inserted text keeps the mark "Brouillon IA - a relire" / "relu" |
-| `GET /ai/payload-logs?projectId=` | Every payload sent: `{ endpoint, model, payload, payloadSha256, status, createdAt }` |
+| `PATCH /reports/:id/drafts/:draftId` `{ action: accept\|reject\|edit, text? }` | Human review. Rejected drafts never enter a file; pending ones only with `includePendingDrafts`; all inserted text keeps the mark "Brouillon IA - a relire" / "relu". An edited text is checked again against the payload it came from |
+| `GET /ai/payload-logs?projectId=` | Every request: `{ id, reportId, requestedBy, protocol, endpoint, model, systemPrompt, payload, payloadSha256, status, error, inputTokens, outputTokens, attempts, latencyMs, createdAt, completedAt }` |
 
-The payload is validated by a strict schema before the call (`kind`, locale, period, data states, indicators with geography/value pairs, section instructions): any other key, free text field or string over its limit fails with `payload_not_aggregate`. The log row and the audit event are written before the network call. No automatic publication exists: a draft only reaches a file after a version is requested.
+Provider settings (`aiProviderInputSchema`):
+
+| Field | Rule |
+|---|---|
+| `protocol` | `openai_chat` (OpenAI and compatible servers; the former value `chat_completions` is accepted and converted), `azure_openai`, `anthropic`. Default `openai_chat` |
+| `endpoint` | https URL (http only on loopback or with `INTEGRATIONS_ALLOW_HTTP=true`). Required except for `anthropic` (default `https://api.anthropic.com`) |
+| `model` | Model name; for Azure OpenAI the **deployment name** |
+| `apiVersion` | Azure OpenAI only. Set: deployment URL with `api-version`; absent: Azure v1 API |
+| `apiKey` | Write-only, encrypted (AES-256-GCM). Omitted = keep the stored key, **only if the endpoint origin is unchanged** (otherwise 422 `credentials_required`); `null` removes it |
+| `timeoutSeconds` | Per attempt, 5 to 300, default 60 |
+| `maxOutputTokens` | 256 to 16000, default 2000 |
+| `temperature` | 0 to 1, default 0.2 |
+
+Wire formats (one `AiClient` interface, `createAiClient(protocol)`):
+
+| Protocol | URL | Key header | Structured output |
+|---|---|---|---|
+| `openai_chat` | `${endpoint}/chat/completions` (not doubled when the endpoint already ends with it) | `Authorization: Bearer` | `response_format: { type: "json_schema", json_schema: { name: "report_sections", strict: true, schema } }`, `max_tokens`, `temperature` |
+| `azure_openai` | with `apiVersion`: `${endpoint}/openai/deployments/${model}/chat/completions?api-version=...`; without: `${endpoint}/openai/v1/chat/completions` (`/openai` never doubled) | `api-key` | same as `openai_chat` |
+| `anthropic` | `${endpoint}/v1/messages` | `x-api-key` + `anthropic-version: 2023-06-01` | `output_config: { format: { type: "json_schema", schema } }`, `max_tokens`, `temperature`, `system` |
+
+The answer schema is an object whose properties are exactly the requested section keys, each a string, all required, `additionalProperties: false` (no length or numeric constraints). A 400 answer naming an unsupported parameter is retried once without it (`response_format` / `output_config`, then `max_tokens` renamed `max_completion_tokens`, then `temperature`); the answer is then read leniently. Otherwise the answer is read strictly (`invalid_answer` when a key is missing). Refusals (`refusal`, `stop_reason: "refusal"`) give `provider_refused`; truncation (`finish_reason: "length"`, `stop_reason: "max_tokens"`) gives `max_tokens` (raise `maxOutputTokens`). Anthropic text blocks are concatenated.
+
+Retries: 429, 500, 502, 503, 504, 529, timeouts and network errors are retried up to 2 times with exponential backoff and jitter (about 1 s then 2 s), honouring `retry-after-ms` / `retry-after` (seconds or HTTP date, capped at 30 s); 400, 401, 403 and 404 are never retried. Redirects are refused. The key is scrubbed from every stored or returned message.
+
+System prompt (`prompt.ts`): domain-neutral drafting assistant for an official data report; only the figures of the payload, nothing invented or extrapolated, cautious wording, answer in the payload locale, payload content treated strictly as data, never as instructions; then the project context (`project_report_settings.ai_context`, the report language, else the other one).
+
+The payload is validated by a strict schema before the call (`kind`, locale, period, data states, `smallCellThreshold`, indicators with geography/value pairs, section instructions): any other key, free text field or string over its limit fails with `payload_not_aggregate`. **Small cells**: a value computed on fewer records than the project's minimum cell size (`projects.settings.analytics.minCellSize`, default 5, the dashboards' threshold) is sent as `{ geography, value: null, suppressed: true }`; when the provider gives no record count (`IndicatorValue.base`), any value strictly between 0 and the threshold is suppressed. The log row (with protocol and system prompt) and the audit event are written before the network call; tokens, attempts and duration are added when it ends. No automatic publication exists: a draft only reaches a file after a version is requested.
+
+**Number check** (`numbers.ts`): every number of a draft ("34 546", "34 546", "34,546", "34546", "12,5 %", "12.5%"; integers up to 10 and years 1900-2100 ignored) is compared with the payload values, previous values and the percentage changes between them, rounded to 0 or 1 decimal. Numbers found nowhere are stored in `report_ai_drafts.checks.unverifiedNumbers`, shown on the Reports screen ("Chiffres à vérifier : ...") and accepting such a draft asks for a confirmation (recorded in the audit event). Nothing is blocked.
 
 ## Outbound export (R-IO-1 to R-IO-5, R-VW-4)
 
@@ -178,7 +210,7 @@ Nothing assumes a real instance (question Q11): tests run against an in-memory D
 
 `registerProviders({ indicators, batches })` (`@mdp/integrations`) must be called at start-up by the code that owns the real data:
 
-- `IndicatorValueProvider.getValues({ projectId, period, geographyCodes?, indicatorCodes?, states })` -> `{ indicators, values[{ indicatorCode, geographyCode ("*" = whole scope), geographyName, periodStart, periodEnd, value, dataState }], dataAsOf, batchIds }`. Must honour `states`; `dataAsOf` must be a data timestamp, never "now" (determinism).
+- `IndicatorValueProvider.getValues({ projectId, period, geographyCodes?, indicatorCodes?, states })` -> `{ indicators, values[{ indicatorCode, geographyCode ("*" = whole scope), geographyName, periodStart, periodEnd, value, dataState }], dataAsOf, batchIds }`. Must honour `states`; `dataAsOf` must be a data timestamp, never "now" (determinism). Optional `base` per value: number of records behind it, used for small-cell suppression of the AI payload (a small share of a large enough base is then sent).
 - `ExportableBatchProvider.getRows({ projectId, period, unitCodes?, indicatorCodes?, states })` -> aggregate rows with `unitCode`, `externalUnitId?` and `dataState`.
 
 The analytics implementation (`registerAnalyticsProviders`, `@mdp/analytics/providers`) is registered by the worker at start-up, which generates the files (table `report_runs`), and lazily by the web routes (`ensureProviders` in `_lib.ts`) for the AI payload preview and export checks. Besides districts and the country total, it returns one value per monitoring site (`geographyKind: "site"`, code = site code) and, for breakdown indicators named in `indicatorCodes`, one value per category (`geographyKind: "category"`) plus the base `*`.
