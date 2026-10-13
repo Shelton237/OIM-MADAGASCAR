@@ -1,98 +1,59 @@
-# Déploiement d'une version (serveur partagé)
+# Déploiement (livraison continue)
 
-Exécutant : **Saturin**. Accord préalable de Fabrice pour toute mise en production. Contexte : ADR-0007. Durée : 20 à 40 min.
+Exécutant : **automatique**, surveillé par **Saturin**. Référence technique détaillée du pipeline : `docs/ops/production-deployment.md` (écrit par Saturin, fait foi pour les scripts). Décision : ADR-0017.
 
-Serveur : `/opt/oim-madagascar` (code), `/opt/oim-madagascar/deploy/.env` (secrets, mode 600, jamais dans le dépôt). Pile : `db`, `pgbouncer`, `migrate` (exécuté à chaque `up`), `web` (127.0.0.1:3210), `worker`. Apache de l'hôte en frontal.
+## 0. Le principe à retenir
 
-Raccourci utilisé ci-dessous :
+> **Fusionner sur `main` = mettre en production.** Chaque commit de `main` dont la CI réussit est déployé automatiquement sur https://oim-madagascar.carebusinessconsulting.com.
 
-```bash
-cd /opt/oim-madagascar/deploy
-dc() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
-```
+Chaîne : PR fusionnée → **CI** (contrôles, puis images `web`, `worker`, `tools` publiées sur GHCR avec l'étiquette `sha-<commit>`) → **Deploy production** (`.github/workflows/deploy.yml`, déclenché par la réussite de la CI) → sur le serveur, `deploy/scripts/deploy.sh` : verrou, téléchargement des images, **sauvegarde `pg_dump -Fc`**, migrations (échec = arrêt), redémarrage de `web` et `worker`, attente des sondes de santé (180 s), marqueurs `current-release` / `previous-release`.
 
-## 0. Avant
+Conséquences pour la revue :
+- Une PR n'est fusionnée qu'avec l'accord de Fabrice, CI verte, revue de Saturin.
+- Ce que la version demande à l'exploitation (nouvelle variable dans `deploy/.env`, script à relancer) est listé dans la rubrique **Exploitation** du `CHANGELOG.md`. **Les variables nouvelles doivent être ajoutées au serveur avant la fusion** ; les scripts de données se lancent après.
 
-- La version est balisée (`docs/runbooks/publier-une-version.md`) et sa CI est verte.
-- Lire la section de la version dans `CHANGELOG.md`, rubrique « Exploitation » : variables à ajouter, scripts à relancer, migrations.
-- Prévenir les utilisateurs si une interruption est attendue (quelques secondes au redémarrage du web).
+## 1. Avant de fusionner
 
-## 1. Sauvegarder (obligatoire)
+1. Lire la rubrique « Exploitation » de la section concernée du `CHANGELOG.md`.
+2. Ajouter sur le serveur les variables nouvelles dans `/opt/oim-madagascar/deploy/.env` (mode 600).
+3. Si la PR contient une migration lourde ou risquée : prévenir les utilisateurs, choisir un créneau calme.
 
-```bash
-mkdir -p /opt/oim-madagascar/backups && chmod 700 /opt/oim-madagascar/backups
-dc exec -T db pg_dump -U mdp -Fc mdp > /opt/oim-madagascar/backups/mdp-$(date +%F-%H%M)-avant-vX.Y.Z.dump
-ls -lh /opt/oim-madagascar/backups/ | tail -3          # le fichier ne doit pas être vide
-cp .env /opt/oim-madagascar/backups/env-$(date +%F).bak && chmod 600 /opt/oim-madagascar/backups/env-*.bak
-```
+## 2. Pendant
 
-## 2. Récupérer le code de la version
+GitHub › Actions : suivre **CI** puis **Deploy production** sur le commit fusionné. En cas d'échec :
+- échec de sauvegarde ou de migration : rien n'est mis à jour côté application ; lire les journaux du job et du conteneur `migrate` ;
+- échec des sondes de santé : des conteneurs peuvent déjà être remplacés ; voir §5.
 
-Depuis un poste ayant le dépôt (ou par le workflow `deploy.yml`, voir §6) :
+## 3. Après
 
-```bash
-git fetch --tags origin && git archive --format=tar.gz -o mdp-vX.Y.Z.tar.gz vX.Y.Z
-scp mdp-vX.Y.Z.tar.gz <serveur>:/tmp/
-```
+1. Scripts de données demandés par le CHANGELOG, depuis le serveur, avec la release en cours :
+   ```bash
+   root=/opt/oim-madagascar; rel="$root/releases/$(cat $root/current-release)"
+   dc() { docker compose --project-name mdp --project-directory "$rel/deploy" --env-file "$root/deploy/.env" --env-file "$rel/images.env" -f "$rel/deploy/docker-compose.prod.yml" "$@"; }
+   dc run --rm -e DEMO_SEED=1 migrate pnpm db:seed-demo          # exemple : instance de démonstration
+   ```
+2. Recette rapide :
+   - `curl -fsS https://oim-madagascar.carebusinessconsulting.com/api/health` ;
+   - `curl -sI https://oim-madagascar.carebusinessconsulting.com/login` : `Strict-Transport-Security`, `Content-Security-Policy-Report-Only`, pas de version dans `Server` ;
+   - connexion avec un compte de chaque rôle, ouverture de chaque écran ;
+   - Console › Connecteur KoBo et Journal d'ingestion sans nouvelle erreur ;
+   - points spécifiques listés dans le CHANGELOG.
+3. Consigner le résultat dans ClickUp (tâche de la version, liste `06`).
 
-Sur le serveur :
+## 4. Relancer un déploiement
 
-```bash
-cd /opt/oim-madagascar && tar xzf /tmp/mdp-vX.Y.Z.tar.gz   # deploy/.env n'est pas dans l'archive : il est conservé
-```
-
-## 3. Construire et démarrer
-
-```bash
-cd /opt/oim-madagascar/deploy
-# variables nouvelles de la version : les ajouter à .env (voir CHANGELOG)
-IMAGE_TAG=vX.Y.Z dc build
-IMAGE_TAG=vX.Y.Z dc up -d               # migrate s'exécute avant web et worker
-dc ps                                   # web et worker « healthy »
-dc logs --tail=80 migrate web worker
-sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=vX.Y.Z/' .env   # la version en ligne est notée dans .env
-```
-
-Puis les scripts demandés par le CHANGELOG, par exemple pour l'instance de démonstration :
-
-```bash
-dc run --rm -e DEMO_SEED=1 migrate pnpm db:seed-demo
-```
-
-## 4. Vérifier (recette rapide)
-
-1. `curl -fsS https://oim-madagascar.carebusinessconsulting.com/api/health` répond.
-2. `curl -sI https://oim-madagascar.carebusinessconsulting.com/login` : `Strict-Transport-Security`, `Content-Security-Policy-Report-Only`, pas de numéro de version dans `Server`.
-3. Connexion avec un compte de chaque rôle ; ouvrir Tableau de bord, Points de suivi, Enquête santé, Validation, Rapports, Administration.
-4. Console › Connecteur KoBo : état attendu ; Journal d'ingestion sans nouvelle erreur.
-5. Points spécifiques listés dans le CHANGELOG de la version.
-
-Consigner le résultat dans la tâche ClickUp du déploiement (capture de `dc ps` et du `curl -sI`).
+GitHub › Actions › **Deploy production** › *Run workflow* sur `main`, avec le SHA complet d'un commit de `main` dont la CI a réussi.
 
 ## 5. Revenir en arrière
 
-- **Sans migration dans la version** : `IMAGE_TAG=<version précédente> dc up -d` (les images précédentes restent sur le serveur), puis remettre `IMAGE_TAG` dans `.env`.
-- **Avec migration** : arrêter `web` et `worker`, restaurer la sauvegarde du §1, puis démarrer la version précédente :
-  ```bash
-  dc stop web worker
-  dc exec -T db pg_restore -U mdp -d mdp --clean --if-exists < /opt/oim-madagascar/backups/<fichier>.dump
-  IMAGE_TAG=<version précédente> dc up -d
-  ```
-  (Les `.down.sql` existent, mais la restauration de la sauvegarde est la voie sûre en production.)
+Procédure exacte : `docs/ops/production-deployment.md`, « Incident et retour arrière » (redémarrage des images de `previous-release`). Si la version fautive contenait une migration incompatible avec l'ancien code : arrêt des écritures, restauration de la sauvegarde `backups/pre-<SHA>-<date>.dump` (voir `reprise-apres-sinistre.md`), en acceptant de perdre les écritures postérieures. Ne jamais lancer `db:rollback` à l'aveugle.
 
-## 6. Déploiement automatique (GitHub Actions)
+Le plus souvent, la bonne réponse est **une correction en avant** : PR de correctif, fusion, déploiement automatique.
 
-Le workflow `.github/workflows/deploy.yml` automatise les §1 à §3 sur le serveur par SSH, à partir d'une balise `vX.Y.Z`, avec **approbation manuelle** (environnement GitHub `production`). Il ne fait rien tant que les secrets ne sont pas configurés.
+## 6. Configuration (une fois, déjà faite le 13 oct. 2026)
 
-Mise en place (une fois, par Saturin) :
+Environnement GitHub `production` (secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, variables `DEPLOY_PORT`, `DEPLOY_PATH`), packages GHCR liés au dépôt, compte serveur dédié. Détail : `docs/ops/production-deployment.md`. À faire encore : protection de `main` (PR obligatoire, contrôles requis, une approbation).
 
-1. Sur le serveur : un utilisateur `deploy` membre du groupe `docker`, propriétaire de `/opt/oim-madagascar` (sauvegardes dans `/opt/oim-madagascar/backups`), clé SSH dédiée (ed25519) sans phrase de passe limitée à cet usage.
-2. Dans GitHub › Settings › Environments : créer `production`, réviseur obligatoire Saturin (ou Fabrice).
-3. Secrets de l'environnement `production` : `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (clé privée), `DEPLOY_KNOWN_HOSTS` (sortie de `ssh-keyscan <hôte>`), et la variable `DEPLOY_PATH` (`/opt/oim-madagascar`).
-4. Test : lancer le workflow à la main (*Run workflow*) avec une balise déjà en ligne.
-
-Déclenchement : pousser une balise `v*` ou lancer le workflow à la main en indiquant la balise. La recette du §4 reste manuelle.
-
-## 7. Configuration Apache (une fois)
+## 7. Apache (une fois)
 
 Inclure `deploy/apache/security-headers.conf` dans le vhost TLS, `ServerTokens Prod`, `ServerSignature Off`, `a2enmod headers`, `apache2ctl configtest` puis `systemctl reload apache2`. Détails en tête de `deploy/apache/oim-madagascar.conf`.

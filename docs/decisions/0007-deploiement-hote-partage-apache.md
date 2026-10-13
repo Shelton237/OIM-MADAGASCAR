@@ -1,6 +1,6 @@
 # ADR-0007 — Déploiement : Docker Compose sur hôte partagé, Apache en frontal
 
-- Statut : accepté pour la démonstration ; à revoir pour la production OIM
+- Statut : accepté pour la démonstration (mode de mise à jour complété par ADR-0017) ; à revoir pour la production OIM
 - Date : 2026-10-07
 
 ## Contexte
@@ -11,5 +11,5 @@ Pile `deploy/docker-compose.prod.yml` (db PostGIS, PgBouncer, migrate, web sur 1
 
 ## Conséquences
 - Point unique de panne ; sauvegardes à automatiser et restauration à tester (`docs/runbooks/reprise-apres-sinistre.md`).
-- Déploiement manuel aujourd'hui ; workflow GitHub `deploy.yml` prêt à l'emploi dès que les secrets SSH sont configurés (`docs/runbooks/deploiement.md`).
+- Depuis le 13 oct. 2026, les mises à jour ne se font plus par archive et build sur le serveur mais par livraison continue (ADR-0017).
 - L'hébergement de la production OIM (pays, fournisseur, responsable du traitement) reste une décision ouverte (`docs/roadmap.md`).

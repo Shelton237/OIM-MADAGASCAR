@@ -12,7 +12,7 @@ Les paquets étaient tous en `0.1.0`, sans balise ni journal des changements. Po
   - MINEUR : nouvelle fonctionnalité, nouvelle migration compatible, nouveau réglage.
   - MAJEUR : contrat d'API cassant, migration non réversible, changement de stack.
 - `CHANGELOG.md` au format *Keep a Changelog*, en français, section « Non publié » alimentée par chaque PR.
-- Balise Git annotée `vX.Y.Z` sur `main` à chaque publication (`docs/runbooks/publier-une-version.md`) ; le déploiement se fait à partir d'une balise.
+- Balise Git annotée `vX.Y.Z` sur le commit de `main` de chaque publication (`docs/runbooks/publier-une-version.md`). Le déploiement, lui, suit chaque commit de `main` (ADR-0017) : la balise nomme ce qui est en ligne, elle ne déclenche rien.
 - Historique reconstitué : 1.0.0 (démo du 9 oct.), 1.1.0 (corrections de l'audit, PR #1), 1.2.0 (préparation KoBo et base documentaire, PR #2 et #3).
 
 ## Conséquences

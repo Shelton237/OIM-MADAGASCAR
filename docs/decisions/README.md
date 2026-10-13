@@ -10,7 +10,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0004](0004-rien-en-dur-configuration.md) | Rien de codé en dur, la configuration pilote le métier | accepté |
 | [0005](0005-agregats-precalcules.md) | Les écrans lisent des agrégats pré-calculés | accepté |
 | [0006](0006-sessions-serveur-argon2.md) | Sessions côté serveur et Argon2 | accepté |
-| [0007](0007-deploiement-hote-partage-apache.md) | Docker Compose sur hôte partagé, Apache en frontal | accepté (démo) |
+| [0007](0007-deploiement-hote-partage-apache.md) | Docker Compose sur hôte partagé, Apache en frontal | accepté (démo), complété par 0017 |
 | [0008](0008-jetons-maquette-charte-oim.md) | Jetons alignés sur la maquette ; charte OIM en attente | accepté (provisoire) |
 | [0009](0009-mode-demo-donnees-synthetiques.md) | Mode démonstration et données synthétiques | accepté |
 | [0010](0010-cycle-de-vie-soumissions-kobo.md) | Cycle de vie des soumissions KoBo | accepté |
@@ -20,6 +20,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0014](0014-versionnage-semantique.md) | Versionnage sémantique, CHANGELOG, balises | accepté |
 | [0015](0015-supervision-prometheus.md) | Supervision Prometheus, sans Grafana | proposé |
 | [0016](0016-numerotation-des-migrations.md) | Numérotation des migrations | accepté |
+| [0017](0017-livraison-continue.md) | Livraison continue : images GHCR, déploiement automatique de `main` | accepté |
 
 ## Modèle
 

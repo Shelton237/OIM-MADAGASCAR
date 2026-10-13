@@ -6,10 +6,10 @@ Exécutant : **Saturin**, avec Fabrice informé à chaque étape. Contexte : un 
 
 | Élément | Où | Fréquence | Remarque |
 |---|---|---|---|
-| Base PostgreSQL (`mdp`) | volume `pgdata` | quotidienne + avant chaque déploiement | `pg_dump -Fc` ; contient données, agrégats, files, audit, modèles de rapport |
+| Base PostgreSQL (`mdp`) | volume `pgdata` | quotidienne + automatiquement avant chaque déploiement (`backups/pre-<SHA>-<date>.dump`) | `pg_dump -Fc` ; contient données, agrégats, files, audit, modèles de rapport |
 | Secrets | `deploy/.env` | à chaque changement | copie chiffrée hors serveur ; `SECRET_KEY` perdu = jeton KoBo illisible (à ressaisir) |
 | Configuration Apache | vhosts `oim-madagascar*.conf`, `/etc/apache2/mdp/` | à chaque changement | |
-| Code | GitHub (balises `vX.Y.Z`) | — | rien à sauvegarder sur le serveur |
+| Code et images | GitHub (commits, balises `vX.Y.Z`) et GHCR (`sha-<commit>`) | — | rien à sauvegarder sur le serveur ; `releases/` garde les manifestes d'images |
 
 Les soumissions restent aussi dans KoBo : après une perte, un **rattrapage complet** recharge l'historique (Console › Formulaires › Rattrapage complet). Ce qui n'existe que dans MDP : lots et leurs états, commentaires, audit, réglages, correspondances, alias de lieux, quarantaine résolue. C'est cela que la sauvegarde protège.
 
@@ -44,8 +44,8 @@ Arrêter `web` et `worker`, restaurer la dernière sauvegarde saine (`docs/runbo
 
 ### Perte du serveur
 1. Nouveau serveur : Docker, Apache, certbot.
-2. Récupérer le code à la balise en ligne (`IMAGE_TAG` noté), restaurer `deploy/.env` depuis la copie chiffrée.
-3. `dc up -d db`, restaurer la sauvegarde, puis `dc up -d`.
+2. Restaurer `deploy/.env` depuis la copie chiffrée ; récupérer `deploy/` au commit de la dernière release réussie (`current-release`, ou dernier « Deploy production » réussi dans GitHub Actions) ; images sur GHCR (`sha-<commit>`).
+3. Démarrer `db`, restaurer la sauvegarde, puis relancer **Deploy production** à la main sur ce commit (`deploiement.md` §4) après avoir mis à jour les secrets `DEPLOY_HOST` / `DEPLOY_KNOWN_HOSTS`.
 4. Apache + certificat, DNS vers la nouvelle adresse.
 5. Dans KoBo : vérifier que les REST Services pointent toujours vers la bonne URL ; lancer un rattrapage complet.
 6. Recette (`deploiement.md` §4).

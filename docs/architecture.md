@@ -117,6 +117,6 @@ Migrations : `packages/db/migrations/`, lues dans l'ordre numérique, réversibl
 | Environnement | Où | Données | Particularités |
 |---|---|---|---|
 | Local | poste du développeur, `pnpm dev` | synthétiques | `docs/ops/local-development.md` |
-| CI | GitHub Actions, service `postgis:16-3.4` | tests | lint, typecheck, migrations, tests, build, licences, images |
-| Démonstration | https://oim-madagascar.carebusinessconsulting.com | synthétiques (`DEMO_MODE=true`) | serveur partagé, `/opt/oim-madagascar` |
+| CI | GitHub Actions, service `postgis:16-3.4` | tests | lint, typecheck, migrations, tests, build, licences ; images publiées sur GHCR pour `main` |
+| Démonstration | https://oim-madagascar.carebusinessconsulting.com | synthétiques (`DEMO_MODE=true`) | serveur partagé, `/opt/oim-madagascar`, déployé automatiquement à chaque commit de `main` (ADR-0017) |
 | Production OIM | à décider (hébergement, question ouverte) | réelles | `DEMO_MODE=false`, supervision et sauvegardes obligatoires (`docs/roadmap.md`) |

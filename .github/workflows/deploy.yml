@@ -1,20 +1,21 @@
-# Deploys a released version (tag vX.Y.Z) to the shared server over SSH.
-# Procedure and one-time setup: docs/runbooks/deploiement.md (section 6).
-# Requires the GitHub environment "production" (manual approval) with secrets DEPLOY_HOST, DEPLOY_USER,
-# DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS and variable DEPLOY_PATH. Without them the job stops before doing anything.
-name: Deploy
+name: Deploy production
 
 on:
-  push:
-    tags: ["v*.*.*"]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag to deploy (e.g. v1.2.0)"
+      commit:
+        description: Full main commit SHA with a successful CI run
         required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
+  packages: read
 
 concurrency:
   group: deploy-production
@@ -22,89 +23,82 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy ${{ inputs.tag || github.ref_name }}
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: ubuntu-latest
-    environment: production
-    timeout-minutes: 60
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://oim-madagascar.carebusinessconsulting.com
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REGISTRY_USER: ${{ github.actor }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/oim-madagascar' }}
     steps:
-      - name: Check configuration
-        id: cfg
-        env:
-          HOST: ${{ secrets.DEPLOY_HOST }}
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        run: |
-          if [ -z "$HOST" ] || [ -z "$KEY" ]; then
-            echo "::warning::Deployment secrets are not configured (docs/runbooks/deploiement.md section 6). Nothing deployed."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::Not a release tag: $TAG"; exit 1;; esac
-
       - uses: actions/checkout@v4
-        if: steps.cfg.outputs.ready == 'true'
         with:
-          ref: ${{ env.TAG }}
           fetch-depth: 0
-
-      - name: Verify the tag is on main
-        if: steps.cfg.outputs.ready == 'true'
+      - name: Verify release is a validated main commit
+        shell: bash
         run: |
-          git fetch origin main
-          git merge-base --is-ancestor "$TAG" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
-
-      - name: Build source archive
-        if: steps.cfg.outputs.ready == 'true'
-        run: git archive --format=tar.gz -o "mdp-$TAG.tar.gz" "$TAG"
-
-      - name: Configure SSH
-        if: steps.cfg.outputs.ready == 'true'
-        env:
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
-
-      - name: Upload, back up, build and start
-        if: steps.cfg.outputs.ready == 'true'
-        env:
-          HOST: ${{ secrets.DEPLOY_HOST }}
-          USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          SSH="ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes $USER@$HOST"
-          scp -i ~/.ssh/deploy_key -o BatchMode=yes "mdp-$TAG.tar.gz" "$USER@$HOST:/tmp/"
-          $SSH "TAG='$TAG' DEPLOY_PATH='$DEPLOY_PATH' bash -s" <<'REMOTE'
           set -euo pipefail
-          cd "$DEPLOY_PATH/deploy"
-          dc() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
-          mkdir -p "$DEPLOY_PATH/backups"
-          BACKUP="$DEPLOY_PATH/backups/mdp-$(date +%F-%H%M)-before-$TAG.dump"
-          dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$BACKUP"
-          test -s "$BACKUP"
-          cd "$DEPLOY_PATH" && tar xzf "/tmp/mdp-$TAG.tar.gz" && rm -f "/tmp/mdp-$TAG.tar.gz"
-          cd "$DEPLOY_PATH/deploy"
-          IMAGE_TAG="$TAG" dc build
-          IMAGE_TAG="$TAG" dc up -d
-          if grep -q '^IMAGE_TAG=' .env; then sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env; else echo "IMAGE_TAG=$TAG" >> .env; fi
-          sleep 20
-          dc ps
-          echo "Backup: $BACKUP"
-          REMOTE
-
-      - name: Health check
-        if: steps.cfg.outputs.ready == 'true'
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo 'A full commit SHA is required'; exit 1; }
+          git merge-base --is-ancestor "$COMMIT" origin/main
+          gh api --method GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" \
+            -f head_sha="$COMMIT" -f branch=main -f status=success \
+            --jq '.workflow_runs | any(.event == "push" or .event == "workflow_dispatch")' | grep -qx true
+          git checkout --detach "$COMMIT"
+          test -f deploy/scripts/deploy.sh
+          git archive --format=tar.gz --output="$RUNNER_TEMP/release.tar.gz" HEAD deploy
+      - name: Configure SSH
         env:
-          HOST: ${{ secrets.DEPLOY_HOST }}
-          USER: ${{ secrets.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        shell: bash
         run: |
-          for i in 1 2 3 4 5 6; do
-            if ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$USER@$HOST" "curl -fsS http://127.0.0.1:\${WEB_PORT:-3210}/api/health"; then exit 0; fi
-            sleep 10
-          done
-          echo "::error::Health check failed after deployment of $TAG. Roll back: docs/runbooks/deploiement.md section 5."
-          exit 1
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
+          [[ "$DEPLOY_PORT" =~ ^[0-9]+$ ]]
+          [[ "$REGISTRY_USER" =~ ^[a-zA-Z0-9_-]+$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9/_-]+$ && "$DEPLOY_PATH" != / ]]
+          test -n "$SSH_KEY" && test -n "$KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
+      - name: Transfer and deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="ghcr.io/${GH_REPO,,}"
+          remote_archive="/tmp/oim-release-$COMMIT.tar.gz"
+          scp -B -P "$DEPLOY_PORT" -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes "$RUNNER_TEMP/release.tar.gz" \
+            "$DEPLOY_USER@$DEPLOY_HOST:$remote_archive"
+          ssh -p "$DEPLOY_PORT" -i "$HOME/.ssh/deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '$DEPLOY_PATH' '$COMMIT' '$prefix'" <<'REMOTE'
+          set -euo pipefail
+          root="$1"; commit="$2"; prefix="$3"
+          umask 077
+          release="$root/releases/$commit"
+          mkdir -p "$release"
+          tar -xzf "/tmp/oim-release-$commit.tar.gz" -C "$release"
+          rm -f "/tmp/oim-release-$commit.tar.gz"
+          REMOTE
+          printf '%s\n' "$GH_TOKEN" | ssh -p "$DEPLOY_PORT" -i "$HOME/.ssh/deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash '$DEPLOY_PATH/releases/$COMMIT/deploy/scripts/registry-deploy.sh' '$DEPLOY_PATH' '$COMMIT' '$prefix' '$REGISTRY_USER'"
+      - name: Remove SSH credentials
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"

@@ -10,7 +10,7 @@ _Rien pour l'instant._
 
 ## [1.2.0] - 2026-10-13
 
-Préparation du branchement KoBo réel de l'OIM et base documentaire pérenne. PR #2 et #3.
+Préparation du branchement KoBo réel de l'OIM, livraison continue et base documentaire pérenne. PR #2 et #3, commits de pipeline du 13 oct.
 
 ### Ajouté
 - **Console KoBo** : état « À tester » et bouton « Tester la connexion » utilisable ; génération et renouvellement du secret du webhook, avec les réglages REST Service à coller dans KoBo ; par formulaire : correspondance des champs (date, région, district, commune, site, GPS, effectif, attributs), champs personnels exclus, synchronisation du schéma, retraitement, rattrapage complet.
@@ -20,7 +20,7 @@ Préparation du branchement KoBo réel de l'OIM et base documentaire pérenne. P
 - **Exclusion des données personnelles** avant stockage (`normalisation.excludeFields`, ADR-0011).
 - Lecture des groupes répétés via `count()`, `first()`, `sum()`.
 - Base documentaire : `CLAUDE.md`, `.claude/agents/` (7 agents), `docs/architecture.md`, `docs/design-system.md`, `docs/decisions/` (16 ADR), `docs/runbooks/`, `docs/roadmap.md`, `docs/README.md`, ce journal, gabarit de PR.
-- Workflow `deploy.yml` : déploiement d'une balise par SSH avec approbation manuelle (inactif tant que les secrets ne sont pas configurés).
+- **Livraison continue** (Saturin) : images `web`, `worker`, `tools` publiées sur GHCR par commit de `main`, déploiement automatique après CI réussie avec sauvegarde, migrations et sondes de santé (ADR-0017).
 
 ### Modifié
 - Rattrapage KoBo : curseur sauvegardé page par page, reprise après interruption, arrêt avant l'expiration de la tâche.
@@ -39,7 +39,8 @@ Préparation du branchement KoBo réel de l'OIM et base documentaire pérenne. P
 - Respect de `Retry-After` (429/503) vers KoBo.
 
 ### Exploitation
-- Migrations **0070** (cycle de vie des soumissions, vues analytiques) et **0072** (règles de regroupement) : appliquées par `migrate` au démarrage. Sauvegarde préalable obligatoire.
+- **La fusion sur `main` déclenche le déploiement** : ajouter `DATASET_BATCHING_CRON` au serveur si une valeur autre que le défaut est voulue, avant la fusion.
+- Migrations **0070** (cycle de vie des soumissions, vues analytiques) et **0072** (règles de regroupement) : appliquées par le déploiement automatique, après sa sauvegarde.
 - Nouvelle variable facultative `DATASET_BATCHING_CRON` (vide = toutes les 15 min, `off` = à la demande).
 - Si `KOBO_WEBHOOK_SECRET` fait moins de 16 caractères, générer un secret dans la console après déploiement.
 - Instance de démo : relancer `DEMO_SEED=1 pnpm db:seed-demo` (libellés de lots neutres, historique des lots).

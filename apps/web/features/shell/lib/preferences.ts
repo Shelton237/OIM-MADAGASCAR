@@ -1,17 +1,10 @@
 /** Per-browser user preferences (language, theme), stored in plain cookies so the server can render them. */
-export const LOCALES = ["fr", "en"] as const;
-export type Locale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: Locale = "fr";
+export { LOCALES, DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from "./locale";
 export const THEMES = ["light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 
-export const LOCALE_COOKIE = "mdp_locale";
 export const THEME_COOKIE = "mdp_theme";
 const ONE_YEAR = 60 * 60 * 24 * 365;
-
-export function isLocale(value: unknown): value is Locale {
-  return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
-}
 
 export function isTheme(value: unknown): value is Theme {
   return typeof value === "string" && (THEMES as readonly string[]).includes(value);

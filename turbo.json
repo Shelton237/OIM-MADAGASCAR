@@ -7,6 +7,6 @@
     "build": { "dependsOn": ["^build"], "outputs": [".next/**", "!.next/cache/**", "dist/**"] },
     "lint": {},
     "typecheck": {},
-    "test": { "env": ["DATABASE_URL_TEST"], "cache": false }
+    "test": { "env": ["DATABASE_URL_TEST", "DATABASE_URL", "DATABASE_DIRECT_URL", "SECRET_KEY", "APP_BASE_URL"], "cache": false }
   }
 }

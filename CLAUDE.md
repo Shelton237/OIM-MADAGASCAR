@@ -35,7 +35,7 @@ Suivi : ClickUp, espace de travail « Workspace » (id `1200450000017457`), doss
 - `packages/db` : **Drizzle ORM** + SQL brut (PostGIS), migrations `packages/db/migrations/NNNN_nom.{up,down}.sql`, sessions, audit, workflow.
 - `packages/shared` : types, schémas **zod**, permissions, états du workflow, schéma d'environnement. Aucune dépendance base ou réseau.
 - Base : **PostgreSQL 16 + PostGIS**, soumissions partitionnées, les écrans lisent des agrégats pré-calculés (ADR-0005).
-- Production : Docker Compose sur un serveur partagé, Apache de l'hôte en frontal (ADR-0007).
+- Production : Docker Compose sur un serveur partagé, Apache de l'hôte en frontal (ADR-0007). **Livraison continue** : chaque commit de `main` dont la CI réussit est publié sur GHCR et déployé automatiquement (ADR-0017).
 
 Architecture détaillée : `docs/architecture.md`.
 
@@ -54,7 +54,7 @@ Architecture détaillée : `docs/architecture.md`.
 
 ## 5. Interdits
 
-- Pas de push sur `main` sans accord de Fabrice. Pas de `--no-verify`, pas de réécriture de l'historique partagé.
+- Pas de push ni de fusion sur `main` sans accord de Fabrice : **`main` part en production automatiquement** (ADR-0017). Pas de `--no-verify`, pas de réécriture de l'historique partagé.
 - Pas de connexion au serveur de production ni d'action destructive sur une base : c'est le rôle de Saturin, avec la procédure de `docs/runbooks/`.
 - Ne pas affirmer qu'un test est passé si on n'a pas pu l'exécuter : dire que seule la CI de la PR fait foi.
 - Ne pas modifier le périmètre d'un autre agent sans le dire (voir §7).
@@ -68,7 +68,7 @@ Architecture détaillée : `docs/architecture.md`.
 3. Code **+ tests + docs (`docs/api/`, runbooks si l'exploitation change) + entrée `CHANGELOG.md` (section « Non publié »)** dans la même PR.
 4. Commits en anglais, impératif, une ligne de titre explicite. Terminer par les lignes d'attribution demandées par la session.
 5. Pousser la branche, ouvrir la PR (gabarit `.github/pull_request_template.md`), attendre la **CI verte** (lint, typecheck, migrations, tests sur PostGIS, build, licences, images Docker).
-6. Saturin relit. Après fusion et sur accord de Fabrice : publication d'une version (`docs/runbooks/publier-une-version.md`) puis déploiement (`docs/runbooks/deploiement.md`).
+6. Saturin relit ; Fabrice accorde la fusion, qui **déploie** (`docs/runbooks/deploiement.md`). Une variable nouvelle doit être ajoutée au serveur avant la fusion : l'écrire dans la rubrique « Exploitation » du CHANGELOG et le signaler dans la PR. Pour figer un numéro de version : `docs/runbooks/publier-une-version.md`.
 7. Ce qui reste à faire ou à décider : tâche ClickUp dans la bonne liste, jamais seulement dans la conversation.
 
 Si le registre npm est inaccessible dans la session (cas fréquent en environnement isolé) : écrire le code avec soin, utiliser la CI de la PR comme vérification, et lire les annotations d'échec avec `gh api repos/CARE-BUSINESS-CONSULTING/oim-madagascar/check-runs/<job_id>/annotations` (les journaux bruts ne sont pas téléchargeables).
@@ -87,13 +87,13 @@ Périmètres disjoints pour pouvoir travailler en parallèle (worktrees) sans co
 | `frontend` | `apps/web/features/{shell,dashboards,map,admin}` (hors styles/ui du socle), `apps/web/app/` pages. Assemble les écrans avec les composants et jetons. |
 | `reviewer-qa` | Transverse, lecture seule sur le code applicatif ; écrit des tests, `docs/qa/`. Revue, sécurité, performance, avant la revue de Saturin. |
 
-L'exploitation (`deploy/`, `.github/`, `docs/runbooks/`) est préparée par l'agent dans des PR et appliquée par Saturin.
+L'exploitation (`deploy/`, `.github/`, `docs/ops/production-deployment.md`) est le domaine de Saturin : l'agent n'y touche que sur demande, en PR, sans casser le pipeline (`node --test .github/scripts/deploy.test.mjs`). Les runbooks (`docs/runbooks/`) sont tenus à jour par l'agent.
 
 Plages de numéros de migration : 0001–0019 core, 0020–0039 ingestion (historique), 0040–0059 analytics, 0060–0069 integrations, 0070+ pour les nouvelles migrations, numérotées dans l'ordre de création (ADR-0016).
 
 ## 8. Décisions qui reviennent à Fabrice
 
-Questions ouvertes du §13 du SRS, changement de stack ou de licence, accès au serveur, fusion sur `main` et mise en production, tout ce qui engage l'OIM (données, champs personnels, règles de validation), coûts récurrents (hébergement, API d'IA, messagerie).
+Questions ouvertes du §13 du SRS, changement de stack ou de licence, accès au serveur, fusion sur `main` (= mise en production), tout ce qui engage l'OIM (données, champs personnels, règles de validation), coûts récurrents (hébergement, API d'IA, messagerie).
 
 ## 9. Commandes
 

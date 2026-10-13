@@ -1,6 +1,8 @@
 # Publier une version
 
-Règles de numérotation : ADR-0014 (SemVer). Une version = une balise annotée `vX.Y.Z` sur `main`, avec une section datée dans `CHANGELOG.md`.
+Règles de numérotation : ADR-0014 (SemVer). Une version = une section datée dans `CHANGELOG.md`, la même version dans tous les `package.json`, et une balise annotée `vX.Y.Z` sur le commit de `main` correspondant.
+
+Rappel : chaque commit de `main` est déployé automatiquement (ADR-0017). La balise **ne déclenche rien** : elle nomme ce qui est en ligne, pour s'y retrouver et pour les notes de version.
 
 ## 1. Préparer (agent de développement, dans une PR `release/vX.Y.Z`)
 
@@ -15,9 +17,11 @@ Règles de numérotation : ADR-0014 (SemVer). Une version = une balise annotée 
    done
    grep -h '"version"' package.json apps/*/package.json apps/worker/*/package.json packages/*/package.json | sort | uniq -c   # une seule ligne attendue
    ```
-5. Ouvrir la PR, CI verte, revue de Saturin, fusion avec l'accord de Fabrice.
+5. Ouvrir la PR, CI verte, revue de Saturin, fusion avec l'accord de Fabrice : **la fusion déploie la version**.
 
-## 2. Baliser (après fusion)
+## 2. Baliser (après fusion, par Saturin ou Fabrice)
+
+Les sessions de l'agent de développement ne peuvent pas pousser de balise (proxy en lecture seule pour les références Git) : cette étape est faite par un humain.
 
 ```bash
 git checkout main && git pull --ff-only
@@ -31,6 +35,6 @@ gh api repos/CARE-BUSINESS-CONSULTING/oim-madagascar/releases -X POST \
   -f tag_name=vX.Y.Z -f name="MDP X.Y.Z" -F body=@<(awk '/^## \[X.Y.Z\]/{f=1;next}/^## \[/{f=0}f' CHANGELOG.md)
 ```
 
-## 3. Déployer
+## 3. Après
 
-`docs/runbooks/deploiement.md`, avec `IMAGE_TAG=vX.Y.Z`.
+Suivre le déploiement automatique et la recette : `docs/runbooks/deploiement.md` §2 et §3.

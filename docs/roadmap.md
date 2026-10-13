@@ -48,16 +48,16 @@ Fabrice décide et fait le lien OIM ; l'agent de développement code, teste, doc
 | Écart | Action | Priorité | Statut |
 |---|---|---|---|
 | Version 0.1.0 figée, ni balise ni journal | SemVer, `CHANGELOG.md`, balises `vX.Y.Z`, runbook de publication (ADR-0014) | P1 | fait (1.2.0) |
-| Déploiement manuel par archive | Workflow `deploy.yml` sur balise avec approbation ; configurer les secrets | P1 | workflow fait, secrets à configurer (Saturin) |
-| Images construites sur le serveur | Registre d'images (GHCR) et build en CI, puis `pull` sur le serveur | P3 | à faire |
-| Retour arrière | Images étiquetées par version + sauvegarde avant déploiement (`docs/runbooks/deploiement.md` §5) | P1 | fait (procédure) |
+| Déploiement manuel par archive | Livraison continue : images GHCR + déploiement automatique de `main` (ADR-0017) | P1 | fait (Saturin, 13 oct.) |
+| Images construites sur le serveur | Registre d'images (GHCR) et build en CI, puis `pull` sur le serveur | P3 | fait (Saturin) |
+| Retour arrière | Images par digest, `previous-release`, sauvegarde avant chaque déploiement (`docs/runbooks/deploiement.md` §5) | P1 | fait |
 
 ## 5. Organisation du travail
 
 | Écart | Action | Priorité | Statut |
 |---|---|---|---|
 | Règles éparses (`TEAM.md`, `SPRINT2.md`) | `CLAUDE.md` racine, agents `.claude/agents/`, ADR | P1 | fait |
-| Revue non obligatoire techniquement | Protection de `main` sur GitHub : PR obligatoire, CI verte, 1 approbation | P1 | à faire (Fabrice, réglage GitHub) |
+| Revue non obligatoire techniquement, alors que `main` part en production automatiquement | Protection de `main` sur GitHub : PR obligatoire, contrôles requis, 1 approbation | P1 | à faire (Fabrice, réglage GitHub) |
 | Bugs remontés de façon informelle | Liste ClickUp « Bugs & améliorations » ; chaque bug = description, étapes, capture, version | P1 | à créer |
 | Gabarit de PR | `.github/pull_request_template.md` | P3 | fait |
 | Contrat avec le prestataire de revue/exploitation (PI, confidentialité, dépôt du code) | Signature | P1 | à vérifier (Fabrice) |

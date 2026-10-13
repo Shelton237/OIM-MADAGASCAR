@@ -9,7 +9,7 @@ Le projet doit être maintenu sur plusieurs années. Fabrice a décidé que le d
 ## Décision
 - Le dépôt porte sa propre mémoire : `CLAUDE.md` (consignes racine), `.claude/agents/` (sept agents à périmètres disjoints : data-core, ingestion, analytics, workflow-reports, design-system, frontend, reviewer-qa), `docs/architecture.md`, `docs/design-system.md`, `docs/decisions/`, `docs/runbooks/`, `docs/roadmap.md`, `CHANGELOG.md`.
 - Ces fichiers sont l'**exception** à la règle « aucune mention d'un outil d'IA » ; le code et ses commentaires restent neutres.
-- Chaque tâche = une PR avec code, tests, docs et CHANGELOG ; Saturin relit ; Fabrice décide de la fusion et de la mise en production.
+- Chaque tâche = une PR avec code, tests, docs et CHANGELOG ; Saturin relit ; Fabrice décide de la fusion, qui vaut mise en production (ADR-0017).
 - L'agent ne tourne pas en continu : il travaille dans des sessions ouvertes par Fabrice. Les bugs et demandes arrivent par ClickUp et la supervision (ADR-0015).
 
 ## Conséquences
