@@ -80,7 +80,8 @@ export interface SectionPreview {
   /** `submissions`: submissions in batches of these states dated within the period (absent or null when not counted). */
   dataState?: { states: DatasetState[]; provisional: boolean; dataAsOf: string | null; submissions?: number | null };
   blocks: PreviewBlock[];
-  aiDraft: { text: string; model: string; generatedAt: string; status: AiDraftStatus } | null;
+  /** `checks.unverifiedNumbers`: numbers of the draft absent from the payload sent (to check before accepting). */
+  aiDraft: { text: string; model: string; generatedAt: string; status: AiDraftStatus; checks?: { unverifiedNumbers: string[] } } | null;
 }
 
 export type RunStatus = "queued" | "running" | "succeeded" | "failed";
@@ -110,6 +111,8 @@ export interface AiPayload {
   model: string;
   /** Aggregated, non-personal figures only (R-RP-7). */
   payload: unknown;
+  /** Instructions sent with the payload (generic rules and the project's drafting context). */
+  systemPrompt?: string;
 }
 
 export function fetchTemplates(projectId: string | null, signal?: AbortSignal) {

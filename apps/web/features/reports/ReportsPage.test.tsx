@@ -230,6 +230,61 @@ describe("ReportsPage", () => {
     expect(await screen.findByText(/"arrivals"/)).toBeInTheDocument();
   });
 
+  describe("AI draft with numbers absent from the payload", () => {
+    const preview = (unverifiedNumbers: string[]) => ({
+      key: "overview",
+      title: "Apercu",
+      kind: "generated",
+      index: 1,
+      total: 1,
+      footer: "1 / 1",
+      runningTitle: "Madagascar - Suivi",
+      provisional: false,
+      dataState: { states: ["validated", "published"], provisional: false, dataAsOf: null, submissions: 75 },
+      blocks: [{ type: "text", parts: [{ text: "Total : " }, { text: "1 234", computed: true }] }],
+      aiDraft: { text: "Les arrivées atteignent 41 200 personnes.", model: "m1", generatedAt: "2026-03-01T10:00:00Z", status: "pending", checks: { unverifiedNumbers } },
+    });
+
+    function mockDraft(unverifiedNumbers: string[]) {
+      const reviews: unknown[] = [];
+      mockReports({ allowed: true, enabled: true, provider: "ai.example.org", model: "m1" });
+      server.use(
+        http.get("*/api/integrations/reports/rep1/preview", () => HttpResponse.json(preview(unverifiedNumbers))),
+        http.patch("*/api/integrations/reports/rep1/sections/overview/ai-draft", async ({ request }) => {
+          reviews.push(await request.json());
+          return HttpResponse.json(preview(unverifiedNumbers));
+        }),
+      );
+      return reviews;
+    }
+
+    it("shows a visible warning and asks for confirmation before accepting", async () => {
+      const reviews = mockDraft(["41 200", "12,8 %"]);
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      const warning = await screen.findByTestId("ai-unverified");
+      expect(warning).toHaveTextContent("Chiffres à vérifier : 41 200, 12,8 %");
+      expect(warning.closest("[role='note']")).not.toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Accepter" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(/absents des données envoyées : 41 200, 12,8 %/)).toBeInTheDocument();
+      expect(reviews).toHaveLength(0);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+      expect(reviews).toHaveLength(0);
+      await userEvent.click(screen.getByRole("button", { name: "Accepter" }));
+      await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Accepter quand même" }));
+      await waitFor(() => expect(reviews).toEqual([{ action: "accept" }]));
+    });
+
+    it("accepts directly when every number comes from the payload", async () => {
+      const reviews = mockDraft([]);
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      await userEvent.click(await screen.findByRole("button", { name: "Accepter" }));
+      await waitFor(() => expect(reviews).toEqual([{ action: "accept" }]));
+      expect(screen.queryByTestId("ai-unverified")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
   it("shows an empty state when no template is available", async () => {
     mockReports();
     server.use(http.get("*/api/integrations/report-templates", () => HttpResponse.json({ items: [] })));

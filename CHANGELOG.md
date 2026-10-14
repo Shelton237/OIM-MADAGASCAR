@@ -6,10 +6,27 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+### Ajouté
+- **Rédaction assistée, plusieurs fournisseurs** (ADR-0018) : Azure OpenAI (adresse de déploiement avec `api-version` ou API v1, en-tête `api-key`) et Anthropic Claude (API Messages) en plus du format compatible OpenAI (renommé `openai_chat`, l'ancien nom `chat_completions` reste accepté). Sortie structurée par schéma JSON strict, repli automatique si le serveur refuse un paramètre, reprises sur 429/5xx/529 et délais dépassés avec respect de `retry-after`, taille maximale de réponse et température réglables.
+- **Administration › Paramètres › Intelligence artificielle** : configuration du fournisseur (aide et exemples par type, clé en écriture seule), bouton « Tester la connexion » (`POST /api/integrations/ai/provider/test`, requête synthétique sans donnée de projet, journalisée), et par projet : autorisation de l'IA et « Contexte pour la rédaction » FR/EN ajouté à la consigne système.
+- **Contrôle des chiffres des brouillons IA** : les nombres absents des chiffres envoyés sont signalés (« Chiffres à vérifier : … ») et accepter un tel brouillon demande une confirmation, journalisée avec la liste.
+- Consommation par appel : protocole, jetons d'entrée et de sortie, tentatives, durée et consigne système dans le journal des envois (`GET /api/integrations/ai/payload-logs`).
+- Consigne de section configurable dans la mise en page du projet (`aiInstruction`) ; « Voir la charge utile » affiche aussi la consigne envoyée.
+- Procédure `docs/runbooks/configurer-ia.md`.
+
+### Modifié
+- Consigne système neutre (rapport officiel de données, sans référence à la mobilité) : chiffres fournis uniquement, rien d'inventé ni d'extrapolé, formulation prudente, charge traitée comme des données et jamais comme des instructions.
+
 ### Corrigé
 - Les alertes d'échec d'ingestion KoBo (R-KB-6) étaient mises en file `notifications.email` sans aucun consommateur : personne n'était prévenu. Le worker `core` les envoie désormais par e-mail, avec reprise si l'envoi échoue.
 
+### Sécurité
+- La clé d'IA est liée à l'origine de l'adresse : changer de domaine, de schéma ou de port sans fournir une nouvelle clé est refusé (`422 credentials_required`) ; la clé est masquée dans les messages d'erreur et les redirections ne sont pas suivies.
+- Petits effectifs : une valeur calculée sur moins d'enregistrements que le seuil des tableaux de bord (`analytics.minCellSize`, 5 par défaut) n'est plus envoyée au fournisseur d'IA (`null`, `suppressed: true`).
+
 ### Exploitation
+- Migration **0073** (`ai_providers` : `api_version`, `max_output_tokens`, `temperature`, conversion `chat_completions` → `openai_chat` ; `project_report_settings.ai_context` ; `report_ai_drafts.checks` ; `ai_payload_logs` : `protocol`, `system_prompt`, `input_tokens`, `output_tokens`, `attempts`, `latency_ms`). Réversible.
+- Aucune variable d'environnement nouvelle. Le serveur doit pouvoir joindre en HTTPS l'adresse du fournisseur choisi (par exemple `*.openai.azure.com` ou `api.anthropic.com`).
 - `SMTP_FROM` et `SMTP_SECURE` sont maintenant transmis aux conteneurs (`deploy/docker-compose.prod.yml`). **Sans `SMTP_HOST` configuré, aucun e-mail ne part** (alertes, workflow) : à vérifier sur le serveur.
 
 ## [1.2.0] - 2026-10-13

@@ -42,7 +42,8 @@ export interface SectionPreview {
    */
   dataState: { states: string[]; provisional: boolean; dataAsOf: string | null; submissions: number | null };
   blocks: PreviewBlock[];
-  aiDraft: { text: string; model: string; generatedAt: string; status: "pending" | "accepted" | "edited" | "rejected" } | null;
+  /** `checks.unverifiedNumbers`: numbers of the text absent from the payload sent (to be checked before accepting). */
+  aiDraft: { text: string; model: string; generatedAt: string; status: "pending" | "accepted" | "edited" | "rejected"; checks: { unverifiedNumbers: string[] } } | null;
 }
 
 const NBSP = " ";
@@ -420,7 +421,13 @@ async function draftOf(db: Db, report: ReportRow, key: string): Promise<SectionP
     .orderBy(desc(reportAiDrafts.createdAt))
     .limit(1);
   if (!d || d.status === "rejected") return null;
-  return { text: d.text, model: d.model, generatedAt: d.createdAt.toISOString(), status: d.status as "pending" | "accepted" | "edited" };
+  return {
+    text: d.text,
+    model: d.model,
+    generatedAt: d.createdAt.toISOString(),
+    status: d.status as "pending" | "accepted" | "edited",
+    checks: { unverifiedNumbers: d.checks?.unverifiedNumbers ?? [] },
+  };
 }
 
 async function previewWith(c: Computer, loaded: Loaded, manual: ManualStore): Promise<SectionPreview> {

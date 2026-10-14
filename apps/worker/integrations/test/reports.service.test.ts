@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { aiPayloadLogs, auditEvents } from "@mdp/db";
 import { reportParametersSchema } from "@mdp/shared";
@@ -22,7 +22,11 @@ import {
   providerView,
   getProvider,
   isAiEnabled,
+  testProvider,
+  updateProjectAi,
+  AiProviderError,
   type AiClient,
+  type AiCompletionRequest,
 } from "../src";
 import { describeDb, rawQuery, useWorld } from "./db-helpers";
 import { docxText, makeDocx, PERIOD, sampleValues } from "./fixtures";
@@ -31,12 +35,13 @@ const API_KEY = "sk-synthetic-key-000000001234";
 const params = reportParametersSchema.parse({ period: PERIOD });
 
 class FakeAi implements AiClient {
-  requests: unknown[] = [];
-  fail = false;
-  async complete(req: Parameters<AiClient["complete"]>[0]) {
+  requests: AiCompletionRequest[] = [];
+  fail: Error | null = null;
+  text = JSON.stringify({ summary: "Arrivals were 1 234,5 this week, with 9 999 departures." });
+  async complete(req: AiCompletionRequest) {
     this.requests.push(req);
-    if (this.fail) throw new Error("boom");
-    return JSON.stringify({ summary: "Arrivals were 1 234,5 this week." });
+    if (this.fail) throw this.fail;
+    return { text: this.text, usage: { inputTokens: 100, outputTokens: 20 }, model: "model-x-2026", attempts: 1, structured: true };
   }
 }
 
@@ -148,13 +153,17 @@ describeDb("report versions and AI narrative", () => {
     const ai = new FakeAi();
     const out = await requestDrafts(w.db, w.analyst, report.id, {}, ai);
     expect(ai.requests).toHaveLength(1);
-    const sent = ai.requests[0] as { payload: unknown; apiKey: string };
+    const sent = ai.requests[0]!;
     expect(sent.apiKey).toBe(API_KEY); // decrypted only for the call
-    expect(sent.payload).toEqual(preview.payload);
-    expect(() => assertAggregateOnly(sent.payload)).not.toThrow();
+    expect(sent).toMatchObject({ protocol: "openai_chat", model: "model-x", maxOutputTokens: 2000, temperature: 0.2, sectionKeys: ["summary"] });
+    expect(JSON.parse(sent.user)).toEqual(preview.payload);
+    expect(sent.system).toBe(preview.systemPrompt);
+    expect(() => assertAggregateOnly(JSON.parse(sent.user))).not.toThrow();
 
     const [log] = await w.db.select().from(aiPayloadLogs).where(eq(aiPayloadLogs.id, out.payloadLogId));
-    expect(log).toMatchObject({ status: "sent", model: "model-x", reportId: report.id });
+    expect(log).toMatchObject({ status: "sent", model: "model-x", reportId: report.id, protocol: "openai_chat", inputTokens: 100, outputTokens: 20, attempts: 1 });
+    expect(typeof log!.latencyMs).toBe("number");
+    expect(log!.systemPrompt).toBe(preview.systemPrompt);
     expect(log!.payload).toEqual(preview.payload);
     expect(log!.payloadSha256).toBe(preview.payloadSha256);
     const audit = await w.db.select().from(auditEvents).where(eq(auditEvents.entityId, out.payloadLogId));
@@ -163,6 +172,8 @@ describeDb("report versions and AI narrative", () => {
 
     const draft = out.drafts[0]!;
     expect(draft).toMatchObject({ status: "pending", isDraft: true, sectionKey: "summary" });
+    // 1 234,5 is the total sent; 9 999 is not in the payload.
+    expect(draft.checks).toEqual({ unverifiedNumbers: ["9 999"] });
 
     // Pending draft: not in the file.
     const r1 = await requestRun(w.db, w.analyst, report.id, {});
@@ -193,13 +204,104 @@ describeDb("report versions and AI narrative", () => {
     await setAiSettings(w.db, w.analyst, w.projectId, true);
     const { report } = await newReport();
     const ai = new FakeAi();
-    ai.fail = true;
-    await expect(requestDrafts(w.db, w.analyst, report.id, {}, ai)).rejects.toMatchObject({ code: "ai_provider_error" });
+    ai.fail = new AiProviderError("rate_limited", "Provider answered HTTP 429: slow down", 429, 3);
+    await expect(requestDrafts(w.db, w.analyst, report.id, {}, ai)).rejects.toMatchObject({ code: "ai_provider_error", details: { reason: "rate_limited" } });
     const logs = await w.db.select().from(aiPayloadLogs).where(eq(aiPayloadLogs.reportId, report.id));
-    expect(logs[0]).toMatchObject({ status: "failed" });
+    expect(logs[0]).toMatchObject({ status: "failed", attempts: 3, error: "rate_limited: Provider answered HTTP 429: slow down" });
     const run = await requestRun(w.db, w.analyst, report.id, {});
     await processNextReportRun(w.db);
     expect((await getRun(w.db, report.id, run.id)).status).toBe("succeeded");
+  });
+
+  it("binds the stored key to the endpoint origin: a new origin needs a new key in the same request", async () => {
+    const w = world();
+    await putProvider(w.db, w.admin, { endpoint: "https://ai.example.test/v1", model: "model-x", protocol: "openai_chat", apiKey: API_KEY, timeoutSeconds: 30 });
+    // Same origin, other path: the key is kept.
+    await putProvider(w.db, w.admin, { endpoint: "https://ai.example.test/v2/chat/completions", model: "model-x", protocol: "openai_chat", timeoutSeconds: 30 });
+    expect(providerView(await getProvider(w.db, w.countryId))).toMatchObject({ credentialsSet: true });
+    // Other host or other port without a key: refused, nothing changed.
+    for (const endpoint of ["https://evil.example.test/v1", "https://ai.example.test:8443/v1"]) {
+      await expect(putProvider(w.db, w.admin, { endpoint, model: "model-x", protocol: "openai_chat", timeoutSeconds: 30 })).rejects.toMatchObject({ code: "credentials_required", status: 422 });
+    }
+    await expect(putProvider(w.db, w.admin, { model: "claude-sonnet-5-5", protocol: "anthropic" })).rejects.toMatchObject({ code: "credentials_required" });
+    expect(providerView(await getProvider(w.db, w.countryId))).toMatchObject({ endpoint: "https://ai.example.test/v2/chat/completions", credentialsSet: true });
+    // With a new key, or with the key removed, the change is accepted.
+    const az = await putProvider(w.db, w.admin, {
+      endpoint: "https://res-mdp.openai.azure.com",
+      model: "gpt4o-reports",
+      protocol: "azure_openai",
+      apiVersion: "2024-10-21",
+      apiKey: "azure-synthetic-key-0000005678",
+      maxOutputTokens: 3000,
+      temperature: 0.1,
+    });
+    expect(az).toMatchObject({ protocol: "azure_openai", apiVersion: "2024-10-21", maxOutputTokens: 3000, temperature: 0.1, credentialsHint: "5678" });
+    expect(JSON.stringify(az)).not.toContain("azure-synthetic-key");
+    const claude = await putProvider(w.db, w.admin, { model: "claude-haiku-5-5", protocol: "anthropic", apiKey: null });
+    expect(claude).toMatchObject({ protocol: "anthropic", endpoint: "https://api.anthropic.com", apiVersion: null, credentialsSet: false });
+    const audit = await w.db.select().from(auditEvents).where(eq(auditEvents.action, "ai.provider.update"));
+    expect(JSON.stringify(audit)).not.toContain("azure-synthetic-key");
+    // Back to the provider the next tests use (the former protocol name is still accepted).
+    await putProvider(w.db, w.admin, { endpoint: "https://ai.example.test/v1/chat/completions", model: "model-x", protocol: "chat_completions", apiKey: API_KEY, timeoutSeconds: 30 });
+    expect(providerView(await getProvider(w.db, w.countryId))).toMatchObject({ protocol: "openai_chat" });
+  });
+
+  it("tests the connection with a synthetic request, audited, without the key", async () => {
+    const w = world();
+    await putProvider(w.db, w.admin, { endpoint: "https://ai.example.test/v1/chat/completions", model: "model-x", protocol: "openai_chat", apiKey: API_KEY, timeoutSeconds: 30 });
+    const ai = new FakeAi();
+    ai.text = JSON.stringify({ ping: "ok" });
+    const ok = await testProvider(w.db, w.admin, ai);
+    expect(ok).toMatchObject({ ok: true, model: "model-x-2026", structured: true });
+    expect(ai.requests[0]!.sectionKeys).toEqual(["ping"]);
+    expect(ai.requests[0]!.user).not.toMatch(/arrivals|Analamanga/);
+    ai.fail = new AiProviderError("unauthorized", "Provider answered HTTP 401: invalid key", 401);
+    const ko = await testProvider(w.db, w.admin, ai);
+    expect(ko).toMatchObject({ ok: false, error: "unauthorized", model: "model-x" });
+    expect(JSON.stringify([ok, ko])).not.toContain(API_KEY);
+    const audit = await w.db.select().from(auditEvents).where(eq(auditEvents.action, "ai.provider.test"));
+    expect(audit.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(audit)).not.toContain(API_KEY);
+  });
+
+  it("suppresses small cells with the project's minimum cell size and appends the project context to the prompt", async () => {
+    const w = world();
+    await setProjectAi(w.db, w.admin, w.projectId, true);
+    await setAiSettings(w.db, w.analyst, w.projectId, true);
+    await putProvider(w.db, w.admin, { endpoint: "https://ai.example.test/v1/chat/completions", model: "model-x", protocol: "openai_chat", apiKey: API_KEY, timeoutSeconds: 30 });
+    await updateProjectAi(w.db, w.admin, w.projectId, { context: { fr: "Public : bailleurs de fonds. Ton sobre.", en: null } });
+    await w.db.execute(sql`UPDATE projects SET settings = jsonb_set(settings, '{analytics}', coalesce(settings->'analytics', '{}'::jsonb) || '{"minCellSize": 700}'::jsonb) WHERE id = ${w.projectId}::uuid`);
+    try {
+      const { report } = await newReport();
+      const preview = await previewPayload(w.db, await getReport(w.db, w.countryId, report.id));
+      const arrivals = preview.payload.indicators.find((i) => i.code === "arrivals")!.values;
+      expect(arrivals).toEqual([
+        { geography: "TOTAL", value: 1234.5 },
+        { geography: "Analamanga", value: null, suppressed: true },
+        { geography: "Atsimo-Andrefana", value: null, suppressed: true },
+      ]);
+      expect(preview.payload.smallCellThreshold).toBe(700);
+      expect(JSON.stringify(preview.payload)).not.toMatch(/"value":(600|634\.5)\b/);
+      expect(preview.systemPrompt).toContain("Public : bailleurs de fonds. Ton sobre.");
+
+      // An edited draft is checked again against the payload it came from; accepting keeps the list in the audit trail.
+      const out = await requestDrafts(w.db, w.analyst, report.id, {}, new FakeAi());
+      const id = out.drafts[0]!.id;
+      const edited = await reviewDraft(w.db, w.analyst, report.id, id, { action: "edit", text: "Total 1 234,5 ; 777 départs." });
+      expect(edited.checks).toEqual({ unverifiedNumbers: ["777"] });
+      const accepted = await reviewDraft(w.db, w.analyst, report.id, id, { action: "accept" });
+      expect(accepted.checks).toEqual({ unverifiedNumbers: ["777"] });
+      const [trail] = await w.db
+        .select()
+        .from(auditEvents)
+        .where(and(eq(auditEvents.entityId, id), eq(auditEvents.action, "ai.draft.accept")))
+        .orderBy(desc(auditEvents.occurredAt))
+        .limit(1);
+      expect(trail!.newValue).toMatchObject({ status: "accepted", unverifiedNumbers: ["777"] });
+    } finally {
+      await w.db.execute(sql`UPDATE projects SET settings = settings #- '{analytics,minCellSize}' WHERE id = ${w.projectId}::uuid`);
+      await updateProjectAi(w.db, w.admin, w.projectId, { context: { fr: null, en: null } });
+    }
   });
 });
 
@@ -209,7 +311,7 @@ describe("AI payload restriction (R-RP-7)", () => {
   it("builds an aggregate-only payload", () => {
     const p = buildAiPayload({ parameters: params, result, sectionKeys: ["summary"] });
     expect(p.indicators[0]!.values.map((v) => v.geography)).toContain("TOTAL");
-    expect(Object.keys(p).sort()).toEqual(["dataStates", "indicators", "kind", "locale", "period", "sections"]);
+    expect(Object.keys(p).sort()).toEqual(["dataStates", "indicators", "kind", "locale", "period", "sections", "smallCellThreshold"]);
   });
 
   it("refuses payloads carrying anything else", () => {

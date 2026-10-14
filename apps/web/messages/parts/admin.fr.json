@@ -885,6 +885,97 @@
         "export_target": "Cible d'export",
         "audit_log": "Journal d'audit"
       }
+    },
+    "ai": {
+      "title": "Intelligence artificielle (rédaction assistée)",
+      "intro": "Optionnelle et désactivée par défaut. Seuls des chiffres agrégés sont envoyés au fournisseur, jamais de données individuelles ; chaque envoi est journalisé et chaque brouillon doit être relu.",
+      "provider": {
+        "title": "Fournisseur",
+        "notConfigured": "Aucun fournisseur configuré : l'assistance IA reste indisponible dans l'écran Rapports."
+      },
+      "protocol": "Type de fournisseur",
+      "protocols": {
+        "openai_chat": {
+          "label": "Compatible OpenAI",
+          "help": "OpenAI ou tout serveur au format « chat completions » (Mistral, vLLM, Ollama…). Clé envoyée en en-tête Authorization.",
+          "endpointPlaceholder": "https://api.openai.com/v1",
+          "endpointHelp": "Adresse de base de l'API ; /chat/completions est ajouté s'il manque.",
+          "modelLabel": "Modèle",
+          "modelPlaceholder": "gpt-4o-mini",
+          "modelHelp": "Nom du modèle tel que l'attend le fournisseur."
+        },
+        "azure_openai": {
+          "label": "Azure OpenAI",
+          "help": "Ressource Azure OpenAI de l'organisation (souvent imposée par les institutions). Clé envoyée en en-tête api-key.",
+          "endpointPlaceholder": "https://NOM-RESSOURCE.openai.azure.com",
+          "endpointHelp": "Point de terminaison de la ressource (portail Azure, rubrique Clés et point de terminaison).",
+          "modelLabel": "Nom du déploiement",
+          "modelPlaceholder": "gpt-4o-rapports",
+          "modelHelp": "Nom donné au déploiement dans Azure AI Foundry, et non le nom du modèle."
+        },
+        "anthropic": {
+          "label": "Anthropic Claude",
+          "help": "API Messages d'Anthropic. Clé créée dans la console Anthropic, envoyée en en-tête x-api-key.",
+          "endpointPlaceholder": "https://api.anthropic.com",
+          "endpointHelp": "Laisser vide pour utiliser https://api.anthropic.com.",
+          "modelLabel": "Modèle",
+          "modelPlaceholder": "claude-sonnet-5-5",
+          "modelHelp": "Par exemple claude-sonnet-5-5 (qualité, choix par défaut) ou claude-haiku-5-5 (coût réduit)."
+        }
+      },
+      "endpoint": "Adresse du service",
+      "urlInvalid": "Adresse invalide : elle doit commencer par https://.",
+      "apiVersion": "Version d'API (facultatif)",
+      "apiVersionPlaceholder": "2024-10-21",
+      "apiVersionHelp": "Avec une version : adresse de déploiement (api-version). Sans version : API v1 d'Azure OpenAI.",
+      "apiKey": "Clé d'API",
+      "apiKeyHelp": "Jamais réaffichée. Laisser vide pour conserver la clé enregistrée.",
+      "apiKeyOriginHelp": "L'adresse pointe vers un autre domaine : la clé enregistrée ne lui sera pas envoyée.",
+      "apiKeyRequired": "L'adresse a changé de domaine : saisissez la clé de ce service ou supprimez la clé enregistrée.",
+      "apiKeySaved": "Clé enregistrée · se termine par {last4}",
+      "apiKeySavedNoHint": "Clé enregistrée",
+      "apiKeyNone": "Aucune clé enregistrée",
+      "removeKey": "Supprimer la clé enregistrée",
+      "timeout": "Délai par tentative (secondes)",
+      "maxOutputTokens": "Taille maximale de la réponse (jetons)",
+      "maxOutputTokensHelp": "Plafond de la réponse ; 2000 suffit pour quelques sections. Augmentez-le si le fournisseur signale une réponse tronquée.",
+      "temperature": "Température (0 à 1)",
+      "temperatureHelp": "Une valeur basse donne un texte plus constant ; 0,2 est recommandé.",
+      "range": "Valeur entre {min} et {max}.",
+      "testButton": "Tester la connexion",
+      "testing": "Test en cours…",
+      "testNeedsSave": "Enregistrez la configuration avant de la tester.",
+      "test": {
+        "ok": "Connexion réussie · {model} · {latency} ms",
+        "detail": "Détail : {message}",
+        "errors": {
+          "unauthorized": "Clé refusée par le fournisseur",
+          "not_found": "Adresse, modèle ou déploiement introuvable",
+          "bad_request": "Requête refusée par le fournisseur",
+          "rate_limited": "Quota ou limite de débit atteint",
+          "provider_unavailable": "Fournisseur indisponible",
+          "timeout": "Pas de réponse dans le délai",
+          "network": "Fournisseur injoignable",
+          "provider_refused": "Le modèle a refusé de répondre",
+          "max_tokens": "Réponse tronquée : augmentez la taille maximale",
+          "empty_answer": "Réponse vide",
+          "invalid_answer": "Réponse inutilisable (format attendu non respecté)",
+          "other": "Échec du test"
+        }
+      },
+      "project": {
+        "title": "Projets : autorisation et contexte de rédaction",
+        "select": "Projet",
+        "noProjects": "Aucun projet.",
+        "enabled": "Autoriser l'assistance IA pour ce projet",
+        "enabledHelp": "Les utilisateurs doivent encore l'activer dans l'écran Rapports ; rien n'est envoyé sans leur confirmation.",
+        "contextHelp": "Contexte pour la rédaction : public visé, domaine, ton, longueur attendue. Il est ajouté aux consignes envoyées au fournisseur.",
+        "contextFr": "Contexte pour la rédaction (français)",
+        "contextEn": "Contexte pour la rédaction (anglais)",
+        "contextPlaceholder": "Public : bailleurs et partenaires. Ton factuel et sobre. Environ 150 mots par section.",
+        "chars": "{count} / {max} caractères",
+        "privacy": "N'écrivez ici aucune donnée personnelle ni information confidentielle : ce texte quitte la plateforme avec chaque demande."
+      }
     }
   }
 }

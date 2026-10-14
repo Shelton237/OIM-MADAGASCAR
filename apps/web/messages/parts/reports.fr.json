@@ -70,7 +70,13 @@
       "enabledToast": "Assistance IA activée pour ce projet",
       "disabledToast": "Assistance IA désactivée",
       "toggleFailed": "Impossible de modifier ce réglage.",
-      "error": "Le fournisseur n'a pas répondu. Le rapport reste généré sans narration."
+      "error": "Le fournisseur n'a pas répondu. Le rapport reste généré sans narration.",
+      "checkTitle": "Chiffres à vérifier : {numbers}",
+      "checkHelp": "Ces nombres ne figurent pas dans les chiffres envoyés au fournisseur. Vérifiez-les avant d'accepter le brouillon.",
+      "confirmUnverifiedTitle": "Accepter un brouillon avec des chiffres à vérifier ?",
+      "confirmUnverifiedBody": "Le texte contient des nombres absents des données envoyées : {numbers}. Confirmez que vous les avez vérifiés ; l'acceptation est journalisée avec cette liste.",
+      "confirmUnverified": "Accepter quand même",
+      "systemPromptTitle": "Consignes envoyées avec les données"
     },
     "sections": {
       "title": "Sections"

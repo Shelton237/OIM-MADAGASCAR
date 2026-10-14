@@ -26,6 +26,11 @@ export interface IndicatorValue {
   periodStart: string;
   periodEnd: string;
   value: number | null;
+  /**
+   * Number of records behind the value when the provider knows it (for ratios and shares). Used for small-cell
+   * suppression of the AI payload: below the project's minimum cell size the value is not sent.
+   */
+  base?: number | null;
   dataState: DatasetState;
   batchId?: string;
 }

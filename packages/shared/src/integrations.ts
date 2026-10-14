@@ -57,17 +57,61 @@ export const updateTemplateInputSchema = z
 
 // ---------------------------------------------------------------- AI narrative
 
-export const aiProviderInputSchema = z.object({
-  endpoint: z.url().max(500),
-  model: z.string().trim().min(1).max(200),
-  /** Wire format of the provider. "chat_completions" covers OpenAI-compatible servers. */
-  protocol: z.enum(["chat_completions"]).default("chat_completions"),
-  /** Write-only. Omit to keep the stored key; null removes it. */
-  apiKey: z.string().min(1).max(2000).nullable().optional(),
-  timeoutSeconds: z.number().int().min(5).max(300).default(60),
-});
+/**
+ * Wire formats of AI providers (ADR-0018). `openai_chat`: OpenAI-compatible chat completions servers (OpenAI, Mistral,
+ * vLLM, Ollama...); `azure_openai`: Azure OpenAI (`api-key` header, deployment URLs); `anthropic`: Claude Messages API.
+ */
+export const AI_PROTOCOLS = ["openai_chat", "azure_openai", "anthropic"] as const;
+export type AiProtocol = (typeof AI_PROTOCOLS)[number];
+/** Former name of `openai_chat`, still accepted on input and converted by migration 0073. */
+export const LEGACY_AI_PROTOCOL = "chat_completions";
+export const ANTHROPIC_DEFAULT_ENDPOINT = "https://api.anthropic.com";
+export const AI_DEFAULT_MAX_OUTPUT_TOKENS = 2000;
+export const AI_DEFAULT_TEMPERATURE = 0.2;
+export const AI_CONTEXT_MAX_CHARS = 2000;
 
-export const projectAiInputSchema = z.object({ enabled: z.boolean() });
+export const aiProtocolSchema = z
+  .enum(["openai_chat", "azure_openai", "anthropic", "chat_completions"])
+  .transform((p): AiProtocol => (p === LEGACY_AI_PROTOCOL ? "openai_chat" : p));
+
+export const aiProviderInputSchema = z
+  .object({
+    /** Base URL of the provider (https). Optional for `anthropic` (default https://api.anthropic.com). */
+    endpoint: z.url().max(500).optional(),
+    /** Model name; for Azure OpenAI, the deployment name. */
+    model: z.string().trim().min(1).max(200),
+    protocol: aiProtocolSchema.default("openai_chat"),
+    /** Azure OpenAI only: `api-version` of deployment-style URLs (e.g. 2024-10-21). Absent = Azure v1 API. */
+    apiVersion: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]{1,40}$/, "Invalid api-version")
+      .nullable()
+      .optional(),
+    /** Write-only. Omit to keep the stored key (same endpoint origin only); null removes it. */
+    apiKey: z.string().min(1).max(2000).nullable().optional(),
+    timeoutSeconds: z.number().int().min(5).max(300).default(60),
+    maxOutputTokens: z.number().int().min(256).max(16_000).default(AI_DEFAULT_MAX_OUTPUT_TOKENS),
+    temperature: z.number().min(0).max(1).default(AI_DEFAULT_TEMPERATURE),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.endpoint && v.protocol !== "anthropic") ctx.addIssue({ code: "custom", path: ["endpoint"], message: "Endpoint required for this protocol" });
+    if (v.apiVersion && v.protocol !== "azure_openai") ctx.addIssue({ code: "custom", path: ["apiVersion"], message: "apiVersion is only used by Azure OpenAI" });
+  });
+export type AiProviderInput = z.input<typeof aiProviderInputSchema>;
+
+/** Project context appended to the system prompt: audience, domain, tone, expected length. Plain text, per language. */
+export const aiContextSchema = z
+  .object({
+    fr: z.string().trim().max(AI_CONTEXT_MAX_CHARS).nullable().optional(),
+    en: z.string().trim().max(AI_CONTEXT_MAX_CHARS).nullable().optional(),
+  })
+  .strict();
+export type AiContext = z.infer<typeof aiContextSchema>;
+
+export const projectAiInputSchema = z
+  .object({ enabled: z.boolean().optional(), context: aiContextSchema.optional() })
+  .refine((v) => v.enabled !== undefined || v.context !== undefined, "Nothing to update");
 
 export const aiDraftRequestSchema = z.object({
   /** Section keys to draft; absent = all narrative placeholders of the template. */
