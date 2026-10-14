@@ -32,20 +32,24 @@ export class OutboundRefusedError extends ServiceError {
   }
 }
 
-export interface OutboundEnv {
+export interface OutboundEnvVars {
   ALLOW_INSECURE_OUTBOUND?: string;
   INTEGRATIONS_ALLOW_HTTP?: string;
   OUTBOUND_ALLOWED_PRIVATE_HOSTS?: string;
 }
+/** The variables above, or the whole process environment (whose declared type differs between Node and Next.js). */
+export type OutboundEnv = OutboundEnvVars | NodeJS.ProcessEnv;
+const vars = (env: OutboundEnv): OutboundEnvVars => env as OutboundEnvVars;
 
 export function insecureOutboundAllowed(env: OutboundEnv = process.env): boolean {
-  return env.ALLOW_INSECURE_OUTBOUND === "true" || env.INTEGRATIONS_ALLOW_HTTP === "true";
+  const e = vars(env);
+  return e.ALLOW_INSECURE_OUTBOUND === "true" || e.INTEGRATIONS_ALLOW_HTTP === "true";
 }
 
 /** Lower-case host names or literal addresses (IPv6 without brackets) allowed to resolve to a non-public address. */
 export function allowedPrivateHosts(env: OutboundEnv = process.env): Set<string> {
   return new Set(
-    (env.OUTBOUND_ALLOWED_PRIVATE_HOSTS ?? "")
+    (vars(env).OUTBOUND_ALLOWED_PRIVATE_HOSTS ?? "")
       .split(",")
       .map((h) => h.trim().toLowerCase().replace(/^\[|\]$/g, ""))
       .filter(Boolean),
