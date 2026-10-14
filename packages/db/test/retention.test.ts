@@ -113,8 +113,8 @@ describeDb("retention policies, purge and erasure (0078)", () => {
       RETURNING id`);
     await db.execute(sql`
       INSERT INTO notification_outbox (country_id, project_id, user_id, event, payload, status, created_at)
-      VALUES (${countryId}::uuid, ${projectId}::uuid, ${admin.user.id}::uuid, 'test.old', '{}'::jsonb, 'sent', ${old}::timestamptz),
-             (${countryId}::uuid, ${projectId}::uuid, ${admin.user.id}::uuid, 'test.pending', '{}'::jsonb, 'pending', ${old}::timestamptz)`);
+      VALUES (${countryId}::uuid, ${projectId}::uuid, ${admin.user.id}::uuid, 'test_old', '{}'::jsonb, 'sent', ${old}::timestamptz),
+             (${countryId}::uuid, ${projectId}::uuid, ${admin.user.id}::uuid, 'test_pending', '{}'::jsonb, 'pending', ${old}::timestamptz)`);
     await db.execute(sql`
       INSERT INTO ingestion_inbox (country_id, kobo_uuid, payload, expires_at)
       VALUES (${countryId}::uuid, ${randomUUID()}::uuid, '{}'::jsonb, now() - interval '1 hour'),
@@ -127,7 +127,7 @@ describeDb("retention policies, purge and erasure (0078)", () => {
     const left = await db.execute<{ id: string }>(sql`SELECT id FROM ai_payload_logs WHERE id = ANY(${`{${ids.join(",")}}`}::uuid[])`);
     expect(left.rows.map((r) => r.id)).toEqual([ids[1]]);
     const events = await db.execute<{ event: string }>(sql`SELECT event FROM notification_outbox WHERE project_id = ${projectId}::uuid ORDER BY event`);
-    expect(events.rows.map((r) => r.event)).toEqual(["test.pending"]);
+    expect(events.rows.map((r) => r.event)).toEqual(["test_pending"]);
     const inbox = await db.execute<{ n: string }>(sql`SELECT count(*) AS n FROM ingestion_inbox WHERE country_id = ${countryId}::uuid`);
     expect(Number(inbox.rows[0]!.n)).toBe(1);
   });

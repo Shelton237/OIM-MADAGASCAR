@@ -424,7 +424,7 @@ describeDb("notification gateway", () => {
       expect(await recordProviderStatus(db, { channel: "whatsapp", provider: "meta_cloud", providerMessageId: wamid, status: "failed", errorCode: "131026" })).toBe(true);
       expect((await rowsOf(kcb))[0]).toMatchObject({ providerStatus: "failed" });
       expect((await rowsOf(`fallback:${kcb}`)).map((r) => r.channel)).toEqual(["email"]);
-      const deliveries = (await db.execute(sql`SELECT status, error_code FROM notification_deliveries d JOIN notification_outbox o ON o.id = d.outbox_id WHERE o.dedupe_key LIKE ${`${kcb}%`}`)).rows;
+      const deliveries = (await db.execute(sql`SELECT d.status, d.error_code FROM notification_deliveries d JOIN notification_outbox o ON o.id = d.outbox_id WHERE o.dedupe_key LIKE ${`${kcb}%`}`)).rows;
       expect(deliveries).toEqual([{ status: "failed", error_code: "131026" }]);
       expect(await recordProviderStatus(db, { channel: "whatsapp", provider: "meta_cloud", providerMessageId: "unknown", status: "delivered" })).toBe(false);
       await db.execute(sql`UPDATE notification_channels SET enabled = false WHERE id = ${ch.id}::uuid`);
