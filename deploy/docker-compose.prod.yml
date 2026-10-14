@@ -32,6 +32,12 @@ x-app-env: &app-env
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
   SMTP_SECURE: ${SMTP_SECURE:-}
+  # Optional PDF copies of reports (service "gotenberg", profile "pdf"); empty = no PDF, the Reports screen hides it.
+  PDF_CONVERTER_URL: ${PDF_CONVERTER_URL:-}
+  PDF_CONVERTER_TIMEOUT_SECONDS: ${PDF_CONVERTER_TIMEOUT_SECONDS:-120}
+  # Scheduled reports: larger attachments are replaced by signed links (APP_BASE_URL, SECRET_KEY).
+  REPORT_MAIL_ATTACH_MAX_MB: ${REPORT_MAIL_ATTACH_MAX_MB:-8}
+  REPORT_LINK_TTL_HOURS: ${REPORT_LINK_TTL_HOURS:-168}
 
 services:
   db:
@@ -185,6 +191,23 @@ services:
         condition: service_completed_successfully
     # The worker also needs outbound access (KoBo, DHIS2, SMTP, AI provider): attach it to the non-internal network.
     networks: [backend, frontend]
+
+  # Optional: Word/Excel -> PDF conversion of reports (LibreOffice in its own container, ADR-0020). Started only with
+  # the "pdf" profile (COMPOSE_PROFILES=pdf), reachable on the internal network only, then PDF_CONVERTER_URL=http://gotenberg:3000.
+  gotenberg:
+    # Pinned tag (MIT; bundles LibreOffice MPL-2.0 inside this separate container, ADR-0020).
+    image: ${GOTENBERG_IMAGE:-gotenberg/gotenberg:8.20.1}
+    profiles: ["pdf"]
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=120s", "--chromium-disable-routes=true", "--webhook-disable=true", "--log-level=warn"]
+    mem_limit: ${GOTENBERG_MEM_LIMIT:-1g}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 networks:
   backend:

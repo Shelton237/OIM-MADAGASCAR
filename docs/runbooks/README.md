@@ -15,5 +15,7 @@ Procédures pas à pas, écrites pour être suivies sans contexte. Chaque runboo
 | [qualite-des-donnees.md](qualite-des-donnees.md) | administrateur de la plateforme (règles : Fabrice avec l'OIM) ; relecteurs pour les lots rouverts | Configurer les contrôles de qualité d'un formulaire, retraiter après la migration 0075, traiter un lot « Modifié après validation » |
 | [suppression-et-droit-acces.md](suppression-et-droit-acces.md) | administrateur de la plateforme (rôle de base et export d'audit : Saturin) | Demande d'accès ou d'effacement d'une personne ; durées de conservation ; durcissement du journal d'audit |
 | [configurer-notifications.md](configurer-notifications.md) | administrateur de la plateforme (canaux payants : Fabrice avec l'OIM ; SMTP : Saturin) | Brancher e-mail, Teams, webhook, SMS (Twilio ou agrégateur local), WhatsApp ; plafonds, heures calmes, escalade, consentement |
+| [configurer-pdf.md](configurer-pdf.md) | Saturin (serveur) ; mise en service décidée par Fabrice | Activer, vérifier ou couper la conversion PDF des rapports (service Gotenberg, profil Compose `pdf`) |
+| [rapports-programmes.md](rapports-programmes.md) | analyste ou chef de projet (programmation) ; Saturin (messagerie, service PDF) ; destinataires validés par Fabrice avec l'OIM | Programmer un bulletin, le diffuser par e-mail, activer les copies PDF, lire l'historique des envois |
 
 Références d'exploitation : `docs/ops/` (développement local, données de démo, pipeline de déploiement `production-deployment.md`).

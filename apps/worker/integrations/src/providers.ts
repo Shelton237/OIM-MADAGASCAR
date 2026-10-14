@@ -121,10 +121,44 @@ export interface BreakdownResult {
   dataAsOf: string;
 }
 
+/** Threshold alerts whose evaluation window overlaps the period (report loop `{#alerts}`). */
+export interface AlertsQuery {
+  projectId: string;
+  period: ReportPeriod;
+  locale: "fr" | "en";
+}
+export interface ReportAlert {
+  indicatorCode: string;
+  /** Indicator name in the requested language (falls back to French). */
+  indicatorLabel: string;
+  severity: "warning" | "critical";
+  status: "open" | "acknowledged" | "resolved";
+  /** Unit or site the alert is about (aggregate level, never a person). */
+  targetName: string | null;
+  value: number | null;
+  baseline: number | null;
+  changePct: number | null;
+  windowStart: string;
+  windowEnd: string;
+  raisedAt: string;
+}
+
+/** Active indicators of a project, for the placeholder catalogue of the Reports screen. */
+export interface IndicatorCatalogEntry {
+  code: string;
+  label: string;
+  unit: string | null;
+  kind: "count" | "sum" | "ratio" | "breakdown";
+}
+
 /** Aggregates the structured report preview needs besides plain indicator values. Aggregates only (R-RP-7). */
 export interface ReportDataProvider {
   getSeries(query: SeriesQuery): Promise<SeriesResult>;
   getBreakdown(query: BreakdownQuery): Promise<BreakdownResult>;
+  /** Optional: without it the `{#alerts}` loop is empty. */
+  getAlerts?(query: AlertsQuery): Promise<ReportAlert[]>;
+  /** Optional: without it the catalogue lists the metadata, loops and charts without indicator codes. */
+  listIndicators?(query: { projectId: string; locale: "fr" | "en" }): Promise<IndicatorCatalogEntry[]>;
 }
 
 export interface Providers {

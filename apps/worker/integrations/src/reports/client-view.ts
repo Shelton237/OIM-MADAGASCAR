@@ -21,14 +21,14 @@ export interface ClientPlaceholder {
 /** Computed fields are "generated", fields that wait for a human reviewed narrative are "manual", the rest "template". */
 export function clientKind(p: Placeholder): ClientSectionKind {
   if (p.kind === "narrative") return "manual";
-  if (p.kind === "value" || p.kind === "loop") return "generated";
+  if (p.kind === "value" || p.kind === "loop" || p.kind === "chart") return "generated";
   return "template";
 }
 
 /** One entry per field a person cares about (indicator values, loops, narrative); label, unit and raw variants are noise. */
 export function clientPlaceholders(placeholders: readonly Placeholder[]): ClientPlaceholder[] {
   return placeholders
-    .filter((p) => (p.kind === "value" || p.kind === "loop" || p.kind === "narrative") && !/\.(label|unit|raw)$/.test(p.name))
+    .filter((p) => (p.kind === "value" || p.kind === "loop" || p.kind === "narrative" || p.kind === "chart") && !/\.(label|unit|raw)$/.test(p.name))
     .map((p) => ({ key: p.name, title: p.name, kind: clientKind(p) }));
 }
 
@@ -61,15 +61,20 @@ export function clientRunView(run: RunView, templateName: string | null, authors
     parameters: { ...parameters, ...(templateName ? { templateName } : {}) },
     provisionalShare: null as number | null,
     dataState: run.dataState,
-    files: run.status === "succeeded" && run.fileName ? [{ format, name: run.fileName }] : [],
+    files: [
+      ...(run.status === "succeeded" && run.fileName ? [{ format, name: run.fileName }] : []),
+      ...(run.status === "succeeded" && run.pdfFileName ? [{ format: "pdf" as const, name: run.pdfFileName }] : []),
+    ] as { format: "docx" | "xlsx" | "pdf"; name: string }[],
+    pdfRequested: run.pdfRequested,
+    deliveryId: run.deliveryId,
     error: run.error,
   };
 }
 
-export function requireFormat(value: string | null): "docx" | "xlsx" | null {
+export function requireFormat(value: string | null): "docx" | "xlsx" | "pdf" | null {
   if (value === null || value === "") return null;
-  if (value === "docx" || value === "xlsx") return value;
-  throw fail("unsupported_format", "validation_failed", "format must be docx or xlsx");
+  if (value === "docx" || value === "xlsx" || value === "pdf") return value;
+  throw fail("unsupported_format", "validation_failed", "format must be docx, xlsx or pdf");
 }
 
 /** Sections of a report for the screen: the fields of its template, with the review state of any AI draft. */

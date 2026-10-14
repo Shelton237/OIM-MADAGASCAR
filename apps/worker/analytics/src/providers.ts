@@ -4,9 +4,11 @@ import type {
   BreakdownResult,
   ExportableBatchProvider,
   ExportableRow,
+  IndicatorCatalogEntry,
   IndicatorMeta,
   IndicatorValue,
   IndicatorValueProvider,
+  ReportAlert,
   ReportDataProvider,
   SeriesResult,
   ValuesResult,
@@ -251,6 +253,57 @@ export function createAnalyticsProviders(
         series.push({ code, label: ind.name.fr, points });
       }
       return { series, dataAsOf: await dataAsOf(db, q.projectId) };
+    },
+    /** Alerts whose evaluation window overlaps the period; critical first, then by date (aggregates only). */
+    async getAlerts(q): Promise<ReportAlert[]> {
+      const list = await rows<{
+        code: string;
+        name: Record<string, string> | null;
+        severity: string;
+        status: string;
+        target_name: string | null;
+        value: string | null;
+        baseline: string | null;
+        change_pct: string | null;
+        window_start: string;
+        window_end: string;
+        raised_at: Date | string;
+      }>(
+        db,
+        sql`SELECT i.code, i.name, a.severity, a.status, a.target_name, a.value::text AS value, a.baseline::text AS baseline,
+                   a.change_pct::text AS change_pct, a.window_start::text AS window_start, a.window_end::text AS window_end, a.raised_at
+              FROM alerts a JOIN indicators i ON i.id = a.indicator_id
+             WHERE a.project_id = ${q.projectId}::uuid AND a.window_start <= ${q.period.end}::date AND a.window_end >= ${q.period.start}::date
+             ORDER BY CASE a.severity WHEN 'critical' THEN 0 ELSE 1 END, a.raised_at, a.id
+             LIMIT 200`,
+      );
+      const num = (v: string | null) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+      return list.map((r) => ({
+        indicatorCode: r.code,
+        indicatorLabel: r.name?.[q.locale] ?? r.name?.fr ?? r.code,
+        severity: r.severity === "critical" ? "critical" : "warning",
+        status: r.status === "resolved" ? "resolved" : r.status === "acknowledged" ? "acknowledged" : "open",
+        targetName: r.target_name,
+        value: num(r.value),
+        baseline: num(r.baseline),
+        changePct: num(r.change_pct),
+        windowStart: r.window_start,
+        windowEnd: r.window_end,
+        raisedAt: new Date(r.raised_at).toISOString(),
+      }));
+    },
+    /** Active indicators of the project (placeholder catalogue of the Reports screen). */
+    async listIndicators(q): Promise<IndicatorCatalogEntry[]> {
+      const list = await rows<{ code: string; name: Record<string, string> | null; unit: Record<string, string> | null; kind: string }>(
+        db,
+        sql`SELECT code, name, unit, kind FROM indicators WHERE project_id = ${q.projectId}::uuid AND status = 'active' ORDER BY code`,
+      );
+      return list.map((r) => ({
+        code: r.code,
+        label: r.name?.[q.locale] ?? r.name?.fr ?? r.code,
+        unit: r.unit?.[q.locale] ?? r.unit?.fr ?? null,
+        kind: (["count", "sum", "ratio", "breakdown"].includes(r.kind) ? r.kind : "count") as IndicatorCatalogEntry["kind"],
+      }));
     },
     async getBreakdown(q): Promise<BreakdownResult> {
       const [ind] = await indicatorsOf(db, q.projectId, [q.indicatorCode], true);

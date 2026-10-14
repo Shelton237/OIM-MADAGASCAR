@@ -7,6 +7,7 @@ import { registerAnalyticsJobs } from "@mdp/analytics/jobs";
 import { registerAnalyticsProviders } from "@mdp/analytics/providers";
 import { startIntegrationsWorker } from "@mdp/integrations";
 import { registerCoreJobs } from "../core";
+import { createReportMailer, smtpConfigFromEnv } from "../core/channels";
 import { registerIngestionJobs } from "@mdp/ingestion";
 import { healthHandler } from "./health";
 import { registerMaintenanceJobs } from "./maintenance";
@@ -55,8 +56,10 @@ await registerIngestionJobs(boss, workerDb(5), log);
 const analyticsDb = workerDb(4);
 await registerAnalyticsJobs(boss, analyticsDb, log);
 registerAnalyticsProviders(analyticsDb);
-// Reports, exports and DHIS2 (backend-integrations): the tables report_runs / export_jobs are the queues.
-const integrations = startIntegrationsWorker({ db: workerDb(3), log });
+// Reports, exports and DHIS2 (backend-integrations): the tables report_runs / report_deliveries / export_jobs are the
+// queues. Scheduled reports are e-mailed with the SMTP_* settings; the PDF copies use PDF_CONVERTER_URL (optional).
+const smtp = smtpConfigFromEnv();
+const integrations = startIntegrationsWorker({ db: workerDb(3), log, mailer: smtp ? createReportMailer(smtp) : null });
 // Retention purge and audit log export (ADR-0022).
 await registerMaintenanceJobs(boss, workerDb(2), log);
 log("info", "worker started");

@@ -21,10 +21,14 @@ interface Seen {
   runs: unknown[];
 }
 
-function mockReports(ai = { allowed: false, enabled: false, provider: null as string | null, model: null as string | null }): Seen {
+function mockReports(
+  ai = { allowed: false, enabled: false, provider: null as string | null, model: null as string | null },
+  capabilities = { pdf: false, mail: true },
+): Seen {
   const seen: Seen = { existing: [], reports: [], runs: [] };
   mockContext([{ id: "r1", label: "Round 1", from: "2026-01-01", to: "2026-01-31" }]);
   server.use(
+    http.get("*/api/integrations/report-settings", () => HttpResponse.json({ templates: [], ai: { provider: null }, capabilities })),
     http.get("*/api/integrations/report-templates", () => HttpResponse.json({ items: TEMPLATES })),
     http.get("*/api/analytics/alerts", () => HttpResponse.json({ items: [] })),
     http.get("*/api/core/datasets/summary", () => HttpResponse.json({ states: [{ state: "provisional", datasets: 1, submissions: 25 }, { state: "validated", datasets: 1, submissions: 75 }], avgDaysIngestToPublish: null })),
@@ -290,5 +294,226 @@ describe("ReportsPage", () => {
     server.use(http.get("*/api/integrations/report-templates", () => HttpResponse.json({ items: [] })));
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
     expect(await screen.findByText(/Aucun modèle de rapport/)).toBeInTheDocument();
+  });
+
+  it("asks the server for a PDF copy of the Word file when the conversion service is configured", async () => {
+    const seen = mockReports(undefined, { pdf: true, mail: true });
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    const pdf = screen.getByRole("button", { name: "Exporter en PDF" });
+    await waitFor(() => expect(pdf).toBeEnabled());
+    await userEvent.click(pdf);
+    await waitFor(() => expect(seen.runs).toHaveLength(1));
+    expect(seen.runs[0]).toMatchObject({ pdf: true, parameters: { period: { start: "2026-01-01" } } });
+    expect(seen.reports[0]).toMatchObject({ templateId: "tpl1" });
+  });
+
+  describe("scheduled distribution", () => {
+    type View = {
+      reportId: string;
+      templateFormat: "docx";
+      distribution: Record<string, unknown> | null;
+      nextRunAt: string | null;
+      eligible: boolean;
+      provisional?: boolean;
+      capabilities: { pdf: boolean; mail: boolean };
+    };
+    function mockDistribution(opts: { pdf?: boolean; deliveries?: unknown[]; provisional?: boolean } = {}) {
+      const calls = { puts: [] as unknown[], posts: 0 };
+      let view: View = {
+        reportId: "rep1",
+        templateFormat: "docx",
+        distribution: null,
+        nextRunAt: null,
+        eligible: !opts.provisional,
+        provisional: Boolean(opts.provisional),
+        capabilities: { pdf: opts.pdf ?? true, mail: true },
+      };
+      server.use(
+        http.get("*/api/integrations/reports/rep1/distribution", () => HttpResponse.json(view)),
+        http.put("*/api/integrations/reports/rep1/distribution", async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          calls.puts.push(body);
+          view = { ...view, distribution: { ...body, configuredBy: "u1", updatedAt: "2026-01-05T08:00:00Z" }, nextRunAt: "2026-01-12T06:00:00Z" };
+          return HttpResponse.json(view);
+        }),
+        http.get("*/api/integrations/reports/rep1/deliveries", () => HttpResponse.json({ items: opts.deliveries ?? [] })),
+        http.post("*/api/integrations/reports/rep1/deliveries", () => {
+          calls.posts++;
+          return HttpResponse.json({ id: "d1", status: "queued" }, { status: 202 });
+        }),
+      );
+      return calls;
+    }
+
+    async function openDialog() {
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      expect(await screen.findByText("1 234")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Programmer / Diffuser" }));
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByLabelText("Envois automatiques actifs");
+      return dialog;
+    }
+
+    it("saves a weekly schedule with its recipients and attachments, then sends the period now", async () => {
+      mockReports();
+      const calls = mockDistribution();
+      const dialog = await openDialog();
+      await userEvent.click(within(dialog).getByLabelText("Envois automatiques actifs"));
+      await userEvent.click(within(dialog).getByLabelText("Selon un calendrier"));
+      await userEvent.click(within(dialog).getByLabelText("PDF"));
+      await userEvent.type(within(dialog).getByLabelText("Destinataires (une adresse par ligne)"), "A@example.org, b@example.org");
+      expect(within(dialog).getByText(/2 adresses sur 50/)).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Envoyer maintenant" })).toBeDisabled();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      await waitFor(() => expect(calls.puts).toHaveLength(1));
+      expect(calls.puts[0]).toEqual({
+        enabled: true,
+        schedule: { frequency: "weekly", hour: 6, minute: 0, weekday: 1, periodType: "weekly" },
+        onPublish: false,
+        recipients: ["a@example.org", "b@example.org"],
+        recipientUserIds: [],
+        allowProvisional: false,
+        formats: ["docx", "pdf"],
+        annexTemplateId: null,
+      });
+      expect(await within(dialog).findByText(/Prochain envoi programmé/)).toBeInTheDocument();
+      const send = within(dialog).getByRole("button", { name: "Envoyer maintenant" });
+      await waitFor(() => expect(send).toBeEnabled());
+      await userEvent.click(send);
+      await waitFor(() => expect(calls.posts).toBe(1));
+    });
+
+    it("refuses invalid addresses and a missing trigger before anything is saved", async () => {
+      mockReports();
+      const calls = mockDistribution();
+      const dialog = await openDialog();
+      await userEvent.click(within(dialog).getByLabelText("Envois automatiques actifs"));
+      await userEvent.type(within(dialog).getByLabelText("Destinataires (une adresse par ligne)"), "pas-une-adresse");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("Adresses invalides : pas-une-adresse");
+      expect(alert).toHaveTextContent("Choisissez un calendrier ou la publication d'un lot.");
+      expect(calls.puts).toHaveLength(0);
+    });
+
+    it("hides the PDF format when no conversion service is configured and lists the sendings with their reason", async () => {
+      mockReports();
+      mockDistribution({
+        pdf: false,
+        deliveries: [
+          {
+            id: "d1",
+            reportId: "rep1",
+            trigger: "scheduled",
+            period: { start: "2026-01-05", end: "2026-01-11", label: "2026-W02" },
+            recipients: ["a@example.org"],
+            formats: ["docx"],
+            status: "blocked",
+            reason: "provisional_data",
+            error: null,
+            attempts: 0,
+            files: [],
+            createdAt: "2026-01-12T06:00:00Z",
+            finishedAt: "2026-01-12T06:00:05Z",
+          },
+        ],
+      });
+      const dialog = await openDialog();
+      expect(within(dialog).queryByLabelText("PDF")).not.toBeInTheDocument();
+      expect(within(dialog).getByText(/le service de conversion n'est pas configuré/)).toBeInTheDocument();
+      expect(await within(dialog).findByText("Retenu")).toBeInTheDocument();
+      expect(within(dialog).getByText("Programmé")).toBeInTheDocument();
+      expect(within(dialog).getByText("Motif : les données incluent des états provisoires et la diffusion ne l'autorise pas")).toBeInTheDocument();
+      expect(within(dialog).getByText(/2026-W02 · 1 destinataire/)).toBeInTheDocument();
+    });
+  });
+
+  describe("scheduled distribution of provisional data", () => {
+    it("asks for an explicit choice before a report with provisional data can be scheduled, then saves it", async () => {
+      mockReports();
+      const calls = { puts: [] as Record<string, unknown>[] };
+      server.use(
+        http.get("*/api/integrations/reports/rep1/distribution", () =>
+          HttpResponse.json({ reportId: "rep1", templateFormat: "docx", distribution: null, nextRunAt: null, eligible: false, provisional: true, capabilities: { pdf: false, mail: true } }),
+        ),
+        http.put("*/api/integrations/reports/rep1/distribution", async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          calls.puts.push(body);
+          return HttpResponse.json({ reportId: "rep1", templateFormat: "docx", distribution: { ...body, configuredBy: "u1", updatedAt: "2026-01-05T08:00:00Z" }, nextRunAt: null, eligible: false, provisional: true, capabilities: { pdf: false, mail: true } });
+        }),
+        http.get("*/api/integrations/reports/rep1/deliveries", () => HttpResponse.json({ items: [] })),
+      );
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      expect(await screen.findByText("1 234")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Programmer / Diffuser" }));
+      const dialog = await screen.findByRole("dialog");
+      const allow = await within(dialog).findByLabelText("Autoriser la diffusion de données provisoires");
+      expect(within(dialog).getByText(/Ce rapport inclut des données provisoires/)).toBeInTheDocument();
+      expect(allow).toHaveAccessibleDescription(/journalisé/);
+      await userEvent.click(within(dialog).getByLabelText("Envois automatiques actifs"));
+      await userEvent.click(within(dialog).getByLabelText("À chaque publication d'un lot (période du lot)"));
+      await userEvent.type(within(dialog).getByLabelText("Destinataires (une adresse par ligne)"), "a@example.org");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Autorisez explicitement la diffusion de données provisoires");
+      expect(calls.puts).toHaveLength(0);
+      await userEvent.click(allow);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      await waitFor(() => expect(calls.puts).toHaveLength(1));
+      expect(calls.puts[0]).toMatchObject({ allowProvisional: true, onPublish: true, recipients: ["a@example.org"] });
+    });
+  });
+
+  describe("fields available for templates", () => {
+    const CATALOG = {
+      locale: "fr",
+      indicatorsKnown: true,
+      groups: [
+        { key: "indicators", items: [{ tag: "ind.arrivals", snippet: "{ind.arrivals}", label: "Arrivées : valeur" }] },
+        { key: "charts", items: [{ tag: "chart.line.arrivals", snippet: "{chart.line.arrivals}", label: "Arrivées : courbe journalière" }] },
+        { key: "alerts", items: [] },
+      ],
+    };
+
+    it("lists the fields with a copy button each and links the sample template", async () => {
+      mockReports();
+      server.use(http.get("*/api/integrations/report-catalog", () => HttpResponse.json(CATALOG)));
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      await userEvent.click(await screen.findByRole("button", { name: "Champs disponibles" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(await within(dialog).findByText("{chart.line.arrivals}")).toBeInTheDocument();
+      expect(within(dialog).getByRole("heading", { name: "Graphiques" })).toBeInTheDocument();
+      expect(within(dialog).queryByRole("heading", { name: "Alertes" })).not.toBeInTheDocument();
+      expect(within(dialog).getByRole("link", { name: "Télécharger un modèle d'exemple" })).toHaveAttribute("href", expect.stringContaining("/report-catalog/sample?projectId="));
+      // user-event provides the clipboard of the test page.
+      const user = userEvent.setup();
+      await user.click(within(dialog).getByRole("button", { name: "Copier ind.arrivals" }));
+      expect(await within(dialog).findByText("Copié")).toBeInTheDocument();
+      expect(await navigator.clipboard.readText()).toBe("{ind.arrivals}");
+    });
+
+    it("checks a template file without storing it and lists what the project cannot fill", async () => {
+      mockReports();
+      server.use(
+        http.get("*/api/integrations/report-catalog", () => HttpResponse.json(CATALOG)),
+        http.post("*/api/integrations/report-templates/validate", () =>
+          HttpResponse.json({
+            format: "docx",
+            placeholders: [
+              { name: "ind.arrivals", kind: "value" },
+              { name: "ind.unknown", kind: "value" },
+            ],
+            issues: [{ name: "ind.unknown", reason: "unknown_indicator", detail: "unknown" }],
+            ok: false,
+          }),
+        ),
+      );
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      await userEvent.click(await screen.findByRole("button", { name: "Champs disponibles" }));
+      const dialog = await screen.findByRole("dialog");
+      await userEvent.upload(within(dialog).getByLabelText("Fichier Word ou Excel (.docx, .xlsx)"), new File(["PK"], "modele.docx"));
+      expect(await within(dialog).findByText("1 champ à corriger :")).toBeInTheDocument();
+      expect(within(dialog).getByText(/indicateur absent de ce projet/)).toBeInTheDocument();
+    });
   });
 });
