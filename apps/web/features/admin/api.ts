@@ -74,6 +74,11 @@ export function fetchProjects(signal?: AbortSignal) {
   return apiFetch<{ items: ProjectRecord[] }>("/projects", { signal });
 }
 
+/** Creates a project (project:create, administrators). The server validates the code and audits the creation. */
+export function createProject(body: { code: string; name: string; description?: string }) {
+  return apiFetch<ProjectRecord>("/projects", { method: "POST", body });
+}
+
 export interface CreateUserBody {
   email: string;
   name: string;

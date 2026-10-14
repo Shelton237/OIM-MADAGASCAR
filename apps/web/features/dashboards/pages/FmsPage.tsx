@@ -2,6 +2,7 @@
 
 import "../styles/dashboards.css";
 import "../styles/fmp.css";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
@@ -9,6 +10,7 @@ import { can } from "@mdp/shared";
 import { useSession } from "@/features/shell/auth/SessionProvider";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { DataStateBanner } from "@/features/shell/components/DataStateBanner";
+import { NoProjectState } from "@/features/shell/components/NoProjectState";
 import { SelectField } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { fetchSurveyForms, fetchSurveyQuestions, fetchSurveySummary } from "../api/endpoints";
@@ -27,14 +29,14 @@ const PRESETS: PeriodPreset[] = ["last7", "last30", "last90", "last365", "all"];
 
 export function FmsPage() {
   const t = useTranslations("fms");
-  const { projectId, projectsLoading, projectsError } = useProjectContext();
+  const { projectId, projectsLoading, projectsError, projectsFailure, refetchProjects } = useProjectContext();
   if (projectsLoading) return <LoadingState />;
-  if (projectsError) return <ErrorState message={t("error")} />;
+  if (projectsError) return <ErrorState message={t("error")} error={projectsFailure} onRetry={refetchProjects} />;
   if (!projectId)
     return (
       <section aria-labelledby="fms-title">
         <h1 id="fms-title">{t("title")}</h1>
-        <EmptyState>{t("empty.noForm")}</EmptyState>
+        <NoProjectState />
       </section>
     );
   return <ProjectFms projectId={projectId} />;
@@ -80,12 +82,12 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   const report = provisional.report;
 
   if (forms.isPending) return <LoadingState />;
-  if (forms.isError) return <ErrorState message={t("error")} onRetry={() => void forms.refetch()} />;
+  if (forms.isError) return <ErrorState message={t("error")} error={forms.error} onRetry={() => void forms.refetch()} />;
   if (!activeForm)
     return (
       <section aria-labelledby="fms-title">
         <h1 id="fms-title">{t("title")}</h1>
-        <EmptyState action={canAdmin ? <a href="/admin">{t("empty.configure")}</a> : null}>{t("empty.noForm")}</EmptyState>
+        <EmptyState action={canAdmin ? <Link href="/admin/forms">{t("empty.configure")}</Link> : null}>{t("empty.noForm")}</EmptyState>
       </section>
     );
 

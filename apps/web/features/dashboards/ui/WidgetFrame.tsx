@@ -5,7 +5,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import { can } from "@mdp/shared";
 import { useSession } from "@/features/shell/auth/SessionProvider";
 import { Button } from "@/features/shell/ui/Button";
-import { EmptyState, ErrorState } from "@/features/shell/ui/States";
+import { EmptyState, ErrorState, SKELETON_DELAY_MS, SLOW_HINT_MS } from "@/features/shell/ui/States";
+import { useElapsed } from "@/features/shell/lib/network";
 import { StateTag } from "@/features/shell/ui/StateTag";
 import { exportUrl } from "../api/endpoints";
 import { provisionalPercent } from "../lib/format";
@@ -28,6 +29,8 @@ export interface WidgetFrameProps {
   errorMessage?: string;
   emptyMessage?: string;
   onRetry?: () => void;
+  /** Failure behind the error state; a time limit or a lost connection is explained under the message. */
+  error?: unknown;
   /** Toggle between chart and data table (accessible alternative). */
   tableToggle?: { showTable: boolean; onToggle: () => void };
   /** Extra controls (builder: edit, move, remove). */
@@ -56,6 +59,7 @@ export function WidgetFrame({
   errorMessage,
   emptyMessage,
   onRetry,
+  error,
   tableToggle,
   actions,
   headingLevel = 3,
@@ -103,12 +107,9 @@ export function WidgetFrame({
 
       <div className="dsb-frame-body" aria-busy={status === "loading"}>
         {status === "loading" ? (
-          <div role="status" aria-live="polite">
-            <span className="sr-only">{tc("loading")}</span>
-            <div className="ui-skeleton" style={{ height: 120 }} />
-          </div>
+          <FrameLoading />
         ) : status === "error" ? (
-          <ErrorState message={errorMessage} onRetry={onRetry} />
+          <ErrorState message={errorMessage} onRetry={onRetry} error={error} />
         ) : status === "empty" ? (
           <EmptyState>{emptyMessage}</EmptyState>
         ) : (
@@ -128,6 +129,21 @@ export function WidgetFrame({
         </footer>
       ) : null}
     </section>
+  );
+}
+
+/** Widget skeleton, drawn after a short delay (no flicker), with a "still loading" hint on slow connections. */
+function FrameLoading() {
+  const tc = useTranslations("common");
+  const tn = useTranslations("shell.net");
+  const visible = useElapsed(SKELETON_DELAY_MS);
+  const slow = useElapsed(SLOW_HINT_MS);
+  return (
+    <div role="status" aria-live="polite">
+      <span className="sr-only">{tc("loading")}</span>
+      {visible ? <div className="ui-skeleton" style={{ height: 120 }} /> : null}
+      {slow ? <p className="small">{tn("slow")}</p> : null}
+    </div>
   );
 }
 

@@ -134,6 +134,23 @@ Les secrets (jeton KoBo, mot de passe DHIS2, clé IA) sont en écriture seule : 
 - Boutons d'enregistrement : « Enregistrer » désactivé tant que rien n'a changé ; confirmation et retour d'état.
 - Toute action destructive (désactiver un utilisateur, supprimer un seuil, remplacer un jeton) passe par une boîte de confirmation.
 - Les champs sensibles ne sont jamais renvoyés par l'API en clair.
+- Une erreur de validation du serveur (422 `validation_failed`, `details: [{ path, message }]`) s'affiche **à côté du champ concerné** (« Valeur refusée par le serveur : … », `aria-invalid` et `aria-describedby`), avec en tête « Corrigez les champs signalés… » ; les erreurs sans champ correspondant sont listées sous ce message. Aide commune : `features/admin/field-errors.tsx` (`useFieldErrors`), branchée sur les formulaires utilisateur, seuil et nouveau projet.
+
+### 5.10 Mise en route (instance vide)
+Carte « Mise en route » en tête de la vue d'ensemble, tant qu'une étape reste à faire. Chaque étape lit son état en direct et mène à l'écran qui la termine ; elle n'apparaît qu'à qui détient le droit correspondant.
+
+| Étape | Terminée quand | Source | Lien |
+|---|---|---|---|
+| Créer un projet | au moins un projet | `GET /api/core/projects` | boîte « Nouveau projet » (`POST /api/core/projects`) |
+| Tester le connecteur KoBo | dernier test réussi | `GET /api/ingestion/connector` | `/admin/kobo` |
+| Rattacher les formulaires | un formulaire rattaché à un projet | `GET /api/ingestion/forms` | `/admin/forms` |
+| Correspondance des champs | chaque formulaire rattaché a une question de lieu | idem (`normalisation.place`) | `/admin/forms` |
+| Référentiel géographique | au moins une unité importée | `GET /api/ingestion/units/completeness` | `/admin/geo` |
+| Règle de regroupement | règle propre au projet (pas la règle par défaut) | `GET /api/core/datasets/batching` | `/validation` |
+| Seuils d'alerte | au moins un seuil sur le projet en cours | `GET /api/analytics/thresholds` | `/admin/thresholds` |
+| Comptes utilisateurs | plus d'un compte | `GET /api/core/users` | `/admin/users` |
+
+La configuration SMTP n'est exposée par aucune API : pas d'étape (à ajouter quand une route la publiera). « Masquer la liste » la cache pour cet utilisateur dans ce navigateur (`localStorage`, clé `mdp_setup_dismissed:<id>`). Le lien `/admin?create=project` (écrans vides d'un administrateur) ouvre directement la boîte « Nouveau projet ».
 
 ## 6. Responsive et accessibilité
 

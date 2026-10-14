@@ -173,9 +173,31 @@ export function UsersPage() {
       {users.isPending ? (
         <LoadingState />
       ) : users.isError ? (
-        <ErrorState message={adminErrorMessage(te, users.error)} onRetry={() => users.refetch()} />
+        <ErrorState message={adminErrorMessage(te, users.error)} error={users.error} onRetry={() => users.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState>{filtered ? t("emptyFiltered") : t("empty")}</EmptyState>
+        <EmptyState
+          action={
+            filtered ? (
+              <Button
+                onClick={() => {
+                  setSearch("");
+                  setQ("");
+                  setStatus("");
+                  setProjectId("");
+                  setOffset(0);
+                }}
+              >
+                {tc("reset")}
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                {t("create")}
+              </Button>
+            )
+          }
+        >
+          {filtered ? t("emptyFiltered") : t("empty")}
+        </EmptyState>
       ) : (
         <>
           <div className="ui-tablewrap" aria-busy={users.isFetching}>

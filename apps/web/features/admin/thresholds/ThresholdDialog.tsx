@@ -9,9 +9,29 @@ import { Dialog } from "@/features/shell/ui/Dialog";
 import { CheckField, FormError, SelectField, TextField } from "@/features/shell/ui/Fields";
 import { useToast } from "@/features/shell/ui/Toast";
 import { adminErrorMessage } from "../errors";
+import { UnclaimedIssues, useFieldErrors } from "../field-errors";
 import { createThreshold, fetchIndicators, updateThreshold } from "./api";
 
 type RuleType = "absolute" | "relative";
+
+/** Body paths shown next to a control; other server issues (projectId, states...) are listed under the form error. */
+const THRESHOLD_FIELDS = [
+  "name",
+  "indicatorId",
+  "rule.value",
+  "rule.operator",
+  "rule.percent",
+  "rule.minCurrent",
+  "rule.zeroBaselineValue",
+  "rule.days",
+  "rule.windowDays",
+  "minRepeatMinutes",
+  "targetLevel",
+  "targetIds",
+  "overrides",
+  "severity",
+  "recipients",
+] as const;
 
 /**
  * Create or edit a threshold (R-AL-1 to R-AL-3, R-AL-8). Absolute: exceeds X over N days. Relative: rises by more than
@@ -20,6 +40,7 @@ type RuleType = "absolute" | "relative";
 export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: string; threshold?: ThresholdView; onClose: () => void }) {
   const t = useTranslations("adm.thr");
   const te = useTranslations("adm.errors");
+  const tf = useTranslations("adm.fieldErrors");
   const tc = useTranslations("common");
   const queryClient = useQueryClient();
   const { notify } = useToast();
@@ -38,6 +59,7 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
   const [enabled, setEnabled] = useState(threshold?.enabled ?? true);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const server = useFieldErrors();
 
   const indicators = useQuery({ queryKey: ["admin", "indicators", projectId], queryFn: ({ signal }) => fetchIndicators(projectId, signal) });
 
@@ -48,7 +70,10 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
       await queryClient.invalidateQueries({ queryKey: ["admin", "thresholds"] });
       onClose();
     },
-    onError: (e) => setError(adminErrorMessage(te, e)),
+    onError: (e) => {
+      const fields = server.capture(e);
+      setError(Object.keys(fields).length > 0 ? tf("fix") : adminErrorMessage(te, e));
+    },
   });
 
   const errors = {
@@ -62,6 +87,8 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
 
   function submit() {
     setTouched(true);
+    server.clear();
+    setError(null);
     if (invalid) return;
     const body: CreateThresholdInput = {
       projectId,
@@ -90,8 +117,9 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
   return (
     <Dialog title={threshold ? t("editTitle") : t("addTitle")} onClose={onClose} hideClose>
       {error ? <FormError>{error}</FormError> : null}
-      <TextField label={t("name")} value={name} error={touched ? errors.name : null} onChange={(e) => setName(e.target.value)} />
-      <SelectField label={t("col.indicator")} value={indicatorId} error={touched ? errors.indicator : null} onChange={(e) => setIndicatorId(e.target.value)}>
+      <UnclaimedIssues issues={server.issues} claimed={THRESHOLD_FIELDS} />
+      <TextField label={t("name")} value={name} error={(touched ? errors.name : null) ?? server.fieldError("name")} onChange={(e) => setName(e.target.value)} />
+      <SelectField label={t("col.indicator")} value={indicatorId} error={(touched ? errors.indicator : null) ?? server.fieldError("indicatorId")} onChange={(e) => setIndicatorId(e.target.value)}>
         <option value="">{t("chooseIndicator")}</option>
         {(indicators.data?.items ?? []).map((i) => (
           <option key={i.id} value={i.id}>
@@ -104,24 +132,24 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
         <option value="absolute">{t("typeOption.absolute")}</option>
       </SelectField>
       {type === "absolute" ? (
-        <TextField label={t("valueLabel")} type="number" value={value} error={touched ? errors.value : null} onChange={(e) => setValue(e.target.value)} />
+        <TextField label={t("valueLabel")} type="number" value={value} error={(touched ? errors.value : null) ?? server.fieldError("rule.value", "rule.operator")} onChange={(e) => setValue(e.target.value)} />
       ) : (
-        <TextField label={t("percentLabel")} type="number" min={1} value={percent} error={touched ? errors.value : null} onChange={(e) => setPercent(e.target.value)} />
+        <TextField label={t("percentLabel")} type="number" min={1} value={percent} error={(touched ? errors.value : null) ?? server.fieldError("rule.percent", "rule.minCurrent", "rule.zeroBaselineValue")} onChange={(e) => setPercent(e.target.value)} />
       )}
-      <TextField label={t("daysLabel")} type="number" min={1} max={90} value={days} error={touched ? errors.days : null} onChange={(e) => setDays(e.target.value)} />
-      <SelectField label={t("level")} value={level} onChange={(e) => setLevel(e.target.value as UnitLevel)}>
+      <TextField label={t("daysLabel")} type="number" min={1} max={90} value={days} error={(touched ? errors.days : null) ?? server.fieldError("rule.days", "rule.windowDays")} onChange={(e) => setDays(e.target.value)} />
+      <SelectField label={t("level")} value={level} error={server.fieldError("targetLevel", "targetIds", "overrides")} onChange={(e) => setLevel(e.target.value as UnitLevel)}>
         {UNIT_LEVELS.map((l) => (
           <option key={l} value={l}>
             {t(`levelOption.${l}`)}
           </option>
         ))}
       </SelectField>
-      <SelectField label={t("severity")} value={severity} onChange={(e) => setSeverity(e.target.value as "warning" | "critical")}>
+      <SelectField label={t("severity")} value={severity} error={server.fieldError("severity")} onChange={(e) => setSeverity(e.target.value as "warning" | "critical")}>
         <option value="warning">{t("severityOption.warning")}</option>
         <option value="critical">{t("severityOption.critical")}</option>
       </SelectField>
-      <TextField label={t("minInterval")} help={t("minIntervalHelp")} type="number" min={0} value={hours} error={touched ? errors.hours : null} onChange={(e) => setHours(e.target.value)} />
-      <TextField label={t("col.recipients")} help={t("channelHelp")} value={recipients} onChange={(e) => setRecipients(e.target.value)} />
+      <TextField label={t("minInterval")} help={t("minIntervalHelp")} type="number" min={0} value={hours} error={(touched ? errors.hours : null) ?? server.fieldError("minRepeatMinutes")} onChange={(e) => setHours(e.target.value)} />
+      <TextField label={t("col.recipients")} help={t("channelHelp")} value={recipients} error={server.fieldError("recipients")} onChange={(e) => setRecipients(e.target.value)} />
       <CheckField label={t("enabled")} checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
       <div className="ui-dialog-actions">
         <Button onClick={onClose} disabled={save.isPending}>

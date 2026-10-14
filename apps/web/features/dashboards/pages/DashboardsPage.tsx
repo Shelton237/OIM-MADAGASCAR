@@ -8,6 +8,7 @@ import { can } from "@mdp/shared";
 import { useSession } from "@/features/shell/auth/SessionProvider";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { DataStateBanner } from "@/features/shell/components/DataStateBanner";
+import { NoProjectState } from "@/features/shell/components/NoProjectState";
 import { Button } from "@/features/shell/ui/Button";
 import { ConfirmDialog } from "@/features/shell/ui/ConfirmDialog";
 import { SelectField, TextField, FormError } from "@/features/shell/ui/Fields";
@@ -36,14 +37,14 @@ const EMPTY_FILTERS: FilterSet = { period: { kind: "preset", preset: "last30" } 
 /** Entry used by the route: reads the project in focus from the shell context. */
 export function DashboardsPage({ renderMap }: { renderMap?: MapRenderer }) {
   const t = useTranslations("dash");
-  const { projectId, project, projectsLoading, projectsError, rounds, roundId } = useProjectContext();
+  const { projectId, project, projectsLoading, projectsError, projectsFailure, refetchProjects, rounds, roundId } = useProjectContext();
   if (projectsLoading) return <LoadingState />;
-  if (projectsError) return <ErrorState />;
+  if (projectsError) return <ErrorState error={projectsFailure} onRetry={refetchProjects} />;
   if (!projectId)
     return (
       <section aria-labelledby="dash-title">
         <h1 id="dash-title">{t("title")}</h1>
-        <EmptyState>{t("empty.noProject")}</EmptyState>
+        <NoProjectState />
       </section>
     );
   const roundLabel = rounds.find((r) => r.id === roundId)?.label;
@@ -160,7 +161,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
   }
 
   if (list.isPending) return <LoadingState />;
-  if (list.isError) return <ErrorState message={tb("loadError")} onRetry={() => void list.refetch()} />;
+  if (list.isError) return <ErrorState message={tb("loadError")} error={list.error} onRetry={() => void list.refetch()} />;
 
   const periodEnd = resolvePeriod(viewFilters.period).to;
   const subtitle = [
@@ -325,9 +326,19 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
       ) : !draft && (detail.isPending || (config?.isDefault && indicators.isPending)) ? (
         <LoadingState />
       ) : !draft && detail.isError ? (
-        <ErrorState message={tb("loadError")} onRetry={() => void detail.refetch()} />
+        <ErrorState message={tb("loadError")} error={detail.error} onRetry={() => void detail.refetch()} />
       ) : widgets.length === 0 ? (
-        <EmptyState>{tb("emptyDashboard")}</EmptyState>
+        <EmptyState
+          action={
+            canBuild && !draft && config ? (
+              <Button variant="primary" onClick={startEdit}>
+                {t("start.addWidgets")}
+              </Button>
+            ) : null
+          }
+        >
+          {tb("emptyDashboard")}
+        </EmptyState>
       ) : (
         <DashboardProvider projectId={projectId} filters={providerFilters} renderMap={renderMap} map={mapContext} reportState={provisional.report}>
           {arrangement ? (

@@ -8,7 +8,7 @@ import { WidgetFrame, type WidgetFrameProps } from "./WidgetFrame";
 type Stamped = { asOf: string; provisionalShare: number };
 
 export interface QueryFrameProps<T extends Stamped>
-  extends Omit<WidgetFrameProps, "status" | "asOf" | "provisionalShare" | "children" | "onRetry" | "errorMessage"> {
+  extends Omit<WidgetFrameProps, "status" | "asOf" | "provisionalShare" | "children" | "onRetry" | "errorMessage" | "error"> {
   query: UseQueryResult<T>;
   isEmpty?: (data: T) => boolean;
   errorMessage?: string;
@@ -37,6 +37,7 @@ export function QueryFrame<T extends Stamped>({ query, isEmpty, report, children
       provisionalShare={data?.provisionalShare}
       errorMessage={errorMessage ?? t("error")}
       onRetry={() => void query.refetch()}
+      error={query.error}
     >
       {data ? children(data) : null}
     </WidgetFrame>

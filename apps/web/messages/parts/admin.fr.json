@@ -976,6 +976,76 @@
         "chars": "{count} / {max} caractères",
         "privacy": "N'écrivez ici aucune donnée personnelle ni information confidentielle : ce texte quitte la plateforme avec chaque demande."
       }
+    },
+    "fieldErrors": {
+      "invalid": "Valeur refusée par le serveur : {detail}",
+      "fix": "Corrigez les champs signalés puis enregistrez de nouveau.",
+      "otherLabel": "Autres erreurs signalées par le serveur"
+    },
+    "start": {
+      "title": "Mise en route",
+      "intro": "Ce qu'il reste à faire pour que les analystes voient des données. L'état de chaque étape est lu en direct.",
+      "progress": "{done} sur {total} étapes terminées",
+      "dismiss": "Masquer la liste",
+      "state": {
+        "done": "Fait",
+        "todo": "À faire",
+        "unknown": "À vérifier"
+      },
+      "steps": {
+        "project": {
+          "label": "Créer un projet",
+          "help": "Le projet regroupe formulaires, tableaux de bord et lots de validation.",
+          "action": "Créer un projet"
+        },
+        "connector": {
+          "label": "Tester le connecteur KoBo",
+          "help": "Adresse du serveur et jeton de service enregistrés, test de connexion réussi.",
+          "action": "Configurer le connecteur KoBo"
+        },
+        "forms": {
+          "label": "Rattacher les formulaires",
+          "help": "Au moins un formulaire KoBo rattaché à un projet.",
+          "action": "Rattacher les formulaires"
+        },
+        "mapping": {
+          "label": "Saisir la correspondance des champs",
+          "help": "Pour chaque formulaire rattaché, la question qui porte le lieu.",
+          "action": "Saisir la correspondance des champs"
+        },
+        "geography": {
+          "label": "Importer le référentiel géographique",
+          "help": "Régions, districts et communes, avec leurs codes.",
+          "action": "Importer le référentiel géographique"
+        },
+        "batching": {
+          "label": "Définir la règle de regroupement",
+          "help": "Comment les soumissions forment les lots à valider (période, découpage).",
+          "action": "Définir la règle de regroupement"
+        },
+        "thresholds": {
+          "label": "Définir des seuils d'alerte",
+          "help": "Au moins un seuil sur le projet en cours.",
+          "action": "Définir des seuils d'alerte"
+        },
+        "users": {
+          "label": "Créer les comptes utilisateurs",
+          "help": "Analystes, validateurs et responsables, avec leurs rôles par projet.",
+          "action": "Créer les comptes utilisateurs"
+        }
+      },
+      "project": {
+        "title": "Nouveau projet",
+        "name": "Nom du projet",
+        "code": "Code",
+        "codeHelp": "2 à 40 caractères : minuscules, chiffres, tiret ou tiret bas, sans espace.",
+        "description": "Description (facultatif)",
+        "submit": "Créer le projet",
+        "created": "Projet {name} créé",
+        "codeTaken": "Ce code est déjà utilisé par un autre projet.",
+        "nameRequired": "Indiquez le nom du projet.",
+        "codeInvalid": "Code invalide : 2 à 40 caractères, minuscules, chiffres, tiret ou tiret bas."
+      }
     }
   }
 }

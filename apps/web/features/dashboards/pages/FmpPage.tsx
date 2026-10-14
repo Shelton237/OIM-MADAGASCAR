@@ -2,6 +2,7 @@
 
 import "../styles/dashboards.css";
 import "../styles/fmp.css";
+import Link from "next/link";
 import { useEffect } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { useSession } from "@/features/shell/auth/SessionProvider";
 import { useDemoMode } from "@/features/shell/context/DemoModeContext";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { DataStateBanner } from "@/features/shell/components/DataStateBanner";
+import { NoProjectState } from "@/features/shell/components/NoProjectState";
 import { SelectField } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import {
@@ -40,14 +42,14 @@ import { WarningGlyph } from "@/features/shell/ui/Glyph";
 /** Route entry: project in focus comes from the shell context. */
 export function FmpPage() {
   const t = useTranslations("fmp");
-  const { projectId, projectsLoading, projectsError } = useProjectContext();
+  const { projectId, projectsLoading, projectsError, projectsFailure, refetchProjects } = useProjectContext();
   if (projectsLoading) return <LoadingState />;
-  if (projectsError) return <ErrorState />;
+  if (projectsError) return <ErrorState message={t("error")} error={projectsFailure} onRetry={refetchProjects} />;
   if (!projectId)
     return (
       <section aria-labelledby="fmp-title">
         <h1 id="fmp-title">{t("title")}</h1>
-        <EmptyState>{t("empty.noSite")}</EmptyState>
+        <NoProjectState />
       </section>
     );
   return <ProjectFmp projectId={projectId} />;
@@ -80,12 +82,12 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
   const site = list.find((s) => s.id === siteParam.value) ?? list[0];
 
   if (sites.isPending) return <LoadingState />;
-  if (sites.isError) return <ErrorState message={t("error")} onRetry={() => void sites.refetch()} />;
+  if (sites.isError) return <ErrorState message={t("error")} error={sites.error} onRetry={() => void sites.refetch()} />;
   if (!site)
     return (
       <section aria-labelledby="fmp-title">
         <h1 id="fmp-title">{t("title")}</h1>
-        <EmptyState action={canAdmin ? <a href="/admin">{t("empty.configure")}</a> : null}>{t("empty.noSite")}</EmptyState>
+        <EmptyState action={canAdmin ? <Link href="/admin/geo">{t("empty.configure")}</Link> : null}>{t("empty.noSite")}</EmptyState>
       </section>
     );
 
@@ -290,7 +292,7 @@ function KpiRow({
           ))}
         </div>
       ) : !k ? (
-        <ErrorState message={t("error")} onRetry={() => void query.refetch()} />
+        <ErrorState message={t("error")} error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <>
           <div className="fmp-kpis">

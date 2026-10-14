@@ -79,9 +79,10 @@ Chaque réponse porte `asOf` (horodatage de calcul) et `stateBreakdown` (effecti
 
 | État | Comportement |
 |---|---|
-| Chargement | Squelettes KPI à la hauteur définitive ; carte : fond de mer + indicateur de chargement des tuiles après 300 ms ; les widgets se chargent indépendamment. Objectif R-NF-6 : < 3 s à 4 Mbit/s, jusqu'à 100 000 soumissions. |
+| Chargement | Squelettes KPI à la hauteur définitive, dessinés après 200 ms seulement (pas de clignotement sur une réponse rapide) ; après 8 s, mention « Toujours en cours… la connexion semble lente. » ; carte : fond de mer + indicateur de chargement des tuiles après 300 ms ; les widgets se chargent indépendamment. Une requête de lecture s'arrête au bout de 20 s (erreur « délai dépassé » avec « Réessayer »). Objectif R-NF-6 : < 3 s à 4 Mbit/s, jusqu'à 100 000 soumissions. |
+| Hors connexion | Bandeau discret « Hors connexion. Les données affichées peuvent être anciennes… » en tête de page ; les données déjà affichées restent ; actualisation automatique au retour du réseau. |
 | Vide (aucune donnée sur la période) | KPI à « - » ; carte affichée sans remplissage ; message « Aucune donnée collectée sur cette période » dans la légende ; curseur désactivé. |
-| Vide (pas de projet autorisé) | Écran de remplacement : « Aucun projet ne vous est attribué. Contactez un administrateur. » |
+| Vide (pas de projet autorisé) | Écran de remplacement selon le rôle (`shell.empty`) : administrateur d'une instance vide → « Aucun projet n'existe encore… » et bouton « Créer un projet » (ouvre la création dans l'administration) ; autre utilisateur → « Aucun projet ne vous est encore attribué : les données s'afficheront ici dès qu'un administrateur vous aura ajouté à un projet. » |
 | Erreur partielle | Chaque widget a sa propre erreur avec « Réessayer ». Une panne des agrégats de carte ne masque pas les KPI. |
 | Erreur de tuiles | Carte sans fond mais avec choroplèthe (les géométries de districts sont aussi servies en GeoJSON simplifié de secours) ; avertissement discret. |
 | Provisoire | Bandeau en tête, tag d'état dans l'en-tête du panneau latéral, pied « x % provisoires » par widget. Les districts à 100 % provisoire ont un contour `--warn-ink` pointillé fin. Une couche « Validé uniquement » (bascule) permet de voir uniquement les données validées. |
@@ -217,7 +218,7 @@ Espace `dash`. Valeurs métier (noms de district, indicateur, projet) viennent d
 | `dash.profile.age30` | Femmes et hommes parmi les 30 ans et plus | Women and men among those aged 30 and over |
 | `dash.profile.age15` | Femmes et hommes parmi les 15 à 30 ans | Women and men among those aged 15 to 30 |
 | `dash.alert.positioned` | Positionné au {date} | Moved to {date} |
-| `dash.empty.noProject` | Aucun projet ne vous est attribué. Contactez un administrateur. | No project is assigned to you. Contact an administrator. |
+| `shell.empty.noProjectMember` | Aucun projet ne vous est encore attribué : les données s'afficheront ici dès qu'un administrateur vous aura ajouté à un projet. | No project is assigned to you yet: the data will show here as soon as an administrator adds you to a project. |
 | `dash.empty.noData` | Aucune donnée collectée sur cette période | No data collected for this period |
 | `dash.error.map` | La carte n'a pas pu être chargée. | The map could not be loaded. |
 | `dash.stale` | Synchronisation KoBo en retard : dernière réception il y a {hours} h | KoBo sync delayed: last submission {hours} h ago |

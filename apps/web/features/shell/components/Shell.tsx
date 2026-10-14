@@ -18,6 +18,7 @@ import { ProjectContextProvider, useProjectContext } from "../context/ProjectCon
 import { AlertsBell } from "./AlertsBell";
 import { ContextBar } from "./ContextBar";
 import { NavIcon } from "./Icons";
+import { OfflineBanner } from "./OfflineBanner";
 import { LocaleSwitcher, ThemeToggle } from "./PreferenceControls";
 
 const GROUPS = ["monitoring", "workflow", "system"] as const;
@@ -210,6 +211,7 @@ function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: bo
           </div>
         </nav>
         <main id="main" className="shell-main" tabIndex={-1}>
+          <OfflineBanner />
           {children}
         </main>
       </div>
