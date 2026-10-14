@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { isApiError } from "../lib/api";
+import { queryRetryDelay, shouldRetryQuery, wireOnlineManager } from "../lib/network";
 import { ToastProvider } from "../ui/Toast";
 
 export function makeQueryClient(): QueryClient {
@@ -11,15 +11,21 @@ export function makeQueryClient(): QueryClient {
       queries: {
         staleTime: 15_000,
         refetchOnWindowFocus: false,
-        // Authorisation and validation errors do not heal by retrying.
-        retry: (count, error) => (isApiError(error) && error.status < 500 ? false : count < 2),
+        // Back online: stale queries refetch by themselves (onlineManager, see wireOnlineManager).
+        refetchOnReconnect: true,
+        // Authorisation and validation errors do not heal by retrying; 5xx, time limits and lost connections may.
+        retry: shouldRetryQuery,
+        retryDelay: queryRetryDelay,
       },
     },
   });
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [client] = useState(makeQueryClient);
+  const [client] = useState(() => {
+    wireOnlineManager();
+    return makeQueryClient();
+  });
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>{children}</ToastProvider>

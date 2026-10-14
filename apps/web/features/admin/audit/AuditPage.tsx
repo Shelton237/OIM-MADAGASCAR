@@ -241,9 +241,9 @@ export function AuditPage() {
       {audit.isPending ? (
         <LoadingState />
       ) : audit.isError ? (
-        <ErrorState message={adminErrorMessage(te, audit.error)} onRetry={() => audit.refetch()} />
+        <ErrorState message={adminErrorMessage(te, audit.error)} error={audit.error} onRetry={() => audit.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState>{t("empty")}</EmptyState>
+        <EmptyState action={dirty ? <Button onClick={reset}>{t("filters.reset")}</Button> : null}>{t("empty")}</EmptyState>
       ) : (
         <>
           <div className="ui-tablewrap adm-audit-wrap" aria-busy={audit.isFetching}>

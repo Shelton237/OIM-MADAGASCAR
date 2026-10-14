@@ -106,6 +106,20 @@
           "generic": "Impossible d'utiliser ce lien."
         }
       }
+    },
+    "net": {
+      "timeout": "Le serveur met trop de temps à répondre. La connexion est peut-être lente : réessayez dans un instant.",
+      "offline": "Vous êtes hors connexion. Les données reviendront au retour du réseau.",
+      "unreachable": "Le serveur est injoignable. Vérifiez votre connexion et réessayez.",
+      "slow": "Toujours en cours… la connexion semble lente.",
+      "offlineTitle": "Hors connexion.",
+      "offlineText": "Les données affichées peuvent être anciennes ; elles seront actualisées au retour de la connexion.",
+      "reconnected": "Connexion rétablie : actualisation des données."
+    },
+    "empty": {
+      "noProjectAdmin": "Aucun projet n'existe encore. Créez le premier projet, puis suivez la liste de démarrage de l'administration.",
+      "noProjectMember": "Aucun projet ne vous est encore attribué : les données s'afficheront ici dès qu'un administrateur vous aura ajouté à un projet.",
+      "createProject": "Créer un projet"
     }
   },
   "state": {

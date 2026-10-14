@@ -1129,6 +1129,76 @@
         "rolesHelp": "Each member gets the alert on the channels they chose (e-mail, SMS, WhatsApp) with an acknowledgement link.",
         "usersKept": "{count} user(s) named individually: kept."
       }
+    },
+    "fieldErrors": {
+      "invalid": "Value refused by the server: {detail}",
+      "fix": "Correct the highlighted fields, then save again.",
+      "otherLabel": "Other errors reported by the server"
+    },
+    "start": {
+      "title": "Getting started",
+      "intro": "What remains to be done before analysts see data. The state of each step is read live.",
+      "progress": "{done} of {total} steps done",
+      "dismiss": "Hide the list",
+      "state": {
+        "done": "Done",
+        "todo": "To do",
+        "unknown": "To check"
+      },
+      "steps": {
+        "project": {
+          "label": "Create a project",
+          "help": "The project groups forms, dashboards and validation batches.",
+          "action": "Create a project"
+        },
+        "connector": {
+          "label": "Test the KoBo connector",
+          "help": "Server address and service token saved, connection test passed.",
+          "action": "Configure the KoBo connector"
+        },
+        "forms": {
+          "label": "Attach the forms",
+          "help": "At least one KoBo form attached to a project.",
+          "action": "Attach the forms"
+        },
+        "mapping": {
+          "label": "Enter the field mapping",
+          "help": "For each attached form, the question that holds the place.",
+          "action": "Enter the field mapping"
+        },
+        "geography": {
+          "label": "Import the geographic reference",
+          "help": "Regions, districts and communes, with their codes.",
+          "action": "Import the geographic reference"
+        },
+        "batching": {
+          "label": "Set the batching rule",
+          "help": "How submissions form the batches to validate (period, split).",
+          "action": "Set the batching rule"
+        },
+        "thresholds": {
+          "label": "Set alert thresholds",
+          "help": "At least one threshold on the current project.",
+          "action": "Set alert thresholds"
+        },
+        "users": {
+          "label": "Create the user accounts",
+          "help": "Analysts, reviewers and managers, with their roles per project.",
+          "action": "Create the user accounts"
+        }
+      },
+      "project": {
+        "title": "New project",
+        "name": "Project name",
+        "code": "Code",
+        "codeHelp": "2 to 40 characters: lower case letters, digits, dash or underscore, no space.",
+        "description": "Description (optional)",
+        "submit": "Create the project",
+        "created": "Project {name} created",
+        "codeTaken": "This code is already used by another project.",
+        "nameRequired": "Enter the project name.",
+        "codeInvalid": "Invalid code: 2 to 40 characters, lower case letters, digits, dash or underscore."
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-import { ApiError } from "@/features/shell/lib/api";
+import { defaultTimeout, readApiError, timedFetch } from "@/features/shell/lib/api";
 import { loginUrl } from "@/features/shell/auth/SessionProvider";
 
 export type Query = Record<string, string | number | boolean | undefined | null>;
@@ -17,37 +17,36 @@ export interface FetchOptions {
   query?: Query;
   body?: unknown;
   signal?: AbortSignal;
+  /** Time limit in milliseconds (20 s for reads, 120 s for writes by default); `false` disables it. */
+  timeoutMs?: number | false;
 }
 
-/** JSON client for the analytics, geo and ingestion APIs. Errors use the shared ApiError (conventions of docs/api/users.md). */
+/**
+ * JSON client for the analytics, geo and ingestion APIs. Errors use the shared ApiError (conventions of
+ * docs/api/users.md); a stuck request ends in a TimeoutError and a lost connection in a NetworkError.
+ */
 export async function fetchJson<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const headers: Record<string, string> = { accept: "application/json" };
   if (options.body !== undefined) headers["content-type"] = "application/json";
-  const res = await fetch(buildUrl(path, options.query), {
-    method: options.method ?? "GET",
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    credentials: "same-origin",
-    cache: "no-store",
-    signal: options.signal,
-  });
-  if (res.ok) {
-    const text = await res.text();
-    return (text ? JSON.parse(text) : undefined) as T;
-  }
-  let code = "http_error";
-  let message = res.statusText || "Request failed";
-  let details: unknown;
-  try {
-    const payload = (await res.json()) as { error?: { code?: string; message?: string; details?: unknown } };
-    if (payload.error) {
-      code = payload.error.code ?? code;
-      message = payload.error.message ?? message;
-      details = payload.error.details;
-    }
-  } catch {
-    // Non-JSON error body: keep generic values.
-  }
-  if (code === "unauthenticated" && typeof window !== "undefined") window.location.assign(loginUrl("expired"));
-  throw new ApiError(res.status, code, message, details);
+  const method = options.method ?? "GET";
+  return timedFetch(
+    buildUrl(path, options.query),
+    {
+      method,
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      credentials: "same-origin",
+      cache: "no-store",
+    },
+    { signal: options.signal, timeoutMs: options.timeoutMs ?? defaultTimeout(method) },
+    async (res) => {
+      if (res.ok) {
+        const text = await res.text();
+        return (text ? JSON.parse(text) : undefined) as T;
+      }
+      const error = await readApiError(res);
+      if (error.code === "unauthenticated" && typeof window !== "undefined") window.location.assign(loginUrl("expired"));
+      throw error;
+    },
+  );
 }

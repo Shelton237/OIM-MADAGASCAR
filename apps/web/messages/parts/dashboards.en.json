@@ -3,6 +3,9 @@
     "title": "Dashboard",
     "empty": {
       "noProject": "No project is assigned to you. Contact an administrator."
+    },
+    "start": {
+      "addWidgets": "Add widgets"
     }
   },
   "dsb": {
