@@ -21,6 +21,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0015](0015-supervision-prometheus.md) | Supervision Prometheus, sans Grafana | proposé |
 | [0016](0016-numerotation-des-migrations.md) | Numérotation des migrations | accepté |
 | [0017](0017-livraison-continue.md) | Livraison continue : images GHCR, déploiement automatique de `main` | accepté |
+| [0018](0018-fournisseurs-ia.md) | Fournisseurs d'IA (compatible OpenAI, Azure OpenAI, Claude) et contrôles de la rédaction assistée | proposé |
 
 ## Modèle
 

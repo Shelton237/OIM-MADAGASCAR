@@ -6,6 +6,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -13,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { countries, projects, users } from "./schema";
 
-/** Typed mirror of migrations 0060 and 0061 (integrations area, owner backend-integrations). */
+/** Typed mirror of migrations 0060, 0061 and 0073 (integrations area, owner workflow-reports). */
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -45,6 +46,8 @@ export const reportTemplates = pgTable(
 export const projectReportSettings = pgTable("project_report_settings", {
   projectId: uuid("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
   aiEnabled: boolean("ai_enabled").notNull().default(false),
+  /** { fr?, en? }: context appended to the AI system prompt (0073). */
+  aiContext: jsonb("ai_context").$type<{ fr?: string | null; en?: string | null }>(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
@@ -53,10 +56,14 @@ export const aiProviders = pgTable("ai_providers", {
   countryId: uuid("country_id").primaryKey().references(() => countries.id),
   endpoint: text("endpoint").notNull(),
   model: text("model").notNull(),
-  protocol: text("protocol").notNull().default("chat_completions"),
+  /** openai_chat | azure_openai | anthropic (0073). */
+  protocol: text("protocol").notNull().default("openai_chat"),
   apiKeyEncrypted: text("api_key_encrypted"),
   apiKeyHint: text("api_key_hint"),
   timeoutSeconds: integer("timeout_seconds").notNull().default(60),
+  apiVersion: text("api_version"),
+  maxOutputTokens: integer("max_output_tokens").notNull().default(2000),
+  temperature: real("temperature").notNull().default(0.2),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
@@ -117,6 +124,12 @@ export const aiPayloadLogs = pgTable("ai_payload_logs", {
   status: text("status").notNull().default("sending"),
   responseText: text("response_text"),
   error: text("error"),
+  protocol: text("protocol"),
+  systemPrompt: text("system_prompt"),
+  inputTokens: integer("input_tokens"),
+  outputTokens: integer("output_tokens"),
+  attempts: integer("attempts"),
+  latencyMs: integer("latency_ms"),
   createdAt: ts("created_at").notNull().defaultNow(),
   completedAt: ts("completed_at"),
 });
@@ -130,6 +143,8 @@ export const reportAiDrafts = pgTable("report_ai_drafts", {
   status: text("status").notNull().default("pending"),
   payloadLogId: uuid("payload_log_id").references(() => aiPayloadLogs.id, { onDelete: "set null" }),
   model: text("model").notNull(),
+  /** Number check of the text: { unverifiedNumbers } (0073). */
+  checks: jsonb("checks").$type<{ unverifiedNumbers: string[] }>(),
   createdAt: ts("created_at").notNull().defaultNow(),
   reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
   reviewedAt: ts("reviewed_at"),

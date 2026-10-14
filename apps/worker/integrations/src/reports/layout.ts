@@ -67,6 +67,8 @@ export const sectionSchema = z
     site: code.optional(),
     /** The platform may prepare an AI first draft of this section (when AI is enabled for the project). */
     ai: z.boolean().default(false),
+    /** What the AI first draft of this section should cover (sent as the section instruction); default: a generic one. */
+    aiInstruction: z.string().trim().min(1).max(500).optional(),
     values: z.record(z.string().regex(/^[a-z0-9_]{1,60}$/), tokenSchema).default({}),
     blocks: z.array(blockSchema).max(40),
   })

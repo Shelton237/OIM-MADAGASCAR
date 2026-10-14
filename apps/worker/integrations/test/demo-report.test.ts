@@ -49,7 +49,8 @@ async function freshSchema(url: string): Promise<void> {
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61)) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
+      // 0073 only alters integrations tables (AI providers, drafts, payload logs) and is needed by the report code.
+      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 73) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
     }
     await migrateUp(url, dir);
   } finally {
@@ -324,7 +325,7 @@ describeDb("demonstration report templates filled with the demonstration figures
     expect(sent).not.toMatch(/kobo|submission|phone|email/i);
     await expect(previewPayloadFor(db, scope, ["acknowledgements"])).rejects.toMatchObject({ code: "unknown_section" });
 
-    const ai: AiClient = { complete: async () => JSON.stringify({ overview: "Le suivi couvre quatre points." }) };
+    const ai: AiClient = { complete: async () => ({ text: JSON.stringify({ overview: "Le suivi couvre quatre points." }), usage: null, model: "model-x", attempts: 1, structured: true }) };
     const drafted = await requestDrafts(db, ctx(analyst), report.id, { sections: ["overview"] }, ai);
     expect(drafted.drafts[0]).toMatchObject({ sectionKey: "overview", status: "pending", isDraft: true });
     expect((await previewSection(db, report, "overview")).aiDraft).toMatchObject({ text: "Le suivi couvre quatre points.", status: "pending", model: "model-x" });

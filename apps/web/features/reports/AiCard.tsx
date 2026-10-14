@@ -37,6 +37,14 @@ export function AiPayloadDialog({
           <pre className="rep-payload" tabIndex={0} aria-label={t("payloadTitle")}>
             {JSON.stringify(payload.data.payload, null, 2)}
           </pre>
+          {payload.data.systemPrompt ? (
+            <>
+              <p className="small">{t("systemPromptTitle")}</p>
+              <pre className="rep-payload" tabIndex={0} aria-label={t("systemPromptTitle")}>
+                {payload.data.systemPrompt}
+              </pre>
+            </>
+          ) : null}
         </>
       ) : null}
     </Dialog>

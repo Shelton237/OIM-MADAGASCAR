@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { Banner } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
 import { adminErrorMessage } from "../errors";
+import { AiSettings } from "./AiSettings";
 
 /** Mirrors the authentication policy of docs/api/users.md (GET and PUT /settings/auth). */
 export interface AuthPolicyForm {
@@ -178,7 +179,7 @@ function Disclaimer() {
   );
 }
 
-/** Authentication policy (R-AC-4, R-AC-5) and provisional-data disclaimer text (R-VW-1). */
+/** Authentication policy (R-AC-4, R-AC-5), provisional-data disclaimer text (R-VW-1) and AI drafting (R-RP-5, R-RP-6). */
 export function SettingsPage() {
   const t = useTranslations("adm.settings");
   const te = useTranslations("adm.errors");
@@ -189,6 +190,7 @@ export function SettingsPage() {
       <h1 id="settings-title">{t("title")}</h1>
       <Disclaimer />
       <AuthPolicy />
+      <AiSettings />
     </section>
   );
 }

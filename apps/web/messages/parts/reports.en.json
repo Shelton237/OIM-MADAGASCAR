@@ -70,7 +70,13 @@
       "enabledToast": "AI assistance enabled for this project",
       "disabledToast": "AI assistance disabled",
       "toggleFailed": "Unable to change this setting.",
-      "error": "The provider did not respond. The report remains generated without narrative."
+      "error": "The provider did not respond. The report remains generated without narrative.",
+      "checkTitle": "Numbers to check: {numbers}",
+      "checkHelp": "These numbers are not in the figures sent to the provider. Check them before accepting the draft.",
+      "confirmUnverifiedTitle": "Accept a draft with numbers to check?",
+      "confirmUnverifiedBody": "The text holds numbers absent from the data sent: {numbers}. Confirm that you checked them; the acceptance is logged with this list.",
+      "confirmUnverified": "Accept anyway",
+      "systemPromptTitle": "Instructions sent with the data"
     },
     "sections": {
       "title": "Sections"
