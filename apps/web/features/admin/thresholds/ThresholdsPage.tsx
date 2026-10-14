@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ThresholdView } from "@mdp/shared";
+import { recipientLabel, type ThresholdView } from "@mdp/shared";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { useProjectCan } from "@/features/shell/context/useProjectCan";
 import { Button } from "@/features/shell/ui/Button";
@@ -102,7 +102,7 @@ function ThresholdList({ projectId }: { projectId: string }) {
                     <RuleText rule={th.rule} />
                   </td>
                   <td className="hide-narrow">{t(`levelOption.${th.targetLevel}`)}</td>
-                  <td className="hide-narrow">{th.recipients.map((r) => r.address).join(", ") || "-"}</td>
+                  <td className="hide-narrow">{th.recipients.map((r) => recipientLabel(r)).join(", ") || "-"}</td>
                   <td>
                     <StatusTag tone={th.enabled ? "success" : "neutral"}>{th.enabled ? t("on") : t("off")}</StatusTag>
                     {th.severity === "critical" ? <StatusTag tone="danger">{t("severityOption.critical")}</StatusTag> : null}

@@ -245,7 +245,7 @@ export const listCommentsQuerySchema = z.object({
 export const NOTIFICATION_EVENTS = ["dataset_awaiting_review", "comment_added", "dataset_validated", "dataset_rejected", "dataset_changed_after_validation"] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
-/** Delivery channels. Only "email" has a sender today; the abstraction is ready for others (e.g. WhatsApp). */
+/** Historical preference channel of the workflow view (e-mail). Every channel of the gateway: USER_CHANNELS / GATEWAY_CHANNELS (./notifications.ts). */
 export const WORKFLOW_CHANNELS = ["email"] as const;
 export type NotificationChannelId = (typeof WORKFLOW_CHANNELS)[number];
 
@@ -282,7 +282,7 @@ export interface NotificationPayload {
   link: string;
 }
 
-/** Channel abstraction: one implementation per channel (email today, WhatsApp later). */
+/** E-mail rendering contract of workflow messages (apps/worker/core/templates.ts). Delivery goes through the gateway adapters (ADR-0021). */
 export interface NotificationSender {
   channel: NotificationChannelId;
   send(message: NotificationMessage): Promise<void>;

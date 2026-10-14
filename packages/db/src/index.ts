@@ -19,3 +19,8 @@ export * from "./snapshots";
 export * from "./outbound";
 export * from "./retention";
 export * from "./audit-export";
+export * from "./notification-channels";
+export * from "./notification-contacts";
+export * from "./notification-dispatch";
+export * from "./notification-webhooks";
+export { sealSecret, openSecret } from "./secrets";

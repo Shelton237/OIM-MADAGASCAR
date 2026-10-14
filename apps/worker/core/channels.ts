@@ -3,9 +3,9 @@ import type { NotificationMessage, NotificationSender } from "@mdp/shared";
 import { renderNotification } from "./templates";
 
 /**
- * Notification channels. A channel is a NotificationSender (see @mdp/shared); the worker registers the
- * ones that are configured. WhatsApp is not implemented: adding it means a class implementing
- * NotificationSender, "whatsapp" in WORKFLOW_CHANNELS and a phone number on the user.
+ * SMTP transport of the platform: the single e-mail configuration (SMTP_*, including SMTP_SECURE) used by the
+ * notification gateway's e-mail adapter (./gateway/adapters.ts). Other channels (Teams, webhook, SMS, WhatsApp) are
+ * adapters of the gateway too (ADR-0021).
  */
 
 export interface SmtpConfig {

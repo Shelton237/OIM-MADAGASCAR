@@ -8,3 +8,4 @@ export * from "./integrations";
 export * from "./analytics";
 export * from "./ingestion";
 export * from "./retention";
+export * from "./notifications";

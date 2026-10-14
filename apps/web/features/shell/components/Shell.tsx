@@ -105,6 +105,9 @@ function UserMenu({ onPersistLocale }: { onPersistLocale: (locale: string) => vo
           <p>
             <Link href="/change-password">{t("changePassword")}</Link>
           </p>
+          <p>
+            <Link href="/account/notifications">{t("notif.menuLink")}</Link>
+          </p>
           <LocaleSwitcher onPersist={onPersistLocale} />
           <button type="button" className="ui-btn" onClick={signOut}>
             {t("signOut")}

@@ -1,25 +1,29 @@
 import type { PgBoss } from "pg-boss";
-import { dispatchNotifications, runScheduledBatching, type Db } from "@mdp/db";
-import { INGESTION_QUEUES, type IngestionAlertJob, type NotificationSender } from "@mdp/shared";
+import {
+  activeUsersByEmail,
+  enqueueNotification,
+  escalateAlerts,
+  runNotificationDispatch,
+  runScheduledBatching,
+  type ChannelAdapter,
+  type Db,
+  type GatewayRecipient,
+} from "@mdp/db";
+import { INGESTION_QUEUES, type IngestionAlertJob } from "@mdp/shared";
 import { EmailSender, smtpConfigFromEnv } from "./channels";
+import { buildAdapters } from "./gateway/adapters";
 
-/** pg-boss queue draining the notification outbox (R-VW-6). */
+/** pg-boss queue of the notification gateway's dispatcher (ADR-0021): every message of every producer. */
 export const NOTIFICATION_QUEUE = "core.notifications.dispatch";
 /** pg-boss queue attaching unbatched submissions to their batch (docs/api/workflow.md "Automatic batching"). */
 export const BATCHING_QUEUE = "core.datasets.batch";
 /**
- * Queue of e-mails already rendered by their producer (ingestion failure alerts, R-KB-6). Same options as the
- * ingestion domain declares (apps/worker/ingestion/src/queue.ts): pg-boss retries with back-off when sending fails.
+ * Queue written by the ingestion domain when KoBo keeps failing (R-KB-6). Its consumer hands the alert over to the
+ * gateway's outbox, so ingestion failures follow the same channels, preferences and retries as every other message.
+ * Same options as the ingestion domain declares (apps/worker/ingestion/src/queue.ts).
  */
 export const INGESTION_ALERT_QUEUE = INGESTION_QUEUES.notification;
 const INGESTION_ALERT_QUEUE_OPTIONS = { retryLimit: 5, retryDelay: 60, retryBackoff: true };
-
-/** Sends one ingestion alert; throws when no e-mail channel is configured so that pg-boss keeps and retries the job. */
-export async function deliverIngestionAlert(job: IngestionAlertJob, senders: NotificationSender[]): Promise<void> {
-  const email = senders.find((s): s is EmailSender => s instanceof EmailSender);
-  if (!email) throw new Error("no e-mail channel configured (SMTP_HOST empty): ingestion alert kept in queue");
-  await email.sendRaw({ to: job.to, subject: job.subject, text: job.text });
-}
 
 /** Default schedule of the batching job: every 15 minutes. Override with DATASET_BATCHING_CRON. */
 export const DEFAULT_BATCHING_CRON = "*/15 * * * *";
@@ -32,10 +36,45 @@ export interface BatchingJobData {
   force?: boolean;
 }
 
-/** Senders for the channels that are configured in the environment. */
-export function buildSenders(env: Record<string, string | undefined> = process.env): NotificationSender[] {
+/** Channel adapters: e-mail when SMTP_HOST is set, the HTTP channels always (inert until configured in the console). */
+export function buildChannelAdapters(env: Record<string, string | undefined> = process.env): ChannelAdapter[] {
+  const baseUrl = env.APP_BASE_URL ?? "http://localhost:3000";
   const smtp = smtpConfigFromEnv(env);
-  return smtp ? [new EmailSender(smtp, env.APP_BASE_URL ?? "http://localhost:3000")] : [];
+  return buildAdapters({ email: smtp ? new EmailSender(smtp, baseUrl) : null, baseUrl });
+}
+
+/**
+ * Recipients of an ingestion alert: an address that belongs to an active user of the country becomes that user (their
+ * preferences and phone channels apply), any other address stays an external e-mail recipient.
+ */
+export function ingestionRecipients(to: readonly string[], users: readonly { id: string; email: string }[]): GatewayRecipient[] {
+  const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.id]));
+  const seen = new Set<string>();
+  const out: GatewayRecipient[] = [];
+  for (const raw of to) {
+    const address = raw.trim();
+    const key = address.toLowerCase();
+    if (!address || seen.has(key)) continue;
+    seen.add(key);
+    const userId = byEmail.get(key);
+    out.push(userId ? { kind: "user", userId } : { kind: "email", address });
+  }
+  return out;
+}
+
+/** Hands one ingestion alert over to the outbox; idempotent per pg-boss job (a retried job queues nothing twice). */
+export async function queueIngestionAlert(db: Db, job: IngestionAlertJob, jobId: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const users = await activeUsersByEmail(tx, job.countryId, job.to);
+    return enqueueNotification(tx, {
+      source: "ingestion",
+      event: "ingestion_failure",
+      countryId: job.countryId,
+      recipients: ingestionRecipients(job.to, users),
+      payload: { subject: job.subject, text: job.text, formId: job.formId ?? null, consecutiveFailures: job.consecutiveFailures, link: "/admin/kobo" },
+      dedupeKey: `ingestion:${jobId}`,
+    });
+  });
 }
 
 /** Cron of the batching job from the environment; unset or empty gives the default, "off" disables the schedule (on-demand jobs still run). */
@@ -68,35 +107,39 @@ export async function handleBatchingJob(db: Db, log: Log, data: unknown): Promis
   for (const e of errors) log("error", "batching failed", { projectId: e.projectId, err: e.message });
 }
 
+/** One pass of the gateway: escalations first (they queue messages), then delivery. Exported for tests. */
+export async function handleNotificationTick(db: Db, adapters: readonly ChannelAdapter[], log: Log, env: Record<string, string | undefined> = process.env): Promise<void> {
+  const esc = await escalateAlerts(db);
+  if (esc.escalated) log("info", "alerts escalated", { ...esc });
+  if (!adapters.some((a) => a.channel === "email")) log("warn", "no e-mail channel configured (SMTP_HOST empty); e-mail messages stay queued");
+  const res = await runNotificationDispatch(db, adapters, { baseUrl: env.APP_BASE_URL });
+  // Counters only: never a recipient, an address or a message body.
+  if (res.claimed) log("info", "notifications dispatched", { ...res });
+}
+
 /**
  * Registers the backend-core jobs. The notification job runs every minute (pg-boss schedule); concurrent workers are safe
- * because the outbox is claimed with FOR UPDATE SKIP LOCKED. The batching job runs on its schedule and on demand
- * (`boss.send(BATCHING_QUEUE, { projectId })`); concurrent runs are serialised per project by an advisory lock.
+ * because the outbox is claimed with FOR UPDATE SKIP LOCKED and released before any network call. The batching job runs
+ * on its schedule and on demand (`boss.send(BATCHING_QUEUE, { projectId })`); concurrent runs are serialised per project.
  */
 export async function registerCoreJobs(
   boss: PgBoss,
   db: Db,
   log: Log,
-  senders: NotificationSender[] = buildSenders(),
+  adapters: ChannelAdapter[] = buildChannelAdapters(),
   env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
   await boss.createQueue(NOTIFICATION_QUEUE);
   await boss.work(NOTIFICATION_QUEUE, async () => {
-    if (!senders.length) {
-      log("warn", "no notification channel configured (SMTP_HOST empty); messages stay queued");
-      return;
-    }
-    const res = await dispatchNotifications(db, senders);
-    if (res.sent || res.failed || res.retrying) log("info", "notifications dispatched", { ...res });
+    await handleNotificationTick(db, adapters, log, env);
   });
   await boss.schedule(NOTIFICATION_QUEUE, "* * * * *");
 
-  // Ingestion failure alerts were queued here with no consumer: nobody was told when KoBo kept failing.
   await boss.createQueue(INGESTION_ALERT_QUEUE, INGESTION_ALERT_QUEUE_OPTIONS);
   await boss.work<IngestionAlertJob>(INGESTION_ALERT_QUEUE, async (jobs) => {
     for (const job of jobs) {
-      await deliverIngestionAlert(job.data, senders);
-      log("info", "ingestion alert sent", { countryId: job.data.countryId, recipients: job.data.to.length, consecutiveFailures: job.data.consecutiveFailures });
+      const n = await queueIngestionAlert(db, job.data, job.id);
+      log("info", "ingestion alert queued", { countryId: job.data.countryId, messages: n, consecutiveFailures: job.data.consecutiveFailures });
     }
   });
 

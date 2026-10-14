@@ -138,6 +138,13 @@ describe("contract schemas", () => {
     expect(created).toMatchObject({ severity: "warning", minRepeatMinutes: 1440, enabled: true, recipients: [], targetIds: null });
     expect(created.rule).toMatchObject({ operator: "gt", windowDays: 1 });
     expect(createThresholdSchema.safeParse({ ...created, recipients: [{ channel: "sms", address: "x" }] }).success).toBe(false);
+    // Gateway recipients (ADR-0021) next to the historical e-mail entries, which stay unchanged.
+    const mixed = createThresholdSchema.parse({
+      ...created,
+      recipients: [{ channel: "email", address: "ops@example.test" }, { kind: "user", userId: "6f1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4d" }, { kind: "role", role: "project_manager" }],
+    });
+    expect(mixed.recipients).toEqual([{ channel: "email", address: "ops@example.test" }, { kind: "user", userId: "6f1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4d" }, { kind: "role", role: "project_manager" }]);
+    expect(createThresholdSchema.safeParse({ ...created, recipients: [{ kind: "role", role: "administrator" }] }).success).toBe(false);
   });
 });
 
@@ -154,10 +161,7 @@ describe("exports and notifications", () => {
   });
   it("renders a bilingual e-mail with aggregates only", () => {
     const m = renderAlertEmail({
-      alertId: "a",
-      projectId: "p",
       kind: "repeated",
-      address: "x@example.test",
       payload: {
         thresholdName: "Hausse",
         indicatorName: { fr: "Cas suspects", en: "Suspected cases" },
@@ -179,6 +183,11 @@ describe("exports and notifications", () => {
     expect(m.text).toContain("Suspected cases");
     expect(m.text).toContain("+100 %");
     expect(m.text).toContain("https://mdp.example.test/?alert=a");
+    expect(m.text).not.toContain("Acknowledge");
+    const esc = renderAlertEmail({ kind: "escalated", ackLink: "https://mdp.example.test/a/tok", payload: { thresholdName: "Hausse", indicatorName: { fr: "Cas" }, unit: null, targetName: null, targetLevel: "country", ruleType: "absolute", value: 3, baseline: null, changePct: null, windowStart: "2026-03-18", windowEnd: "2026-03-20", severity: "critical", link: "/?alert=a", escalatedAfterMinutes: 30 } });
+    expect(esc.subject).toContain("Escalade / Escalation");
+    expect(esc.text).toContain("30 min");
+    expect(esc.text).toContain("Acknowledge: https://mdp.example.test/a/tok");
   });
   it("labels a figure with the least advanced state it contains", () => {
     expect(leastAdvancedState(["validated", "provisional"])).toBe("provisional");

@@ -1,0 +1,19 @@
+/* Notification screens (profile, administration, acknowledgement). Tokens only (docs/design-system.md). */
+.notif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+.notif-stack {
+  display: grid;
+  gap: var(--sp-3);
+}
+.notif-matrix td,
+.notif-matrix th[scope="row"] {
+  vertical-align: middle;
+}
+.notif-matrix input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

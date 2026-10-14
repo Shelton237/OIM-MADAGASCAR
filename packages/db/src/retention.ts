@@ -276,13 +276,13 @@ export async function runRetentionPurge(db: Db, opts: { now?: Date; batchSize?: 
   // 4. Notifications already sent or given up.
   counts.notificationsDeleted = n(
     (
-      await db.execute(sql`DELETE FROM notification_outbox o WHERE o.status IN ('sent', 'failed')
+      await db.execute(sql`DELETE FROM notification_outbox o WHERE o.status IN ('sent', 'failed', 'cancelled')
         AND o.created_at < ${now}::timestamptz - make_interval(days => ${policyValue("notification_days", sql`o.project_id`, D.notificationDays)})`)
     ).rowCount,
   );
   counts.alertNotificationsDeleted = n(
     (
-      await db.execute(sql`DELETE FROM alert_notifications a WHERE a.status IN ('sent', 'failed')
+      await db.execute(sql`DELETE FROM alert_notifications a WHERE a.status IN ('sent', 'failed', 'migrated')
         AND a.created_at < ${now}::timestamptz - make_interval(days => ${policyValue("notification_days", sql`a.project_id`, D.notificationDays)})`)
     ).rowCount,
   );

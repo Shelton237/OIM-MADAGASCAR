@@ -23,6 +23,8 @@ flowchart LR
   WK -->|connexion directe\nLISTEN/NOTIFY| DB
   WK -->|export| DHIS2[(DHIS2)]
   WK -->|courriel| SMTP[(SMTP)]
+  WK -.->|Teams, webhook, SMS, WhatsApp si configurés| NOTIF[(Fournisseurs de messages)]
+  NOTIF -.->|statuts de livraison signés| AP
   WK -. optionnel .-> IA[(API d'IA)]
 ```
 
@@ -90,7 +92,8 @@ flowchart TD
 | `analytics.tick` | chaque minute | Recalcul des agrégats des jours sales, seuils, alertes |
 | `analytics.reconcile` | 02:00 (fuseau du projet) | Recalcul de contrôle, une transaction par indicateur |
 | `analytics.export`, `analytics.drilldown_records` | à la demande | Exports de données |
-| `core.notifications.dispatch` | chaque minute | Envoi des notifications (courriel) |
+| `core.notifications.dispatch` | chaque minute | Passerelle de notifications (ADR-0021) : escalade des alertes critiques non prises en charge, puis envoi de l'outbox unique (e-mail, Teams, webhook, SMS, WhatsApp) en deux phases, sans verrou pendant l'appel réseau ; heures calmes, résumés, plafonds, repli |
+| `notifications.email` | à la demande | Alertes d'échec KoBo écrites par l'ingestion, déposées dans l'outbox par le worker core |
 | `core.datasets.batch` | toutes les 15 min (`DATASET_BATCHING_CRON`) | Regroupement automatique en lots |
 | `report_runs` (integrations) | interrogée toutes les 5 s | Génération des rapports Word/Excel |
 | `core.retention.purge` | 03:23 UTC (`RETENTION_PURGE_CRON`) | Conservation et minimisation des données personnelles, événement d'audit `retention.purge` (ADR-0022) |
@@ -103,9 +106,9 @@ Santé du worker (port interne 3001, non publié) : `GET /health` répond 200 si
 ## 5. Modèle de données (repères)
 
 - **Pays** dès le départ (`countries`, `country_id` partout) ; Madagascar seul en phase 1.
-- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `retention_policies` (durées de conservation par projet), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots ; `frozen_at`, `composition_sha256`, `changed_after_validation_at`) + `dataset_submissions`, `dataset_snapshots` (compositions figées : identifiants triés et empreinte, fonction `dataset_composition`), `dataset_batching_rules`, commentaires, `workflow_configs`, notifications.
+- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `retention_policies` (durées de conservation par projet), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots ; `frozen_at`, `composition_sha256`, `changed_after_validation_at`) + `dataset_submissions`, `dataset_snapshots` (compositions figées : identifiants triés et empreinte, fonction `dataset_composition`), `dataset_batching_rules`, commentaires, `workflow_configs`. Notifications (ADR-0021) : `notification_outbox` (outbox unique de tous les domaines : source, priorité, clé d'idempotence, destinataire utilisateur ou externe, bail, statut fournisseur, coût), `notification_preferences` (événement × canal, résumé), `notification_channels` (fournisseurs par pays, secrets chiffrés, plafond, heures calmes), `notification_settings` (escalade, heure du résumé, fuseau), `user_contacts` (numéros chiffrés, consentement, vérification), `notification_deliveries` (statuts des fournisseurs), `notification_ack_tokens` (liens d'accusé à usage unique, empreinte seulement).
 - **Ingestion** : `kobo_connectors` (URL, jeton chiffré, état), `forms` / `form_versions` / champs et choix, `submissions` (partitionnée par mois, colonnes de cycle de vie `root_uuid`, `superseded_by`, `kobo_deleted_at`, `validation_status` ; qualité `delay_hours`, `completeness`, `duplicate_of`, `quality_flags` ; lecture `observed_on` (colonne générée, 0079) ; purge `payload_purged_at` / `payload_purge_kind`), `submission_keys` (non partitionnée : unicité `_uuid`, révisions, signature de doublon), `ingestion_inbox` (corps de webhook en attente, 7 jours au plus), unités administratives, frontières, `sites`, alias de lieux, quarantaine, journal d'ingestion.
-- **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils, alertes, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement ; `data` porte aussi `_delay_hours`, `_completeness`, `_complete`, `_duplicate`, `_flags`).
+- **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils (destinataires : utilisateurs, rôles ou adresses externes), alertes (`escalated_at`), historique `alert_notifications` en lecture seule depuis 0077, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement ; `data` porte aussi `_delay_hours`, `_completeness`, `_complete`, `_duplicate`, `_flags`).
 - **Integrations** : modèles de rapport, `report_runs`, cibles et correspondances d'export, tâches d'export, journaux d'IA.
 
 Migrations : `packages/db/migrations/`, lues dans l'ordre numérique, réversibles (ADR-0016).
