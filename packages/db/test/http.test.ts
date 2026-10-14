@@ -39,7 +39,7 @@ describe("http helpers", () => {
           c.close();
         },
       });
-    const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+    const post = (body: NonNullable<RequestInit["body"]>, headers: Record<string, string> = {}) =>
       new Request("http://localhost:3000/api/x", { method: "POST", body, headers, duplex: "half" } as RequestInit);
     // No Content-Length (chunked): stopped at the cap.
     await expect(readBodyLimited(post(stream(10, 1024)), 4096)).rejects.toMatchObject({ code: "validation_failed", message: "File too large" });
