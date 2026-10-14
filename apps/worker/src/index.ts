@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
-import pg from "pg";
 import { PgBoss } from "pg-boss";
-import { createDb, type Db } from "@mdp/db";
+import { createDb, type Db, type PgPoolClient } from "@mdp/db";
 import { loadRootEnv } from "@mdp/db/env-file";
 import { registerAnalyticsJobs } from "@mdp/analytics/jobs";
 import { registerAnalyticsProviders } from "@mdp/analytics/providers";
@@ -33,7 +32,7 @@ if (!TIMEOUT_RE.test(workerStatementTimeout)) {
 }
 function workerDb(max: number): Db {
   const db = createDb(databaseUrl as string, { max });
-  db.$client.on("connect", (client: pg.PoolClient) => {
+  db.$client.on("connect", (client: PgPoolClient) => {
     // Queued before the first query of the new connection.
     client.query("SELECT set_config('statement_timeout', $1, false)", [workerStatementTimeout]).catch(() => undefined);
   });
@@ -66,18 +65,16 @@ log("info", "worker started");
 
 // Health endpoint (src/health.ts): database reachable and pg-boss started, else 503. Its own one-connection pool so that
 // a saturated job pool does not make the container look dead, and a dead database does make it look unhealthy.
-const healthPool = new pg.Pool({
-  connectionString: databaseUrl,
+const healthPool = createDb(databaseUrl as string, {
   max: 1,
-  connectionTimeoutMillis: 2000,
-  idleTimeoutMillis: 60_000,
-  statement_timeout: 3000,
-  query_timeout: 3000,
-  application_name: "mdp-worker-health",
-});
-healthPool.on("error", () => {
-  /* reported by the next probe */
-});
+  pool: {
+    connectionTimeoutMillis: 2000,
+    idleTimeoutMillis: 60_000,
+    statement_timeout: 3000,
+    query_timeout: 3000,
+    application_name: "mdp-worker-health",
+  },
+}).$client;
 const healthPort = Number(process.env.WORKER_HEALTH_PORT ?? 3001);
 const handle = healthHandler(
   {
