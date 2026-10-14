@@ -1031,6 +1031,7 @@
         "comment_added": "New comment",
         "dataset_validated": "Dataset validated",
         "dataset_rejected": "Dataset rejected",
+        "dataset_changed_after_validation": "Dataset changed after validation",
         "alert_raised": "Alert raised",
         "alert_repeated": "Alert reminder",
         "alert_escalated": "Alert escalated",

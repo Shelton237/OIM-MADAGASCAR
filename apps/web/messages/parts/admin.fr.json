@@ -1031,6 +1031,7 @@
         "comment_added": "Nouveau commentaire",
         "dataset_validated": "Lot validé",
         "dataset_rejected": "Lot rejeté",
+        "dataset_changed_after_validation": "Lot modifié après validation",
         "alert_raised": "Alerte déclenchée",
         "alert_repeated": "Rappel d'alerte",
         "alert_escalated": "Alerte escaladée",

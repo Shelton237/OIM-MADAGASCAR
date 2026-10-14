@@ -11,7 +11,7 @@ import { renderNotification } from "../templates";
 
 type Locale = "fr" | "en";
 
-const WORKFLOW_EVENTS: readonly string[] = ["dataset_awaiting_review", "comment_added", "dataset_validated", "dataset_rejected"];
+const WORKFLOW_EVENTS: readonly string[] = ["dataset_awaiting_review", "comment_added", "dataset_validated", "dataset_rejected", "dataset_changed_after_validation"];
 const ALERT_KIND: Partial<Record<GatewayEvent, "raised" | "repeated" | "escalated">> = { alert_raised: "raised", alert_repeated: "repeated", alert_escalated: "escalated" };
 
 /** Strips line breaks and control characters (header injection, template parameters). */
@@ -31,6 +31,7 @@ const T = {
       comment_added: "Nouveau commentaire sur le lot {code} ({project})",
       dataset_validated: "Lot {code} ({project}) validé",
       dataset_rejected: "Lot {code} ({project}) rejeté",
+      dataset_changed_after_validation: "Lot {code} ({project}) modifié dans KoBo après validation : retour en relecture",
     } as Record<NotificationEvent, string>,
     alert: { raised: "Alerte", repeated: "Rappel d'alerte", escalated: "Alerte non prise en charge" },
     critical: "CRITIQUE",
@@ -53,6 +54,7 @@ const T = {
       comment_added: "New comment on dataset {code} ({project})",
       dataset_validated: "Dataset {code} ({project}) validated",
       dataset_rejected: "Dataset {code} ({project}) rejected",
+      dataset_changed_after_validation: "Dataset {code} ({project}) changed in KoBo after validation: back under review",
     } as Record<NotificationEvent, string>,
     alert: { raised: "Alert", repeated: "Alert reminder", escalated: "Alert not acknowledged" },
     critical: "CRITICAL",
