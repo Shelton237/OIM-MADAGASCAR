@@ -6,6 +6,12 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+_Rien pour l'instant._
+
+## [1.3.0] - 2026-10-14
+
+Carte interactive, confiance dans les chiffres, rapports programmés avec graphiques et PDF, passerelle de notifications multicanal, rédaction IA Azure OpenAI et Claude, sécurité, conservation des données, exploitation.
+
 ### Ajouté
 - **Rédaction assistée, plusieurs fournisseurs** (ADR-0018) : Azure OpenAI (adresse de déploiement avec `api-version` ou API v1, en-tête `api-key`) et Anthropic Claude (API Messages) en plus du format compatible OpenAI (renommé `openai_chat`, l'ancien nom `chat_completions` reste accepté). Sortie structurée par schéma JSON strict, repli automatique si le serveur refuse un paramètre, reprises sur 429/5xx/529 et délais dépassés avec respect de `retry-after`, taille maximale de réponse et température réglables.
 - **Administration › Paramètres › Intelligence artificielle** : configuration du fournisseur (aide et exemples par type, clé en écriture seule), bouton « Tester la connexion » (`POST /api/integrations/ai/provider/test`, requête synthétique sans donnée de projet, journalisée), et par projet : autorisation de l'IA et « Contexte pour la rédaction » FR/EN ajouté à la consigne système.
@@ -28,6 +34,53 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 - Migration **0073** (`ai_providers` : `api_version`, `max_output_tokens`, `temperature`, conversion `chat_completions` → `openai_chat` ; `project_report_settings.ai_context` ; `report_ai_drafts.checks` ; `ai_payload_logs` : `protocol`, `system_prompt`, `input_tokens`, `output_tokens`, `attempts`, `latency_ms`). Réversible.
 - Aucune variable d'environnement nouvelle. Le serveur doit pouvoir joindre en HTTPS l'adresse du fournisseur choisi (par exemple `*.openai.azure.com` ou `api.anthropic.com`).
 - `SMTP_FROM` et `SMTP_SECURE` sont maintenant transmis aux conteneurs (`deploy/docker-compose.prod.yml`). **Sans `SMTP_HOST` configuré, aucun e-mail ne part** (alertes, workflow) : à vérifier sur le serveur.
+
+### Ajouté — carte interactive
+- Flux origine-destination réels (`GET /api/analytics/map/flows`) calculés depuis les indicateurs entrées/sorties configurés, petites cellules masquées, unités « étranger » configurables (`settings.analytics.map.abroadUnits`), épaisseur sur une échelle fixe de la période.
+- Sélecteur de lecture sur la carte (Origines, Destinations, Entrées-Sorties, Alertes, Points actifs) ; arcs courbes fléchés (sorties en tirets) survolables et focalisables, infobulle chiffrée avec variation signée ; survol d'une région : ses flux mis en avant et fiche entrées/sorties/part/variation ; particules animées désactivables.
+- Gestes (molette, glisser, double-clic, pincement, réinitialiser) ; points d'entrée par forme et surface proportionnelle au volume ; zoom sur le hub et encart réel cliquable ; halo d'alerte ; contexte géographique (terres voisines, villes) ; curseur avec histogramme, marqueurs d'alerte, vitesse et pas visibles ; vue « Flux » dans le tableau ; panneau d'un point avec 30 jours, dernière soumission et statut actif/silencieux.
+- Jetons `--map-*` (clair, sombre, sombre automatique) : plus aucune couleur en dur dans `map.css`, contrastes corrigés.
+
+### Ajouté — confiance dans les chiffres (ADR-0019, proposé)
+- Gel des lots validés et publiés (composition et empreinte SHA-256, `dataset_snapshots`) ; une révision, suppression ou restauration KoBo touchant un lot gelé est conservée, journalisée et renvoie le lot en revue (« Modifié après validation »), avec notification aux relecteurs.
+- Délai, complétude et doublons calculés à la normalisation (questions obligatoires et signature de doublon configurables) et exposés aux indicateurs ; règles de contrôle par formulaire (plage, obligatoire, format, valeur atypique) ; étiquettes de qualité, filtre « anomalies » et compteurs dans l'écran Validation.
+- Traçabilité : versions de rapport et exports enregistrent les lots et l'empreinte de leur composition.
+
+### Ajouté — rapports (ADR-0020, proposé)
+- Graphiques Word natifs et modifiables (courbes, barres, secteurs, anneaux), repli en tableau ; données de graphique dans Excel.
+- Comparaison N/N-1 (`{ind.CODE.prev}`, `.delta`, `.deltaPct`, `{period.prev.*}`) et boucle `{#alerts}`.
+- Copie PDF par un service de conversion optionnel compatible Gotenberg (`PDF_CONVERTER_URL`, profil Compose `pdf`).
+- Rapports programmés et diffusés par e-mail (calendrier, publication d'un lot, « Envoyer maintenant »), liens signés et temporaires au-delà de 8 Mo, historique des envois ; données provisoires seulement sur autorisation explicite ; rien n'est envoyé tant qu'un brouillon IA attend sa relecture.
+- Catalogue des champs, modèle d'exemple téléchargeable, vérification d'un modèle avant dépôt ; textes et nombres des fichiers dans la langue du rapport.
+
+### Ajouté — notifications (ADR-0021)
+- Passerelle unique pour le workflow, les alertes, les échecs d'ingestion et les messages système ; canaux e-mail, Microsoft Teams, webhook signé, SMS (API compatible Twilio ou agrégateur local configurable) et WhatsApp Cloud API (modèles approuvés) — inactifs tant qu'ils ne sont pas configurés.
+- Administration › Notifications (fournisseurs, modèles WhatsApp, heures calmes, plafond mensuel, délai d'escalade, envoi de test, journal) ; « Mes notifications » (numéro avec consentement et code de vérification, canaux par événement, résumé horaire ou quotidien).
+- Escalade des alertes critiques non prises en charge, repli WhatsApp → SMS → e-mail, liens d'accusé de réception à usage unique ; destinataires de seuils par utilisateur ou par rôle.
+
+### Ajouté — ergonomie
+- Bandeau « Hors connexion » et actualisation au retour du réseau ; délai de 20 s (lecture) / 120 s (écriture) avec message clair et « Réessayer » ; squelettes après 200 ms et mention « Toujours en cours… » après 8 s.
+- Administration : liste « Mise en route » avec l'état de chaque étape, création d'un projet, erreurs de validation affichées à côté du champ ; états vides adaptés au rôle avec une action.
+
+### Ajouté — exploitation
+- Sauvegarde quotidienne `deploy/scripts/backup.sh` (vérifiée, copie hors serveur chiffrée, rétention, signal de vie) et test de restauration `deploy/scripts/restore-test.sh`.
+- Santé réelle du worker (`/health` : base et pg-boss ; `/health/details` protégé) ; Dependabot ; `pnpm audit` en CI (non bloquant) ; test de charge sans dépendance (`scripts/loadtest/`) ; runbooks supervision, test de charge, notifications, PDF, rapports programmés, qualité des données, suppression et droit d'accès, contexte de la carte.
+
+### Modifié
+- Lecture des données : colonne générée `submissions.observed_on` et index dédiés (migration 0079) ; recalcul nocturne par indicateur ; calculs identiques simultanés partagés ; export Excel en écriture continue (`EXPORT_MAX_ROWS`).
+- Migrations protégées par `lock_timeout` (5 s) et `statement_timeout` (15 min) ; règle « expand/contract » dans `CLAUDE.md`.
+- `alert_notifications` devient un historique en lecture seule ; un seul client SMTP.
+
+### Sécurité et données personnelles (ADR-0022, proposé)
+- Garde unique des appels sortants (KoBo, DHIS2, IA, notifications) : HTTPS, adresses privées refusées après résolution DNS (sauf hôtes autorisés), redirections jamais suivies.
+- Jeton KoBo et secret DHIS2 liés à l'origine de l'URL ; contrôle du projet à la mise à jour d'une cible d'export ; modèles de rapport plafonnés (taille lue, 1000 entrées, 50 Mo décompressés).
+- Petits effectifs masqués côté serveur pour rapports, IA et exports (suppression secondaire).
+- Conservation par projet et purge quotidienne auditée (contenus remplacés ou supprimés dans KoBo : 180 j ; journaux IA : 365 j ; notifications : 90 j ; minimisation optionnelle) ; demande d'accès ou d'effacement par identifiant KoBo ; corps des webhooks hors des tâches pg-boss ; copie quotidienne optionnelle du journal d'audit.
+
+### Exploitation (à faire au déploiement de cette version)
+- Migrations **0075 à 0079** appliquées automatiquement après la sauvegarde. La 0079 réécrit `submissions` (quelques secondes sur la démo ; si `lock timeout`, relancer le déploiement).
+- **Avant la fusion**, sur le serveur : `OUTBOUND_ALLOWED_PRIVATE_HOSTS` si le KoBo de l'OIM est interne ; vérifier `SMTP_HOST`. Variables facultatives (toutes ont un défaut) : `PDF_CONVERTER_URL`, `PDF_CONVERTER_TIMEOUT_SECONDS`, `REPORT_MAIL_ATTACH_MAX_MB`, `REPORT_LINK_TTL_HOURS`, `GOTENBERG_MEM_LIMIT`, `ALLOW_INSECURE_OUTBOUND`, `AUDIT_EXPORT_DIR` (+ volume), `RETENTION_PURGE_CRON`, `PG_*`, `DB_SHM_SIZE`, `WORKER_STATEMENT_TIMEOUT`, `WORKER_MAX_OLD_SPACE_MB`, `WORKER_HEALTH_TOKEN`, `EXPORT_MAX_ROWS`, `MIGRATION_LOCK_TIMEOUT`, `MIGRATION_STATEMENT_TIMEOUT`, `LOG_MAX_SIZE`, `LOG_MAX_FILE`.
+- **Après** : `DEMO_SEED=1 pnpm db:seed-demo` (symboles de la carte, indicateurs de qualité) ; retraiter les formulaires réels pour calculer la qualité sur l'historique ; recréer `db` dans un créneau calme pour les réglages PostgreSQL ; installer le cron de `backup.sh` ; épingler `PGBOUNCER_IMAGE`.
 
 ## [1.2.0] - 2026-10-13
 
@@ -100,7 +153,8 @@ Première version complète, déployée en démonstration sur données synthéti
 - Rapports Word/Excel à partir de modèles, IA optionnelle, couche d'export (DHIS2).
 - Écrans reconstruits à partir de la maquette `docx/mdp-v2.html` ; jeu de démonstration et un compte par rôle.
 
-[Non publié]: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/compare/v1.2.0...HEAD
+[Non publié]: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/releases/tag/v1.0.0

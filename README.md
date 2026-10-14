@@ -13,7 +13,7 @@ Prepared by Care Business Consulting (CBC) / Thara Services.
 - **Exploitation** : `docs/runbooks/` ; ce qui change à chaque version : `CHANGELOG.md`.
 - **Index de toute la documentation** : `docs/README.md`.
 
-Version courante : **1.2.0** (voir `CHANGELOG.md`).
+Version courante : **1.3.0** (voir `CHANGELOG.md`).
 
 ## Contenu
 
