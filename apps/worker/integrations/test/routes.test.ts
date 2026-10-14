@@ -331,14 +331,6 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     expect((await call(projectAi.PUT!, "PUT", admin.cookie, { context: { fr: "x".repeat(2001) } }, { projectId: w.projectId })).status).toBe(422);
     expect((await call(projectAi.PUT!, "PUT", admin.cookie, {}, { projectId: w.projectId })).status).toBe(422);
   });
-});
-
-describe("route modules load", () => {
-  it("exposes the expected handlers", async () => {
-    const m = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/versions/route")) as Record<string, unknown>;
-    expect(typeof m.GET).toBe("function");
-    expect(typeof m.POST).toBe("function");
-  });
 
   it("caps the template upload while reading it, even without Content-Length, and refuses an archive bomb", async () => {
     const admin = await cookieFor([{ role: "administrator" }]);
@@ -388,5 +380,13 @@ describe("route modules load", () => {
     expect((await call(subs.GET!, "GET", admin.cookie, undefined, {}, "?koboId=abc")).status).toBe(422);
     expect(await (await call(subs.GET!, "GET", admin.cookie, undefined, {}, "?koboId=424242")).json()).toEqual({ items: [] });
     expect((await call(subs.POST!, "POST", admin.cookie, { koboId: 424242, reason: "Request REF-9" })).status).toBe(404);
+  });
+});
+
+describe("route modules load", () => {
+  it("exposes the expected handlers", async () => {
+    const m = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/versions/route")) as Record<string, unknown>;
+    expect(typeof m.GET).toBe("function");
+    expect(typeof m.POST).toBe("function");
   });
 });
