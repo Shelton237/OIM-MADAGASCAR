@@ -11,10 +11,11 @@ import type {
   SeriesResult,
   ValuesResult,
 } from "@mdp/integrations";
-import { registerProviders } from "@mdp/integrations";
+import { registerProviders, suppressSmallCells } from "@mdp/integrations";
 import type { DatasetState, UnitLevel } from "@mdp/shared";
 import { choiceLabels } from "./contract";
 import { queryFacts, valueOf } from "./facts";
+import { minCellSize } from "./read";
 import { sitesById } from "./geo";
 import { findIndicator, type IndicatorRecord } from "./indicators";
 import { PRODUCTION_SOURCE, rows, textArray, type SourceRelations } from "./source";
@@ -61,6 +62,33 @@ interface GeoRow {
   states: DatasetState[];
   unitId: string | null;
   kind?: "unit" | "site" | "category";
+  /** Number of records behind the value (small-cell suppression). */
+  nRecords: number;
+  /** Level of an administrative unit, so that siblings are suppressed together. */
+  level?: UnitLevel;
+}
+
+/**
+ * Suppression group of a value (R-NF-15), with the rules of the screens: the national total "*" is never suppressed;
+ * units (of one level) and sites are suppressed cell by cell when built on fewer records than the threshold, with a
+ * secondary cell per group; the categories of a breakdown are handled as a whole (see suppressValues).
+ */
+function groupOf(v: { indicatorCode: string; geographyCode: string; geographyKind?: string; level?: string }): string | null {
+  if (v.geographyCode === "*" || v.geographyKind === "category") return null;
+  return `${v.indicatorCode}|${v.geographyKind ?? "unit"}|${v.level ?? ""}`;
+}
+
+/**
+ * Server-side small-cell suppression of the values handed to reports and to the AI payload. A breakdown whose base
+ * (records of the period) is below the threshold loses all its categories, as on the screens (readBreakdown).
+ */
+export function suppressValues(raw: readonly (IndicatorValue & { level?: UnitLevel })[], minCellSize: number): IndicatorValue[] {
+  const smallBreakdowns = new Set(
+    raw.filter((v) => v.geographyCode === "*" && minCellSize > 0 && typeof v.base === "number" && v.base > 0 && v.base < minCellSize).map((v) => v.indicatorCode),
+  );
+  return suppressSmallCells(raw, minCellSize, groupOf).map(({ level: _level, ...v }) =>
+    v.geographyKind === "category" && smallBreakdowns.has(v.indicatorCode) ? { ...v, value: null, suppressed: true } : v,
+  );
 }
 
 async function valuesFor(db: Executor, src: SourceRelations, ind: IndicatorRecord, period: Period, states: DatasetState[], geographyCodes?: string[]): Promise<GeoRow[]> {
@@ -70,7 +98,7 @@ async function valuesFor(db: Executor, src: SourceRelations, ind: IndicatorRecor
   if (wantsCountry) {
     const r = await queryFacts(db, { ...base, level: "country", groupBy: [] });
     const row = r.rows[0];
-    if (row && row.nRecords > 0) out.push({ code: "*", name: "*", value: valueOf(ind, row), states: row.states, unitId: null });
+    if (row && row.nRecords > 0) out.push({ code: "*", name: "*", value: valueOf(ind, row), states: row.states, unitId: null, nRecords: row.nRecords });
   }
   const codes = geographyCodes?.filter((c) => c !== "*");
   if (!geographyCodes || codes?.length) {
@@ -87,7 +115,7 @@ async function valuesFor(db: Executor, src: SourceRelations, ind: IndicatorRecor
       const r = await queryFacts(db, { ...base, level, groupBy: ["unit"] });
       for (const row of r.rows) {
         const u = list.find((x) => x.id === row.unitId);
-        if (u && row.nRecords > 0) out.push({ code: u.code, name: u.name, value: valueOf(ind, row), states: row.states, unitId: u.id });
+        if (u && row.nRecords > 0) out.push({ code: u.code, name: u.name, value: valueOf(ind, row), states: row.states, unitId: u.id, nRecords: row.nRecords, level });
       }
     }
   }
@@ -103,7 +131,7 @@ async function siteValues(db: Executor, src: SourceRelations, ind: IndicatorReco
     const s = row.siteId ? sites.get(row.siteId) : undefined;
     if (!s || !s.code || row.nRecords <= 0) continue;
     if (codes && !codes.includes(s.code)) continue;
-    out.push({ code: s.code, name: s.name, value: valueOf(ind, row), states: row.states, unitId: null, kind: "site" });
+    out.push({ code: s.code, name: s.name, value: valueOf(ind, row), states: row.states, unitId: null, kind: "site", nRecords: row.nRecords });
   }
   return out;
 }
@@ -114,11 +142,11 @@ async function categoryValues(db: Executor, src: SourceRelations, ind: Indicator
   const labels = choiceLabels(ind, "fr");
   const out: GeoRow[] = [];
   const total = (await queryFacts(db, { ...base, groupBy: [] })).rows[0];
-  if (total && total.nRecords > 0) out.push({ code: "*", name: "*", value: valueOf(ind, total), states: total.states, unitId: null });
+  if (total && total.nRecords > 0) out.push({ code: "*", name: "*", value: valueOf(ind, total), states: total.states, unitId: null, nRecords: total.nRecords });
   const cats = await queryFacts(db, { ...base, groupBy: ["category"] });
   for (const row of cats.rows) {
     if (!row.category || row.nRecords <= 0) continue;
-    out.push({ code: row.category, name: labels[row.category] ?? row.category, value: valueOf(ind, row), states: row.states, unitId: null, kind: "category" });
+    out.push({ code: row.category, name: labels[row.category] ?? row.category, value: valueOf(ind, row), states: row.states, unitId: null, kind: "category", nRecords: row.nRecords });
   }
   return out;
 }
@@ -140,7 +168,7 @@ export function createAnalyticsProviders(
   const indicators: IndicatorValueProvider = {
     async getValues(q): Promise<ValuesResult> {
       const inds = await indicatorsOf(db, q.projectId, q.indicatorCodes, true);
-      const values: IndicatorValue[] = [];
+      const raw: (IndicatorValue & { level?: UnitLevel })[] = [];
       for (const ind of inds) {
         const geo =
           ind.kind === "breakdown"
@@ -150,7 +178,7 @@ export function createAnalyticsProviders(
                 ...(await siteValues(db, src, ind, q.period, q.states, q.geographyCodes ? q.geographyCodes.filter((c) => c !== "*") : undefined)),
               ];
         for (const g of geo) {
-          values.push({
+          raw.push({
             indicatorCode: ind.code,
             geographyCode: g.code,
             geographyName: g.name,
@@ -158,10 +186,15 @@ export function createAnalyticsProviders(
             periodStart: q.period.start,
             periodEnd: q.period.end,
             value: g.value,
+            base: g.nRecords,
             dataState: leastAdvancedState(g.states),
+            ...(g.level ? { level: g.level } : {}),
           });
         }
       }
+      // Small cells are hidden here, server-side, for every consumer (reports, AI payload): R-NF-15.
+      const min = await minCellSize(db, q.projectId);
+      const values = suppressValues(raw, min);
       const meta: IndicatorMeta[] = inds.map((i) => ({ code: i.code, label: i.name.fr, unit: i.unit?.fr }));
       // Data cut-off: when the aggregates last changed (deterministic for unchanged data), never "now".
       const [cut] = await rows<{ t: Date | null }>(db, sql`SELECT max(COALESCE(changed_at, computed_at)) AS t FROM indicator_runs WHERE project_id = ${q.projectId}::uuid`);
@@ -175,9 +208,16 @@ export function createAnalyticsProviders(
       const inds = await indicatorsOf(db, q.projectId, q.indicatorCodes);
       const out: ExportableRow[] = [];
       for (const ind of inds) {
+        const unitRows: (ExportableRow & { level?: UnitLevel })[] = [];
         for (const g of await valuesFor(db, src, ind, q.period, q.states, q.unitCodes)) {
           if (g.code === "*" || !g.unitId) continue;
-          out.push({ indicatorCode: ind.code, unitCode: g.code, unitName: g.name, externalUnitId: null, periodStart: q.period.start, periodEnd: q.period.end, value: g.value, dataState: leastAdvancedState(g.states) });
+          unitRows.push({ indicatorCode: ind.code, unitCode: g.code, unitName: g.name, externalUnitId: null, periodStart: q.period.start, periodEnd: q.period.end, value: g.value, base: g.nRecords, dataState: leastAdvancedState(g.states), ...(g.level ? { level: g.level } : {}) });
+        }
+        // Small cells never leave the platform (R-NF-15): suppressed rows are skipped by every connector.
+        const min = await minCellSize(db, q.projectId);
+        for (const r of suppressSmallCells(unitRows, min, (x) => `${x.indicatorCode}|${x.level ?? ""}`)) {
+          const { level: _level, ...row } = r;
+          out.push(row);
         }
       }
       // DHIS2 organisation unit ids come from the geographic reference (R-GEO-1).

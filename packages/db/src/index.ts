@@ -16,3 +16,6 @@ export * from "./batching";
 export * from "./comments";
 export * from "./notifications";
 export * from "./snapshots";
+export * from "./outbound";
+export * from "./retention";
+export * from "./audit-export";

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { eq } from "drizzle-orm";
-import { auditActor, recordAudit, ServiceError, koboConnectors, type Db, type Executor, type KoboConnectorRow, type RequestContext } from "@mdp/db";
+import { assertOutboundUrl, auditActor, recordAudit, ServiceError, koboConnectors, type Db, type Executor, type KoboConnectorRow, type RequestContext } from "@mdp/db";
 import type { UpdateConnectorInput } from "@mdp/shared";
 import { decryptSecret, encryptSecret, last4, matchesSecretHash } from "./crypto";
 import { KoboClient, KoboError } from "./kobo";
@@ -80,8 +80,34 @@ export async function loadKoboCredentials(db: Executor, countryId: string): Prom
   }
   const baseUrl = row?.baseUrl ?? process.env.KOBO_BASE_URL;
   const token = process.env.KOBO_API_TOKEN;
-  if (baseUrl && token && !isPlaceholderToken(token) && !row?.tokenEncrypted) return { baseUrl, token };
+  if (baseUrl && token && !isPlaceholderToken(token) && !row?.tokenEncrypted && envTokenUsableWith(baseUrl)) return { baseUrl, token };
   return null;
+}
+
+/** Scheme, host and port of a URL; null when it cannot be parsed. */
+export function originOf(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The environment token is bound to the origin of KOBO_BASE_URL: a server URL saved in the console that points
+ * elsewhere never receives it (the administrator must then save a token for that server).
+ */
+export function envTokenUsableWith(baseUrl: string): boolean {
+  const envBase = process.env.KOBO_BASE_URL;
+  if (!envBase) return false;
+  return originOf(envBase) !== null && originOf(envBase) === originOf(baseUrl);
+}
+
+function credentialsRequired(previousOrigin: string | null, origin: string | null): ServiceError {
+  const err = new ServiceError("validation_failed", "The server URL moved to another origin: enter the API token again in the same request", { previousOrigin, origin });
+  Object.defineProperty(err, "code", { value: "credentials_required", enumerable: true });
+  return err;
 }
 
 export async function getKoboClient(db: Executor, countryId: string, fetchImpl?: typeof fetch): Promise<KoboClient | null> {
@@ -158,6 +184,14 @@ export async function updateConnector(db: Db, ctx: RequestContext, patch: Update
     const set: Partial<typeof koboConnectors.$inferInsert> = { updatedBy: ctx.actor.id, updatedAt: new Date() };
     if (patch.baseUrl !== undefined) {
       set.baseUrl = patch.baseUrl.replace(/\/+$/, "");
+      // Scheme, embedded credentials, literal private address (ADR-0022); the host is resolved before each call.
+      assertOutboundUrl(set.baseUrl, "KoBo server URL");
+      // The stored token is bound to the origin of the server it was saved for: a new origin needs a new token in the
+      // same request, so that the old token is never sent to another host.
+      const previous = originOf(before?.baseUrl);
+      if (before?.tokenEncrypted && patch.token === undefined && previous !== null && previous !== originOf(set.baseUrl)) {
+        throw credentialsRequired(previous, originOf(set.baseUrl));
+      }
       // A new server invalidates what was known about the previous one.
       if (set.baseUrl !== before?.baseUrl) Object.assign(set, { authStatus: "unconfigured", lastError: null, consecutiveFailures: 0, alertedAt: null });
     }

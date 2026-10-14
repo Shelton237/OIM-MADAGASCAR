@@ -187,6 +187,9 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     // Connection test: administrators only; the request goes to the Azure URL with the api-key header and no project data.
     expect((await call(test.POST!, "POST", analyst.cookie, {})).status).toBe(403);
     const seen: { url: string; headers: Record<string, string>; body: string }[] = [];
+    // The outbound guard resolves the host before calling fetch; listing it skips the DNS lookup (no network in tests).
+    const savedHosts = process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS;
+    process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS = "res-mdp.openai.azure.com";
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       seen.push({ url, headers: init?.headers as Record<string, string>, body: String(init?.body) });
       return new Response(JSON.stringify({ model: "gpt-4o-2024-08-06", choices: [{ finish_reason: "stop", message: { content: '{"ping":"ok"}' } }] }), { status: 200 });
@@ -199,6 +202,8 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
       expect(JSON.parse(text)).toMatchObject({ ok: true, model: "gpt-4o-2024-08-06", structured: true });
     } finally {
       vi.unstubAllGlobals();
+      if (savedHosts === undefined) delete process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS;
+      else process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS = savedHosts;
     }
     expect(seen[0]!.url).toBe("https://res-mdp.openai.azure.com/openai/deployments/gpt4o-reports/chat/completions?api-version=2024-10-21");
     expect(seen[0]!.headers["api-key"]).toBe(KEY);
@@ -220,5 +225,55 @@ describe("route modules load", () => {
     const m = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/versions/route")) as Record<string, unknown>;
     expect(typeof m.GET).toBe("function");
     expect(typeof m.POST).toBe("function");
+  });
+
+  it("caps the template upload while reading it, even without Content-Length, and refuses an archive bomb", async () => {
+    const admin = await cookieFor([{ role: "administrator" }]);
+    const templates = (await import("../../../web/app/api/(integrations)/integrations/report-templates/route")) as unknown as Record<string, Handler>;
+    const chunk = new Uint8Array(1024 * 1024).fill(97);
+    let sent = 0;
+    // 20 MB streamed in chunks, no Content-Length: refused once the cap is passed, the rest is never read.
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent >= 20) return c.close();
+        sent++;
+        c.enqueue(chunk);
+      },
+    });
+    const big = await templates.POST!(
+      new Request(`${ORIGIN}/api/integrations/report-templates`, { method: "POST", headers: { cookie: admin.cookie, origin: ORIGIN, "content-type": "multipart/form-data; boundary=x" }, body, duplex: "half" } as RequestInit),
+    );
+    expect(big.status).toBe(422);
+    expect((await big.json()).error.message).toBe("File too large");
+    expect(sent).toBeLessThan(20);
+
+    const bombZip = new (await import("pizzip")).default();
+    bombZip.file("[Content_Types].xml", "<Types/>");
+    bombZip.file("word/document.xml", new Uint8Array(60 * 1024 * 1024));
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array(bombZip.generate({ type: "nodebuffer", compression: "DEFLATE" }))], "bomb.docx"));
+    const bomb = await templates.POST!(new Request(`${ORIGIN}/api/integrations/report-templates`, { method: "POST", headers: { cookie: admin.cookie, origin: ORIGIN }, body: form }));
+    expect(bomb.status).toBe(422);
+    expect((await bomb.json()).error.code).toBe("archive_too_large");
+  });
+
+  it("serves retention settings and erasure requests to administrators only (settings:manage)", async () => {
+    const w = world();
+    const admin = await cookieFor([{ role: "administrator" }]);
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const retention = (await import("../../../web/app/api/(core)/core/retention/route")) as unknown as Record<string, Handler>;
+    const subs = (await import("../../../web/app/api/(core)/core/retention/submissions/route")) as unknown as Record<string, Handler>;
+    expect((await call(retention.GET!, "GET", null)).status).toBe(401);
+    expect((await call(retention.GET!, "GET", analyst.cookie)).status).toBe(403);
+    expect((await call(subs.POST!, "POST", analyst.cookie, { koboId: 1, reason: "Request REF-9" })).status).toBe(403);
+    const list = await (await call(retention.GET!, "GET", admin.cookie)).json();
+    expect(list.items.find((i: { projectId: string }) => i.projectId === w.projectId)).toMatchObject({ isDefault: true });
+    const saved = await call(retention.PUT!, "PUT", admin.cookie, { projectId: w.projectId, aiLogDays: 30, rawPayloadMonths: null });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ isDefault: false, policy: { aiLogDays: 30, rawPayloadMonths: null } });
+    expect((await call(retention.PUT!, "PUT", admin.cookie, { projectId: w.projectId, aiLogDays: 0 })).status).toBe(422);
+    expect((await call(subs.GET!, "GET", admin.cookie, undefined, {}, "?koboId=abc")).status).toBe(422);
+    expect(await (await call(subs.GET!, "GET", admin.cookie, undefined, {}, "?koboId=424242")).json()).toEqual({ items: [] });
+    expect((await call(subs.POST!, "POST", admin.cookie, { koboId: 424242, reason: "Request REF-9" })).status).toBe(404);
   });
 });

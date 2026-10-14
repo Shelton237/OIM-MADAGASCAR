@@ -54,9 +54,9 @@ export function isFormScopedKoboError(err: unknown): boolean {
   return code === "forbidden" || code === "not_found" || err.status === 403 || err.status === 404;
 }
 
-/** Errors that concern the whole connector: token refused (401), KoBo unreachable or failing. */
+/** Errors that concern the whole connector: token refused (401), KoBo unreachable or failing, URL refused by the outbound guard. */
 export function isConnectorKoboError(err: unknown): err is KoboError {
-  return err instanceof KoboError && !isFormScopedKoboError(err) && (err.code === "unauthorized" || err.code === "network" || err.code === "server_error");
+  return err instanceof KoboError && !isFormScopedKoboError(err) && (err.code === "unauthorized" || err.code === "network" || err.code === "server_error" || err.code === "refused");
 }
 
 /** Waiting time after n consecutive failures: 1 min, doubling, capped at 1 h. */

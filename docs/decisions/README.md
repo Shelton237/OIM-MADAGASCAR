@@ -23,6 +23,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0017](0017-livraison-continue.md) | Livraison continue : images GHCR, déploiement automatique de `main` | accepté |
 | [0018](0018-fournisseurs-ia.md) | Fournisseurs d'IA (compatible OpenAI, Azure OpenAI, Claude) et contrôles de la rédaction assistée | proposé |
 | [0019](0019-gel-des-lots-valides.md) | Gel des lots validés (photographie, réouverture sur changement KoBo) et indicateurs de qualité réels | proposé |
+| [0022](0022-retention-et-minimisation.md) | Conservation, minimisation et sorties sûres des données (SSRF, secrets liés à l'origine, petits effectifs, audit) | proposé |
 
 ## Modèle
 

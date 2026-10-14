@@ -1,5 +1,6 @@
+import { OutboundRefusedError } from "@mdp/db";
 import type { FetchLike } from "../urls";
-import { assertOutboundUrl } from "../urls";
+import { assertOutboundUrl, guardedFetchFor } from "../urls";
 
 /**
  * HTTP transport shared by the AI protocol adapters: per-attempt timeout, retries with backoff, error mapping and
@@ -54,7 +55,8 @@ export interface TransportDeps {
 }
 
 export const defaultTransportDeps = (): TransportDeps => ({
-  fetchImpl: (u, i) => fetch(u, i),
+  // DNS check of the host (no private address) and no redirect followed (ADR-0022).
+  fetchImpl: guardedFetchFor("AI endpoint"),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   random: Math.random,
   now: Date.now,
@@ -118,9 +120,11 @@ export async function postJson(
         headers: { "content-type": "application/json", accept: "application/json", ...headers },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(opts.timeoutSeconds * 1000),
-        redirect: "error",
+        redirect: "manual",
       });
     } catch (err) {
+      // Refused by the outbound guard (private address, DNS failure, redirect): permanent, never retried.
+      if (err instanceof OutboundRefusedError) throw new AiProviderError("bad_request", scrub(err.message, opts.apiKey), null, opts.counter.attempts);
       const name = (err as { name?: string } | null)?.name;
       const timeout = name === "TimeoutError" || name === "AbortError";
       if (retry < MAX_RETRIES) {
@@ -133,6 +137,11 @@ export async function postJson(
         null,
         opts.counter.attempts,
       );
+    }
+    if (res.status >= 300 && res.status < 400) {
+      // The key must never follow a redirect to another host: the final URL has to be configured.
+      await res.body?.cancel().catch(() => undefined);
+      throw new AiProviderError("bad_request", `Provider answered with a redirect (HTTP ${res.status}): configure the final URL of the endpoint`, res.status, opts.counter.attempts);
     }
     if (RETRYABLE_STATUSES.includes(res.status) && retry < MAX_RETRIES) {
       const wait = retryAfterMs(res.headers, deps.now()) ?? backoffMs(retry + 1, deps.random);

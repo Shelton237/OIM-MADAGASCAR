@@ -88,7 +88,8 @@ export function buildAiPayload(input: {
   for (const v of sorted) {
     const list = byCode.get(v.indicatorCode) ?? [];
     const geography = v.geographyCode === "*" ? "TOTAL" : v.geographyName;
-    list.push(isSmallCell(v.value, v.base, threshold) ? { geography, value: null, suppressed: true } : { geography, value: v.value });
+    // The provider marks small cells and their secondary cell (`suppressed`); the base rule stays as a second gate.
+    list.push(v.suppressed || isSmallCell(v.value, v.base, threshold) ? { geography, value: null, suppressed: true } : { geography, value: v.value });
     byCode.set(v.indicatorCode, list);
   }
   const payload: AiPayload = {

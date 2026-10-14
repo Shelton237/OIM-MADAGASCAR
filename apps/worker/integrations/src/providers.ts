@@ -31,6 +31,8 @@ export interface IndicatorValue {
    * suppression of the AI payload: below the project's minimum cell size the value is not sent.
    */
   base?: number | null;
+  /** Small cell hidden by the provider (value null): below the project's minimum cell size, or secondary suppression. */
+  suppressed?: boolean;
   dataState: DatasetState;
   batchId?: string;
 }
@@ -67,6 +69,10 @@ export interface ExportableRow {
   periodStart: string;
   periodEnd: string;
   value: number | null;
+  /** Number of records behind the value, for small-cell suppression. */
+  base?: number | null;
+  /** Small cell hidden by the provider: never transmitted (export reason "suppressed"). */
+  suppressed?: boolean;
   dataState: DatasetState;
   batchId?: string;
 }

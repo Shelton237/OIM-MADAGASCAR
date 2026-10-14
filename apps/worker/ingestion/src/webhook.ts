@@ -2,12 +2,14 @@ import { getDefaultCountryId, hitRateLimit, type Db } from "@mdp/db";
 import { clientIp, errorResponse, json } from "@mdp/db/http";
 import { randomUUID } from "node:crypto";
 import { verifyWebhookSecret } from "./connector";
+import { dropInbox, putInbox } from "./inbox";
 import { extractKoboUuid } from "./ingest";
 import { enqueueSubmission, type JobSender } from "./queue";
 
 /**
  * KoBo REST Services receiver (R-KB-3a). It does the minimum before answering: rate limit, shared secret, size and shape
- * checks, then it enqueues one pg-boss job and returns 202. Everything else happens in the worker. The whole path is
+ * checks, then it stores the body in the short-lived inbox table, enqueues one pg-boss job that carries only the inbox id and
+ * returns 202. Everything else happens in the worker. The whole path is
  * bounded to ~2 s (R-KB-3): the enqueue is abandoned after ENQUEUE_TIMEOUT_MS and answered with 503 so that KoBo retries;
  * the scheduled catch-up recovers anything that still slips through.
  *
@@ -91,15 +93,21 @@ export async function handleWebhook(
 
     const assetUid = new URL(req.url).searchParams.get("asset");
     let jobId: string | null;
+    let inboxId: string | null = null;
     try {
+      // The raw body waits in the inbox table; the job only carries its id (no personal data in pg-boss, 0078).
+      inboxId = await withTimeout(putInbox(deps.db, { countryId, koboUuid, payload: payload as Record<string, unknown> }), ENQUEUE_TIMEOUT_MS);
       const sender = await withTimeout(deps.sender(), ENQUEUE_TIMEOUT_MS);
       jobId = await withTimeout(
-        enqueueSubmission(sender, { countryId, payload: payload as Record<string, unknown>, assetUid: assetUid && /^[A-Za-z0-9_-]{1,64}$/.test(assetUid) ? assetUid : null, receivedAt: new Date().toISOString(), source: "webhook" }, koboUuid),
+        enqueueSubmission(sender, { countryId, inboxId, assetUid: assetUid && /^[A-Za-z0-9_-]{1,64}$/.test(assetUid) ? assetUid : null, receivedAt: new Date().toISOString(), source: "webhook" }, koboUuid),
         ENQUEUE_TIMEOUT_MS,
       );
     } catch {
+      if (inboxId) await dropInbox(deps.db, inboxId).catch(() => undefined);
       return fail("unavailable", "Could not queue the submission, please retry", 503, { "retry-after": "30" });
     }
+    // An identical submission already queued: its own inbox row will be read, this copy is not needed.
+    if (jobId === null && inboxId) await dropInbox(deps.db, inboxId).catch(() => undefined);
     // A null job id means an identical submission is already queued: still an acknowledgement.
     return respond({ status: "accepted", duplicate: jobId === null }, 202);
   } catch (err) {

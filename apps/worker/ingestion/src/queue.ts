@@ -1,5 +1,5 @@
 import { PgBoss } from "pg-boss";
-import { INGESTION_QUEUES, type CatchUpJob, type IngestSubmissionJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
+import { INGESTION_QUEUES, type CatchUpJob, type IngestSubmissionJob, type IngestSubmissionRefJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
 
 /**
  * Producer side of the ingestion queues (pg-boss, stored in PostgreSQL). Used by the web process (webhook, "run catch-up
@@ -62,8 +62,12 @@ export async function defaultSender(): Promise<JobSender> {
   return { send: (name, data, options) => boss.send(name, data, options ?? {}) };
 }
 
-/** Enqueue one submission; the KoBo UUID is the singleton key so a queued duplicate collapses (the DB key guards the rest). */
-export function enqueueSubmission(sender: JobSender, job: IngestSubmissionJob, koboUuid: string): Promise<string | null> {
+/**
+ * Enqueue one submission; the KoBo UUID is the singleton key so a queued duplicate collapses (the DB key guards the rest).
+ * The webhook enqueues a reference to the inbox row (IngestSubmissionRefJob); a job with the payload itself is still
+ * accepted by the worker (jobs queued before 0078).
+ */
+export function enqueueSubmission(sender: JobSender, job: IngestSubmissionJob | IngestSubmissionRefJob, koboUuid: string): Promise<string | null> {
   return sender.send(INGESTION_QUEUES.submission, job, { singletonKey: koboUuid });
 }
 export function enqueueCatchUp(sender: JobSender, job: CatchUpJob): Promise<string | null> {

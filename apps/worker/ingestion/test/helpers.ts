@@ -12,6 +12,9 @@ import type { JobSender } from "../src/queue";
 process.env.SECRET_KEY ??= "test-secret-key-test-secret-key-0123456789";
 process.env.APP_BASE_URL ??= "http://localhost:3000";
 process.env.DATABASE_URL ??= process.env.DATABASE_URL_TEST ?? "postgresql://unused";
+// The simulated KoBo server listens on http://127.0.0.1: allowed through the outbound guard for the tests only (ADR-0022).
+process.env.ALLOW_INSECURE_OUTBOUND ??= "true";
+process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS ??= "127.0.0.1,localhost";
 
 export const TEST_URL = process.env.DATABASE_URL_TEST;
 export const describeDb = describe.skipIf(!TEST_URL);

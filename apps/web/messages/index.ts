@@ -10,6 +10,8 @@ import shellEn from "./parts/shell.en.json";
 import shellFr from "./parts/shell.fr.json";
 import workflowEn from "./parts/workflow.en.json";
 import workflowFr from "./parts/workflow.fr.json";
+import privacyEn from "./parts/privacy.en.json";
+import privacyFr from "./parts/privacy.fr.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -30,8 +32,8 @@ export function mergeMessages(...parts: Tree[]): Tree {
 }
 
 export const MESSAGES = {
-  fr: mergeMessages(baseFr as Tree, shellFr as Tree, workflowFr as Tree, reportsFr as Tree, adminFr as Tree, dashboardsFr as Tree),
-  en: mergeMessages(baseEn as Tree, shellEn as Tree, workflowEn as Tree, reportsEn as Tree, adminEn as Tree, dashboardsEn as Tree),
+  fr: mergeMessages(baseFr as Tree, shellFr as Tree, workflowFr as Tree, reportsFr as Tree, adminFr as Tree, dashboardsFr as Tree, privacyFr as Tree),
+  en: mergeMessages(baseEn as Tree, shellEn as Tree, workflowEn as Tree, reportsEn as Tree, adminEn as Tree, dashboardsEn as Tree, privacyEn as Tree),
 } as const;
 
 export type AppLocale = keyof typeof MESSAGES;

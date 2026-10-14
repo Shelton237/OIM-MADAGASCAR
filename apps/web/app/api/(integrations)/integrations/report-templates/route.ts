@@ -1,4 +1,4 @@
-import { json, parseQuery, route } from "@mdp/db/http";
+import { json, parseQuery, readBodyLimited, route } from "@mdp/db/http";
 import { requireProject } from "@mdp/db";
 import { z } from "zod";
 import { authed, idParam, requireAdminAction } from "../_lib";
@@ -26,9 +26,9 @@ export const GET = route(async (args) => {
 export const POST = route(async (args) => {
   const { user, ctx } = await authed(args);
   requireAdminAction(user, "settings:manage");
-  const declared = Number(args.req.headers.get("content-length") ?? 0);
-  if (declared > MAX + 1024 * 64) throw new ServiceError("validation_failed", "File too large");
-  const form = await args.req.formData();
+  // The body is read with a byte cap before multipart parsing: a missing or false Content-Length cannot make the
+  // server buffer more than the limit (plus room for the multipart envelope and the name field).
+  const form = await (await readBodyLimited(args.req, MAX + 1024 * 64)).formData();
   const file = form.get("file");
   if (!(file instanceof File)) throw new ServiceError("validation_failed", "Field \"file\" is required");
   if (file.size > MAX) throw new ServiceError("validation_failed", "File too large");
