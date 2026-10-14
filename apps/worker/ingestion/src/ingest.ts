@@ -1,7 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
-import { forms, submissions, type Db, type Executor, type FormRow } from "@mdp/db";
-import { normalisationConfigSchema, type IngestSubmissionJob, type NormalisationConfig } from "@mdp/shared";
+import { forms, noteSourceChange, recordAudit, submissions, type Db, type Executor, type FormRow } from "@mdp/db";
+import { normalisationConfigSchema, QUALITY_METRIC_FLAGS, type IngestSubmissionJob, type NormalisationConfig } from "@mdp/shared";
 import { getKoboClient } from "./connector";
+import type { DerivedSchema } from "./derive";
 import { discoverForms, loadSchemaIndex, resolveSubmissionVersion, syncFormSchema } from "./forms";
 import { logIngestion, recordFailure, recordSuccess, type AlertSink } from "./failures";
 import { KoboClient } from "./kobo";
@@ -10,6 +11,7 @@ import { resolvePlace, type PlaceResolution } from "./geo-resolve";
 import {
   displayLabel, excludedFieldsOf, extractPlace, locationKey, normaliseSubject, normaliseTime, NORMALISATION_VERSION, stripExcludedFields, type Payload,
 } from "./normalise";
+import { assessQuality, findDuplicate, loadOutlierStats, type QualityAssessment } from "./quality";
 import { recordQuarantine } from "./quarantine";
 import { pgArray, sha256, truncate } from "./text";
 
@@ -32,6 +34,10 @@ export interface IngestResult {
   superseded?: string[];
   /** Set when a newer revision is already stored: this row is kept for audit but superseded at once. */
   supersededBy?: string | null;
+  /** Earlier usable submission with the same duplicate signature (ADR-0019). */
+  duplicateOf?: string | null;
+  /** Codes of the validated or published batches this revision sent back to review (ADR-0019). */
+  reopened?: string[];
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,6 +111,8 @@ export function submissionIdentity(payload: Payload, koboUuid: string): Submissi
 export interface RevisionOutcome {
   /** Latest revision of the group (the only one analytics count). */
   winnerId: string;
+  /** Payload hash of every revision of the group, by id (audit of the edit: which content replaced which). */
+  payloadSha256: Record<string, string>;
   /** Rows newly marked superseded by this call. */
   supersededIds: string[];
   /** Batch (dataset) the latest revision joined because an earlier revision belonged to it, if any. */
@@ -125,9 +133,9 @@ export async function applySupersession(tx: Executor, s: { formId: string; rootU
   const ids = keys.rows.map((k) => k.id);
   const times = pgArray(keys.rows.map((k) => new Date(k.submitted_at).toISOString()));
   // submitted_at = ANY(...) lets the planner prune the monthly partitions.
-  const rows = await tx.execute<{ id: string; submitted_at: Date; kobo_uuid: string; root_uuid: string | null; deprecated_uuid: string | null; kobo_last_edited_at: Date | null; ingested_at: Date; superseded_by: string | null }>(
+  const rows = await tx.execute<{ id: string; submitted_at: Date; kobo_uuid: string; root_uuid: string | null; deprecated_uuid: string | null; kobo_last_edited_at: Date | null; ingested_at: Date; superseded_by: string | null; payload_sha256: string }>(
     sql`SELECT id, submitted_at, kobo_uuid::text AS kobo_uuid, root_uuid::text AS root_uuid, deprecated_uuid::text AS deprecated_uuid,
-               kobo_last_edited_at, ingested_at, superseded_by
+               kobo_last_edited_at, ingested_at, superseded_by, payload_sha256
         FROM submissions WHERE submitted_at = ANY(${times}::timestamptz[]) AND id = ANY(${pgArray(ids)}::uuid[])`,
   );
   if (rows.rows.length < 2) return null;
@@ -163,7 +171,12 @@ export async function applySupersession(tx: Executor, s: { formId: string; rootU
     SELECT ds.dataset_id, ${winner.id}::uuid FROM dataset_submissions ds WHERE ds.submission_id = ANY(${pgArray(others)}::uuid[])
     ORDER BY ds.added_at DESC LIMIT 1
     ON CONFLICT DO NOTHING RETURNING dataset_id`);
-  return { winnerId: winner.id, supersededIds, inheritedDatasetId: ds.rows[0]?.dataset_id ?? null };
+  return {
+    winnerId: winner.id,
+    payloadSha256: Object.fromEntries(rows.rows.map((r) => [r.id, r.payload_sha256])),
+    supersededIds,
+    inheritedDatasetId: ds.rows[0]?.dataset_id ?? null,
+  };
 }
 
 async function findOrCreateForm(deps: IngestDeps, countryId: string, payload: Payload, assetUid: string | null | undefined): Promise<FormRow> {
@@ -255,7 +268,7 @@ export async function ingestSubmission(
     let norm: Normalised | null = null;
     let normError: string | null = null;
     try {
-      norm = await normalisePayload(deps, form, job.countryId, payload, submittedAt, schema.choiceLabels, now);
+      norm = await normalisePayload(deps, form, job.countryId, payload, submittedAt, schema.choiceLabels, now, { schema: schema.schema, projectId: form.projectId, formId: form.id });
     } catch (err) {
       normError = truncate((err as Error).message, 500);
     }
@@ -264,13 +277,18 @@ export async function ingestSubmission(
       // The revisions of one KoBo submission are serialised, so that concurrent deliveries agree on the latest one.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`mdp-submission:${form!.id}:${identity.rootUuid}`}, 0))`);
       if (identity.koboId !== null) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`mdp-submission:${form!.id}:id:${identity.koboId}`}, 0))`);
+      const quality = norm?.quality ?? null;
       const key = await tx.execute<{ id: string }>(
-        sql`INSERT INTO submission_keys (kobo_uuid, submitted_at, form_id, root_uuid, kobo_id)
-            VALUES (${koboUuid}, ${submittedAt}, ${form!.id}, ${identity.rootUuid}, ${identity.koboId})
+        sql`INSERT INTO submission_keys (kobo_uuid, submitted_at, form_id, root_uuid, kobo_id, duplicate_key)
+            VALUES (${koboUuid}, ${submittedAt}, ${form!.id}, ${identity.rootUuid}, ${identity.koboId}, ${quality?.signature ?? null})
             ON CONFLICT (kobo_uuid) DO NOTHING RETURNING id`,
       );
       const id = key.rows[0]?.id;
       if (!id) return { duplicate: true as const };
+      // Duplicate suspicion (ADR-0019): an earlier usable record of the project with the same signature.
+      const duplicateOf = quality?.signature
+        ? await findDuplicate(tx, { signature: quality.signature, selfId: id, formId: form!.id, rootUuid: identity.rootUuid, koboId: identity.koboId })
+        : null;
       const place = norm?.place;
       await tx.insert(submissions).values({
         id, koboUuid, koboId: identity.koboId, rootUuid: identity.rootUuid, deprecatedUuid: identity.deprecatedUuid,
@@ -280,7 +298,10 @@ export async function ingestSubmission(
         submittedAt, collectedBy: typeof payload._submitted_by === "string" ? payload._submitted_by : null,
         receivedVia: job.source, payload, payloadSha256: sha256(JSON.stringify(payload)), attachments: extractAttachments(payload),
         normalisationStatus: norm ? "ok" : "error", normalisationError: normError, normalisationVersion: NORMALISATION_VERSION,
-        qualityFlags: norm?.flags ?? ["normalisation_error"],
+        qualityFlags: norm ? [...norm.flags, ...(duplicateOf ? [QUALITY_METRIC_FLAGS.duplicate] : [])] : ["normalisation_error"],
+        delayHours: numericOrNull(quality?.delayHours),
+        completeness: numericOrNull(quality?.completeness),
+        duplicateOf,
         eventAt: norm?.time.at ?? null, eventDate: norm?.time.date ?? null,
         locationStatus: place?.resolution.status ?? "missing",
         locationKey: place?.key ?? null, locationLabel: place?.label ?? null,
@@ -293,12 +314,32 @@ export async function ingestSubmission(
       });
       const revision = await applySupersession(tx, { formId: form!.id, rootUuid: identity.rootUuid, koboId: identity.koboId });
       const supersededBy = revision && revision.winnerId !== id ? revision.winnerId : null;
+      // A KoBo edit is a sensitive change: journaled (hashes only, never the payload) and, when it touches a validated or
+      // published batch, that batch goes back to review in this same transaction (ADR-0019).
+      let reopened: string[] = [];
+      if (revision && revision.supersededIds.length) {
+        await recordAudit(tx, {
+          actor: null,
+          countryId: job.countryId,
+          projectId: form!.projectId,
+          action: "submission.revised",
+          entityType: "submission",
+          entityId: revision.winnerId,
+          previous: { superseded: revision.supersededIds.map((sid) => ({ id: sid, payloadSha256: revision.payloadSha256[sid] ?? null })) },
+          next: {
+            id: revision.winnerId, payloadSha256: revision.payloadSha256[revision.winnerId] ?? null, formId: form!.id, rootUuid: identity.rootUuid,
+            koboId: identity.koboId, datasetId: revision.inheritedDatasetId, source: job.source,
+          },
+        });
+        const changes = await noteSourceChange(tx, { submissionIds: [revision.winnerId, ...revision.supersededIds], kind: "kobo_revision" });
+        reopened = changes.filter((c) => c.reopened).map((c) => c.code);
+      }
       // An outdated revision delivered late does not count as an occurrence of an unknown place.
       if (place?.resolution.status === "quarantined" && !supersededBy) {
         await recordQuarantine(tx, { countryId: job.countryId, place: place.input, reason: place.resolution.reason, projectId: form!.projectId, formId: form!.id });
       }
       await tx.execute(sql`UPDATE forms SET last_submission_at = GREATEST(COALESCE(last_submission_at, ${submittedAt}), ${submittedAt}) WHERE id = ${form!.id}`);
-      return { duplicate: false as const, id, location: place?.resolution.status ?? ("missing" as const), revision, supersededBy };
+      return { duplicate: false as const, id, location: place?.resolution.status ?? ("missing" as const), revision, supersededBy, duplicateOf, reopened };
     });
 
     if (outcome.duplicate) {
@@ -310,7 +351,12 @@ export async function ingestSubmission(
     }
     const result = outcome.location === "quarantined" ? "quarantined" : normError ? "failure" : "success";
     const revision = outcome.revision
-      ? { revision: { latestId: outcome.revision.winnerId, superseded: outcome.revision.supersededIds, inheritedDatasetId: outcome.revision.inheritedDatasetId } }
+      ? {
+          revision: {
+            latestId: outcome.revision.winnerId, superseded: outcome.revision.supersededIds, inheritedDatasetId: outcome.revision.inheritedDatasetId,
+            ...(outcome.reopened.length ? { reopened: outcome.reopened } : {}),
+          },
+        }
       : null;
     // Catch-up successes are summarised per run; edits are always journaled (which revision replaced which).
     if (job.source !== "catchup" || result !== "success" || revision) {
@@ -323,7 +369,8 @@ export async function ingestSubmission(
     else await recordSuccess(db, { countryId: job.countryId, formId: form.id });
     return {
       status: "inserted", submissionId: outcome.id, koboUuid, location: outcome.location,
-      superseded: outcome.revision?.supersededIds ?? [], supersededBy: outcome.supersededBy,
+      superseded: outcome.revision?.supersededIds ?? [], supersededBy: outcome.supersededBy, duplicateOf: outcome.duplicateOf,
+      ...(outcome.reopened.length ? { reopened: outcome.reopened } : {}),
     };
   } catch (err) {
     const message = (err as Error).message;
@@ -339,9 +386,20 @@ interface Normalised {
   subject: ReturnType<typeof normaliseSubject>;
   place: { input: ReturnType<typeof extractPlace>; resolution: PlaceResolution; key: string | null; label: string | null };
   flags: string[];
+  /** Quality metrics (ADR-0019); null when the caller did not ask for them. */
+  quality: QualityAssessment | null;
 }
 
-/** Pure-ish pipeline shared with reprocessing: time, subject, place (with reference lookup). */
+/** Numeric column value (drizzle numeric columns take strings). */
+export function numericOrNull(v: number | null | undefined): string | null {
+  return v === null || v === undefined ? null : String(v);
+}
+
+/**
+ * Pure-ish pipeline shared with reprocessing: time, subject, place (with reference lookup) and, when `quality` is given,
+ * the quality metrics and validation rules of the form (ADR-0019). The quality flags are part of `flags`, except
+ * `duplicate_suspected`, which needs the transaction that stores the record (see findDuplicate).
+ */
 export async function normalisePayload(
   deps: Pick<IngestDeps, "db">,
   form: Pick<FormRow, "normalisation" | "countryId">,
@@ -350,6 +408,7 @@ export async function normalisePayload(
   submittedAt: Date,
   labeller: (path: string, value: string) => string[],
   now: Date,
+  quality?: { schema: DerivedSchema | null; projectId: string | null; formId: string },
 ): Promise<Normalised> {
   const cfg: NormalisationConfig = normalisationConfigSchema.parse(form.normalisation ?? {});
   const time = normaliseTime(payload, cfg.time, submittedAt, now);
@@ -359,5 +418,13 @@ export async function normalisePayload(
   const resolution = await resolvePlace(deps.db, index, countryId, input);
   const flags = [...time.flags, ...subject.flags, ...resolution.flags];
   if (resolution.status === "missing") flags.push("location_missing");
-  return { time, subject, place: { input, resolution, key: locationKey(input), label: displayLabel(input) }, flags };
+  const key = locationKey(input);
+  let assessment: QualityAssessment | null = null;
+  if (quality) {
+    const stats = cfg.rules.some((r) => r.kind === "outlier") ? await loadOutlierStats(deps.db, quality.formId, cfg.rules, now) : undefined;
+    const place = resolution.siteId ?? (resolution.status === "resolved" ? resolution.unitId : null) ?? key;
+    assessment = assessQuality({ cfg, schema: quality.schema, payload, projectId: quality.projectId, submittedAt, time, place, stats });
+    for (const f of assessment.flags) if (!flags.includes(f)) flags.push(f);
+  }
+  return { time, subject, place: { input, resolution, key, label: displayLabel(input) }, flags, quality: assessment };
 }

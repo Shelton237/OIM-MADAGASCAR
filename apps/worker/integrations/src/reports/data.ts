@@ -12,6 +12,17 @@ export interface DraftForRender {
   status: "pending" | "accepted" | "edited" | "rejected";
 }
 
+/** Composition of a batch whose records feed the figures (ADR-0019); mirrors CompositionRef of @mdp/db. */
+export interface DatasetCompositionRef {
+  datasetId: string;
+  code: string;
+  state: string;
+  count: number;
+  sha256: string;
+  snapshotSha256: string | null;
+  frozenAt: string | null;
+}
+
 export interface RenderInput {
   title: string;
   versionNo: number;
@@ -20,6 +31,8 @@ export interface RenderInput {
   result: ValuesResult;
   drafts: DraftForRender[];
   includePendingDrafts: boolean;
+  /** Batches used, with the sha256 of their composition at generation time (traceability, ADR-0019). */
+  datasets?: DatasetCompositionRef[];
 }
 
 export interface RenderModel {
@@ -33,6 +46,8 @@ export interface RenderModel {
     batchIds: string[];
     valueCount: number;
     valuesSha256: string;
+    /** Batches whose records feed the figures, ordered by code, with their composition sha256 (ADR-0019). */
+    datasets: DatasetCompositionRef[];
   };
   usedDraftIds: string[];
   /** Tags that exist in the data (used to detect unknown placeholders in a template). */
@@ -177,6 +192,7 @@ export function buildRenderModel(input: RenderInput): RenderModel {
       batchIds: [...result.batchIds].sort(cmp),
       valueCount: sorted.length,
       valuesSha256,
+      datasets: [...(input.datasets ?? [])].sort((a, b) => cmp(a.code, b.code) || cmp(a.datasetId, b.datasetId)),
     },
   };
 }

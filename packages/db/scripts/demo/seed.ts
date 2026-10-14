@@ -310,7 +310,7 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
     const existing = Number((await client.query<{ n: string }>("SELECT count(*) AS n FROM submissions WHERE project_id = $1", [projectId])).rows[0]?.n ?? 0);
     let inserted = false;
     const dataHash = createHash("sha1")
-      .update(data.records.map((r) => JSON.stringify([r.form, r.siteCode, r.day, r.hour, r.minute, r.placeCode, r.flags, r.payload])).join("\n"))
+      .update(data.records.map((r) => JSON.stringify([r.form, r.siteCode, r.day, r.hour, r.minute, r.placeCode, r.flags, r.payload, r.completeness, r.duplicateOfSeq])).join("\n"))
       .digest("hex");
     if (existing !== data.records.length || tracking.dataHash !== dataHash) {
       await purgeSubmissions(client, projectId);
@@ -370,6 +370,7 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
       lotIds.push((r.rows[0] as { id: string }).id);
     }
     await linkLots(client, lotIds, data.records);
+    await freezeDemoLots(client, projectId);
     await seedDemoWorkflow(client, countryId, projectId, log);
     await seedLotHistory(client, countryId, projectId, log);
 
@@ -506,13 +507,14 @@ async function insertSubmissions(
     await client.query(
       `INSERT INTO submissions (id, kobo_uuid, kobo_id, country_id, project_id, form_id, form_version_id, kobo_version, submitted_at, collected_by, received_via, payload, payload_sha256,
          normalisation_status, quality_flags, event_at, event_date, location_status, location_key, location_label, unit_id, unit_level, site_id, subject_kind, subject_count, subject,
-         ingested_at, normalised_at)
+         ingested_at, normalised_at, delay_hours, completeness, duplicate_of)
        SELECT t.id, t.kobo_uuid, t.kobo_id, $1::uuid, $2::uuid, t.form_id, t.version_id, 'vDEMO1', t.submitted_at, 'demo-enumerator', 'manual', t.payload::jsonb, t.sha,
          'ok', string_to_array(t.flags, ','), t.event_at, t.event_date, t.loc_status, t.loc_key, t.loc_label, t.unit_id, t.unit_level, t.site_id, 'individual', 1, '{"demo":true}'::jsonb,
-         t.submitted_at, t.submitted_at
+         t.submitted_at, t.submitted_at, t.delay_hours, t.completeness, t.duplicate_of
        FROM unnest($3::uuid[], $4::uuid[], $5::bigint[], $6::uuid[], $7::uuid[], $8::timestamptz[], $9::text[], $10::text[], $11::text[], $12::timestamptz[], $13::date[],
-                   $14::text[], $15::text[], $16::text[], $17::uuid[], $18::text[], $19::uuid[])
-         AS t(id, kobo_uuid, kobo_id, form_id, version_id, submitted_at, payload, sha, flags, event_at, event_date, loc_status, loc_key, loc_label, unit_id, unit_level, site_id)
+                   $14::text[], $15::text[], $16::text[], $17::uuid[], $18::text[], $19::uuid[], $20::numeric[], $21::numeric[], $22::uuid[])
+         AS t(id, kobo_uuid, kobo_id, form_id, version_id, submitted_at, payload, sha, flags, event_at, event_date, loc_status, loc_key, loc_label, unit_id, unit_level, site_id,
+              delay_hours, completeness, duplicate_of)
        ON CONFLICT DO NOTHING`,
       [
         c.countryId,
@@ -534,9 +536,33 @@ async function insertSubmissions(
         part.map((r) => (r.placeCode ? (c.unitId.get(r.placeCode) ?? null) : null)),
         part.map((r) => (r.placeCode ? (PLACES.find((p) => p.code === r.placeCode)?.level ?? null) : null)),
         part.map((r) => (r.siteCode ? (c.siteId.get(r.siteCode) ?? null) : null)),
+        // Quality columns (ADR-0019): what the completeness, timeliness and duplicate indicators count.
+        part.map((r) => r.delayHours),
+        part.map((r) => r.completeness ?? null),
+        part.map((r) => (r.duplicateOfSeq === undefined || r.duplicateOfSeq === null ? null : demoUuid("sub", r.duplicateOfSeq))),
       ],
     );
   }
+}
+
+/**
+ * Freezes the demonstration lots that are validated or published (ADR-0019) as a validation would: one snapshot of their
+ * composition, computed by dataset_composition(). Lots already frozen (earlier run, or validated by a user) are kept.
+ */
+async function freezeDemoLots(client: pg.Client, projectId: string): Promise<void> {
+  await client.query(
+    `INSERT INTO dataset_snapshots (dataset_id, country_id, project_id, state, submission_count, submission_ids, sha256, trigger, created_at)
+     SELECT d.id, d.country_id, d.project_id, d.state, c.submission_count, c.submission_ids, c.sha256, 'demo', d.state_changed_at
+     FROM datasets d CROSS JOIN LATERAL dataset_composition(d.id) c
+     WHERE d.project_id = $1 AND d.state IN ('validated', 'published') AND d.frozen_at IS NULL`,
+    [projectId],
+  );
+  await client.query(
+    `UPDATE datasets d SET frozen_at = s.created_at, composition_sha256 = s.sha256
+     FROM dataset_snapshots s
+     WHERE d.project_id = $1 AND d.frozen_at IS NULL AND d.state IN ('validated', 'published') AND s.dataset_id = d.id AND s.trigger = 'demo'`,
+    [projectId],
+  );
 }
 
 async function linkLots(client: pg.Client, lotIds: string[], records: DemoRecord[]): Promise<void> {

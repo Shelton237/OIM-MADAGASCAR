@@ -239,6 +239,60 @@ export type UpdateConnectorInput = z.infer<typeof updateConnectorSchema>;
 
 export const ATTACHMENT_POLICIES = ["reference", "copy"] as const;
 
+// ---- Data quality (ADR-0019) ----------------------------------------------------------------------------------
+
+export const QUALITY_RULE_KINDS = ["range", "required", "regex", "outlier"] as const;
+export type QualityRuleKind = (typeof QUALITY_RULE_KINDS)[number];
+/** |z| above which a numeric answer is an outlier when the rule gives no threshold. */
+export const DEFAULT_OUTLIER_ZSCORE = 3;
+/** Fewer earlier answers than this: no outlier judgement (the mean and deviation are not meaningful). */
+export const OUTLIER_MIN_SAMPLE = 30;
+/** Flags added by the quality metrics (the rules add `<kind>:<field>`). */
+export const QUALITY_METRIC_FLAGS = { incomplete: "incomplete", duplicate: "duplicate_suspected" } as const;
+/**
+ * Quality flags that describe how a record was normalised rather than a problem with it (place found from the GPS point,
+ * observation time taken from the submission time). Every other flag is an anomaly (Validation screen filter and counts).
+ */
+export const INFORMATIONAL_QUALITY_FLAGS: readonly string[] = ["location_from_point", "event_time_from_submission"];
+export function isAnomalyFlag(flag: string): boolean {
+  return !INFORMATIONAL_QUALITY_FLAGS.includes(flag);
+}
+
+function compilesAsRegExp(pattern: string): boolean {
+  try {
+    new RegExp(pattern, "u");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * One validation rule of a form. `range`: numeric answer within [min, max] (a non-numeric answer fails); `required`:
+ * answered; `regex`: text answer matches `pattern` (whole value, Unicode); `outlier`: numeric answer within `zscore`
+ * standard deviations (default 3) of the form's recent usable answers. A missing answer fails only `required`.
+ */
+export const qualityRuleSchema = z
+  .object({
+    field: z.string().trim().min(1).max(300),
+    kind: z.enum(QUALITY_RULE_KINDS),
+    min: z.number().finite().optional(),
+    max: z.number().finite().optional(),
+    pattern: z.string().min(1).max(200).refine(compilesAsRegExp, "Invalid regular expression").optional(),
+    zscore: z.number().positive().max(10).optional(),
+  })
+  .superRefine((r, ctx) => {
+    if (r.kind === "range" && r.min === undefined && r.max === undefined) ctx.addIssue({ code: "custom", message: "A range needs min or max", path: ["min"] });
+    if (r.min !== undefined && r.max !== undefined && r.min > r.max) ctx.addIssue({ code: "custom", message: "min is above max", path: ["max"] });
+    if (r.kind === "regex" && !r.pattern) ctx.addIssue({ code: "custom", message: "A regex rule needs a pattern", path: ["pattern"] });
+  });
+export type QualityRule = z.infer<typeof qualityRuleSchema>;
+
+/** Quality flag of a failed rule, e.g. `range:personnes`. */
+export function ruleFlag(kind: QualityRuleKind, field: string): string {
+  return `${kind}:${field}`;
+}
+
 /**
  * Where time, place and subject are found in a form. Every field reference is a question path; a question inside a
  * repeat group is read only through an explicit function: `count(<repeat path>)` (number of items),
@@ -280,6 +334,20 @@ export const normalisationConfigSchema = z.object({
    * question whose path ends with it.
    */
   excludeFields: z.array(z.string().trim().min(1).max(300)).max(200).default([]),
+  /**
+   * Questions whose answer counts for the completeness of a record (share answered, 0..1, ADR-0019). Absent: the
+   * questions marked required in the synced XLSForm, outside repeats and without a `relevant` condition. `[]`: no
+   * completeness is computed. Excluded questions (excludeFields) never count.
+   */
+  requiredFields: z.array(z.string().trim().min(1).max(300)).max(200).optional(),
+  /**
+   * Duplicate signature: question paths whose answers, with the event date and the place, identify one observation.
+   * A record whose signature matches an earlier usable record of the project is flagged `duplicate_suspected`. Empty:
+   * no duplicate detection. Every listed answer must be present for a signature to be computed.
+   */
+  duplicateKey: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+  /** Validation rules evaluated at normalisation; each failure adds a quality flag `<kind>:<field>` (ADR-0019). */
+  rules: z.array(qualityRuleSchema).max(100).default([]),
 });
 export type NormalisationConfig = z.infer<typeof normalisationConfigSchema>;
 

@@ -32,6 +32,8 @@ export const EVENT_TARGET_ROLES: Record<NotificationEvent, readonly Role[]> = {
   dataset_validated: ["country_analyst", "project_manager"],
   dataset_rejected: ["country_analyst", "project_manager"],
   comment_added: ["country_analyst", "hq_reviewer", "project_manager"],
+  // The batch is back under review: the reviewers who validated it and the country team (ADR-0019).
+  dataset_changed_after_validation: ["hq_reviewer", "country_analyst"],
 };
 
 export interface EnqueueInput {

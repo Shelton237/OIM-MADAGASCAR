@@ -56,14 +56,17 @@ Règles de dépendance : `shared` ne dépend de rien d'interne ; `db` dépend de
 ```mermaid
 flowchart TD
   A[KoBo : soumission] -->|webhook ou rattrapage| B[ingest : unicité _uuid,\nexclusion des champs personnels]
-  B --> C[normalise : date, lieu, site,\neffectif, attributs]
+  B --> C[normalise : date, lieu, site,\neffectif, attributs,\nqualité : délai, complétude,\ndoublon, règles]
   C -->|lieu inconnu| Q[quarantaine\nrésolue par un admin]
   Q -->|alias créé, retraitement| C
   C --> S[(submissions\npartitionnée)]
   S -->|révision KoBo| S2[ancienne ligne superseded_by]
   S -->|réconciliation quotidienne| S3[supprimée dans KoBo : kobo_deleted_at\n_validation_status]
+  S2 -->|lot gelé touché| RO[lot repassé en revue\naudit, notification]
+  S3 -->|lot gelé touché| RO
   S --> L[regroupement en lots\nrègle par projet]
-  L --> W[workflow : provisoire → en revue\n→ validé → publié]
+  L --> W[workflow : provisoire → en revue\n→ validé → publié\nphotographie de la composition]
+  RO --> W
   S --> AG[agrégats pré-calculés\njours sales]
   W --> AG
   AG --> E[écrans, carte, alertes]
@@ -72,10 +75,10 @@ flowchart TD
 
 1. **Arrivée** : webhook (`/api/ingestion/webhook?asset=<uid>`, secret dans l'en-tête `x-mdp-webhook-secret`), réponse 202 immédiate, traitement en file ; ou rattrapage planifié (tick chaque minute, intervalle par connecteur) ; ou réconciliation quotidienne.
 2. **Stockage** : charge brute en JSONB, **après** retrait des champs exclus. Une soumission par `_uuid` ; une seule révision vivante par soumission KoBo (ADR-0010).
-3. **Normalisation** pilotée par la configuration du formulaire (`forms.normalisation`, éditée dans la console) ; géographie résolue par libellé, alias, point dans un polygone ou site ; sinon quarantaine.
-4. **Lots** : regroupement automatique par période (semaine par défaut) et par formulaire ou site (ADR-0012), puis workflow de validation.
+3. **Normalisation** pilotée par la configuration du formulaire (`forms.normalisation`, éditée dans la console) ; géographie résolue par libellé, alias, point dans un polygone ou site ; sinon quarantaine. Indicateurs de qualité calculés au même moment (ADR-0019) : délai d'envoi, complétude (questions obligatoires), doublon suspecté (signature configurable), règles de contrôle (`range`, `required`, `regex`, `outlier`) qui ajoutent des drapeaux.
+4. **Lots** : regroupement automatique par période (semaine par défaut) et par formulaire ou site (ADR-0012), puis workflow de validation. À la validation et à la publication, la composition du lot (soumissions utilisables) est photographiée avec son empreinte SHA-256 ; une révision, une suppression ou une restauration KoBo qui la change ensuite renvoie le lot en revue dans la même transaction (ADR-0019).
 5. **Agrégats** : recalcul incrémental des jours touchés ; les écrans ne lisent jamais les soumissions brutes (ADR-0005). Chaque réponse porte sa fraîcheur (`asOf`) et sa part provisoire.
-6. **Sorties** : rapports et exports sur les états validé et publié par défaut ; « Données provisoires » si l'utilisateur inclut le reste.
+6. **Sorties** : rapports et exports sur les états validé et publié par défaut ; « Données provisoires » si l'utilisateur inclut le reste. Chaque version de rapport et chaque export enregistrent les lots utilisés et l'empreinte de leur composition (traçabilité d'un chiffre publié).
 
 ## 4. Tâches du worker (pg-boss)
 
@@ -98,9 +101,9 @@ Santé du worker (port interne 3001, non publié) : `GET /health` répond 200 si
 ## 5. Modèle de données (repères)
 
 - **Pays** dès le départ (`countries`, `country_id` partout) ; Madagascar seul en phase 1.
-- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots) + `dataset_submissions`, `dataset_batching_rules`, commentaires, `workflow_configs`, notifications.
-- **Ingestion** : `kobo_connectors` (URL, jeton chiffré, état), `forms` / `form_versions` / champs et choix, `submissions` (partitionnée par mois, colonnes de cycle de vie `root_uuid`, `superseded_by`, `kobo_deleted_at`, `validation_status`), unités administratives, frontières, `sites`, alias de lieux, quarantaine, journal d'ingestion.
-- **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils, alertes, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement).
+- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots ; `frozen_at`, `composition_sha256`, `changed_after_validation_at`) + `dataset_submissions`, `dataset_snapshots` (compositions figées : identifiants triés et empreinte, fonction `dataset_composition`), `dataset_batching_rules`, commentaires, `workflow_configs`, notifications.
+- **Ingestion** : `kobo_connectors` (URL, jeton chiffré, état), `forms` / `form_versions` / champs et choix, `submissions` (partitionnée par mois, colonnes de cycle de vie `root_uuid`, `superseded_by`, `kobo_deleted_at`, `validation_status` ; qualité `delay_hours`, `completeness`, `duplicate_of`, `quality_flags`), `submission_keys` (non partitionnée : unicité `_uuid`, révisions, signature de doublon), unités administratives, frontières, `sites`, alias de lieux, quarantaine, journal d'ingestion.
+- **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils, alertes, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement ; `data` porte aussi `_delay_hours`, `_completeness`, `_complete`, `_duplicate`, `_flags`).
 - **Integrations** : modèles de rapport, `report_runs`, cibles et correspondances d'export, tâches d'export, journaux d'IA.
 
 Migrations : `packages/db/migrations/`, lues dans l'ordre numérique, réversibles (ADR-0016).

@@ -1,4 +1,5 @@
--- Reverts 0079: the analytics bindings go back to their 0070 definitions before the column they read is dropped.
+-- Reverts 0079: the analytics bindings go back to their previous definitions (view: 0075, function: 0070) before the
+-- column they read is dropped.
 
 ALTER TABLE indicator_aggregates RESET (
   autovacuum_vacuum_scale_factor,
@@ -40,7 +41,13 @@ CREATE OR REPLACE VIEW analytics_observations AS
          s.site_id,
          COALESCE(d.state, 'ingested') AS state,
          ds.dataset_id,
-         s.payload || jsonb_build_object('_subject_count', s.subject_count) AS data,
+         s.payload || jsonb_build_object(
+           '_subject_count', s.subject_count,
+           '_delay_hours', s.delay_hours,
+           '_completeness', s.completeness,
+           '_complete', CASE WHEN s.completeness IS NULL THEN NULL WHEN s.completeness >= 1 THEN 'yes' ELSE 'no' END,
+           '_duplicate', CASE WHEN s.duplicate_of IS NULL THEN 'no' ELSE 'yes' END,
+           '_flags', to_jsonb(s.quality_flags)) AS data,
          GREATEST(COALESCE(s.normalised_at, s.ingested_at), s.ingested_at, d.state_changed_at, s.lifecycle_changed_at) AS updated_at
   FROM submissions s
   JOIN forms f ON f.id = s.form_id

@@ -66,6 +66,17 @@ describe("renderNotification", () => {
     const r = renderNotification(message({ event: "comment_added", recipient: { userId: "u", email: "a@example.test", name: "A", locale: "en" } }), "https://x.test");
     expect(r.subject).toContain("New comment");
   });
+  it("tells that a KoBo change sent a validated batch back to review, without an actor", () => {
+    const fr = renderNotification(message({ event: "dataset_changed_after_validation", payload: { ...message().payload, actorName: null, reason: null } }), "https://x.test");
+    expect(fr.subject).toContain("modifié après validation");
+    expect(fr.text).toContain("ont changé dans KoBo après sa validation");
+    expect(fr.text).not.toContain("Un utilisateur");
+    const en = renderNotification(
+      message({ event: "dataset_changed_after_validation", payload: { ...message().payload, actorName: null, reason: null }, recipient: { userId: "u", email: "a@example.test", name: "A", locale: "en" } }),
+      "https://x.test",
+    );
+    expect(en.subject).toContain("changed after validation");
+  });
 });
 
 describe("EmailSender", () => {

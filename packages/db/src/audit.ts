@@ -45,7 +45,19 @@ export function sanitizeForAudit(value: unknown): unknown {
 }
 
 export async function recordAudit(db: Executor, input: AuditInput): Promise<void> {
-  await db.insert(auditEvents).values({
+  await db.insert(auditEvents).values(auditRow(input));
+}
+
+/** Several events in as few statements as possible (bulk lifecycle changes); same sanitising as recordAudit. */
+export async function recordAuditMany(db: Executor, inputs: readonly AuditInput[]): Promise<void> {
+  for (let i = 0; i < inputs.length; i += 500) {
+    const chunk = inputs.slice(i, i + 500);
+    if (chunk.length) await db.insert(auditEvents).values(chunk.map(auditRow));
+  }
+}
+
+function auditRow(input: AuditInput): typeof auditEvents.$inferInsert {
+  return {
     actorId: input.actor?.id ?? null,
     actorEmail: input.actor?.email ?? null,
     countryId: input.countryId ?? null,
@@ -57,7 +69,7 @@ export async function recordAudit(db: Executor, input: AuditInput): Promise<void
     newValue: input.next === undefined ? null : sanitizeForAudit(input.next),
     ip: input.ip ?? null,
     requestId: input.requestId ?? null,
-  });
+  };
 }
 
 export interface AuditFilter {

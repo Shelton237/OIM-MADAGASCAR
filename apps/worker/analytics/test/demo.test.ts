@@ -48,7 +48,7 @@ async function freshSchema(url: string): Promise<void> {
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 73) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
+      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 70 || n === 72 || n === 73 || n === 75) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
     }
     await migrateUp(url, dir);
   } finally {

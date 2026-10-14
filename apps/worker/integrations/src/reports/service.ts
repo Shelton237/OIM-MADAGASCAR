@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   auditActor,
+  compositionsForScope,
   projects,
   recordAudit,
   reportAiDrafts,
@@ -346,6 +347,8 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
     text: d.text,
     status: d.status as "pending" | "accepted" | "edited" | "rejected",
   }));
+  // Traceability (ADR-0019): which batches, in which composition, feed the figures of this version.
+  const datasets = await compositionsForScope(db, { projectId: project.id, states: parameters.states, from: parameters.period.start, to: parameters.period.end });
   const model = buildRenderModel({
     title: report.title,
     versionNo: run.versionNo,
@@ -354,6 +357,7 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
     result,
     drafts,
     includePendingDrafts: run.includePendingDrafts,
+    datasets,
   });
   // Narrative sections of the project layout (the 10 sections of the Reports screen) for templates that loop over them.
   if ((template.placeholders as Placeholder[]).some((p) => p.name === "report_sections")) {
@@ -391,7 +395,10 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
       action: "report.generate.complete",
       entityType: "report_run",
       entityId: run.id,
-      next: { reportId: report.id, versionNo: run.versionNo, fileSha256: sha256(out.file), valuesSha256: model.dataState.valuesSha256, provisional: model.dataState.provisional },
+      next: {
+        reportId: report.id, versionNo: run.versionNo, fileSha256: sha256(out.file), valuesSha256: model.dataState.valuesSha256, provisional: model.dataState.provisional,
+        datasets: model.dataState.datasets.map((d) => ({ id: d.datasetId, code: d.code, sha256: d.sha256 })),
+      },
     });
   });
 }

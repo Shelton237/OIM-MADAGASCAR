@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import {
+  isFrozenState,
   planTransition,
   type CorrectionInput,
   type DatasetState,
@@ -9,16 +10,18 @@ import {
 import { recordAudit } from "./audit";
 import type { Db, Executor } from "./client";
 import { auditActor, type RequestContext } from "./context";
-import { buildDetail, loadDatasetAccess, openThreadCount, toDatasetViews, type DatasetAccess, type DatasetDetail } from "./datasets";
+import { buildDetail, datasetTrust, loadDatasetAccess, openThreadCount, toDatasetViews, type DatasetAccess, type DatasetDetail } from "./datasets";
 import { ServiceError } from "./errors";
 import { enqueueDatasetNotification } from "./notifications";
+import { takeSnapshot } from "./snapshots";
 import { datasets, datasetSubmissions, type DatasetRow } from "./schema-core";
 import { loadWorkflowConfig } from "./workflow-config";
 
 /**
  * Dataset state machine (R-VW-3): transitions and required roles come from the project configuration
  * (defaults: SRS 6.2). Every change is audited in the same transaction, bumps `version` and queues the
- * notifications of R-VW-6. Post-validation corrections go through applyCorrectionRule (R-VW-5).
+ * notifications of R-VW-6. Post-validation corrections go through applyCorrectionRule (R-VW-5). Entering validated or
+ * published freezes the composition of the batch (snapshot, ADR-0019); leaving those states unfreezes it.
  */
 
 const NOTIFY_ON_ENTER: Partial<Record<DatasetState, NotificationEvent>> = {
@@ -49,6 +52,9 @@ async function commitStateChange(tx: Executor, ctx: RequestContext, access: Data
       lastAction: `state:${change.to}`,
       lastActionAt: now,
       lastActionBy: ctx.actor.id,
+      // A batch out of validated / published is no longer frozen; its last snapshot sha256 stays for reference.
+      ...(isFrozenState(change.to) ? {} : { frozenAt: null }),
+      ...(change.trigger === "post_validation_correction" ? { changedAfterValidationAt: now } : {}),
     })
     .where(and(eq(datasets.id, dataset.id), eq(datasets.version, dataset.version)))
     .returning();
@@ -67,17 +73,23 @@ async function commitStateChange(tx: Executor, ctx: RequestContext, access: Data
     requestId: ctx.requestId,
   });
 
+  let current: DatasetRow = updated;
+  if (isFrozenState(change.to)) {
+    const snap = await takeSnapshot(tx, updated, { state: change.to, actor: auditActor(ctx.actor), ip: ctx.ip, requestId: ctx.requestId });
+    current = { ...updated, frozenAt: snap.at, compositionSha256: snap.sha256, changedAfterValidationAt: null };
+  }
+
   const event = NOTIFY_ON_ENTER[change.to];
   if (event) {
     await enqueueDatasetNotification(tx, {
       event,
-      dataset: updated,
+      dataset: current,
       project,
       actor: { id: ctx.actor.id, name: ctx.actor.name },
       reason: change.reason,
     });
   }
-  return updated;
+  return current;
 }
 
 /** Moves a dataset along a configured transition. Errors: not_found, forbidden, invalid_transition, validation_failed, conflict. */
@@ -103,7 +115,7 @@ export async function transitionDataset(db: Db, ctx: RequestContext, datasetId: 
     }
     const updated = await commitStateChange(tx, ctx, access, { to: input.to, reason: input.reason?.trim() || null, trigger: "transition" });
     const [view] = await toDatasetViews(tx, [updated], new Map([[project.id, project.name]]));
-    return buildDetail(view!, { ...access, dataset: updated }, config, await openThreadCount(tx, dataset.id));
+    return buildDetail(view!, { ...access, dataset: updated }, config, await openThreadCount(tx, dataset.id), await datasetTrust(tx, updated));
   });
 }
 

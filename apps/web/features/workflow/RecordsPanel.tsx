@@ -5,13 +5,14 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useProjectCan } from "@/features/shell/context/useProjectCan";
 import { Button } from "@/features/shell/ui/Button";
-import { TextField } from "@/features/shell/ui/Fields";
+import { CheckField, TextField } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { useToast } from "@/features/shell/ui/Toast";
 import { fetchRecords, postComment, type RecordItem } from "./api";
 import { commentsKey, CommentComposer } from "./CommentsPanel";
 import { workflowErrorMessage } from "./errors";
 import { recordValueText } from "./labels";
+import { QualityFlagTags } from "./QualityFlags";
 
 const PAGE_SIZE = 25;
 /** Business answers shown per record, in column order (mirrors RECORD_ROLES of @mdp/db). */
@@ -76,31 +77,57 @@ function RecordCommentForm({ datasetId, record, onDone }: { datasetId: string; r
 /**
  * Records of the batch with record and field comments. Business columns first (submission date, monitoring point,
  * direction, origin, destination; the server resolves the fields from the project configuration and the form catalog),
- * then the record id and the comment counters. No respondent identity (R-NF-13).
+ * then the quality flags (ADR-0019), the record id and the comment counters. A filter keeps the records with an
+ * anomaly. No respondent identity (R-NF-13).
  */
 export function RecordsPanel({ datasetId, projectId }: { datasetId: string; projectId: string }) {
   const t = useTranslations("val.records");
+  const tq = useTranslations("valTrust.records");
   const te = useTranslations("val.errors");
   const locale = useLocale();
   const format = useFormatter();
   const canWrite = useProjectCan("comment:write", projectId);
   const [offset, setOffset] = useState(0);
+  const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const [commenting, setCommenting] = useState<string | null>(null);
+  const filterId = useId();
 
   const records = useQuery({
-    queryKey: ["workflow", "records", datasetId, offset],
-    queryFn: ({ signal }) => fetchRecords(datasetId, PAGE_SIZE, offset, signal),
+    queryKey: ["workflow", "records", datasetId, offset, onlyAnomalies],
+    queryFn: ({ signal }) => fetchRecords(datasetId, PAGE_SIZE, offset, signal, onlyAnomalies),
     placeholderData: keepPreviousData,
   });
+
+  const filter = (
+    <CheckField
+      id={filterId}
+      label={tq("onlyAnomalies")}
+      checked={onlyAnomalies}
+      onChange={(e) => {
+        setOnlyAnomalies(e.target.checked);
+        setOffset(0);
+      }}
+    />
+  );
 
   if (records.isPending) return <LoadingState rows={4} />;
   if (records.isError) return <ErrorState message={te("records")} onRetry={() => records.refetch()} />;
   const items = records.data.items;
   const total = records.data.total;
-  if (items.length === 0) return <EmptyState>{t("none")}</EmptyState>;
+  if (items.length === 0) {
+    return onlyAnomalies ? (
+      <div>
+        {filter}
+        <EmptyState>{tq("noAnomalies")}</EmptyState>
+      </div>
+    ) : (
+      <EmptyState>{t("none")}</EmptyState>
+    );
+  }
 
   return (
     <div>
+      {filter}
       <div className="ui-tablewrap">
         <table className="ui-table">
           <caption className="sr-only">{t("caption", { count: total })}</caption>
@@ -112,6 +139,7 @@ export function RecordsPanel({ datasetId, projectId }: { datasetId: string; proj
               <th scope="col">{t("col.origin")}</th>
               <th scope="col">{t("col.destination")}</th>
               <th scope="col">{t("col.record")}</th>
+              <th scope="col">{tq("col")}</th>
               <th scope="col">{t("col.comments")}</th>
               <th scope="col">{t("col.openThreads")}</th>
               <th scope="col">
@@ -137,6 +165,7 @@ export function RecordsPanel({ datasetId, projectId }: { datasetId: string; proj
                 <td>
                   <code title={r.submissionId}>{r.submissionId.slice(0, 8)}</code>
                 </td>
+                <td>{r.qualityFlags?.length ? <QualityFlagTags flags={r.qualityFlags.map((flag) => ({ flag }))} /> : <NoValue label={tq("none")} />}</td>
                 <td className="num">{r.commentCount}</td>
                 <td className="num">{r.openThreads}</td>
                 <td>

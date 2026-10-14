@@ -88,7 +88,7 @@ Fabrice décide et fait le lien OIM ; l'agent de développement code, teste, doc
 | Sujet | Constat | Action | Priorité |
 |---|---|---|---|
 | Couleurs en dur hors jetons | ~113 occurrences (connexion, FMP, carte, tableaux) | Résorption, `docs/design-system.md` §4 | P3 (P1 si charte OIM) |
-| Révision KoBo d'un lot déjà validé | La révision rejoint le lot sans revalidation | Règle à décider avec l'OIM (repasser le lot « en revue » ?) | P2 |
+| Révision KoBo d'un lot déjà validé | Le lot repasse « en revue » (photographie de la composition, ADR-0019, statut proposé) | Faire confirmer la règle par l'OIM (alternative : simple signalement) | P2 |
 | Regroupement en lots | Règle par défaut hebdomadaire / par formulaire | Confirmer avec l'OIM | P2 |
 | Pièces jointes KoBo (« Copier ») | Non implémenté (affiché « bientôt ») | Implémenter si l'OIM en a besoin | P3 |
 | Reprise après sinistre | Aucune restauration testée | Test trimestriel | P1 |

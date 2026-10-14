@@ -5,6 +5,7 @@ import {
   allowedTransitions,
   can,
   fieldPathSchema,
+  INFORMATIONAL_QUALITY_FLAGS,
   isExportableState,
   isProvisionalState,
   rolesOnProject,
@@ -19,8 +20,9 @@ import { recordAudit } from "./audit";
 import type { Db, Executor } from "./client";
 import { auditActor, type RequestContext, type SessionUser } from "./context";
 import { isUniqueViolation, ServiceError } from "./errors";
-import { auditEvents, formChoices, formFields, forms, indicators, projects, sites, submissions, users, type ProjectRow } from "./schema";
-import { comments, datasets, datasetSubmissions, type DatasetRow } from "./schema-core";
+import { auditEvents, formChoices, formFields, forms, indicators, projects, sites, submissionKeys, submissions, users, type ProjectRow } from "./schema";
+import { comments, datasets, datasetSnapshots, datasetSubmissions, type DatasetRow } from "./schema-core";
+import { datasetComposition } from "./snapshots";
 import { loadWorkflowConfig } from "./workflow-config";
 
 /**
@@ -47,6 +49,20 @@ export interface DatasetView {
   lastAction: { label: string; at: Date; actor: string | null } | null;
   stateChangedAt: Date;
   createdAt: Date;
+  /** Set while validated / published: when the composition was frozen (ADR-0019). */
+  frozenAt: Date | null;
+  /** sha256 of the last snapshot of the composition, null when never frozen. */
+  compositionSha256: string | null;
+  /** A change of its records reopened the batch after validation; null once validated again. */
+  changedAfterValidationAt: Date | null;
+}
+
+/** Quality flags of the usable records of a batch (ADR-0019). */
+export interface DatasetAnomalies {
+  /** Records with at least one anomaly flag (informational flags such as location_from_point do not count). */
+  records: number;
+  /** Records per flag, most frequent first. */
+  byFlag: { flag: string; count: number }[];
 }
 
 export interface DatasetDetail extends DatasetView {
@@ -54,6 +70,9 @@ export interface DatasetDetail extends DatasetView {
   allowedTransitions: { to: DatasetState; requireReason: boolean }[];
   blockers: { code: "unresolved_threads"; count: number }[];
   exportable: boolean;
+  anomalies: DatasetAnomalies;
+  /** Usable records (ADR-0010) and the sha256 of that composition now; `matchesSnapshot` is null when never frozen. */
+  composition: { count: number; sha256: string; matchesSnapshot: boolean | null };
 }
 
 export interface DatasetAccess {
@@ -126,7 +145,35 @@ export async function toDatasetViews(db: Executor, rows: DatasetRow[], projectNa
         : null,
     stateChangedAt: d.stateChangedAt,
     createdAt: d.createdAt,
+    frozenAt: d.frozenAt ?? null,
+    compositionSha256: d.compositionSha256 ?? null,
+    changedAfterValidationAt: d.changedAfterValidationAt ?? null,
   }));
+}
+
+/**
+ * Usable records of a batch joined to their submission row through submission_keys, so that each probe of the
+ * partitioned table carries submitted_at. Usable: ADR-0010 (superseded_by IS NULL AND kobo_deleted_at IS NULL).
+ */
+const USABLE_FROM = sql`dataset_submissions ds
+  JOIN submission_keys k ON k.id = ds.submission_id
+  JOIN submissions s ON s.id = k.id AND s.submitted_at = k.submitted_at`;
+const usableWhere = (datasetId: string) => sql`ds.dataset_id = ${datasetId}::uuid AND s.superseded_by IS NULL AND s.kobo_deleted_at IS NULL`;
+/** Literal of the informational flags, bound as one parameter. */
+const INFO_FLAGS = `{${INFORMATIONAL_QUALITY_FLAGS.join(",")}}`;
+/** The record carries at least one flag that is not informational (an anomaly). */
+const hasAnomaly = (flags: SQL | string) => sql`NOT (${typeof flags === "string" ? sql.raw(flags) : flags} <@ ${INFO_FLAGS}::text[])`;
+
+/** Anomaly counters of a batch for the Validation screen header. */
+export async function datasetAnomalies(db: Executor, datasetId: string): Promise<DatasetAnomalies> {
+  const [records, flags] = await Promise.all([
+    db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${USABLE_FROM} WHERE ${usableWhere(datasetId)} AND ${hasAnomaly("s.quality_flags")}`),
+    db.execute<{ flag: string; n: number }>(sql`SELECT f.flag, count(*)::int AS n
+      FROM ${USABLE_FROM} CROSS JOIN LATERAL unnest(s.quality_flags) AS f(flag)
+      WHERE ${usableWhere(datasetId)}
+      GROUP BY f.flag ORDER BY n DESC, f.flag LIMIT 50`),
+  ]);
+  return { records: Number(records.rows[0]?.n ?? 0), byFlag: flags.rows.map((r) => ({ flag: r.flag, count: Number(r.n) })) };
 }
 
 export async function openThreadCount(db: Executor, datasetId: string): Promise<number> {
@@ -137,8 +184,22 @@ export async function openThreadCount(db: Executor, datasetId: string): Promise<
   return Number(row?.n ?? 0);
 }
 
+export interface DatasetTrust {
+  anomalies: DatasetAnomalies;
+  composition: DatasetDetail["composition"];
+}
+
+/** Anomaly counters and current composition of a batch (ADR-0019). */
+export async function datasetTrust(db: Executor, dataset: Pick<DatasetRow, "id" | "compositionSha256">): Promise<DatasetTrust> {
+  const [anomalies, c] = await Promise.all([datasetAnomalies(db, dataset.id), datasetComposition(db, dataset.id)]);
+  return {
+    anomalies,
+    composition: { count: c.count, sha256: c.sha256, matchesSnapshot: dataset.compositionSha256 ? c.sha256 === dataset.compositionSha256 : null },
+  };
+}
+
 /** Dataset detail with the transitions this caller may perform and what currently blocks validation. */
-export function buildDetail(view: DatasetView, access: DatasetAccess, config: WorkflowConfig, openThreads: number): DatasetDetail {
+export function buildDetail(view: DatasetView, access: DatasetAccess, config: WorkflowConfig, openThreads: number, trust: DatasetTrust): DatasetDetail {
   const allowed = allowedTransitions(config, access.dataset.state, access.roles).map((t) => ({ to: t.to, requireReason: t.requireReason }));
   const blockers: DatasetDetail["blockers"] = [];
   if (config.blockOnOpenThreads && openThreads > 0) blockers.push({ code: "unresolved_threads", count: openThreads });
@@ -147,17 +208,20 @@ export function buildDetail(view: DatasetView, access: DatasetAccess, config: Wo
     allowedTransitions: allowed.filter((t) => !(t.to === "validated" && blockers.length)),
     blockers,
     exportable: isExportableState(view.state, config),
+    anomalies: trust.anomalies,
+    composition: trust.composition,
   };
 }
 
 export async function getDataset(db: Executor, ctx: RequestContext, datasetId: string): Promise<DatasetDetail> {
   const access = await loadDatasetAccess(db, ctx.actor, datasetId);
-  const [config, open, [view]] = await Promise.all([
+  const [config, open, [view], trust] = await Promise.all([
     loadWorkflowConfig(db, access.project.id),
     openThreadCount(db, datasetId),
     toDatasetViews(db, [access.dataset], new Map([[access.project.id, access.project.name]])),
+    datasetTrust(db, access.dataset),
   ]);
-  return buildDetail(view as DatasetView, access, config, open);
+  return buildDetail(view as DatasetView, access, config, open, trust);
 }
 
 /** Row-level filter: for each readable project, only the states its roles may see. */
@@ -353,6 +417,14 @@ export interface DatasetRecordView {
   destination: RecordValue | null;
   commentCount: number;
   openThreads: number;
+  /** Quality flags of the record (ADR-0019): metric flags (incomplete, duplicate_suspected), rule flags `<kind>:<field>`, normalisation flags. */
+  qualityFlags: string[];
+  /** Share of the required questions answered (0..1), null when not computed. */
+  completeness: number | null;
+  /** Hours between the observation and the submission, null when the observation time is unknown. */
+  delayHours: number | null;
+  /** Earlier record with the same duplicate signature. */
+  duplicateOf: string | null;
 }
 
 const MAX_FIELDS_PER_ROLE = 10;
@@ -444,7 +516,7 @@ export async function listDatasetRecords(
   db: Executor,
   user: SessionUser,
   datasetId: string,
-  page: { limit: number; offset: number },
+  page: { limit: number; offset: number; anomalies?: boolean },
 ): Promise<{ items: DatasetRecordView[]; total: number }> {
   const { project } = await loadDatasetAccess(db, user, datasetId);
   const config = await recordFieldConfig(db, project);
@@ -456,6 +528,13 @@ export async function listDatasetRecords(
       )})`
     : sql<Record<string, unknown> | null>`NULL::jsonb`;
 
+  // Usable records only (ADR-0010): a superseded revision or a submission deleted in KoBo is not part of the batch; a link
+  // to an id never ingested is still listed. The join goes through submission_keys so that submitted_at prunes partitions.
+  const where = and(
+    eq(datasetSubmissions.datasetId, datasetId),
+    sql`(${submissions.id} IS NULL OR (${submissions.supersededBy} IS NULL AND ${submissions.koboDeletedAt} IS NULL))`,
+    ...(page.anomalies ? [hasAnomaly(sql`${submissions.qualityFlags}`)] : []),
+  );
   const [rows, [total]] = await Promise.all([
     db
       .select({
@@ -467,15 +546,25 @@ export async function listDatasetRecords(
         siteCode: sites.code,
         siteName: sites.name,
         values: picked,
+        qualityFlags: submissions.qualityFlags,
+        completeness: submissions.completeness,
+        delayHours: submissions.delayHours,
+        duplicateOf: submissions.duplicateOf,
       })
       .from(datasetSubmissions)
-      .leftJoin(submissions, eq(submissions.id, datasetSubmissions.submissionId))
+      .leftJoin(submissionKeys, eq(submissionKeys.id, datasetSubmissions.submissionId))
+      .leftJoin(submissions, and(eq(submissions.id, submissionKeys.id), eq(submissions.submittedAt, submissionKeys.submittedAt)))
       .leftJoin(sites, eq(sites.id, submissions.siteId))
-      .where(eq(datasetSubmissions.datasetId, datasetId))
+      .where(where)
       .orderBy(asc(submissions.submittedAt), asc(datasetSubmissions.submissionId))
       .limit(page.limit)
       .offset(page.offset),
-    db.select({ n: count() }).from(datasetSubmissions).where(eq(datasetSubmissions.datasetId, datasetId)),
+    db
+      .select({ n: count() })
+      .from(datasetSubmissions)
+      .leftJoin(submissionKeys, eq(submissionKeys.id, datasetSubmissions.submissionId))
+      .leftJoin(submissions, and(eq(submissions.id, submissionKeys.id), eq(submissions.submittedAt, submissionKeys.submittedAt)))
+      .where(where),
   ]);
   if (!rows.length) return { items: [], total: Number(total?.n ?? 0) };
 
@@ -548,6 +637,10 @@ export async function listDatasetRecords(
       destination: pick("destination"),
       commentCount: c?.commentCount ?? 0,
       openThreads: c?.openThreads ?? 0,
+      qualityFlags: r.qualityFlags ?? [],
+      completeness: r.completeness === null || r.completeness === undefined ? null : Number(r.completeness),
+      delayHours: r.delayHours === null || r.delayHours === undefined ? null : Number(r.delayHours),
+      duplicateOf: r.duplicateOf ?? null,
     };
   });
   return { items, total: Number(total?.n ?? 0) };
@@ -611,4 +704,39 @@ export async function datasetHistory(db: Executor, user: SessionUser, datasetId:
     items.sort((a, b) => b.at.getTime() - a.at.getTime());
   }
   return items;
+}
+
+// ------------------------------------------------------------------------------------------------ snapshots
+
+export interface SnapshotView {
+  id: number;
+  state: DatasetState;
+  count: number;
+  sha256: string;
+  trigger: string;
+  createdAt: Date;
+  createdBy: string | null;
+  submissionIds?: string[];
+}
+
+/** Snapshots of a batch, newest first (data:read on the project, state visible to the caller). */
+export async function listDatasetSnapshots(db: Executor, user: SessionUser, datasetId: string, opts: { withIds?: boolean } = {}): Promise<SnapshotView[]> {
+  await loadDatasetAccess(db, user, datasetId);
+  const rows = await db
+    .select({
+      id: datasetSnapshots.id,
+      state: datasetSnapshots.state,
+      count: datasetSnapshots.submissionCount,
+      sha256: datasetSnapshots.sha256,
+      trigger: datasetSnapshots.trigger,
+      createdAt: datasetSnapshots.createdAt,
+      createdBy: users.name,
+      // The id arrays can be large: read only when asked.
+      submissionIds: sql<string[] | null>`${opts.withIds ? sql`${datasetSnapshots.submissionIds}::text[]` : sql`NULL::text[]`}`,
+    })
+    .from(datasetSnapshots)
+    .leftJoin(users, eq(users.id, datasetSnapshots.createdBy))
+    .where(eq(datasetSnapshots.datasetId, datasetId))
+    .orderBy(desc(datasetSnapshots.createdAt), desc(datasetSnapshots.id));
+  return rows.map(({ submissionIds, ...r }) => ({ ...r, ...(opts.withIds ? { submissionIds: submissionIds ?? [] } : {}) }));
 }

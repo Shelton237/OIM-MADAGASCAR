@@ -12,5 +12,6 @@ Procédures pas à pas, écrites pour être suivies sans contexte. Chaque runboo
 | [supervision.md](supervision.md) | Saturin | Surveillance externe de `/api/health`, santé du worker, signal de vie des sauvegardes, journaux, dépendances |
 | [test-de-charge.md](test-de-charge.md) | Saturin (copie de test) | Avant la production OIM et après tout changement du chemin de lecture : un million de soumissions synthétiques, `scripts/loadtest/` |
 | [configurer-ia.md](configurer-ia.md) | administrateur de la plateforme (choix du fournisseur : Fabrice avec l'OIM) | Brancher ou changer le fournisseur d'IA de la rédaction assistée (Azure OpenAI, Claude, compatible OpenAI) |
+| [qualite-des-donnees.md](qualite-des-donnees.md) | administrateur de la plateforme (règles : Fabrice avec l'OIM) ; relecteurs pour les lots rouverts | Configurer les contrôles de qualité d'un formulaire, retraiter après la migration 0075, traiter un lot « Modifié après validation » |
 
 Références d'exploitation : `docs/ops/` (développement local, données de démo, pipeline de déploiement `production-deployment.md`).

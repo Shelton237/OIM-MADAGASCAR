@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, sql, type SQL } from "drizzle-orm";
-import { forms, type Db, type FormRow } from "@mdp/db";
+import { forms, noteSourceChange, recordAuditMany, type Db, type Executor, type FormRow } from "@mdp/db";
 import type { CatchUpJob, ReconcileJob } from "@mdp/shared";
 import { getConnectorRow, getKoboClient, loadKoboCredentials } from "./connector";
 import { discoverForms, syncFormSchema } from "./forms";
@@ -381,19 +381,51 @@ const emptyReconcile = (form: FormRow): FormReconcileResult => ({
   formId: form.id, assetUid: form.assetUid, listed: 0, deleted: 0, restored: 0, validationUpdated: 0, missing: 0, ...zeroCounts(),
 });
 
-type RowRef = { id: string; submitted_at: Date };
+type RowRef = { id: string; submitted_at: Date; kobo_uuid?: string };
 
-/** UPDATE of known rows; submitted_at = ANY(...) lets the planner prune the monthly partitions. */
-async function updateRows(db: Db, rows: RowRef[], set: SQL): Promise<number> {
-  let n = 0;
+/** UPDATE of known rows; submitted_at = ANY(...) lets the planner prune the monthly partitions. Returns the ids changed. */
+async function updateRows(db: Executor, rows: RowRef[], set: SQL, only: SQL = sql`true`): Promise<string[]> {
+  const ids: string[] = [];
   for (let i = 0; i < rows.length; i += 1000) {
     const chunk = rows.slice(i, i + 1000);
     const times = [...new Set(chunk.map((r) => new Date(r.submitted_at).toISOString()))];
     const r = await db.execute<{ id: string }>(sql`UPDATE submissions SET ${set}
-      WHERE submitted_at = ANY(${pgArray(times)}::timestamptz[]) AND id = ANY(${pgArray(chunk.map((c) => c.id))}::uuid[]) RETURNING id`);
-    n += r.rows.length;
+      WHERE submitted_at = ANY(${pgArray(times)}::timestamptz[]) AND id = ANY(${pgArray(chunk.map((c) => c.id))}::uuid[]) AND ${only} RETURNING id`);
+    ids.push(...r.rows.map((x) => String(x.id)));
   }
-  return n;
+  return ids;
+}
+
+/**
+ * Soft deletion or restoration of submissions KoBo no longer lists (or lists again), in one transaction with its audit
+ * events (`submission.deleted_in_kobo` / `submission.restored_in_kobo`, one per submission) and the reopening of the
+ * validated or published batches whose composition changes (ADR-0019). Returns the number of rows changed.
+ */
+async function applyKoboLifecycle(db: Db, form: FormRow, countryId: string, rows: RowRef[], change: "deleted" | "restored"): Promise<number> {
+  if (!rows.length) return 0;
+  return db.transaction(async (tx) => {
+    const deleted = change === "deleted";
+    const ids = deleted
+      ? await updateRows(tx, rows, sql`kobo_deleted_at = now(), lifecycle_changed_at = now()`, sql`kobo_deleted_at IS NULL`)
+      : await updateRows(tx, rows, sql`kobo_deleted_at = NULL, lifecycle_changed_at = now()`, sql`kobo_deleted_at IS NOT NULL`);
+    if (!ids.length) return 0;
+    const uuidOf = new Map(rows.map((r) => [r.id, r.kobo_uuid ?? null]));
+    await recordAuditMany(
+      tx,
+      ids.map((id) => ({
+        actor: null,
+        countryId,
+        projectId: form.projectId,
+        action: deleted ? "submission.deleted_in_kobo" : "submission.restored_in_kobo",
+        entityType: "submission",
+        entityId: id,
+        previous: { deletedInKobo: !deleted },
+        next: { deletedInKobo: deleted, formId: form.id, koboUuid: uuidOf.get(id) ?? null, source: "reconcile" },
+      })),
+    );
+    await noteSourceChange(tx, { submissionIds: ids, kind: deleted ? "kobo_deletion" : "kobo_restoration" });
+    return ids.length;
+  });
 }
 
 /** Due when the first catch-up pass is complete and the interval since the last reconciliation has elapsed. */
@@ -471,10 +503,10 @@ export async function reconcileForm(deps: IngestDeps, kobo: KoboClient, form: Fo
     if (toDelete.length > RECONCILE_MAX_DELETE_FLOOR && toDelete.length > live * RECONCILE_MAX_DELETE_SHARE) {
       suspicious = `KoBo no longer lists ${toDelete.length} of ${live} submissions; nothing was flagged as deleted, check the token permissions`;
     } else {
-      result.deleted = await updateRows(db, toDelete, sql`kobo_deleted_at = now(), lifecycle_changed_at = now()`);
+      result.deleted = await applyKoboLifecycle(db, form, countryId, toDelete, "deleted");
     }
-    result.restored = await updateRows(db, toRestore, sql`kobo_deleted_at = NULL, lifecycle_changed_at = now()`);
-    for (const { status, rows } of statusChanges.values()) result.validationUpdated += await updateRows(db, rows, sql`validation_status = ${status}`);
+    result.restored = await applyKoboLifecycle(db, form, countryId, toRestore, "restored");
+    for (const { status, rows } of statusChanges.values()) result.validationUpdated += (await updateRows(db, rows, sql`validation_status = ${status}`)).length;
 
     // 4. Revisions KoBo holds that are not stored: an edit (known _id, new _uuid) at any age, or a submission older
     //    than the catch-up cursor (newer ones are the catch-up's job).

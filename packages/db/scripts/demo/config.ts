@@ -306,7 +306,14 @@ export function indicatorSpecs(): IndicatorSpec[] {
       description: { fr: "Part des enregistrements dont les champs obligatoires sont renseignés.", en: "Share of records whose required fields are filled." },
       unit: { fr: "%", en: "%" },
       formKey: null,
-      definition: { kind: "ratio", numerator: { kind: "count", filter: eq("data_complete", "yes") }, denominator: { kind: "count" }, scale: 100 },
+      // Quality metrics computed at normalisation (ADR-0019), exposed by analytics_observations as "_" keys: the denominator is
+      // the records whose metric is known (a form without required questions has no completeness).
+      definition: {
+        kind: "ratio",
+        numerator: { kind: "count", filter: eq("_complete", "yes") },
+        denominator: { kind: "count", filter: { op: "exists", field: "_complete" } },
+        scale: 100,
+      },
       display: { decimals: 1, kpi: false, sortOrder: 70, direction: "higher_is_better", mapLayer: false, theme: "quality" },
     },
     {
@@ -315,7 +322,12 @@ export function indicatorSpecs(): IndicatorSpec[] {
       description: { fr: "Part des enregistrements transmis moins de 24 heures après l'observation.", en: "Share of records submitted less than 24 hours after the observation." },
       unit: { fr: "%", en: "%" },
       formKey: null,
-      definition: { kind: "ratio", numerator: { kind: "count", filter: { op: "lt", field: "delay_hours", value: 24 } }, denominator: { kind: "count" }, scale: 100 },
+      definition: {
+        kind: "ratio",
+        numerator: { kind: "count", filter: { op: "lt", field: "_delay_hours", value: 24 } },
+        denominator: { kind: "count", filter: { op: "exists", field: "_delay_hours" } },
+        scale: 100,
+      },
       display: { decimals: 1, kpi: false, sortOrder: 80, direction: "higher_is_better", mapLayer: false, theme: "quality" },
     },
     {
@@ -323,7 +335,7 @@ export function indicatorSpecs(): IndicatorSpec[] {
       name: { fr: "Doublons détectés", en: "Duplicates detected" },
       unit: { fr: "enregistrements", en: "records" },
       formKey: null,
-      definition: { kind: "count", filter: eq("duplicate_suspected", "yes") },
+      definition: { kind: "count", filter: eq("_duplicate", "yes") },
       display: { decimals: 0, kpi: false, sortOrder: 90, direction: "higher_is_worse", mapLayer: false, theme: "quality" },
     },
     {
