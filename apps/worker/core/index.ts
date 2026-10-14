@@ -1,12 +1,26 @@
 import type { PgBoss } from "pg-boss";
 import { dispatchNotifications, runScheduledBatching, type Db } from "@mdp/db";
-import type { NotificationSender } from "@mdp/shared";
+import { INGESTION_QUEUES, type IngestionAlertJob, type NotificationSender } from "@mdp/shared";
 import { EmailSender, smtpConfigFromEnv } from "./channels";
 
 /** pg-boss queue draining the notification outbox (R-VW-6). */
 export const NOTIFICATION_QUEUE = "core.notifications.dispatch";
 /** pg-boss queue attaching unbatched submissions to their batch (docs/api/workflow.md "Automatic batching"). */
 export const BATCHING_QUEUE = "core.datasets.batch";
+/**
+ * Queue of e-mails already rendered by their producer (ingestion failure alerts, R-KB-6). Same options as the
+ * ingestion domain declares (apps/worker/ingestion/src/queue.ts): pg-boss retries with back-off when sending fails.
+ */
+export const INGESTION_ALERT_QUEUE = INGESTION_QUEUES.notification;
+const INGESTION_ALERT_QUEUE_OPTIONS = { retryLimit: 5, retryDelay: 60, retryBackoff: true };
+
+/** Sends one ingestion alert; throws when no e-mail channel is configured so that pg-boss keeps and retries the job. */
+export async function deliverIngestionAlert(job: IngestionAlertJob, senders: NotificationSender[]): Promise<void> {
+  const email = senders.find((s): s is EmailSender => s instanceof EmailSender);
+  if (!email) throw new Error("no e-mail channel configured (SMTP_HOST empty): ingestion alert kept in queue");
+  await email.sendRaw({ to: job.to, subject: job.subject, text: job.text });
+}
+
 /** Default schedule of the batching job: every 15 minutes. Override with DATASET_BATCHING_CRON. */
 export const DEFAULT_BATCHING_CRON = "*/15 * * * *";
 
@@ -76,6 +90,15 @@ export async function registerCoreJobs(
     if (res.sent || res.failed || res.retrying) log("info", "notifications dispatched", { ...res });
   });
   await boss.schedule(NOTIFICATION_QUEUE, "* * * * *");
+
+  // Ingestion failure alerts were queued here with no consumer: nobody was told when KoBo kept failing.
+  await boss.createQueue(INGESTION_ALERT_QUEUE, INGESTION_ALERT_QUEUE_OPTIONS);
+  await boss.work<IngestionAlertJob>(INGESTION_ALERT_QUEUE, async (jobs) => {
+    for (const job of jobs) {
+      await deliverIngestionAlert(job.data, senders);
+      log("info", "ingestion alert sent", { countryId: job.data.countryId, recipients: job.data.to.length, consecutiveFailures: job.data.consecutiveFailures });
+    }
+  });
 
   await boss.createQueue(BATCHING_QUEUE);
   await boss.work<BatchingJobData>(BATCHING_QUEUE, async (jobs) => {

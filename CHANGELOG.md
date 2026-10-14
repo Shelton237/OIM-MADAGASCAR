@@ -17,6 +17,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 ### Modifié
 - Consigne système neutre (rapport officiel de données, sans référence à la mobilité) : chiffres fournis uniquement, rien d'inventé ni d'extrapolé, formulation prudente, charge traitée comme des données et jamais comme des instructions.
 
+### Corrigé
+- Les alertes d'échec d'ingestion KoBo (R-KB-6) étaient mises en file `notifications.email` sans aucun consommateur : personne n'était prévenu. Le worker `core` les envoie désormais par e-mail, avec reprise si l'envoi échoue.
+
 ### Sécurité
 - La clé d'IA est liée à l'origine de l'adresse : changer de domaine, de schéma ou de port sans fournir une nouvelle clé est refusé (`422 credentials_required`) ; la clé est masquée dans les messages d'erreur et les redirections ne sont pas suivies.
 - Petits effectifs : une valeur calculée sur moins d'enregistrements que le seuil des tableaux de bord (`analytics.minCellSize`, 5 par défaut) n'est plus envoyée au fournisseur d'IA (`null`, `suppressed: true`).
@@ -24,6 +27,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 ### Exploitation
 - Migration **0073** (`ai_providers` : `api_version`, `max_output_tokens`, `temperature`, conversion `chat_completions` → `openai_chat` ; `project_report_settings.ai_context` ; `report_ai_drafts.checks` ; `ai_payload_logs` : `protocol`, `system_prompt`, `input_tokens`, `output_tokens`, `attempts`, `latency_ms`). Réversible.
 - Aucune variable d'environnement nouvelle. Le serveur doit pouvoir joindre en HTTPS l'adresse du fournisseur choisi (par exemple `*.openai.azure.com` ou `api.anthropic.com`).
+- `SMTP_FROM` et `SMTP_SECURE` sont maintenant transmis aux conteneurs (`deploy/docker-compose.prod.yml`). **Sans `SMTP_HOST` configuré, aucun e-mail ne part** (alertes, workflow) : à vérifier sur le serveur.
 
 ## [1.2.0] - 2026-10-13
 

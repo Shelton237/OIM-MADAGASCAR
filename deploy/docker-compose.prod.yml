@@ -18,6 +18,8 @@ x-app-env: &app-env
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  SMTP_SECURE: ${SMTP_SECURE:-}
   # Optional PDF copies of reports (service "gotenberg", profile "pdf"); empty = no PDF, the Reports screen hides it.
   GOTENBERG_URL: ${GOTENBERG_URL:-}
   REPORT_MAIL_MAX_MB: ${REPORT_MAIL_MAX_MB:-15}

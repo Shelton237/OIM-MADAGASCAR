@@ -3,7 +3,7 @@ import type { PgBoss } from "pg-boss";
 import type { Db } from "@mdp/db";
 import type { NotificationMessage } from "@mdp/shared";
 import { createReportMailer, EmailSender, smtpConfigFromEnv } from "./channels";
-import { BATCHING_QUEUE, batchingCron, batchingJobOptions, DEFAULT_BATCHING_CRON, NOTIFICATION_QUEUE, registerCoreJobs } from "./index";
+import { BATCHING_QUEUE, batchingCron, batchingJobOptions, DEFAULT_BATCHING_CRON, deliverIngestionAlert, INGESTION_ALERT_QUEUE, NOTIFICATION_QUEUE, registerCoreJobs } from "./index";
 import { renderNotification } from "./templates";
 
 describe("batching job", () => {
@@ -28,6 +28,7 @@ describe("batching job", () => {
     expect(boss.work).toHaveBeenCalledWith(BATCHING_QUEUE, expect.any(Function));
     expect(boss.schedule).toHaveBeenCalledWith(NOTIFICATION_QUEUE, "* * * * *");
     expect(boss.schedule).toHaveBeenCalledWith(BATCHING_QUEUE, "*/15 * * * *");
+    expect(boss.work).toHaveBeenCalledWith(INGESTION_ALERT_QUEUE, expect.any(Function));
 
     const off = { createQueue: vi.fn(), work: vi.fn(), schedule: vi.fn(), unschedule: vi.fn() };
     await registerCoreJobs(off as unknown as PgBoss, {} as Db, () => undefined, [], { DATASET_BATCHING_CRON: "off" });
@@ -91,5 +92,24 @@ describe("EmailSender", () => {
   it("reads SMTP settings from the environment", () => {
     expect(smtpConfigFromEnv({})).toBeNull();
     expect(smtpConfigFromEnv({ SMTP_HOST: "smtp.example.test", SMTP_PORT: "465" })).toMatchObject({ port: 465, secure: true });
+  });
+});
+
+describe("ingestion failure alerts", () => {
+  const job = { kind: "ingestion.failure" as const, countryId: "c1", to: ["admin@demo.mdp.test"], subject: "[MDP] KoBo ingestion", text: "failed 3 times", formId: null, consecutiveFailures: 3 };
+
+  it("consumes the queue the ingestion domain writes to", () => {
+    expect(INGESTION_ALERT_QUEUE).toBe("notifications.email");
+  });
+
+  it("sends the rendered alert by e-mail", async () => {
+    const sendMail = vi.fn().mockResolvedValue({});
+    const sender = new EmailSender({ host: "smtp.test", port: 587, from: "mdp@demo.mdp.test", secure: false }, "https://mdp.test", { sendMail });
+    await deliverIngestionAlert(job, [sender]);
+    expect(sendMail).toHaveBeenCalledWith({ from: "mdp@demo.mdp.test", to: "admin@demo.mdp.test", subject: job.subject, text: job.text });
+  });
+
+  it("keeps the job for retry when no e-mail channel is configured", async () => {
+    await expect(deliverIngestionAlert(job, [])).rejects.toThrow(/no e-mail channel/);
   });
 });

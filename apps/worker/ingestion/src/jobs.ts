@@ -14,7 +14,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 
 type Log = (level: string, msg: string, extra?: Record<string, unknown>) => void;
 
-/** Alerts go to the notification queue; the e-mail worker (backend-core / devops) consumes `notifications.email`. */
+/** Alerts go to the notification queue `notifications.email`, consumed by apps/worker/core (deliverIngestionAlert). */
 export function queueAlertSink(boss: PgBoss): AlertSink {
   return async (alert: IngestionAlertJob) => {
     await boss.send(INGESTION_QUEUES.notification, alert);

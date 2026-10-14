@@ -87,6 +87,12 @@ export class EmailSender implements NotificationSender {
       });
   }
 
+  /** Plain e-mail already rendered by its producer (ingestion failure alerts, queue `notifications.email`). */
+  async sendRaw(mail: { to: string[]; subject: string; text: string }): Promise<void> {
+    if (!mail.to.length) return;
+    await this.transport.sendMail({ from: this.config.from, to: mail.to.join(", "), subject: mail.subject, text: mail.text });
+  }
+
   async send(message: NotificationMessage): Promise<void> {
     const { subject, text } = renderNotification(message, this.baseUrl);
     await this.transport.sendMail({
