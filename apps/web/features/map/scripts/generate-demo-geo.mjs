@@ -211,6 +211,7 @@ mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "demo-coast.geojson"), JSON.stringify(fc([coastFeature], "demo-coast")));
 writeFileSync(join(outDir, "demo-regions.geojson"), JSON.stringify(fc(regionFeatures, "demo-region")));
 writeFileSync(join(outDir, "demo-districts.geojson"), JSON.stringify(fc(districtFeatures, "demo-district")));
-writeFileSync(join(outDir, "demo-meta.json"), JSON.stringify({ ...meta, landUrl: "/geo/demo-coast.geojson" }, null, 2) + "\n");
+// The geographic context (neighbouring land, main cities) is a separate, hand-maintained file: docs/runbooks/carte-contexte.md.
+writeFileSync(join(outDir, "demo-meta.json"), JSON.stringify({ ...meta, landUrl: "/geo/demo-coast.geojson", contextUrl: "/geo/demo-context.geojson" }, null, 2) + "\n");
 writeFileSync(join(here, "..", "mocks", "demo-units.json"), JSON.stringify(units, null, 1) + "\n");
 console.log(`regions=${regionFeatures.length} districts=${districtFeatures.length} sites=${units.sites.length} alert=${units.alertDistrictCode}`);

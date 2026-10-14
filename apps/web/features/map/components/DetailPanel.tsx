@@ -74,6 +74,29 @@ function StateBar({ detail }: { detail: DetailResponse }) {
   );
 }
 
+/** Active when the last record is more recent than the silence delay of the project; the word carries the status, not the colour. */
+export function siteActivity(detail: Pick<DetailResponse, "lastSubmissionAt" | "silentAfterHours">, now = Date.now()): "active" | "silent" | "never" | null {
+  if (detail.lastSubmissionAt === undefined) return null;
+  if (detail.lastSubmissionAt === null) return "never";
+  const at = new Date(detail.lastSubmissionAt).getTime();
+  if (Number.isNaN(at)) return null;
+  return now - at <= (detail.silentAfterHours ?? 48) * 3_600_000 ? "active" : "silent";
+}
+
+function SiteActivity({ detail }: { detail: DetailResponse }) {
+  const t = useTranslations("map.panel");
+  const locale = useLocale();
+  const status = siteActivity(detail);
+  if (status === null) return null;
+  return (
+    <p className="map-activity" data-status={status}>
+      <span className="map-activity-dot" aria-hidden="true" />
+      <strong>{t(`status.${status}`, { hours: detail.silentAfterHours ?? 48 })}</strong>
+      {detail.lastSubmissionAt ? <span className="small"> · {t("lastSubmission", { datetime: formatDateTime(detail.lastSubmissionAt, locale) })}</span> : null}
+    </p>
+  );
+}
+
 function DetailBody({ detail }: { detail: DetailResponse }) {
   const t = useTranslations("map.panel");
   const locale = useLocale();
@@ -90,6 +113,7 @@ function DetailBody({ detail }: { detail: DetailResponse }) {
         <span className="num map-panel-big">{formatValue(detail.value, detail.indicator.kind, locale, min)}</span>
         <span className="small"> {detail.indicator.unit}</span>
       </p>
+      {detail.kind === "site" ? <SiteActivity detail={detail} /> : null}
       {detail.alerts && detail.alerts.count > 0 ? (
         <Banner tone="danger">
           <strong>{t("alerts", { count: detail.alerts.count })}</strong>
@@ -101,7 +125,7 @@ function DetailBody({ detail }: { detail: DetailResponse }) {
       ) : (
         <>
           <div>
-            <h4 className="map-panel-h">{t("trend")}</h4>
+            <h4 className="map-panel-h">{detail.kind === "site" ? t("trend30") : t("trend")}</h4>
             <Sparkline
               points={detail.trend}
               label={t("trendAlt", { indicator: detail.indicator.label, from: first ? shortDate(first.date) : "", to: last ? shortDate(last.date) : "" })}

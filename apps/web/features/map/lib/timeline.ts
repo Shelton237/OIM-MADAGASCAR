@@ -97,9 +97,34 @@ export function indexAfterKey(key: string, index: number, length: number): numbe
 export const SPEEDS = [1, 2, 4] as const;
 export type Speed = (typeof SPEEDS)[number];
 
-/** Delay between two periods during playback. */
-export function playbackInterval(speed: Speed, baseMs = 900): number {
+/** Delay between two periods during playback: 150 ms per period at 1x (93 days replay in about 14 s), less at 2x and 4x. */
+export const PLAYBACK_BASE_MS = 150;
+export function playbackInterval(speed: Speed, baseMs = PLAYBACK_BASE_MS): number {
   return Math.round(baseMs / speed);
+}
+
+/** Sum of daily values per period (bars of the slider histogram); null when the series is unknown. */
+export function sumByPeriod(values: readonly { date: string; value: number }[] | undefined, periods: readonly Period[]): number[] | null {
+  if (!values) return null;
+  const out = periods.map(() => 0);
+  let at = 0;
+  const sorted = [...values].sort((a, b) => a.date.localeCompare(b.date));
+  for (const p of sorted) {
+    while (at < periods.length && p.date > (periods[at] as Period).end) at += 1;
+    if (at >= periods.length) break;
+    if (p.date >= (periods[at] as Period).start) out[at] = (out[at] as number) + p.value;
+  }
+  return out;
+}
+
+/** Indexes of the periods that contain at least one of the dates (alert markers of the slider). */
+export function periodsWithDates(dates: readonly string[], periods: readonly Period[]): Set<number> {
+  const out = new Set<number>();
+  for (const d of dates) {
+    const i = periods.findIndex((p) => d >= p.start && d <= p.end);
+    if (i >= 0) out.add(i);
+  }
+  return out;
 }
 
 /** Next index during playback; `done` is true once the last period is reached. */

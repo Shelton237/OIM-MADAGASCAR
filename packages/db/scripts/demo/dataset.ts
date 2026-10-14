@@ -260,6 +260,8 @@ export interface SiteSpec {
     supervisors: number;
     /** Declared average of individuals observed per day (reference of the monitoring protocol). */
     dailyAverageObserved: number;
+    /** Map symbol of the point (airport, port, bus station). */
+    symbol: "airport" | "port" | "bus";
   };
   spikes: [number, number][];
   seed: number;
@@ -293,6 +295,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 1,
       supervisors: 1,
       dailyAverageObserved: 124,
+      symbol: "airport",
     },
     spikes: [[14, 2.4], [20, 1.2], [30, 1.6], [44, 1.3]],
     seed: 1000,
@@ -322,6 +325,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 3,
       supervisors: 0,
       dailyAverageObserved: 218,
+      symbol: "bus",
     },
     spikes: [[14, 1.6], [49, 1.5], [70, 1.8], [77, 1.6]],
     seed: 1077,
@@ -351,6 +355,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 2,
       supervisors: 0,
       dailyAverageObserved: 197,
+      symbol: "port",
     },
     spikes: [[9, 3.2], [42, 1.6], [63, 1.4]],
     seed: 1154,
@@ -380,6 +385,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 0,
       supervisors: 0,
       dailyAverageObserved: 38,
+      symbol: "port",
     },
     spikes: [[24, 1.9], [56, 2.3]],
     seed: 1231,

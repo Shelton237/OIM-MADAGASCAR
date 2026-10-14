@@ -101,21 +101,26 @@ describe("reference layout of the default dashboard", () => {
     expect(screen.getByRole("button", { name: "Voir les données sous-jacentes" })).toBeInTheDocument();
   });
 
-  it("drives the map with the tabs, the hub of the project and the entries and exits of the last day", async () => {
+  it("drives the map with the hub of the project and the entries and exits of the last day, and keeps its layer in the URL", async () => {
     const u = userEvent.setup();
     const seen: { mode: string; hubName?: string; summary: unknown; aside: boolean }[] = [];
-    const renderMap: MapRenderer = ({ mode, hubName, summary, aside }) => {
+    const renderMap: MapRenderer = ({ mode, onModeChange, hubName, summary, aside }) => {
       seen.push({ mode, hubName, summary, aside: Boolean(aside) });
-      return <div data-testid="map">{mode}</div>;
+      // The layer switcher lives on the map (features/map); the stub only calls back the page.
+      return (
+        <div data-testid="map">
+          {mode}
+          <button type="button" onClick={() => onModeChange?.("points")}>
+            stub-points
+          </button>
+        </div>
+      );
     };
     setup(renderMap);
-    const tabs = await screen.findByRole("group", { name: "Lecture de la carte" });
-    expect(within(tabs).getByRole("button", { name: "Origine des flux" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(seen.at(-1)).toMatchObject({ mode: "origin", hubName: "Mahajanga", summary: { entries: 269, exits: 141 }, aside: true }));
-    await u.click(within(tabs).getByRole("button", { name: "Destinations" }));
-    await waitFor(() => expect(screen.getByTestId("map")).toHaveTextContent("destination"));
-    expect(within(tabs).getByRole("button", { name: "Destinations" })).toHaveAttribute("aria-pressed", "true");
-    await u.click(within(tabs).getByRole("button", { name: "Points seuls" }));
+    // No duplicate switcher in the page header: the map carries it.
+    expect(screen.queryByRole("group", { name: "Lecture de la carte" })).not.toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "stub-points" }));
     await waitFor(() => expect(screen.getByTestId("map")).toHaveTextContent("points"));
     expect(new URLSearchParams(window.location.search).get("mode")).toBe("points");
   });
@@ -129,7 +134,6 @@ describe("reference layout of the default dashboard", () => {
     setup(undefined, "en");
     expect(await screen.findByRole("region", { name: "Data quality" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Madagascar - national view" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Map reading" })).toBeInTheDocument();
     expect(await screen.findByText("total to 06/02")).toBeInTheDocument();
   });
 

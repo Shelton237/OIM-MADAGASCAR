@@ -43,4 +43,20 @@ describe("demonstration geometry", () => {
     expect(byName.get("Diana")?.code).toBe("MG-DIANA");
     expect(regions.features.filter((f) => f.properties.priority).map((f) => f.properties.name).sort()).toEqual(["Analamanga", "Atsimo-Andrefana", "Atsinanana", "Boeny", "Diana"]);
   });
+
+  it("declares the geographic context (neighbouring land, six main cities) as indicative data, referenced by the meta file", () => {
+    expect((demoMeta as { contextUrl?: string }).contextUrl).toBe("/geo/demo-context.geojson");
+    const context = JSON.parse(readFileSync(join(process.cwd(), "public", "geo", "demo-context.geojson"), "utf8")) as {
+      metadata: { provisional: boolean; note: string };
+      features: { properties: { kind: string; name: string }; geometry: { type: string } }[];
+    };
+    expect(context.metadata.provisional).toBe(true);
+    expect(context.metadata.note).toMatch(/Natural Earth/);
+    const cities = context.features.filter((f) => f.properties.kind === "city");
+    expect(cities).toHaveLength(6);
+    expect(cities.every((f) => f.geometry.type === "Point" && f.properties.name)).toBe(true);
+    expect(context.features.filter((f) => f.properties.kind === "land").map((f) => f.properties.name)).toEqual(
+      expect.arrayContaining(["Mozambique", "Mayotte", "La Réunion"]),
+    );
+  });
 });

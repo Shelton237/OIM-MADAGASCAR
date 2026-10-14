@@ -140,10 +140,14 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
   const widgets = active?.widgets ?? [];
 
   const providerFilters = useMemo(() => filters, [filters]);
-  const mapContext = useMemo(() => ({ mode, hubName: zone?.hub, summary: null }), [mode, zone?.hub]);
+  const setMapMode = modeParam.set;
+  // The reading is chosen with the layer switcher on the map itself and kept in the URL (?mode=), so a link reopens it.
+  const mapContext = useMemo(
+    () => ({ mode, onModeChange: (m: MapMode) => setMapMode(m === "origin" ? null : m), hubName: zone?.hub, summary: null }),
+    [mode, setMapMode, zone?.hub],
+  );
   // The reference layout is the reading view of the default dashboard; editing always uses the flat grid with its controls.
   const arrangement = useArrangement(widgets, config?.isDefault && !draft ? indicators.data : undefined);
-  const hasMap = widgets.some((w) => w.type === "map");
 
   function startEdit() {
     if (!config) return;
@@ -221,19 +225,6 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
             </>
           ) : null}
         </div>
-        {!draft ? (
-          <div className="dsb-headtools">
-            {hasMap ? (
-              <div className="dsb-chips" role="group" aria-label={tr("tabs.aria")}>
-                {MAP_MODES.map((m) => (
-                  <button key={m} type="button" className="dsb-chip" aria-pressed={mode === m} onClick={() => modeParam.set(m === "origin" ? null : m)}>
-                    {tr(`tabs.${m}`)}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
       </div>
 
       {draft ? (

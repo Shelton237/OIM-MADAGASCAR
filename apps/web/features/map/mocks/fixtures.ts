@@ -5,7 +5,10 @@ import type {
   DataParams,
   DataState,
   DetailResponse,
+  FlowParams,
+  FlowsResponse,
   MapLayerDef,
+  SiteSymbol,
   StateBreakdown,
   SymbolsResponse,
   TimeStep,
@@ -41,7 +44,7 @@ export const LAYERS: MapLayerDef[] = [
   {
     id: "mobility",
     label: "Déplacements",
-    indicators: [{ id: "flows-entries", label: "Entrées de voyageurs", unit: "voyageurs", kind: "count", levels: ["region", "district"] }],
+    indicators: [{ id: "flows-entries", label: "Entrées de voyageurs", unit: "voyageurs", kind: "count", levels: ["region", "district"], flow: "in" }],
   },
 ];
 
@@ -145,6 +148,67 @@ export function choropleth(p: DataParams & { level: AdminLevel }): ChoroplethRes
   };
 }
 
+/** Shapes of the four demonstration points (airport, bus station, two ports). */
+const SITE_SYMBOLS: SiteSymbol[] = ["airport", "bus", "port", "port"];
+
+/** Daily entries of the flows indicator (histogram of the slider) and one active alert. */
+export function flowTimeline(indicatorId: string): TimelineResponse {
+  if (indicatorId !== "flows-entries") return TIMELINE;
+  const days = Math.round((parseDate(TIMELINE.end).getTime() - parseDate(TIMELINE.start).getTime()) / 86_400_000) + 1;
+  const valueByPeriod = Array.from({ length: days }, (_, i) => {
+    const date = toIso(new Date(parseDate(TIMELINE.start).getTime() + i * 86_400_000));
+    return { date, value: Math.round(120 + 60 * Math.sin(i / 6) + hash(date) * 40) };
+  });
+  return { ...TIMELINE, valueByPeriod, alerts: [{ date: "2026-09-12", count: 1, critical: 1 }] };
+}
+
+/**
+ * Origin-destination pairs (GET /map/flows): a few units towards (in) or from (out) the four points, one pair below the
+ * minimal cell size, "other countries" apart, a fixed scale over the period.
+ */
+export function flows(p: FlowParams): FlowsResponse {
+  const units = p.level === "region" ? DEMO.regions.map((r) => r.code) : DEMO.districts.map((d) => d.code);
+  const days = daysIn(p.step);
+  const pick = units.filter((code) => hash(`${code}|flow|${p.direction}`) > 0.55).slice(0, 6);
+  const value = (code: string, siteId: string, day: string) => Math.round(hash(`${code}|${siteId}|${p.direction}`) * 40 * days * (1 + 0.2 * Math.sin(parseDate(day).getTime() / 86_400_000 / 5)));
+  const previousDay = toIso(new Date(parseDate(p.day).getTime() - days * 86_400_000));
+  const items = pick.flatMap((code, i) =>
+    DEMO.sites.slice(0, 2 + (i % 3)).map((s) => {
+      const v = value(code, s.id, p.day);
+      const suppressed = v > 0 && v < 5;
+      return {
+        originCode: p.direction === "in" ? code : null,
+        destCode: p.direction === "out" ? code : null,
+        siteId: s.id,
+        name: code,
+        value: suppressed ? null : v,
+        previousValue: value(code, s.id, previousDay),
+        suppressed,
+      };
+    }),
+  );
+  const abroadValue = 12 * days;
+  const total = items.reduce((a, i) => a + (i.value ?? 0), 0) + abroadValue;
+  return {
+    direction: p.direction,
+    level: p.level,
+    indicatorId: p.direction === "in" ? "flows-entries" : null,
+    from: p.day,
+    to: p.day,
+    previousFrom: previousDay,
+    previousTo: previousDay,
+    items,
+    abroad: [{ key: "MG-AUTRES-PAYS", label: "Autres pays", anchor: [43.4, -12.9], value: abroadValue, previousValue: 10 * days, suppressed: false }],
+    unplaced: 0,
+    total,
+    previousTotal: Math.round(total * 0.9),
+    scaleMax: 40 * 7 * 1.2,
+    minCount: 5,
+    asOf: TIMELINE.asOf,
+    provisionalShare: 0.3,
+  };
+}
+
 export function symbols(p: DataParams): SymbolsResponse {
   const threshold = thresholdFor(p.indicatorId);
   return {
@@ -152,13 +216,14 @@ export function symbols(p: DataParams): SymbolsResponse {
     unit: "cas",
     day: p.day,
     asOf: TIMELINE.asOf,
-    items: DEMO.sites.map((s) => {
+    items: DEMO.sites.map((s, i) => {
       const share = hash(`${s.id}|share`);
       const value = Math.round((3 + hash(`${s.id}|${p.indicatorId}`) * 40) * daysIn(p.step) * (s.unitCode === DEMO.alertDistrictCode && p.day >= SURGE_FROM ? 4 : 1));
       const breached = s.unitCode === DEMO.alertDistrictCode && p.day >= SURGE_FROM && value >= threshold / 3;
       return {
         siteId: s.id,
         name: s.name,
+        symbol: SITE_SYMBOLS[i % SITE_SYMBOLS.length],
         unitCode: s.unitCode,
         lon: s.lon,
         lat: s.lat,
@@ -222,5 +287,6 @@ export function detail(kind: "unit" | "site", code: string, p: DataParams & { le
     alerts: { count: breached ? 1 : 0, critical: breached && code === DEMO.alertDistrictCode ? 1 : 0 },
     minCount: 5,
     siteHref: kind === "site" ? `/monitoring-points/${code}` : undefined,
+    ...(kind === "site" ? { lastSubmissionAt: `${p.day}T09:30:00Z`, silentAfterHours: 48 } : {}),
   };
 }
