@@ -8,7 +8,9 @@ Procédures pas à pas, écrites pour être suivies sans contexte. Chaque runboo
 | [deploiement.md](deploiement.md) | automatique, surveillé par Saturin | Toute fusion sur `main` est déployée ; suivi, recette, relance, retour arrière |
 | [kobo-jour-j.md](kobo-jour-j.md) | administrateur de la plateforme | Brancher le compte KoBo réel de l'OIM |
 | [import-referentiel-geo.md](import-referentiel-geo.md) | administrateur de la plateforme | Charger unités, frontières COD-AB et sites |
-| [reprise-apres-sinistre.md](reprise-apres-sinistre.md) | Saturin | Sauvegardes, test de restauration, perte du serveur, fuite de secret |
+| [reprise-apres-sinistre.md](reprise-apres-sinistre.md) | Saturin | Sauvegardes (`deploy/scripts/backup.sh`, cron), test de restauration (`restore-test.sh`), perte du serveur, fuite de secret |
+| [supervision.md](supervision.md) | Saturin | Surveillance externe de `/api/health`, santé du worker, signal de vie des sauvegardes, journaux, dépendances |
+| [test-de-charge.md](test-de-charge.md) | Saturin (copie de test) | Avant la production OIM et après tout changement du chemin de lecture : un million de soumissions synthétiques, `scripts/loadtest/` |
 | [configurer-ia.md](configurer-ia.md) | administrateur de la plateforme (choix du fournisseur : Fabrice avec l'OIM) | Brancher ou changer le fournisseur d'IA de la rédaction assistée (Azure OpenAI, Claude, compatible OpenAI) |
 
 Références d'exploitation : `docs/ops/` (développement local, données de démo, pipeline de déploiement `production-deployment.md`).

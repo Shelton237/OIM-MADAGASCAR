@@ -1,0 +1,50 @@
+# Dependency update pull requests (weekly, grouped). Each PR goes through the normal CI and review:
+# main is deployed automatically (ADR-0017), so a Dependabot PR is merged only with Fabrice's agreement, like any PR.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Indian/Antananarivo
+    open-pull-requests-limit: 5
+    groups:
+      # Security fixes arrive in their own group so they are never held back by a large routine update.
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      npm-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: docker
+    directories:
+      - /deploy/docker
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Indian/Antananarivo
+    groups:
+      docker:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(docker)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Indian/Antananarivo
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(ci)"

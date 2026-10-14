@@ -13,29 +13,42 @@ Exécutant : **Saturin**, avec Fabrice informé à chaque étape. Contexte : un 
 
 Les soumissions restent aussi dans KoBo : après une perte, un **rattrapage complet** recharge l'historique (Console › Formulaires › Rattrapage complet). Ce qui n'existe que dans MDP : lots et leurs états, commentaires, audit, réglages, correspondances, alias de lieux, quarantaine résolue. C'est cela que la sauvegarde protège.
 
-## 2. Sauvegarde quotidienne (à mettre en place)
+## 2. Sauvegarde quotidienne : `deploy/scripts/backup.sh`
 
-`/etc/cron.d/mdp-backup` (exemple) :
+Le script (livré avec chaque release dans `releases/<SHA>/deploy/scripts/`) :
+
+1. `pg_dump -Fc` dans le conteneur `db` en marche (trouvé par les étiquettes Compose du projet `mdp`) vers `backups/daily-<date UTC>.dump`, via un fichier `.partial` renommé seulement après contrôle de l'archive par `pg_restore --list` ;
+2. si `RCLONE_REMOTE` est renseigné : copie **hors du serveur**, toujours **chiffrée** avec `age` pour `AGE_RECIPIENT` (clé publique, ou fichier de destinataires : au moins Fabrice et Saturin). Sans `AGE_RECIPIENT`, le script refuse : une sauvegarde en clair ne quitte jamais le serveur. Rétention distante facultative : `BACKUP_OFFSITE_KEEP_DAYS` ;
+3. rétention locale : les **14** `daily-*.dump` les plus récents (`BACKUP_KEEP_DAILY`) et les **5** `pre-*.dump` les plus récents écrits par les déploiements (`BACKUP_KEEP_PRE`). Les autres fichiers (anciens `mdp-*.dump` du cron précédent) ne sont pas touchés : les supprimer à la main une fois la nouvelle chaîne vérifiée ;
+4. si `BACKUP_HEARTBEAT_URL` est renseigné (URL `https` de type healthchecks.io) : signal `/start`, puis l'URL seule en cas de succès, `/fail` en cas d'échec. Le service de supervision alerte quand le signal n'arrive pas (`supervision.md`) ;
+5. verrou `flock` (`.backup.lock`) : deux sauvegardes ne se chevauchent pas.
+
+Réglages : variables d'environnement ou fichier `/opt/oim-madagascar/deploy/backup.env` (mode 600 ; seules les clés `AGE_RECIPIENT`, `RCLONE_REMOTE`, `BACKUP_HEARTBEAT_URL`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_PRE`, `BACKUP_OFFSITE_KEEP_DAYS`, `COMPOSE_PROJECT` sont lues, le fichier n'est pas exécuté). Prérequis sur le serveur : `flock`, `curl`, et pour la copie distante `age` et `rclone` (remote configuré par Saturin, identifiants hors dépôt).
+
+`/etc/cron.d/mdp-backup` (compte capable d'utiliser Docker, ici `root`) :
 
 ```cron
-30 1 * * * root cd /opt/oim-madagascar/deploy && docker compose -f docker-compose.prod.yml --env-file .env exec -T db pg_dump -U mdp -Fc mdp > /opt/oim-madagascar/backups/mdp-$(date +\%F).dump && find /opt/oim-madagascar/backups -name 'mdp-*.dump' -mtime +14 -delete
+SHELL=/bin/bash
+30 1 * * * root r=/opt/oim-madagascar; bash "$r/releases/$(cat $r/current-release)/deploy/scripts/backup.sh" "$r" >> /var/log/mdp-backup.log 2>&1
 ```
 
-Puis copie **hors du serveur** (autre machine ou stockage du fournisseur), chiffrée (`age` ou `gpg`, clé détenue par Fabrice et Saturin). Une sauvegarde qui reste sur le serveur ne protège pas contre la perte du serveur.
+Le chemin passe par `current-release` : le script suit les mises à jour sans modifier le cron. Ajouter `/var/log/mdp-backup.log` à `logrotate`. Vérifier le premier passage : un fichier `backups/daily-*.dump` récent, « Backup completed » dans le journal, signal reçu par le service de supervision.
 
-## 3. Test de restauration (trimestriel, obligatoire)
+## 3. Test de restauration (trimestriel, obligatoire) : `deploy/scripts/restore-test.sh`
 
 Une sauvegarde jamais restaurée n'est pas une sauvegarde.
 
 ```bash
-cd /opt/oim-madagascar/deploy
-docker compose -f docker-compose.prod.yml --env-file .env exec -T db createdb -U mdp mdp_restore_test
-docker compose -f docker-compose.prod.yml --env-file .env exec -T db pg_restore -U mdp -d mdp_restore_test < /opt/oim-madagascar/backups/<dernier>.dump
-docker compose -f docker-compose.prod.yml --env-file .env exec -T db psql -U mdp -d mdp_restore_test -c "select count(*) from submissions; select count(*) from datasets; select max(occurred_at) from audit_events;"
-docker compose -f docker-compose.prod.yml --env-file .env exec -T db dropdb -U mdp mdp_restore_test
+r=/opt/oim-madagascar
+bash "$r/releases/$(cat $r/current-release)/deploy/scripts/restore-test.sh" "$r"                      # dernière sauvegarde locale
+AGE_IDENTITY=/chemin/cle-age.txt bash "$r/releases/$(cat $r/current-release)/deploy/scripts/restore-test.sh" "$r" /tmp/daily-<date>.dump.age   # copie distante rapatriée
 ```
 
-Consigner date, taille, durée et comptages dans ClickUp (liste `06 — S5 · Recette, sécurité & déploiement`).
+Le script restaure dans une base temporaire `mdp_restore_test_<horodatage>` du conteneur `db` (jamais dans la base de production), affiche la durée et les comptages (version du schéma, soumissions, lots, agrégats, utilisateurs, dernier événement d'audit) à côté de ceux de la base vivante, puis supprime la base temporaire, même en cas d'échec. Une copie `.age` est déchiffrée dans un fichier temporaire supprimé à la fin. Prévoir l'espace disque d'une seconde copie de la base et un créneau calme (la restauration charge le serveur partagé).
+
+Tester au moins une fois par trimestre **une copie distante** (rapatriée par `rclone copy`), pas seulement la copie locale : c'est elle qui sert en cas de perte du serveur.
+
+Consigner date, fichier, taille, durée et comptages dans ClickUp (liste `06 — S5 · Recette, sécurité & déploiement`).
 
 ## 4. Scénarios
 

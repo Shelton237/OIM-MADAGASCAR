@@ -172,7 +172,7 @@ class Computer {
 
   /**
    * Number of submissions the report is based on: submissions linked to a batch (dataset) of the project whose state is
-   * one of the report states, dated (event date, else submission date) within the period. A count only (R-RP-7);
+   * one of the report states, dated (event date, else submission date in the reference zone, like the dashboards) within the period. A count only (R-RP-7);
    * computed once per preview or export.
    */
   submissions(): Promise<number | null> {
@@ -192,7 +192,8 @@ class Computer {
           eq(datasets.countryId, this.report.countryId),
           eq(datasets.projectId, this.report.projectId),
           inArray(datasets.state, this.parameters.states),
-          sql`coalesce(${submissions.eventDate}, (${submissions.submittedAt} AT TIME ZONE 'UTC')::date) BETWEEN ${start}::date AND ${end}::date`,
+          // Same day as the dashboards (stored column of migration 0079, served by the (project_id, observed_on) index).
+          sql`${submissions.observedOn} BETWEEN ${start}::date AND ${end}::date`,
           // Usable rows only: a KoBo edit (superseded) or a deletion in KoBo must not be counted (migration 0070).
           sql`${submissions.supersededBy} IS NULL AND ${submissions.koboDeletedAt} IS NULL`,
         ),

@@ -1,7 +1,8 @@
+import { sql } from "drizzle-orm";
 import { bigint, boolean, date, doublePrecision, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /**
- * Typed mirror of migrations 0020-0023 and 0070 (backend-ingestion). The SQL files are the source of truth (triggers,
+ * Typed mirror of migrations 0020-0023, 0070 and 0079 (backend-ingestion). The SQL files are the source of truth (triggers,
  * partial indexes, partitioning); foreign keys are deliberately not repeated here.
  */
 
@@ -211,6 +212,8 @@ export const submissions = pgTable("submissions", {
   koboDeletedAt: timestamp("kobo_deleted_at", { withTimezone: true }),
   validationStatus: text("validation_status"),
   lifecycleChangedAt: timestamp("lifecycle_changed_at", { withTimezone: true }),
+  // Read path (0079): day the record counts for, computed by PostgreSQL (never written by the application).
+  observedOn: date("observed_on").generatedAlwaysAs(sql`COALESCE(event_date, (submitted_at AT TIME ZONE 'Indian/Antananarivo')::date)`),
 });
 
 export const locationQuarantine = pgTable("location_quarantine", {

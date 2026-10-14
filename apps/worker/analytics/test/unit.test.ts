@@ -16,6 +16,10 @@ import { evaluateRule } from "../src/rules";
 import { safeCell, toCsv } from "../src/export";
 import { leastAdvancedState } from "../src/providers";
 import { parseFieldsParam } from "../src/contract";
+import type { Executor } from "@mdp/db";
+import { clearFactCache, inflightFactQueries, queryFacts, type FactQuery } from "../src/facts";
+import type { IndicatorRecord } from "../src/indicators";
+import { FEED_SOURCE } from "../src/source";
 
 const dialect = new PgDialect();
 
@@ -180,5 +184,66 @@ describe("exports and notifications", () => {
     expect(leastAdvancedState(["validated", "provisional"])).toBe("provisional");
     expect(leastAdvancedState(["published", "validated"])).toBe("validated");
     expect(leastAdvancedState(["published"])).toBe("published");
+  });
+});
+
+describe("field-filtered fact queries (single flight)", () => {
+  const indicator = {
+    id: "00000000-0000-0000-0000-0000000000a1",
+    project_id: "00000000-0000-0000-0000-0000000000b1",
+    form_key: null,
+    kind: "count",
+    definition: { kind: "count" },
+    version: 1,
+    computed_at: null,
+  } as unknown as IndicatorRecord;
+  const query: FactQuery = { src: FEED_SOURCE, indicator, grain: "day", level: "country", fields: { op: "eq", field: "sex", value: "f" } };
+
+  function fakeDb(fail = false) {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const state = { calls: 0, release: () => release() };
+    const db = {
+      execute: async () => {
+        state.calls++;
+        await gate;
+        if (fail) throw new Error("boom");
+        return { rows: [{ state: "ingested", value: 2, denominator: null, n: 1, nb: 1 }] };
+      },
+    } as unknown as Executor;
+    return { db, state };
+  }
+
+  it("runs one computation for identical concurrent queries, then serves the cache", async () => {
+    clearFactCache();
+    const { db, state } = fakeDb();
+    const a = queryFacts(db, query);
+    const b = queryFacts(db, { ...query });
+    expect(inflightFactQueries()).toBe(1);
+    state.release();
+    const [ra, rb] = await Promise.all([a, b]);
+    expect(state.calls).toBe(1);
+    expect(rb).toBe(ra);
+    expect(ra.nRecords).toBe(1);
+    expect(inflightFactQueries()).toBe(0);
+    await queryFacts(db, query);
+    expect(state.calls).toBe(1);
+  });
+
+  it("does not keep a failed computation", async () => {
+    clearFactCache();
+    const failing = fakeDb(true);
+    const a = queryFacts(failing.db, query);
+    const b = queryFacts(failing.db, query);
+    failing.state.release();
+    await expect(a).rejects.toThrow("boom");
+    await expect(b).rejects.toThrow("boom");
+    expect(failing.state.calls).toBe(1);
+    expect(inflightFactQueries()).toBe(0);
+    const ok = fakeDb();
+    const c = queryFacts(ok.db, query);
+    ok.state.release();
+    expect((await c).nRecords).toBe(1);
+    expect(ok.state.calls).toBe(1);
   });
 });

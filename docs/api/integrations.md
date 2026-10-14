@@ -204,7 +204,9 @@ Nothing assumes a real instance (question Q11): tests run against an in-memory D
 
 ## Flat file connector
 
-`config`: `{ format: csv\|xlsx, delimiter: , ; tab, fileNamePrefix }`. Columns `element, org_unit, unit_code, indicator, period, value`. CSV is UTF-8 with BOM, RFC 4180 quoting, formula-neutralised cells. The file is kept on the job (`artifact`) and downloaded from `/export-jobs/:id/artifact`.
+`config`: `{ format: csv\|xlsx, delimiter: , ; tab, fileNamePrefix }`. Columns `element, org_unit, unit_code, indicator, period, value`. CSV is UTF-8 with BOM, RFC 4180 quoting, formula-neutralised cells. Excel files are written with the streaming writer (rows serialised as they are added, inline strings, no styles), then normalised so that two generations are byte-identical. The file is kept on the job (`artifact`) and downloaded from `/export-jobs/:id/artifact`.
+
+Size cap: a transmission of more than `EXPORT_MAX_ROWS` rows (worker environment, default 200,000; never above the Excel limit of 1,048,575 for `xlsx`) is not built: the job fails without retry, `summary = { rows, maxRows, format }`, error `File too large: ...`. Narrow the period, units or indicators, or raise the cap together with `WORKER_MEM_LIMIT`.
 
 ## Interfaces towards other agents
 

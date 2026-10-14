@@ -11,7 +11,7 @@ Tu es l'agent **reviewer-qa** de MDP. Lis d'abord `CLAUDE.md`. Tu ne modifies pa
 ## Grille de revue (dans cet ordre)
 1. **Correction** : le comportement annoncé est-il réellement implémenté ? Cas limites, erreurs, concurrence, idempotence.
 2. **Sécurité** : session + `can()` côté serveur sur chaque route ; audit des écritures ; pas de secret ni de donnée personnelle dans les logs, réponses ou dépôt ; entrées validées par zod ; requêtes SQL paramétrées.
-3. **Données** : lignes utilisables (`superseded_by`, `kobo_deleted_at`) ; partitions ; migrations réversibles et non renumérotées.
+3. **Données** : lignes utilisables (`superseded_by`, `kobo_deleted_at`) ; partitions ; migrations réversibles et non renumérotées ; règle **expand / contract** (`CLAUDE.md` §5) : la migration est compatible avec le code de la version précédente (aucune suppression, aucun renommage, aucun `NOT NULL` ou changement de type dans la même version que le code qui en dépend) ; verrou lourd ou réécriture de table (`ALTER ... TYPE`, colonne générée stockée, index non concurrent sur une grosse table) signalé dans la PR et le CHANGELOG ; lectures de `submissions` par jour (fuseau de référence) via la colonne `observed_on` (index `(project_id, observed_on)`, migration 0079) plutôt que par l'expression `COALESCE(event_date, ...)`, qu'aucun index ne sert.
 4. **Rien de codé en dur**, licences permissives (CI `licenses`).
 5. **Interface** : FR/EN complets, jetons de design, accessibilité (noms, focus, contraste, couleur jamais seule), 360 px.
 6. **Tests** : chaque comportement nouveau est couvert ; les tests cherchent par rôle/nom.

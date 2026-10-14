@@ -1,7 +1,7 @@
 # Analytics: performance, indexes and execution plans (R-NF-6, R-NF-7)
 
 Owner: `backend-analytics`. Test: `apps/worker/analytics/test/perf.test.ts` (heavy, off by default).
-Reproduce: `ANALYTICS_PERF=1 DATABASE_URL_TEST=... pnpm --filter @mdp/analytics test -- perf` (optional `ANALYTICS_PERF_N`, default 100000; `ANALYTICS_PERF_OUT=<file>` writes the full report with every `EXPLAIN (ANALYZE, BUFFERS)`).
+Reproduce: `ANALYTICS_PERF=1 DATABASE_URL_TEST=... pnpm --filter @mdp/analytics test -- perf` (optional `ANALYTICS_PERF_N`, default 100000; `ANALYTICS_PERF_OUT=<file>` writes the full report with every `EXPLAIN (ANALYZE, BUFFERS)`). End-to-end HTTP load test with one million synthetic records: `docs/runbooks/test-de-charge.md`.
 
 ## Principle
 
@@ -41,7 +41,9 @@ Others: `indicators (project_id, code)` unique, `indicators_rebuild_idx` partial
 
 Watch point: with the data above the planner reads `(indicator, grain, period range)` and filters `unit_level` afterwards, so a read touches the rows of the five levels of the requested periods (about 5 times the useful rows, 7 to 50 buffers). That is microseconds today. If the table passes about 5 million rows (many years, hundreds of sites), put `unit_level` before `period_start` in `indicator_aggregates_period_idx` or partition the table by `indicator_id` hash; no application change is needed.
 
-Required on the ingestion side (already present): `submissions_project_event_idx (project_id, event_date)`, `dataset_submissions` primary key `(dataset_id, submission_id)`, `datasets_project_state_idx`. Requested, not blocking: `submissions (project_id, ingested_at)` and `(project_id, normalised_at)` so that change detection does not scan the project (about 40 ms at 100,000).
+On `submissions` (migration 0079): stored generated column `observed_on` = `COALESCE(event_date, (submitted_at AT TIME ZONE 'Indian/Antananarivo')::date)`, the exact expression the view used to compute, now read by `analytics_observations`, `analytics_dirty_days` and the submission count of reports; `submissions_project_observed_idx (project_id, observed_on)` serves every day or period predicate of the observations (bitmap index scan on each partition). Partitions are still selected by `submitted_at` only: an event date may precede the submission by any delay, so no partition can be excluded from a day filter. Change detection uses `submissions_project_ingested_idx (project_id, ingested_at)` and `submissions_project_normalised_idx (project_id, normalised_at)` (partial, non-null) instead of scanning the project. Also present: `submissions_project_event_idx (project_id, event_date)` (kept for compatibility, candidate for removal in a later version once unused), `dataset_submissions` primary key `(dataset_id, submission_id)`, `datasets_project_state_idx`.
+
+`indicator_aggregates` has lowered autovacuum thresholds (migration 0079: vacuum at 5 % of dead rows, analyse at 2 %, both with a 1,000-row floor): the nightly reconcile rewrites every row of each indicator and the one-minute refresh rewrites days continuously.
 
 ## Execution plans (excerpts of the measured report)
 
@@ -65,14 +67,14 @@ GroupAggregate (rows=12)  Group Key: unit_id, state
 
 **Incremental change detection on production tables.** `analytics_dirty_days(project, since)` (migration 0046) looks at submissions ingested or normalised since the watermark, and at the submissions of lots whose state changed. Worst case with every record and every lot changed in the last five minutes (as just after a bulk import): 195 ms for 100,000 records, hash joins. Filtering the view on `updated_at` costs 180 ms **every minute** because that column is a `GREATEST(...)` over three tables; the function costs about 40 ms when idle thanks to a one-time filter on the lots branch. A first version with a nested loop on `submissions.id` probed the 73 monthly partitions once per record (11.7 s in the worst case); `enable_nestloop = off` on the function and a semi-join removed it. Primary lesson for the ingestion team: any lookup of `submissions` by `id` alone fans out over every partition.
 
-**Daily recompute of one day for one indicator** (the INSERT source, 70-190 ms): scan of the project's records through the view with the filter on the day (the view exposes `COALESCE(event_date, submitted_at::date)`, which cannot use `submissions_project_event_idx`; acceptable because one recompute handles all the dirty days of an indicator at once).
+**Daily recompute of one day for one indicator** (the INSERT source, 70-190 ms before migration 0079): scan of the project's records through the view with the filter on the day. Since 0079 the view exposes the stored column `observed_on`, so the day filter is an index condition of `submissions_project_observed_idx` on each partition instead of a filter applied after reading the whole project.
 
-**Field-filtered query, 90 days** (observations path, 235 ms): parallel append over the monthly partitions, hash/nested loops on `forms`, `sites`, `admin_units`, `dataset_submissions`; result cached 60 s in memory (key: query, indicator version, aggregate timestamp).
+**Field-filtered query, 90 days** (observations path, 235 ms): parallel append over the monthly partitions, hash/nested loops on `forms`, `sites`, `admin_units`, `dataset_submissions`; result cached 60 s in memory (key: query, indicator version, aggregate timestamp). Identical computations that arrive while one is running share it (single flight, `queryFacts`): ten users opening the same filtered view at once cost one scan, not ten. A failed computation is not cached.
 
 ## Costs that were avoided on purpose
 
 - No recomputation on a page view; no join to `submissions` on a screen read.
 - A change of lot state re-aggregates only the days of that lot.
 - Weeks and months are rolled up from the daily rows, not recomputed from submissions.
-- The nightly reconcile (02:00 Indian/Antananarivo) rebuilds everything, which repairs the one known blind spot of incremental detection (a record moved to another day), at the cost of the first-build figure above per project.
+- The nightly reconcile (02:00 Indian/Antananarivo) rebuilds everything, which repairs the one known blind spot of incremental detection (a record moved to another day), at the cost of the first-build figure above per project. It commits **one transaction per indicator** (`rebuildProject`): locks, dead rows and transaction size are bounded by the largest indicator, the other indicators stay readable and a failure loses one indicator's work, not the night's. Each transaction waits for the project lock of the one-minute refresh; the watermark is left to the incremental refresh.
 - Several workers can run: refresh takes a transaction-level advisory lock per project; a second worker skips a locked project.

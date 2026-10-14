@@ -85,13 +85,15 @@ flowchart TD
 | partitions d'ingestion | 02:17 chaque jour | Création des partitions mensuelles à venir |
 | `ingestion.reconcile` | quotidienne (réglable par connecteur) | Suppressions, statuts de validation, révisions manquantes |
 | `analytics.tick` | chaque minute | Recalcul des agrégats des jours sales, seuils, alertes |
-| `analytics.reconcile` | 02:00 (fuseau du projet) | Recalcul de contrôle |
+| `analytics.reconcile` | 02:00 (fuseau du projet) | Recalcul de contrôle, une transaction par indicateur |
 | `analytics.export`, `analytics.drilldown_records` | à la demande | Exports de données |
 | `core.notifications.dispatch` | chaque minute | Envoi des notifications (courriel) |
 | `core.datasets.batch` | toutes les 15 min (`DATASET_BATCHING_CRON`) | Regroupement automatique en lots |
 | `report_runs` (integrations) | interrogée toutes les 5 s | Génération des rapports Word/Excel |
 
-Le worker doit se connecter **directement** à PostgreSQL (pas via PgBouncer en mode transaction) à cause de LISTEN/NOTIFY.
+Le worker doit se connecter **directement** à PostgreSQL (pas via PgBouncer en mode transaction) à cause de LISTEN/NOTIFY. Ses connexions de travail portent `statement_timeout = WORKER_STATEMENT_TIMEOUT` (30 min par défaut) ; le défaut du serveur (`PG_STATEMENT_TIMEOUT`, 60 s) vaut pour les requêtes web.
+
+Santé du worker (port interne 3001, non publié) : `GET /health` répond 200 si PostgreSQL répond à `SELECT 1` en moins de 2 s et si pg-boss est démarré, 503 sinon (sonde Docker, donc aussi l'attente `--wait` du déploiement) ; `GET /health/details` (JSON : contrôles, tailles des files pg-boss, âge du dernier rattrapage KoBo) n'est servi qu'en boucle locale ou avec `WORKER_HEALTH_TOKEN`. Supervision : `docs/runbooks/supervision.md`.
 
 ## 5. Modèle de données (repères)
 
