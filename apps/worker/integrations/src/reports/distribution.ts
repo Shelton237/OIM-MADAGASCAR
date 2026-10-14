@@ -10,6 +10,7 @@ import {
   reportRuns,
   reports,
   reportTemplates,
+  users,
   type AuditActor,
   type Db,
   type ReportDeliveryRow,
@@ -22,6 +23,7 @@ import { sha256 } from "../crypto";
 import { fail, notFound } from "../errors";
 import { lastCompletePeriod, nextRunAfter } from "../export/periods";
 import { reportMessages } from "./i18n";
+import { linkTtlHours, reportLinkUrl, type LinkFormat } from "./links";
 import { PDF_MIME, pdfServiceUrl } from "./pdf";
 import { countBasisSubmissions, samePeriod } from "./preview";
 import { insertRun, MIME } from "./service";
@@ -31,10 +33,14 @@ import { insertRun, MIME } from "./service";
  * same rule as the scheduled exports) and/or each time a batch of its project is published, to a list of addresses,
  * as Word, Excel and/or PDF. Every send is a row of report_deliveries (the queue of the worker) and an audit event.
  *
- * Safety rules (R-RP-5, R-VW-1): nothing is ever sent when the figures include states other than validated and
- * published, nor while an AI draft of the period waits for review; an automatic send also needs the person who set
- * it up to still hold `report:publish` on the project. Held back deliveries are `blocked` with a reason, never sent
- * later on their own.
+ * Safety rules (R-RP-5, R-VW-1): nothing is sent when the figures include states other than validated and
+ * published, unless the distribution explicitly allows provisional data (`allowProvisional`, the e-mail then carries a
+ * warning and the file its "provisional data" notice); nothing is sent while an AI draft of the period waits for review;
+ * an automatic send also needs the person who set it up to still hold `report:publish` on the project. Held back
+ * deliveries are `blocked` with a reason, never sent later on their own.
+ *
+ * Recipients are external addresses and/or platform users (resolved at send time: active users who can still read the
+ * project). Files larger than REPORT_MAIL_ATTACH_MAX_MB (8 MB by default) are replaced by signed, expiring links.
  *
  * TODO(ADR to come, "notifications unifiées"): e-mail goes through the ReportMailer given by the worker (SMTP_* like
  * the notification channels); when notifications are unified this becomes one more channel of that service.
@@ -47,8 +53,8 @@ const MAX_ATTEMPTS = 3;
 const RETRY_SECONDS = [60, 300, 900];
 /** A delivery waiting for its versions is looked at again after this delay. */
 const LEASE_SECONDS = 30;
-/** Default cap of the attachments of one e-mail (REPORT_MAIL_MAX_MB). */
-const DEFAULT_MAX_MB = 15;
+/** Default cap of the attachments of one e-mail (REPORT_MAIL_ATTACH_MAX_MB); above it the e-mail carries links. */
+export const DEFAULT_ATTACH_MAX_MB = 8;
 
 /** Plain address: no display name, no spaces, no characters that could alter a mail header. */
 const EMAIL_RE = /^[^\s@<>(),;:"[\]\\]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
@@ -63,6 +69,13 @@ export const distributionInputSchema = z
     /** Send when a batch of the project is published (period of the batch). */
     onPublish: z.boolean().default(false),
     recipients: z.array(recipientSchema).max(MAX_RECIPIENTS).default([]),
+    /** Platform users (ids) who receive the report; their address is read at send time. */
+    recipientUserIds: z.array(z.uuid()).max(MAX_RECIPIENTS).default([]),
+    /**
+     * Send even when the report includes provisional states (default false: such a report is never distributed).
+     * Explicit choice, audited; the e-mail carries a warning.
+     */
+    allowProvisional: z.boolean().default(false),
     formats: z.array(z.enum(REPORT_DELIVERY_FORMATS)).min(1).max(3),
     /** Template of the other office format (for instance the Excel annex of a Word report). */
     annexTemplateId: z.uuid().nullable().default(null),
@@ -75,6 +88,8 @@ export interface Distribution {
   schedule: ExportSchedule | null;
   onPublish: boolean;
   recipients: string[];
+  recipientUserIds: string[];
+  allowProvisional: boolean;
   formats: DeliveryFormat[];
   annexTemplateId: string | null;
   configuredBy: string | null;
@@ -105,6 +120,8 @@ export function readDistribution(report: Pick<ReportRow, "distribution">): Distr
     schedule: d.schedule ? exportScheduleSchema.parse(d.schedule) : null,
     onPublish: Boolean(d.onPublish),
     recipients: Array.isArray(d.recipients) ? d.recipients : [],
+    recipientUserIds: Array.isArray(d.recipientUserIds) ? d.recipientUserIds.filter((x): x is string => typeof x === "string") : [],
+    allowProvisional: d.allowProvisional === true,
     formats: d.formats.filter((f): f is DeliveryFormat => (REPORT_DELIVERY_FORMATS as readonly string[]).includes(f)),
     annexTemplateId: d.annexTemplateId ?? null,
     configuredBy: d.configuredBy ?? null,
@@ -123,8 +140,10 @@ export async function getDistribution(db: Db, report: ReportRow, env: Record<str
     templateFormat: (tpl?.format ?? "docx") as ReportFormat,
     distribution: readDistribution(report),
     nextRunAt: report.nextRunAt ? report.nextRunAt.toISOString() : null,
-    /** The report states allow distribution (validated and published only). */
+    /** The report states allow distribution without the explicit provisional choice (validated and published only). */
     eligible: exportableOnly(parameters.states),
+    /** The report includes provisional states: distribution needs `allowProvisional`. */
+    provisional: !exportableOnly(parameters.states),
     capabilities: { pdf: Boolean(pdfServiceUrl(env)), mail: mailConfigured(env) },
   };
 }
@@ -141,10 +160,20 @@ export async function putDistribution(
   const now = (deps.now ?? (() => new Date()))();
   const input = distributionInputSchema.parse(raw);
   const recipients = [...new Set(input.recipients)];
+  const recipientUserIds = [...new Set(input.recipientUserIds)].sort();
   const formats = REPORT_DELIVERY_FORMATS.filter((f) => input.formats.includes(f));
   const parameters = reportParametersSchema.parse(report.parameters);
-  if (!exportableOnly(parameters.states)) {
-    throw fail("provisional_not_allowed", "validation_failed", "Only reports on validated and published data can be distributed", { states: parameters.states });
+  if (!exportableOnly(parameters.states) && !input.allowProvisional) {
+    throw fail("provisional_not_allowed", "validation_failed", "This report includes provisional data: allow it explicitly to distribute it", { states: parameters.states });
+  }
+  if (recipientUserIds.length) {
+    const found = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(inArray(users.id, recipientUserIds), eq(users.countryId, report.countryId)));
+    const known = new Set(found.map((u) => u.id));
+    const unknown = recipientUserIds.filter((id) => !known.has(id));
+    if (unknown.length) throw fail("unknown_recipient", "validation_failed", "Some recipients are not users of this platform", { userIds: unknown });
   }
   const [tpl] = await db.select().from(reportTemplates).where(eq(reportTemplates.id, report.templateId));
   if (!tpl) throw notFound("Template");
@@ -161,7 +190,7 @@ export async function putDistribution(
   }
   if (formats.includes("pdf") && !pdfServiceUrl(env)) throw fail("pdf_unavailable", "conflict", "PDF conversion is not configured on this platform");
   if (input.enabled && !input.schedule && !input.onPublish) throw fail("trigger_required", "validation_failed", "Choose a schedule or the publication of a batch");
-  if (input.enabled && recipients.length === 0) throw fail("recipients_required", "validation_failed", "At least one recipient is required");
+  if (input.enabled && recipients.length === 0 && recipientUserIds.length === 0) throw fail("recipients_required", "validation_failed", "At least one recipient is required");
 
   const previous = readDistribution(report);
   const next: Distribution = {
@@ -169,6 +198,8 @@ export async function putDistribution(
     schedule: input.schedule,
     onPublish: input.onPublish,
     recipients,
+    recipientUserIds,
+    allowProvisional: input.allowProvisional,
     formats,
     annexTemplateId,
     configuredBy: ctx.actor.id,
@@ -271,9 +302,13 @@ export async function requestDelivery(
   env: Record<string, string | undefined> = process.env,
 ) {
   const distribution = readDistribution(report);
-  if (!distribution || distribution.recipients.length === 0) throw fail("distribution_not_configured", "conflict", "Save recipients and formats first");
+  if (!distribution || distribution.recipients.length + distribution.recipientUserIds.length === 0) {
+    throw fail("distribution_not_configured", "conflict", "Save recipients and formats first");
+  }
   const parameters = reportParametersSchema.parse(report.parameters);
-  if (!exportableOnly(parameters.states)) throw fail("provisional_not_allowed", "validation_failed", "Only reports on validated and published data can be distributed");
+  if (!exportableOnly(parameters.states) && !distribution.allowProvisional) {
+    throw fail("provisional_not_allowed", "validation_failed", "This report includes provisional data: allow it explicitly to distribute it");
+  }
   if (!mailConfigured(env)) throw fail("mail_not_configured", "conflict", "E-mail (SMTP) is not configured on this platform");
   const row = await createDelivery(db, {
     report,
@@ -410,7 +445,18 @@ async function finish(
   db: Db,
   d: ReportDeliveryRow,
   now: Date,
-  outcome: { status: "sent" | "blocked" | "failed" | "retry_wait"; reason?: string | null; error?: string | null; files?: ReportDeliveryRow["files"]; attempts?: number; retryAt?: Date },
+  outcome: {
+    status: "sent" | "blocked" | "failed" | "retry_wait";
+    reason?: string | null;
+    error?: string | null;
+    files?: ReportDeliveryRow["files"];
+    attempts?: number;
+    retryAt?: Date;
+    /** Final list of addresses (external ones and those of the user recipients). */
+    recipients?: string[];
+    /** The files were sent as signed links rather than attachments. */
+    links?: boolean;
+  },
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await tx
@@ -420,6 +466,7 @@ async function finish(
         reason: outcome.reason ?? null,
         error: outcome.error ? outcome.error.slice(0, 500) : null,
         ...(outcome.files ? { files: outcome.files } : {}),
+        ...(outcome.recipients ? { recipients: outcome.recipients } : {}),
         ...(outcome.attempts !== undefined ? { attempts: outcome.attempts } : {}),
         ...(outcome.status === "retry_wait" ? { nextAttemptAt: outcome.retryAt ?? now, finishedAt: null } : { finishedAt: now }),
       })
@@ -435,8 +482,9 @@ async function finish(
         reportId: d.reportId,
         trigger: d.trigger,
         period: d.period,
-        recipients: d.recipients,
+        recipients: outcome.recipients ?? d.recipients,
         status: outcome.status,
+        ...(outcome.links ? { delivery: "links" } : {}),
         reason: outcome.reason ?? null,
         error: outcome.error ? outcome.error.slice(0, 300) : null,
         ...(outcome.files ? { files: outcome.files } : {}),
@@ -547,9 +595,11 @@ async function deliver(db: Db, d: ReportDeliveryRow, deps: DeliveryDeps, now: Da
     return true;
   }
   const period = d.period as ReportPeriod;
+  const distribution = readDistribution(report);
 
-  // Safety rules: provisional figures and unreviewed AI drafts are never sent (R-VW-1, R-RP-5).
-  if (runs.some((r) => (r.dataState as { provisional?: boolean } | null)?.provisional !== false)) {
+  // Safety rules: provisional figures (unless explicitly allowed) and unreviewed AI drafts are never sent (R-VW-1, R-RP-5).
+  const provisional = runs.some((r) => (r.dataState as { provisional?: boolean } | null)?.provisional !== false);
+  if (!deliveryMayIncludeProvisional(provisional, distribution)) {
     await finish(db, d, now, { status: "blocked", reason: "provisional_data" });
     return true;
   }
@@ -571,10 +621,12 @@ async function deliver(db: Db, d: ReportDeliveryRow, deps: DeliveryDeps, now: Da
   const formats = d.formats as DeliveryFormat[];
   const attachments: ReportMail["attachments"] = [];
   const files: ReportDeliveryRow["files"] = [];
+  const linkTargets: { runId: string; format: LinkFormat; name: string }[] = [];
   for (const r of runs) {
     const format = (r.fileName ?? "").toLowerCase().endsWith(".xlsx") ? "xlsx" : "docx";
     if (formats.includes(format) && r.file && r.fileName) {
       attachments.push({ filename: r.fileName, content: r.file, contentType: MIME[format] });
+      linkTargets.push({ runId: r.id, format, name: r.fileName });
       files.push({ name: r.fileName, format, sha256: r.fileSha256 ?? sha256(r.file), size: r.file.length });
     }
     if (r.pdfRequested) {
@@ -583,10 +635,12 @@ async function deliver(db: Db, d: ReportDeliveryRow, deps: DeliveryDeps, now: Da
         return true;
       }
       attachments.push({ filename: r.pdfFileName, content: r.pdfFile, contentType: PDF_MIME });
+      linkTargets.push({ runId: r.id, format: "pdf", name: r.pdfFileName });
       files.push({ name: r.pdfFileName, format: "pdf", sha256: r.pdfSha256 ?? sha256(r.pdfFile), size: r.pdfFile.length });
     }
   }
-  const recipients = (d.recipients ?? []).filter((x) => recipientSchema.safeParse(x).success);
+  const userAddresses = await userRecipientAddresses(db, distribution?.recipientUserIds ?? [], d.projectId);
+  const recipients = [...new Set([...(d.recipients ?? []), ...userAddresses])].filter((x) => recipientSchema.safeParse(x).success);
   if (!recipients.length) {
     await finish(db, d, now, { status: "failed", reason: "no_recipients" });
     return true;
@@ -599,42 +653,66 @@ async function deliver(db: Db, d: ReportDeliveryRow, deps: DeliveryDeps, now: Da
     await finish(db, d, now, { status: "failed", reason: "mail_not_configured" });
     return true;
   }
-  const maxBytes = (Number((deps.env ?? process.env).REPORT_MAIL_MAX_MB) || DEFAULT_MAX_MB) * 1024 * 1024;
+  const env = deps.env ?? process.env;
   const total = attachments.reduce((a, x) => a + x.content.length, 0);
-  if (total > maxBytes) {
-    await finish(db, d, now, { status: "failed", reason: "attachment_too_large", error: `${total} bytes`, files });
-    return true;
+  // Too large for the mail server: the e-mail carries signed, expiring links to the same files instead.
+  const useLinks = total > attachMaxBytes(env);
+  let links: { name: string; url: string }[] = [];
+  let linksExpire: Date | null = null;
+  if (useLinks) {
+    const baseUrl = env.APP_BASE_URL?.trim();
+    if (!baseUrl) {
+      await finish(db, d, now, { status: "failed", reason: "attachment_too_large", error: `${total} bytes and no APP_BASE_URL for download links`, files });
+      return true;
+    }
+    linksExpire = new Date(now.getTime() + linkTtlHours(env) * 3_600_000);
+    const expiresAt = linksExpire;
+    try {
+      links = linkTargets.map((t) => ({ name: t.name, url: reportLinkUrl(baseUrl, { runId: t.runId, format: t.format, expiresAt }, env.SECRET_KEY) }));
+    } catch (err) {
+      await finish(db, d, now, { status: "failed", reason: "attachment_too_large", error: (err as Error).message, files });
+      return true;
+    }
   }
 
   const parameters = { ...reportParametersSchema.parse(report.parameters), period };
   const L = reportMessages(parameters.locale);
   const submissions = await countBasisSubmissions(db, report, parameters).catch(() => null);
   const asOf = (runs[0]?.dataState as { dataAsOf?: string } | null)?.dataAsOf;
+  const fileLines = useLinks
+    ? [L.mail.links((linksExpire as Date).toISOString().slice(0, 10)), ...links.map((l) => `- ${l.name} : ${l.url}`)]
+    : [L.mail.attachments(attachments.map((a) => a.filename).join(", "))];
   const text = [
     L.mail.greeting,
     "",
-    L.mail.intro(report.title, period.label, period.start, period.end),
-    L.mail.basis(true, submissions),
+    useLinks ? L.mail.introLinks(report.title, period.label, period.start, period.end) : L.mail.intro(report.title, period.label, period.start, period.end),
+    ...(provisional ? ["", L.mail.provisional] : []),
+    L.mail.basis(!provisional, submissions),
     ...(asOf ? [L.mail.asOf(asOf.slice(0, 10))] : []),
     "",
-    L.mail.attachments(attachments.map((a) => a.filename).join(", ")),
+    ...fileLines,
     "",
     L.mail.footer,
   ].join("\n");
   try {
-    await deps.mailer.send({ bcc: recipients, subject: L.mail.subject(report.title, period.label).replace(/[\r\n]+/g, " "), text, attachments });
+    await deps.mailer.send({
+      bcc: recipients,
+      subject: L.mail.subject(report.title, period.label).replace(/[\r\n]+/g, " "),
+      text,
+      attachments: useLinks ? [] : attachments,
+    });
   } catch (err) {
     const attempts = d.attempts + 1;
     const message = (err as Error).message ?? "SMTP error";
     if (attempts < MAX_ATTEMPTS) {
       const wait = RETRY_SECONDS[Math.min(attempts - 1, RETRY_SECONDS.length - 1)] as number;
-      await finish(db, d, now, { status: "retry_wait", reason: "mail_error", error: message, attempts, retryAt: new Date(now.getTime() + wait * 1000) });
+      await finish(db, d, now, { status: "retry_wait", reason: "mail_error", error: message, attempts, retryAt: new Date(now.getTime() + wait * 1000), recipients });
     } else {
-      await finish(db, d, now, { status: "failed", reason: "mail_error", error: message, attempts });
+      await finish(db, d, now, { status: "failed", reason: "mail_error", error: message, attempts, recipients });
     }
     return true;
   }
-  await finish(db, d, now, { status: "sent", files, attempts: d.attempts + 1 });
+  await finish(db, d, now, { status: "sent", files, attempts: d.attempts + 1, recipients, links: useLinks });
   return true;
 }
 
@@ -649,4 +727,33 @@ async function mayPublish(db: Db, userId: string | null, projectId: string): Pro
   } catch {
     return false;
   }
+}
+
+/** Largest total size of the attachments of one e-mail, from REPORT_MAIL_ATTACH_MAX_MB (8 MB by default). */
+export function attachMaxBytes(env: Record<string, string | undefined> = process.env): number {
+  const mb = Number(env.REPORT_MAIL_ATTACH_MAX_MB);
+  return (Number.isFinite(mb) && mb > 0 ? mb : DEFAULT_ATTACH_MAX_MB) * 1024 * 1024;
+}
+
+/** Safety rule on provisional figures: they leave the platform only when the distribution explicitly allows it. */
+export function deliveryMayIncludeProvisional(provisional: boolean, distribution: Pick<Distribution, "allowProvisional"> | null): boolean {
+  return !provisional || distribution?.allowProvisional === true;
+}
+
+/** Addresses of the user recipients: active users of the country who can still read the project. */
+async function userRecipientAddresses(db: Db, ids: string[], projectId: string): Promise<string[]> {
+  if (!ids.length) return [];
+  const { loadSessionUser, requireProject } = await import("@mdp/db");
+  const out: string[] = [];
+  for (const id of ids) {
+    const user = await loadSessionUser(db, id);
+    if (!user || user.status !== "active") continue;
+    try {
+      await requireProject(db, user, projectId, "project:read");
+      out.push(user.email.toLowerCase());
+    } catch {
+      // No longer a reader of the project: not a recipient any more.
+    }
+  }
+  return out;
 }

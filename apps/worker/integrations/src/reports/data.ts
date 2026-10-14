@@ -165,6 +165,9 @@ export function buildRenderModel(input: RenderInput): RenderModel {
       const pct = delta !== null && prev !== null && prev !== 0 ? round6((delta / Math.abs(prev)) * 100) : null;
       data[`ind.${code}.delta_pct`] = formatSignedPercent(pct, p.locale);
       data[`ind.${code}.delta_pct.raw`] = pct ?? "";
+      // {ind.CODE.deltaPct} is the documented name; {ind.CODE.delta_pct} stays accepted.
+      data[`ind.${code}.deltaPct`] = data[`ind.${code}.delta_pct`];
+      data[`ind.${code}.deltaPct.raw`] = pct ?? "";
     }
   }
 

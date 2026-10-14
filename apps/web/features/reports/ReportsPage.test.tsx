@@ -315,11 +315,20 @@ describe("ReportsPage", () => {
       distribution: Record<string, unknown> | null;
       nextRunAt: string | null;
       eligible: boolean;
+      provisional?: boolean;
       capabilities: { pdf: boolean; mail: boolean };
     };
-    function mockDistribution(opts: { pdf?: boolean; deliveries?: unknown[] } = {}) {
+    function mockDistribution(opts: { pdf?: boolean; deliveries?: unknown[]; provisional?: boolean } = {}) {
       const calls = { puts: [] as unknown[], posts: 0 };
-      let view: View = { reportId: "rep1", templateFormat: "docx", distribution: null, nextRunAt: null, eligible: true, capabilities: { pdf: opts.pdf ?? true, mail: true } };
+      let view: View = {
+        reportId: "rep1",
+        templateFormat: "docx",
+        distribution: null,
+        nextRunAt: null,
+        eligible: !opts.provisional,
+        provisional: Boolean(opts.provisional),
+        capabilities: { pdf: opts.pdf ?? true, mail: true },
+      };
       server.use(
         http.get("*/api/integrations/reports/rep1/distribution", () => HttpResponse.json(view)),
         http.put("*/api/integrations/reports/rep1/distribution", async ({ request }) => {
@@ -363,6 +372,8 @@ describe("ReportsPage", () => {
         schedule: { frequency: "weekly", hour: 6, minute: 0, weekday: 1, periodType: "weekly" },
         onPublish: false,
         recipients: ["a@example.org", "b@example.org"],
+        recipientUserIds: [],
+        allowProvisional: false,
         formats: ["docx", "pdf"],
         annexTemplateId: null,
       });
@@ -413,8 +424,43 @@ describe("ReportsPage", () => {
       expect(within(dialog).getByText(/le service de conversion n'est pas configuré/)).toBeInTheDocument();
       expect(await within(dialog).findByText("Retenu")).toBeInTheDocument();
       expect(within(dialog).getByText("Programmé")).toBeInTheDocument();
-      expect(within(dialog).getByText("Motif : les données incluent des états provisoires")).toBeInTheDocument();
+      expect(within(dialog).getByText("Motif : les données incluent des états provisoires et la diffusion ne l'autorise pas")).toBeInTheDocument();
       expect(within(dialog).getByText(/2026-W02 · 1 destinataire/)).toBeInTheDocument();
+    });
+  });
+
+  describe("scheduled distribution of provisional data", () => {
+    it("asks for an explicit choice before a report with provisional data can be scheduled, then saves it", async () => {
+      mockReports();
+      const calls = { puts: [] as Record<string, unknown>[] };
+      server.use(
+        http.get("*/api/integrations/reports/rep1/distribution", () =>
+          HttpResponse.json({ reportId: "rep1", templateFormat: "docx", distribution: null, nextRunAt: null, eligible: false, provisional: true, capabilities: { pdf: false, mail: true } }),
+        ),
+        http.put("*/api/integrations/reports/rep1/distribution", async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          calls.puts.push(body);
+          return HttpResponse.json({ reportId: "rep1", templateFormat: "docx", distribution: { ...body, configuredBy: "u1", updatedAt: "2026-01-05T08:00:00Z" }, nextRunAt: null, eligible: false, provisional: true, capabilities: { pdf: false, mail: true } });
+        }),
+        http.get("*/api/integrations/reports/rep1/deliveries", () => HttpResponse.json({ items: [] })),
+      );
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      expect(await screen.findByText("1 234")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Programmer / Diffuser" }));
+      const dialog = await screen.findByRole("dialog");
+      const allow = await within(dialog).findByLabelText("Autoriser la diffusion de données provisoires");
+      expect(within(dialog).getByText(/Ce rapport inclut des données provisoires/)).toBeInTheDocument();
+      expect(allow).toHaveAccessibleDescription(/journalisé/);
+      await userEvent.click(within(dialog).getByLabelText("Envois automatiques actifs"));
+      await userEvent.click(within(dialog).getByLabelText("À chaque publication d'un lot (période du lot)"));
+      await userEvent.type(within(dialog).getByLabelText("Destinataires (une adresse par ligne)"), "a@example.org");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Autorisez explicitement la diffusion de données provisoires");
+      expect(calls.puts).toHaveLength(0);
+      await userEvent.click(allow);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      await waitFor(() => expect(calls.puts).toHaveLength(1));
+      expect(calls.puts[0]).toMatchObject({ allowProvisional: true, onPublish: true, recipients: ["a@example.org"] });
     });
   });
 

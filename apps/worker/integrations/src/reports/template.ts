@@ -19,7 +19,7 @@ import { isOoxml } from "./zip";
  *   {project.name} {project.code} {period.label} {period.start} {period.end} {geography.label}
  *   {report.title} {report.version} {data.states} {data.as_of} {data.notice}
  *   {ai.KEY}              AI narrative draft for section KEY, always inserted with a draft mark
- *   {ind.CODE.prev} {ind.CODE.delta} {ind.CODE.delta_pct}   previous period (N-1), absolute and relative change
+ *   {ind.CODE.prev} {ind.CODE.delta} {ind.CODE.deltaPct}    previous period (N-1), absolute and relative change
  *                         (each also with .raw); {period.prev.label} {period.prev.start} {period.prev.end}
  *   {#alerts}...{/alerts} threshold alerts of the period; inside: {alert_indicator} {alert_target} {alert_severity}
  *                         {alert_status} {alert_value} {alert_baseline} {alert_change} {alert_window}; {alerts.count}
@@ -146,11 +146,11 @@ export function indicatorCodesOf(placeholders: readonly Placeholder[]): string[]
   return [...codes].sort();
 }
 
-/** Indicators whose previous-period value is used ({ind.CODE.prev}, {ind.CODE.delta}, {ind.CODE.delta_pct}). */
+/** Indicators whose previous-period value is used ({ind.CODE.prev}, {ind.CODE.delta}, {ind.CODE.deltaPct} or its alias delta_pct). */
 export function previousPeriodCodesOf(placeholders: readonly Placeholder[]): string[] {
   const codes = new Set<string>();
   for (const p of placeholders) {
-    const m = /^ind\.([^.@]+)\.(?:prev|delta|delta_pct)(?:\.raw)?$/.exec(p.name);
+    const m = /^ind\.([^.@]+)\.(?:prev|delta|delta_pct|deltaPct)(?:\.raw)?$/.exec(p.name);
     if (m) codes.add(m[1] as string);
   }
   return [...codes].sort();

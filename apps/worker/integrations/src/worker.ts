@@ -22,7 +22,7 @@ export interface IntegrationsWorkerOptions {
   deps?: ExportDeps;
   /** Sends the scheduled reports (SMTP); null or absent: deliveries fail with `mail_not_configured`. */
   mailer?: ReportMailer | null;
-  /** PDF conversion service; undefined = GOTENBERG_URL. */
+  /** PDF conversion service; undefined = PDF_CONVERTER_URL. */
   pdfUrl?: string | null;
   log?: (level: string, msg: string, extra?: Record<string, unknown>) => void;
 }

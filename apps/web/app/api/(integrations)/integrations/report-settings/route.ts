@@ -23,7 +23,7 @@ export const GET = route(async (args) => {
       provider: provider.configured ? { endpoint: provider.endpoint, model: provider.model, credentialsSet: provider.credentialsSet } : null,
       ...(q.projectId ? { enabledForProject: await isAiEnabled(args.db, q.projectId) } : {}),
     },
-    // What this platform can do with reports: PDF copies (GOTENBERG_URL) and e-mail distribution (SMTP_HOST).
+    // What this platform can do with reports: PDF copies (PDF_CONVERTER_URL) and e-mail distribution (SMTP_HOST).
     capabilities: { pdf: Boolean(pdfServiceUrl()), mail: mailConfigured() },
   });
 });

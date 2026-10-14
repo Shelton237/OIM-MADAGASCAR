@@ -28,7 +28,7 @@ import type { FetchLike } from "../urls";
 import { ChartRegistry, readChartStyle, resolveTemplateCharts } from "./charts";
 import { previousPeriod } from "./compare";
 import { buildRenderModel } from "./data";
-import { convertToPdf, pdfServiceUrl } from "./pdf";
+import { GotenbergPdfConverter, pdfConverterFromEnv, pdfServiceUrl, type PdfConverter } from "./pdf";
 import { docSections, previewAll, samePeriod } from "./preview";
 import { renderDocument } from "./render";
 import { indicatorCodesOf, inspectTemplate, previousPeriodCodesOf, type Placeholder } from "./template";
@@ -354,11 +354,19 @@ async function claimRun(db: Db, now: Date): Promise<ReportRunRow | null> {
   });
 }
 
-/** What a generation needs from outside: the HTTP client and the PDF service (GOTENBERG_URL by default). */
+/** What a generation needs from outside: the HTTP client and the PDF converter (PDF_CONVERTER_URL by default). */
 export interface ReportRunDeps {
   fetch?: FetchLike;
-  /** Base URL of the PDF conversion service; undefined = read GOTENBERG_URL, null = disabled. */
+  /** Base URL of a Gotenberg-compatible service; undefined = read PDF_CONVERTER_URL, null = disabled. */
   pdfUrl?: string | null;
+  /** Converter to use instead of the URL (tests, another implementation); null = disabled. Wins over `pdfUrl`. */
+  pdfConverter?: PdfConverter | null;
+}
+
+function converterOf(deps: ReportRunDeps): PdfConverter | null {
+  if (deps.pdfConverter !== undefined) return deps.pdfConverter;
+  if (deps.pdfUrl === undefined) return pdfConverterFromEnv(process.env, deps.fetch);
+  return deps.pdfUrl ? new GotenbergPdfConverter({ url: deps.pdfUrl, fetch: deps.fetch }) : null;
 }
 
 /** Claims and generates one version. Returns its id, or null when the queue is empty. */
@@ -481,11 +489,11 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date, deps: Report
   // Optional PDF copy. A failure leaves the version usable (Word/Excel) and is reported as a warning.
   let pdf: { file: Buffer; name: string; sha256: string } | null = null;
   if (run.pdfRequested) {
-    const url = deps.pdfUrl === undefined ? pdfServiceUrl() : deps.pdfUrl;
-    if (!url) warnings.push({ code: "pdf_unavailable" });
+    const converter = converterOf(deps);
+    if (!converter) warnings.push({ code: "pdf_unavailable" });
     else {
       try {
-        const file = await convertToPdf({ fileName, content: out.file, contentType: MIME[format] }, { url, fetch: deps.fetch });
+        const file = await converter.convert({ fileName, content: out.file, contentType: MIME[format] });
         pdf = { file, name: fileName.replace(/\.(docx|xlsx)$/, ".pdf"), sha256: sha256(file) };
       } catch (err) {
         warnings.push({ code: "pdf_failed", message: (err as Error).message.slice(0, 300) });

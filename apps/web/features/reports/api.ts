@@ -120,6 +120,10 @@ export interface DistributionBody {
   schedule: DeliverySchedule | null;
   onPublish: boolean;
   recipients: string[];
+  /** Platform users who receive the report (their address is read at send time). */
+  recipientUserIds?: string[];
+  /** Distribute even though the report includes provisional data (explicit choice, the e-mail carries a warning). */
+  allowProvisional?: boolean;
   formats: FileFormat[];
   annexTemplateId: string | null;
 }
@@ -130,8 +134,10 @@ export interface DistributionView {
   templateFormat: ReportFormat;
   distribution: (DistributionBody & { configuredBy: string | null; updatedAt: string }) | null;
   nextRunAt: string | null;
-  /** The report states allow distribution (validated and published only). */
+  /** The report states allow distribution without the explicit provisional choice (validated and published only). */
   eligible: boolean;
+  /** The report includes provisional states: distribution needs `allowProvisional`. */
+  provisional?: boolean;
   capabilities: ReportCapabilities;
 }
 

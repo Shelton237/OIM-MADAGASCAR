@@ -15,7 +15,7 @@ export const GET = route<{ id: string }>(async (args) => {
   const format = (run.fileName ?? "").endsWith(".xlsx") ? "xlsx" : "docx";
   const wanted = requireFormat(new URL(args.req.url).searchParams.get("format"));
   if (wanted === "pdf") {
-    // PDF copy produced by the conversion service (optional, ADR-0021).
+    // PDF copy produced by the conversion service (optional, ADR-0020).
     if (!run.pdfFile) return json({ error: { code: "not_found", message: "This version has no PDF copy" } }, { status: 404 });
     await auditDownload(args.db, ctx, { projectId: report.projectId, entityType: "report_run", entityId: run.id, action: "report.download", extra: { format: "pdf", pdfSha256: run.pdfSha256 } });
     return download(run.pdfFile, run.pdfFileName ?? "report.pdf", PDF_MIME);

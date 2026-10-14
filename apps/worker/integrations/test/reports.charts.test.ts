@@ -15,6 +15,7 @@ import {
   renderDocx,
   renderXlsx,
   resolveTemplateCharts,
+  chartFallbackText,
   sampleTemplateDocx,
   type Catalog,
   type RenderModel,
@@ -112,6 +113,34 @@ describe("chart placeholders", () => {
     expect(zip.file("word/charts/chart2.xml")!.asText()).toContain("<c:f>Sheet1!$B$2:$B$3</c:f>");
   });
 
+  it("writes the figures as a small table when a chart cannot be built", async () => {
+    const template = makeDocx(["Flows: {chart.line.arrivals}", "{chart.bar.arrivals}"]);
+    const model = await modelWith();
+    const tags = (await inspectTemplate("docx", template)).filter((p) => p.kind === "chart").map((p) => p.name);
+    const resolved = await resolveTemplateCharts({
+      tags,
+      data: model.data,
+      parameters: params,
+      style: DEFAULT_CHART_STYLE,
+      registry: new ChartRegistry(model.charts),
+      series: async () => {
+        throw new Error("series provider unavailable");
+      },
+    });
+    expect(resolved).toEqual(["chart.bar.arrivals", "chart.line.arrivals"]);
+    // The bar chart still works; the line chart falls back to "label : value" lines of the period slices.
+    expect(model.charts.map((c) => c.kind)).toEqual(["bar"]);
+    expect(spaces(model.data["chart.line.arrivals"])).toContain("Arrivals");
+    expect(String(model.data["chart.line.arrivals"])).not.toContain("__MDP_CHART");
+    for (const t of resolved) model.knownTags.add(t);
+    const out = renderDocx(template, model);
+    expect(out.missing).toEqual([]);
+    expect(new PizZip(out.file).file("word/charts/chart1.xml")).not.toBeNull();
+    expect(new PizZip(out.file).file("word/charts/chart2.xml")).toBeNull();
+    expect(chartFallbackText({ "ind.x.label": "X", "series.x": [{ period_start: "2026-01-05", value_raw: 1200 }] }, { kind: "line", codes: ["x"] }, "en")).toBe("X 2026-01-05: 1,200");
+    expect(chartFallbackText({}, { kind: "bar", codes: ["x"], source: "auto" }, "fr")).toBe("(Aucune donnée pour ce graphique.)");
+  });
+
   it("gives Excel a data sheet per chart (exceljs cannot draw charts)", async () => {
     const template = await makeXlsx([["{project.name}", "{chart.bar.arrivals}"]]);
     const model = await withCharts(await modelWith(), template, "xlsx");
@@ -144,6 +173,8 @@ describe("previous period (N-1) and alerts", () => {
     expect(spaces(fr.data["ind.arrivals.delta"])).toBe("+134,5");
     expect(fr.data["ind.arrivals.delta.raw"]).toBe(134.5);
     expect(spaces(fr.data["ind.arrivals.delta_pct"])).toBe("+12,2 %");
+    // {ind.CODE.deltaPct} is the documented name, delta_pct its alias.
+    expect(fr.data["ind.arrivals.deltaPct"]).toBe(fr.data["ind.arrivals.delta_pct"]);
     expect(fr.data["period.prev.label"]).toBe("2026-W01");
     // Same value both periods: no sign; an indicator absent from the previous period: "-".
     expect(fr.data["ind.share_women.delta"]).toBe("0");

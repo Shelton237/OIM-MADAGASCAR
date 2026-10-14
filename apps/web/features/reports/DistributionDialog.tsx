@@ -85,6 +85,7 @@ export function DistributionDialog({
   const [recipientsText, setRecipientsText] = useState("");
   const [formats, setFormats] = useState<FileFormat[]>(["docx"]);
   const [annexTemplateId, setAnnexTemplateId] = useState<string | null>(null);
+  const [allowProvisional, setAllowProvisional] = useState(false);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -100,6 +101,7 @@ export function DistributionDialog({
     setRecipientsText((d?.recipients ?? []).join("\n"));
     setFormats(d?.formats?.length ? d.formats : [loaded.templateFormat]);
     setAnnexTemplateId(d?.annexTemplateId ?? null);
+    setAllowProvisional(Boolean(d?.allowProvisional));
   }, [loaded]);
 
   const otherFormat: FileFormat | null = loaded ? (loaded.templateFormat === "docx" ? "xlsx" : "docx") : null;
@@ -107,13 +109,17 @@ export function DistributionDialog({
   const recipients = parseRecipients(recipientsText);
   const wantsAnnex = Boolean(otherFormat && formats.includes(otherFormat));
   const pdfOn = Boolean(loaded?.capabilities.pdf);
+  // Users chosen as recipients through the API are kept as they are (no picker on this screen yet).
+  const userRecipients = loaded?.distribution?.recipientUserIds ?? [];
+  const provisionalReport = Boolean(loaded && (loaded.provisional ?? !loaded.eligible));
 
   const problems: string[] = [];
   if (recipients.invalid.length) problems.push(t("invalidEmails", { list: recipients.invalid.slice(0, 5).join(", ") }));
   if (recipients.valid.length > MAX_RECIPIENTS) problems.push(t("tooMany"));
   if (!formats.length) problems.push(t("needFormat"));
   if (enabled && !useSchedule && !onPublish) problems.push(t("needTrigger"));
-  if (enabled && recipients.valid.length === 0) problems.push(t("needRecipient"));
+  if (enabled && recipients.valid.length === 0 && userRecipients.length === 0) problems.push(t("needRecipient"));
+  if (provisionalReport && !allowProvisional) problems.push(t("needProvisionalChoice"));
   if (wantsAnnex && !annexTemplateId) problems.push(t("noAnnex"));
 
   const body = (): DistributionBody => ({
@@ -121,6 +127,8 @@ export function DistributionDialog({
     schedule: useSchedule ? schedule : null,
     onPublish,
     recipients: recipients.valid,
+    recipientUserIds: userRecipients,
+    allowProvisional: provisionalReport && allowProvisional,
     formats: (["docx", "xlsx", "pdf"] as FileFormat[]).filter((f) => formats.includes(f)),
     annexTemplateId: wantsAnnex ? annexTemplateId : null,
   });
@@ -150,7 +158,7 @@ export function DistributionDialog({
     () => [1, 2, 3, 4, 5, 6, 7].map((d) => ({ d, label: new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, d))) })),
     [locale],
   );
-  const locked = !canPublish || !loaded?.eligible;
+  const locked = !canPublish;
   const saved = loaded?.distribution;
 
   return (
@@ -170,7 +178,21 @@ export function DistributionDialog({
           }}
         >
           {!canPublish ? <Banner tone="info">{t("noRight")}</Banner> : null}
-          {!loaded.eligible ? <Banner tone="warning">{t("notEligible")}</Banner> : null}
+          {provisionalReport ? (
+            <div className="rep-dist-provisional">
+              <Banner tone="warning">{t("notEligible")}</Banner>
+              <CheckField
+                label={t("allowProvisional")}
+                checked={allowProvisional}
+                disabled={locked}
+                aria-describedby={`${recipientsId}-prov`}
+                onChange={(e) => setAllowProvisional(e.target.checked)}
+              />
+              <p id={`${recipientsId}-prov`} className="small">
+                {t("allowProvisionalHelp")}
+              </p>
+            </div>
+          ) : null}
           {!loaded.capabilities.mail ? <Banner tone="warning">{t("mailOff")}</Banner> : null}
 
           <fieldset className="rep-dist-group" disabled={locked}>
@@ -269,6 +291,7 @@ export function DistributionDialog({
             />
             <span id={`${recipientsId}-help`} className="ui-help">
               {t("recipientsHelp", { count: recipients.valid.length })}
+              {userRecipients.length ? ` ${t("userRecipients", { count: userRecipients.length })}` : ""}
             </span>
           </div>
 
@@ -277,7 +300,7 @@ export function DistributionDialog({
 
           <div className="ui-dialog-actions">
             <Button
-              disabled={locked || !saved || !loaded.capabilities.mail || send.isPending}
+              disabled={locked || !saved || !loaded.capabilities.mail || send.isPending || (provisionalReport && !saved.allowProvisional)}
               aria-describedby={`${recipientsId}-send`}
               onClick={() => send.mutate()}
             >

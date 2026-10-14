@@ -1,4 +1,4 @@
--- Reverts 0077: distribution settings, deliveries and PDF copies are dropped (the versions themselves are kept).
+-- Reverts 0076: distribution settings, deliveries and PDF copies are dropped (the versions themselves are kept).
 ALTER TABLE report_runs DROP COLUMN IF EXISTS delivery_id;
 ALTER TABLE report_runs DROP COLUMN IF EXISTS pdf_sha256;
 ALTER TABLE report_runs DROP COLUMN IF EXISTS pdf_file_name;

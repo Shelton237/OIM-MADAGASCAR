@@ -14,6 +14,7 @@ import {
   requestDelivery,
   runIntegrationsOnce,
   uploadTemplate,
+  verifyReportLink,
   type ExportDeps,
   type ReportMail,
   type ReportMailer,
@@ -31,8 +32,8 @@ class FakeMailer implements ReportMailer {
   }
 }
 
-const PDF_URL = "http://gotenberg.test:3000";
-const ENV = { GOTENBERG_URL: PDF_URL, SMTP_HOST: "smtp.example.test" };
+const PDF_URL = "http://gotenberg:3000";
+const ENV = { PDF_CONVERTER_URL: PDF_URL, SMTP_HOST: "smtp.example.test" };
 const params = reportParametersSchema.parse({ period: PERIOD });
 const SCHEDULE = { frequency: "weekly" as const, hour: 6, minute: 0, weekday: 1, periodType: "weekly" as const };
 const at = (iso: string) => () => new Date(iso);
@@ -79,7 +80,14 @@ describeDb("scheduled reports and distribution by e-mail", () => {
     await expect(putDistribution(w.db, w.analyst, report, { ...base, formats: ["docx", "xlsx"] }, { env: ENV })).rejects.toMatchObject({ code: "annex_template_required" });
     const provisional = await newReport(["validated", "provisional"]);
     await expect(putDistribution(w.db, w.analyst, provisional, base, { env: ENV })).rejects.toMatchObject({ code: "provisional_not_allowed" });
-    expect(await getDistribution(w.db, provisional, ENV)).toMatchObject({ eligible: false, capabilities: { pdf: true, mail: true } });
+    expect(await getDistribution(w.db, provisional, ENV)).toMatchObject({ eligible: false, provisional: true, capabilities: { pdf: true, mail: true } });
+    await expect(putDistribution(w.db, w.analyst, report, { ...base, recipientUserIds: ["00000000-0000-4000-8000-000000000000"] }, { env: ENV })).rejects.toMatchObject({
+      code: "unknown_recipient",
+    });
+    // A converter URL that would leave the internal network over plain http is not a PDF service.
+    await expect(putDistribution(w.db, w.analyst, report, { ...base, formats: ["docx", "pdf"] }, { env: { ...ENV, PDF_CONVERTER_URL: "http://pdf.example.com" } })).rejects.toMatchObject({
+      code: "pdf_unavailable",
+    });
 
     const saved = await putDistribution(w.db, w.analyst, report, { ...base, recipients: ["A@Example.test", "a@example.test"] }, { now: at("2026-01-07T10:00:00Z"), env: ENV });
     expect(saved).toMatchObject({
@@ -252,5 +260,77 @@ describeDb("scheduled reports and distribution by e-mail", () => {
     const versions = await w.db.select({ id: reportRuns.id }).from(reportRuns).where(inArray(reportRuns.id, d!.runIds));
     expect(versions).toHaveLength(1);
     expect((await w.db.execute(sql`SELECT count(*)::int AS n FROM report_deliveries WHERE report_id = ${report.id}`)).rows[0]).toEqual({ n: 1 });
+  });
+
+  it("sends provisional figures only when the distribution explicitly allows it, with a warning, and audits the choice", async () => {
+    const w = world();
+    await quiet();
+    const report = await newReport(["validated", "provisional"]);
+    const saved = await putDistribution(
+      w.db,
+      w.analyst,
+      report,
+      { enabled: false, schedule: null, onPublish: false, recipients: ["a@example.test"], formats: ["docx"], annexTemplateId: null, allowProvisional: true },
+      { env: ENV },
+    );
+    expect(saved).toMatchObject({ provisional: true, distribution: { allowProvisional: true } });
+    const [trail] = await w.db.select().from(auditEvents).where(and(eq(auditEvents.entityId, report.id), eq(auditEvents.action, "report.distribution.update")));
+    expect(trail!.newValue).toMatchObject({ allowProvisional: true });
+    await requestDelivery(w.db, w.analyst, await getReport(w.db, w.countryId, report.id), {}, ENV);
+    const mailer = new FakeMailer();
+    await run("2026-01-12T11:00:00Z", mailer);
+    expect((await listDeliveries(w.db, report.id))[0]).toMatchObject({ status: "sent" });
+    const mail = mailer.sent[0]!;
+    expect(mail.text).toContain("ATTENTION : ce rapport inclut des données provisoires");
+    expect(mail.text).toContain("Base : tous les lots, y compris provisoires");
+    expect(docxText(mail.attachments[0]!.content)).toContain("Données provisoires : ce document inclut des données non encore validées.");
+
+    // Switching the permission off again holds the next send back.
+    await putDistribution(w.db, w.analyst, await getReport(w.db, w.countryId, report.id), { enabled: false, schedule: null, onPublish: false, recipients: ["a@example.test"], formats: ["docx"], annexTemplateId: null, allowProvisional: true }, { env: ENV });
+    await requestDelivery(w.db, w.analyst, await getReport(w.db, w.countryId, report.id), {}, ENV);
+    await w.db.update(reports).set({ distribution: sql`jsonb_set(${reports.distribution}, '{allowProvisional}', 'false'::jsonb)` }).where(eq(reports.id, report.id));
+    await run("2026-01-12T11:05:00Z", mailer);
+    expect((await listDeliveries(w.db, report.id))[0]).toMatchObject({ status: "blocked", reason: "provisional_data" });
+    expect(mailer.sent).toHaveLength(1);
+  });
+
+  it("sends platform users who can read the project, and replaces attachments that are too large by signed links", async () => {
+    const w = world();
+    await quiet();
+    const reader = await makeUser(w.db, w.countryId, { roles: [{ role: "country_analyst", projectId: w.projectId }] });
+    const outsider = await makeUser(w.db, w.countryId);
+    const report = await newReport();
+    await putDistribution(
+      w.db,
+      w.analyst,
+      report,
+      { enabled: false, schedule: null, onPublish: false, recipients: ["a@example.test"], recipientUserIds: [reader.user.id, outsider.user.id], formats: ["docx"], annexTemplateId: null },
+      { env: ENV },
+    );
+    await requestDelivery(w.db, w.analyst, await getReport(w.db, w.countryId, report.id), {}, ENV);
+    const secret = "s".repeat(40);
+    const env = { ...ENV, REPORT_MAIL_ATTACH_MAX_MB: "0.001", APP_BASE_URL: "https://mdp.example.test", SECRET_KEY: secret, REPORT_LINK_TTL_HOURS: "48" };
+    const mailer = new FakeMailer();
+    await runIntegrationsOnce(world().db, { fetch: fetchPdf, now: at("2026-01-12T12:00:00Z") }, { mailer, pdfUrl: PDF_URL, env });
+    const [d] = await listDeliveries(w.db, report.id);
+    expect(d).toMatchObject({ status: "sent" });
+    // The user without access to the project is left out; addresses are those of the e-mail actually sent.
+    expect(d!.recipients).toEqual(["a@example.test", reader.user.email.toLowerCase()]);
+    const mail = mailer.sent[0]!;
+    expect(mail.bcc).toEqual(["a@example.test", reader.user.email.toLowerCase()]);
+    expect(mail.attachments).toEqual([]);
+    expect(mail.text).toContain("valables jusqu'au 2026-01-14");
+    const link = /https:\/\/mdp\.example\.test\/api\/integrations\/report-files\/([0-9a-f-]+)\/docx\?exp=(\d+)&sig=([\w-]+)/.exec(mail.text);
+    expect(link).not.toBeNull();
+    expect(verifyReportLink({ runId: link![1]!, format: "docx", exp: link![2]!, sig: link![3]! }, new Date("2026-01-13T00:00:00Z"), secret)).toEqual({ ok: true });
+    expect(verifyReportLink({ runId: link![1]!, format: "docx", exp: link![2]!, sig: link![3]! }, new Date("2026-01-15T00:00:00Z"), secret)).toEqual({ ok: false, reason: "expired" });
+    const [sent] = await w.db.select().from(auditEvents).where(and(eq(auditEvents.entityId, d!.id), eq(auditEvents.action, "report.delivery.sent")));
+    expect(sent!.newValue).toMatchObject({ delivery: "links" });
+
+    // Without APP_BASE_URL no link can be built: the delivery fails with its reason, nothing is sent.
+    await requestDelivery(w.db, w.analyst, await getReport(w.db, w.countryId, report.id), {}, ENV);
+    await runIntegrationsOnce(world().db, { fetch: fetchPdf, now: at("2026-01-12T12:05:00Z") }, { mailer, pdfUrl: PDF_URL, env: { ...env, APP_BASE_URL: "" } });
+    expect((await listDeliveries(w.db, report.id))[0]).toMatchObject({ status: "failed", reason: "attachment_too_large" });
+    expect(mailer.sent).toHaveLength(1);
   });
 });

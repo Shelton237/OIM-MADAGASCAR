@@ -39,6 +39,12 @@ export interface ReportMessages {
     basis(validatedOnly: boolean, submissions: number | null): string;
     asOf(date: string): string;
     attachments(names: string): string;
+    /** Introduction of the download links used instead of attachments that are too large. */
+    links(expires: string): string;
+    /** Intro sentence when the files are links rather than attachments. */
+    introLinks(title: string, period: string, start: string, end: string): string;
+    /** Warning of a distribution that explicitly allows provisional figures. */
+    provisional: string;
     footer: string;
   };
 }
@@ -72,6 +78,9 @@ const FR: ReportMessages = {
       `Base : ${validatedOnly ? "lots validés et publiés" : "tous les lots, y compris provisoires"}${n === null ? "" : ` (${plural(n, "soumission", "soumissions")})`}.`,
     asOf: (date) => `Données arrêtées au ${date}.`,
     attachments: (names) => `Pièces jointes : ${names}`,
+    links: (expires) => `Les fichiers sont trop volumineux pour être joints. Liens de téléchargement (valables jusqu'au ${expires}) :`,
+    introLinks: (title, period, start, end) => `« ${title} » est disponible pour la période ${period} (du ${start} au ${end}).`,
+    provisional: "ATTENTION : ce rapport inclut des données provisoires, non encore validées. Ne pas diffuser au-delà des destinataires.",
     footer: "Ce message est envoyé automatiquement par la plateforme de données. Le document ne contient que des données agrégées. Merci de ne pas répondre à ce message.",
   },
 };
@@ -103,6 +112,9 @@ const EN: ReportMessages = {
       `Basis: ${validatedOnly ? "validated and published batches" : "all batches, provisional included"}${n === null ? "" : ` (${plural(n, "submission", "submissions")})`}.`,
     asOf: (date) => `Data as of ${date}.`,
     attachments: (names) => `Attachments: ${names}`,
+    links: (expires) => `The files are too large to be attached. Download links (valid until ${expires}):`,
+    introLinks: (title, period, start, end) => `"${title}" is available for the period ${period} (${start} to ${end}).`,
+    provisional: "WARNING: this report includes provisional data that is not yet validated. Do not forward beyond the recipients.",
     footer: "This message is sent automatically by the data platform. The document only contains aggregated data. Please do not reply to this message.",
   },
 };

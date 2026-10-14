@@ -18,6 +18,7 @@ export * from "./reports/compare";
 export * from "./reports/pdf";
 export * from "./reports/catalog";
 export * from "./reports/distribution";
+export * from "./reports/links";
 export * from "./ai/client";
 export * from "./ai/protocols/openai-chat";
 export * from "./ai/protocols/anthropic";

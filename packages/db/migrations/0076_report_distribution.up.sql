@@ -1,4 +1,4 @@
--- Scheduled reports and distribution by e-mail (bulletins), optional PDF copy of a version (ADR-0021,
+-- Scheduled reports and distribution by e-mail (bulletins), optional PDF copy of a version (ADR-0020,
 -- docs/api/integrations.md "Scheduled reports and distribution"). Owner: workflow-reports (integrations area).
 
 -- Distribution settings of a report: { enabled, schedule, onPublish, recipients, formats, annexTemplateId,

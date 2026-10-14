@@ -116,11 +116,11 @@
     "dist": {
       "open": "Schedule / Send",
       "title": "Schedule and send the report",
-      "intro": "The platform generates the report for the last complete period, then e-mails it as an attachment. Nothing is sent when the data includes provisional states or while an AI draft of the period waits for review.",
+      "intro": "The platform generates the report for the last complete period, then e-mails it (as an attachment, or as a temporary download link when the files are too large). Nothing is sent while an AI draft of the period waits for review, nor when the data includes provisional states without your explicit consent.",
       "error": "Could not load the distribution of this report.",
       "needReport": "Choose a dated round to schedule this report.",
       "noRight": "You are not allowed to distribute this report.",
-      "notEligible": "This report includes provisional data: it cannot be distributed. Untick \"Include provisional data\".",
+      "notEligible": "This report includes provisional data. It is distributed only if you explicitly allow it below; otherwise untick \"Include provisional data\".",
       "mailOff": "E-mail (SMTP) is not configured on the platform: ask the operator.",
       "enabled": "Automatic sending on",
       "triggers": "Triggers",
@@ -174,19 +174,23 @@
       "statusFailed": "Failed",
       "reasonLabel": "Reason: {reason}",
       "reasons": {
-        "provisional_data": "the data includes provisional states",
+        "provisional_data": "the data includes provisional states and the distribution does not allow it",
         "ai_draft_not_reviewed": "an AI draft of the period waits for review",
         "not_authorised": "the person who scheduled the sending may no longer distribute",
         "mail_not_configured": "e-mail is not configured",
         "mail_error": "the mail server refused the message",
         "generation_failed": "the report generation failed",
         "pdf_unavailable": "the PDF copy could not be produced",
-        "attachment_too_large": "the attachments are too large",
+        "attachment_too_large": "the attachments are too large and no link could be created",
         "no_recipients": "no valid recipient",
         "no_file": "no file to attach",
         "configuration": "the distribution settings are incomplete",
         "unexpected": "unexpected error"
-      }
+      },
+      "allowProvisional": "Allow distribution of provisional data",
+      "allowProvisionalHelp": "The file carries the \"Provisional data\" notice and the e-mail a warning. This choice is logged.",
+      "needProvisionalChoice": "Explicitly allow the distribution of provisional data, or include validated data only.",
+      "userRecipients": "Plus {count, plural, one {# platform user} other {# platform users}}."
     },
     "catalog": {
       "open": "Available fields",

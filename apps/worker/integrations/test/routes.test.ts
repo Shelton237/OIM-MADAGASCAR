@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { login } from "@mdp/db";
+import { and, eq } from "drizzle-orm";
+import { auditEvents, login, reportRuns } from "@mdp/db";
 import { makeUser, strongPassword } from "../../../../packages/db/test/helpers";
 import { describeDb, useWorld } from "./db-helpers";
 import { docxText, makeDocx, PERIOD } from "./fixtures";
-import { processNextReportRun, uploadTemplate } from "../src";
+import { createReport, processNextReportRun, reportLinkUrl, uploadTemplate } from "../src";
 
 const ORIGIN = "http://localhost:3000";
 const LOGIN_OPTS = { rateLimitMax: 100, rateLimitWindowSeconds: 60 };
@@ -177,7 +178,7 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     const catalog = (await import("../../../web/app/api/(integrations)/integrations/report-catalog/route")) as unknown as Record<string, Handler>;
     const sample = (await import("../../../web/app/api/(integrations)/integrations/report-catalog/sample/route")) as unknown as Record<string, Handler>;
     const validate = (await import("../../../web/app/api/(integrations)/integrations/report-templates/validate/route")) as unknown as Record<string, Handler>;
-    vi.stubEnv("GOTENBERG_URL", "");
+    vi.stubEnv("PDF_CONVERTER_URL", "");
     vi.stubEnv("SMTP_HOST", "");
     try {
       const parameters = { period: PERIOD, states: ["validated", "published"], locale: "fr" };
@@ -236,6 +237,41 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
         { name: "chart.pie.a+b", reason: "invalid_chart", detail: "one_indicator" },
         { name: "mystery", reason: "unknown_syntax" },
       ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("serves a file through a signed link without a session, until it expires, and audits the download", async () => {
+    const w = world();
+    const secret = "r".repeat(40);
+    vi.stubEnv("SECRET_KEY", secret);
+    try {
+      const files = (await import("../../../web/app/api/(integrations)/integrations/report-files/[runId]/[format]/route")) as unknown as Record<string, Handler>;
+      const tpl = await uploadTemplate(w.db, w.admin, { name: `Link ${Math.random()}`, fileName: "l.docx", content: makeDocx(["{report.title}"]) });
+      const report = await createReport(w.db, w.analyst, { projectId: w.projectId, templateId: tpl.id, title: "Linked", parameters: { period: PERIOD, states: ["validated", "published"], locale: "fr" } });
+      const content = Buffer.from("PK synthetic docx");
+      const [run] = await w.db
+        .insert(reportRuns)
+        .values({ reportId: report.id, versionNo: 1, templateId: tpl.id, templateSha256: tpl.sha256, parameters: report.parameters, status: "succeeded", file: content, fileName: "linked-v1.docx", fileSha256: "x", fileSize: content.length })
+        .returning();
+      const get = (url: string, format = "docx") => {
+        const u = new URL(url);
+        return files.GET!(new Request(`${ORIGIN}${u.pathname}${u.search}`), { params: Promise.resolve({ runId: run!.id, format }) });
+      };
+      const valid = reportLinkUrl(ORIGIN, { runId: run!.id, format: "docx", expiresAt: new Date(Date.now() + 3_600_000) }, secret);
+      const ok = await get(valid);
+      expect(ok.status).toBe(200);
+      expect(Buffer.from(await ok.arrayBuffer()).equals(content)).toBe(true);
+      expect(ok.headers.get("content-disposition")).toContain("linked-v1.docx");
+      const [trail] = await w.db.select().from(auditEvents).where(and(eq(auditEvents.entityId, run!.id), eq(auditEvents.action, "report.download.link")));
+      expect(trail).toMatchObject({ actorId: null, projectId: w.projectId });
+
+      // Wrong format for the same signature, tampered signature, expired link, no PDF copy.
+      expect((await get(valid, "pdf")).status).toBe(404);
+      expect((await get(valid.replace(/sig=[\w-]{4}/, "sig=AAAA"))).status).toBe(404);
+      expect((await get(reportLinkUrl(ORIGIN, { runId: run!.id, format: "docx", expiresAt: new Date(Date.now() - 1000) }, secret))).status).toBe(410);
+      expect((await get(reportLinkUrl(ORIGIN, { runId: run!.id, format: "pdf", expiresAt: new Date(Date.now() + 3_600_000) }, secret), "pdf")).status).toBe(404);
     } finally {
       vi.unstubAllEnvs();
     }

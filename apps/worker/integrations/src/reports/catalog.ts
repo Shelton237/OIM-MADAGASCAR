@@ -176,7 +176,7 @@ export async function buildCatalog(db: Db, projectId: string, locale: ReportLoca
     const c = ind.code;
     const l = ind.label;
     values.push(item(`ind.${c}`, t.value(l)), item(`ind.${c}.label`, t.labelOf(l)), item(`ind.${c}.unit`, t.unitOf(l)), item(`ind.${c}.raw`, t.raw(l)));
-    comparison.push(item(`ind.${c}.prev`, t.prev(l)), item(`ind.${c}.delta`, t.delta(l)), item(`ind.${c}.delta_pct`, t.deltaPct(l)));
+    comparison.push(item(`ind.${c}.prev`, t.prev(l)), item(`ind.${c}.delta`, t.delta(l)), item(`ind.${c}.deltaPct`, t.deltaPct(l)));
     if (ind.kind === "breakdown") {
       loops.push(item(`by_cat.${c}`, t.byCat(l), `{#by_cat.${c}}{geo_name} : {value} ({share}); {/by_cat.${c}}`));
       charts.push(item(`chart.bar.${c}`, t.bar(l)), item(`chart.pie.${c}`, t.pie(l)), item(`chart.donut.${c}`, t.donut(l)));

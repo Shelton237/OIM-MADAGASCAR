@@ -284,20 +284,50 @@ export async function resolveTemplateCharts(input: TemplateChartInput): Promise<
       return typeof label === "string" && label ? label : code;
     };
     let spec: ChartSpec | null;
-    if (ref.kind === "line") {
-      const r = await input.series(ref.codes, ref.site);
-      const byCode = new Map(r.series.map((s) => [s.code, s]));
-      const ordered = ref.codes.map((c) => byCode.get(c) ?? { code: c, label: titleOf(c), points: [] });
-      spec = lineSpec(
-        ordered.map((s) => ({ label: s.label || titleOf(s.code), points: s.points })),
-        { title: ordered.length === 1 ? titleOf(ref.codes[0] as string) : null, locale, style: input.style },
-      );
-    } else {
-      const code = ref.codes[0] as string;
-      spec = categorySpec(ref.kind, sourceRows(input.data, ref.source, code), { title: titleOf(code), seriesName: titleOf(code), locale, style: input.style });
+    try {
+      if (ref.kind === "line") {
+        const r = await input.series(ref.codes, ref.site);
+        const byCode = new Map(r.series.map((s) => [s.code, s]));
+        const ordered = ref.codes.map((c) => byCode.get(c) ?? { code: c, label: titleOf(c), points: [] });
+        spec = lineSpec(
+          ordered.map((s) => ({ label: s.label || titleOf(s.code), points: s.points })),
+          { title: ordered.length === 1 ? titleOf(ref.codes[0] as string) : null, locale, style: input.style },
+        );
+      } else {
+        const code = ref.codes[0] as string;
+        spec = categorySpec(ref.kind, sourceRows(input.data, ref.source, code), { title: titleOf(code), seriesName: titleOf(code), locale, style: input.style });
+      }
+    } catch {
+      // The chart cannot be built (series unavailable, unexpected data): the figures are written as a small table.
+      input.data[tag] = chartFallbackText(input.data, ref, locale);
+      resolved.push(tag);
+      continue;
     }
     input.data[tag] = spec ? input.registry.add(spec) : L.chartNoData;
     resolved.push(tag);
   }
   return resolved;
+}
+
+/**
+ * Text table written in place of a chart that could not be built: one "label : value" line per category, or per period
+ * slice of each series of a line chart (render model loops `series.CODE`). Lines are separated by line breaks
+ * (docxtemplater `linebreaks`), so the figures stay readable.
+ */
+export function chartFallbackText(data: Record<string, unknown>, ref: { kind: string; codes: string[]; source?: ChartSource }, locale: ReportLocale): string {
+  const L = reportMessages(locale);
+  const lines: string[] = [];
+  if (ref.kind === "line") {
+    for (const code of ref.codes) {
+      const label = typeof data[`ind.${code}.label`] === "string" ? (data[`ind.${code}.label`] as string) : code;
+      const rows = (data[`series.${code}`] as { period_start?: unknown; value_raw?: unknown }[] | undefined) ?? [];
+      for (const r of rows) {
+        if (typeof r.value_raw === "number") lines.push(L.labelValue(`${label} ${String(r.period_start ?? "")}`.trim(), formatNumber(r.value_raw, locale)));
+      }
+    }
+  } else {
+    const code = ref.codes[0] as string;
+    for (const r of sourceRows(data, (ref.source ?? "auto") as ChartSource, code)) lines.push(L.labelValue(r.label, formatNumber(r.value, locale)));
+  }
+  return lines.length ? lines.join("\n") : L.chartNoData;
 }

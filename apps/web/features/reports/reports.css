@@ -405,6 +405,10 @@
   gap: var(--sp-2);
   min-width: 0;
 }
+.rep-dist-provisional {
+  display: grid;
+  gap: var(--sp-2);
+}
 .rep-dist-group:disabled {
   opacity: 0.75;
 }

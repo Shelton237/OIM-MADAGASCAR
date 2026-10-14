@@ -14,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { countries, projects, users } from "./schema";
 
-/** Typed mirror of migrations 0060, 0061, 0073 and 0077 (integrations area, owner workflow-reports). */
+/** Typed mirror of migrations 0060, 0061, 0073 and 0076 (integrations area, owner workflow-reports). */
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -80,11 +80,11 @@ export const reports = pgTable(
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
-    /** Schedule, trigger on publication, recipients and formats (0077); null = not distributed. */
+    /** Schedule, trigger on publication, recipients and formats (0076); null = not distributed. */
     distribution: jsonb("distribution"),
     nextRunAt: ts("next_run_at"),
     lastScheduledAt: ts("last_scheduled_at"),
-    /** Last batch publication taken into account by the on-publish trigger (0077). */
+    /** Last batch publication taken into account by the on-publish trigger (0076). */
     publishWatermark: ts("publish_watermark"),
   },
   (t) => [index("reports_project_idx").on(t.projectId, t.createdAt)],
@@ -113,12 +113,12 @@ export const reportRuns = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
     startedAt: ts("started_at"),
     finishedAt: ts("finished_at"),
-    /** Optional PDF copy (0077). */
+    /** Optional PDF copy (0076). */
     pdfRequested: boolean("pdf_requested").notNull().default(false),
     pdfFile: bytea("pdf_file"),
     pdfFileName: text("pdf_file_name"),
     pdfSha256: text("pdf_sha256"),
-    /** Delivery the version was generated for (0077); the foreign key is declared in SQL. */
+    /** Delivery the version was generated for (0076); the foreign key is declared in SQL. */
     deliveryId: uuid("delivery_id"),
   },
   (t) => [uniqueIndex("report_runs_version_uq").on(t.reportId, t.versionNo)],
