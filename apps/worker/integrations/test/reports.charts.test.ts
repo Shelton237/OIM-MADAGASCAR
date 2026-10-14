@@ -24,7 +24,7 @@ import {
 import { docxText, FakeIndicatorProvider, FakeReportProvider, makeDocx, makeXlsx, PERIOD, sampleValues } from "./fixtures";
 
 const params = reportParametersSchema.parse({ period: PERIOD });
-const spaces = (s: unknown) => String(s).replace(/[  ]/g, " ");
+const spaces = (s: unknown) => String(s).replace(/[\u202f\u00a0]/g, " ");
 
 async function modelWith(over: Partial<Parameters<typeof buildRenderModel>[0]> = {}, locale: "fr" | "en" = "fr"): Promise<RenderModel> {
   const result = await new FakeIndicatorProvider(sampleValues("validated")).getValues({ states: params.states });

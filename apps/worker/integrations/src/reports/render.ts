@@ -45,6 +45,8 @@ export function renderDocx(template: Buffer, model: RenderModel): RenderOutput {
     throw fail("render_failed", "validation_failed", "The template could not be filled", (err as Error).message);
   }
   const zip = doc.getZip() as unknown as PizZip;
+  // Native Word charts: the markers written by the {chart.*} tags become DrawingML chart parts (chart-docx.ts).
+  if (model.charts?.length) embedCharts(zip, model.charts);
   // Fixed core properties date so no generation time leaks into the file.
   const core = zip.file("docProps/core.xml");
   if (core) {

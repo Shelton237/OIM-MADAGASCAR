@@ -298,7 +298,7 @@ describe("MapPanel, hover cards and arcs", { timeout: 20000 }, () => {
     expect(card.subtitle).toBe("30/09/2026");
     const entries = card.rows.find((r) => r.label === "Entrées vers Mahajanga")!;
     expect(entries.value).toMatch(/du total$/);
-    expect(entries.note ?? "").toMatch(/^(▲ \+|▼ -|▼ −|= )\d+[\s  ]?% vs jour précédent$|^nouveau/);
+    expect(entries.note ?? "").toMatch(/^(▲ \+|▼ -|▼ −|= )\d+[\s\u202f\u00a0]?% vs jour précédent$|^nouveau/);
     expect(card.rows.some((r) => r.label === "Sorties depuis Mahajanga")).toBe(true);
   });
 
@@ -322,7 +322,7 @@ describe("MapPanel, legend and map share one classification", { timeout: 20000 }
     expect(classes).toHaveLength(swatches.length);
     const bounds = classes.map((li) => {
       const m = /de (.+) à (.+)$/.exec(li.getAttribute("aria-label") ?? "")!;
-      const num = (s: string) => Number(s.replace(/[\s  ]/g, "").replace(",", "."));
+      const num = (s: string) => Number(s.replace(/[\s\u202f\u00a0]/g, "").replace(",", "."));
       return [num(m[1]!), num(m[2]!)] as const;
     });
     const data = choropleth({ indicatorId: "mpox-cases", day: TIMELINE.end, step: "day", validatedOnly: false, level: "district" });
