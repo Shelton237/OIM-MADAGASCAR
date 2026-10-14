@@ -43,7 +43,7 @@ describe("template archives (zip bomb)", () => {
 });
 
 describe("small-cell suppression (R-NF-15)", () => {
-  const cell = (key: string, value: number | null, base?: number) => ({ key, value, ...(base === undefined ? {} : { base }) });
+  const cell = (key: string, value: number | null, base?: number): { key: string; value: number | null; base?: number; suppressed?: boolean } => ({ key, value, ...(base === undefined ? {} : { base }) });
 
   it("suppresses cells below the threshold and one more when a single cell of a group is hidden", () => {
     const out = suppressSmallCells([cell("*", 100, 100), cell("a", 3, 3), cell("b", 50, 50), cell("c", 40, 40)], 5, (c) => (c.key === "*" ? null : "g"));
