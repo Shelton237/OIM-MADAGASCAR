@@ -3,7 +3,7 @@
  * Indicators, thresholds and dashboards are DATA (same JSON the administration screens write); nothing here is engine code.
  */
 import type { FeWidget, IndicatorDefinition } from "@mdp/shared";
-import { GROUPS, REGION_KEYS, ROUND_END, ROUND_START, SITE_SPECS, TRANSPORT_MODES } from "./dataset";
+import { ABROAD_NAME, GROUPS, REGION_KEYS, ROUND_END, ROUND_START, SITE_SPECS, TRANSPORT_MODES, unitCode } from "./dataset";
 import { CHOICE_EN, HEALTH_QUESTIONS } from "./questions";
 
 export const DEMO_PROJECT_CODE = "mpox-demo";
@@ -269,7 +269,7 @@ export function indicatorSpecs(): IndicatorSpec[] {
       unit: { fr: "voyageurs", en: "travellers" },
       formKey: fmr,
       definition: { kind: "count", filter: eq("direction", "entry") },
-      classification: { method: "quantile", classes: 6 },
+      classification: { method: "quantile", classes: 5 },
       display: { ...flows, sortOrder: 30, mapLayer: true, theme: "Flux" },
       drilldownFields: ["site", "origin_group", "observed_at"],
     },
@@ -280,7 +280,7 @@ export function indicatorSpecs(): IndicatorSpec[] {
       unit: { fr: "voyageurs", en: "travellers" },
       formKey: fmr,
       definition: { kind: "count", filter: eq("direction", "exit") },
-      classification: { method: "quantile", classes: 6 },
+      classification: { method: "quantile", classes: 5 },
       display: { ...flows, sortOrder: 40, mapLayer: true, theme: "Flux" },
       drilldownFields: ["site", "destination_group", "observed_at"],
     },
@@ -415,9 +415,20 @@ export function sitePages() {
           enumerators: s.page.enumerators,
           supervisors: s.page.supervisors,
           dailyAverageObserved: s.page.dailyAverageObserved,
+          symbol: s.page.symbol,
         },
       ]),
     ),
+  };
+}
+
+/**
+ * Map configuration (settings.analytics.map): the pseudo region "Autres pays" stands for other countries, so its flows are
+ * drawn from an anchor in the Mozambique Channel (north-west of the island) instead of a region of Madagascar.
+ */
+export function mapSettings() {
+  return {
+    abroadUnits: [{ code: unitCode(ABROAD_NAME), label: { fr: "Autres pays", en: "Other countries" }, anchor: [43.4, -12.9] as [number, number] }],
   };
 }
 

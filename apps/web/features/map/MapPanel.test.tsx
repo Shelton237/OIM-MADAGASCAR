@@ -7,7 +7,7 @@ import { server } from "@/test-utils/server";
 import { MapPanel } from "./MapPanel";
 import type { GeoProvider } from "./api/types";
 import type { MapCanvasProps } from "./components/MapCanvas";
-import { DEMO, TIMELINE } from "./mocks/fixtures";
+import { DEMO, TIMELINE, choropleth, flows } from "./mocks/fixtures";
 import { mapHandlers } from "./mocks/handlers";
 
 const geo: GeoProvider = {
@@ -49,9 +49,12 @@ function media(reduce: boolean) {
   })) as typeof window.matchMedia;
 }
 
-function setup(locale: "fr" | "en" = "fr") {
+function setup(locale: "fr" | "en" = "fr", extra: { onModeChange?: (m: string) => void } = {}) {
   server.use(...mapHandlers);
-  return renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} initialLevel="district" showProvisionalBanner country="Madagascar" />, { locale });
+  return renderWithProviders(
+    <MapPanel geoProvider={geo} canvas={StubCanvas} initialLevel="district" showProvisionalBanner country="Madagascar" onModeChange={extra.onModeChange} />,
+    { locale },
+  );
 }
 
 beforeEach(() => {
@@ -76,6 +79,15 @@ describe("MapPanel", { timeout: 20000 }, () => {
     await waitFor(() => expect(lastProps!.badges.some((b) => b.id === DEMO.alertDistrictCode && b.kind === "unit")).toBe(true));
   });
 
+  it("keeps the indicator, level and validated-only settings visible, not in a menu", async () => {
+    setup();
+    const toolbar = await screen.findByRole("toolbar", { name: "Réglages de la carte" });
+    expect(within(toolbar).getByLabelText("Indicateur")).toBeVisible();
+    expect(within(toolbar).getByLabelText("Niveau")).toBeVisible();
+    expect(within(toolbar).getByLabelText("Données validées uniquement")).toBeVisible();
+    expect(document.querySelector(".map-toolbar")?.closest("details")).toBeNull();
+  });
+
   it("opens the side panel with trend, latest observations, records, breakdown by state and last update", async () => {
     const u = userEvent.setup();
     setup();
@@ -92,32 +104,48 @@ describe("MapPanel", { timeout: 20000 }, () => {
     expect(await screen.findByText(/vue nationale/)).toBeInTheDocument();
   });
 
-  it("links a site detail to the monitoring points screen", async () => {
+  it("opens a site with its 30-day sparkline, last submission and activity status, linked to the monitoring points screen", async () => {
     const u = userEvent.setup();
     setup();
     await screen.findByTestId("canvas");
     await u.click(screen.getByRole("button", { name: "stub-select-site" }));
+    const panel = await screen.findByRole("complementary", { name: "Détail" });
+    expect(await within(panel).findByText("30 derniers jours")).toBeInTheDocument();
+    // The fixture's last record is on 30/09/2026 at 09:30 UTC: silent long before the date of the test run.
+    expect(within(panel).getByText(/Silencieux \(rien depuis plus de 48 h\)|Actif/)).toBeInTheDocument();
+    expect(within(panel).getByText(/dernière soumission le 30\/09\/2026/)).toBeInTheDocument();
     const link = await screen.findByRole("link", { name: "Ouvrir dans Points de suivi" });
     expect(link).toHaveAttribute("href", expect.stringContaining(DEMO.sites[0]!.id));
   });
 
-  it("offers a sortable table as an alternative to the map, with the same selection", async () => {
+  it("offers a sortable table as an alternative to the map, with entries, exits and a flows view", async () => {
     const u = userEvent.setup();
     setup();
     await screen.findByTestId("canvas");
+    await waitFor(() => expect(lastProps?.flowLayer?.data.length).toBeGreaterThan(0));
     await u.click(screen.getByRole("button", { name: "Afficher en tableau" }));
     const table = await screen.findByRole("table");
     expect(screen.queryByTestId("canvas")).not.toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: /Valeur/ })).toHaveAttribute("aria-sort", "descending");
+    expect(within(table).getByRole("columnheader", { name: /Entrées/ })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /Sorties/ })).toBeInTheDocument();
     await u.click(within(table).getByRole("button", { name: "Trier par Nom" }));
     expect(within(table).getByRole("columnheader", { name: /Nom/ })).toHaveAttribute("aria-sort", "ascending");
     await u.click(within(table).getByRole("button", { name: `Sélectionner ${DEMO.sites[0]!.name}` }));
     expect(await screen.findByRole("link", { name: "Ouvrir dans Points de suivi" })).toBeInTheDocument();
+
+    const views = screen.getByRole("group", { name: "Contenu du tableau" });
+    await u.click(within(views).getByRole("button", { name: "Flux" }));
+    const flowTable = await screen.findByRole("table", { name: /Flux origine-destination/ });
+    for (const col of [/Origine/, /Destination/, /Valeur/, /Variation/]) expect(within(flowTable).getByRole("columnheader", { name: col })).toBeInTheDocument();
+    expect(within(flowTable).getAllByText("Autres pays").length).toBeGreaterThan(0);
+    expect(within(flowTable).getAllByText(/[▲▼=] |nouveau|-/).length).toBeGreaterThan(0);
+
     await u.click(screen.getByRole("button", { name: "Afficher la carte" }));
     expect(await screen.findByTestId("canvas")).toBeInTheDocument();
   });
 
-  it("moves through periods with the keyboard and switches the step", async () => {
+  it("moves through periods with the keyboard and switches the step with visible buttons", async () => {
     const u = userEvent.setup();
     setup();
     const slider = await screen.findByRole("slider");
@@ -131,31 +159,48 @@ describe("MapPanel", { timeout: 20000 }, () => {
     expect(slider).toHaveValue("83");
     await u.keyboard("{Home}");
     expect(slider).toHaveValue("0");
-    await u.selectOptions(screen.getByLabelText("Pas"), "week");
+    const steps = screen.getByRole("group", { name: "Pas" });
+    expect(within(steps).getByRole("button", { name: "Jour" })).toHaveAttribute("aria-pressed", "true");
+    await u.click(within(steps).getByRole("button", { name: "Semaine" }));
     await waitFor(() => expect(screen.getByRole("slider")).toHaveAttribute("max", "13"));
-    await u.selectOptions(screen.getByLabelText("Pas"), "month");
+    await u.click(within(steps).getByRole("button", { name: "Mois" }));
     await waitFor(() => expect(screen.getByRole("slider")).toHaveAttribute("max", "2"));
   });
 
-  it("plays the period animation and stops at the end", async () => {
+  it("plays the period animation at the chosen speed and stops at the end", async () => {
     const u = userEvent.setup();
     setup();
     await waitFor(() => expect(screen.getByRole("slider")).toHaveAttribute("max", "91"));
-    await u.selectOptions(screen.getByLabelText("Pas"), "month");
+    await u.click(within(screen.getByRole("group", { name: "Pas" })).getByRole("button", { name: "Mois" }));
     await waitFor(() => expect(screen.getByRole("slider")).toHaveAttribute("max", "2"));
-    await u.selectOptions(screen.getByLabelText("Vitesse"), "4");
+    const speed = screen.getByRole("group", { name: "Vitesse" });
+    expect(within(speed).getByRole("button", { name: "Vitesse 1×" })).toHaveAttribute("aria-pressed", "true");
+    await u.click(within(speed).getByRole("button", { name: "Vitesse 4×" }));
+    expect(within(speed).getByRole("button", { name: "Vitesse 4×" })).toHaveAttribute("aria-pressed", "true");
     await u.click(screen.getByRole("button", { name: /Rejouer la période/ }));
     expect(screen.getByRole("button", { name: /Pause/ })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("slider")).toHaveValue("2"), { timeout: 3000 });
     await waitFor(() => expect(screen.getByRole("button", { name: /Rejouer la période/ })).toBeInTheDocument());
   });
 
-  it("disables automatic playback under reduced motion", async () => {
+  it("draws the daily entries in the slider with the alert markers", async () => {
+    setup();
+    await waitFor(() => expect(document.querySelector(".map-histo")).not.toBeNull());
+    expect(document.querySelectorAll(".map-histo-in").length).toBeGreaterThan(80);
+    expect(document.querySelectorAll(".map-histo-alert")).toHaveLength(1);
+    expect(screen.getByText(/Barres : entrées au-dessus, sorties au-dessous, par période, 1 période avec alerte/)).toBeInTheDocument();
+  });
+
+  it("disables automatic playback and the particles under reduced motion", async () => {
     media(true);
     setup();
     await screen.findByRole("slider");
     await waitFor(() => expect(screen.getByRole("button", { name: /Rejouer la période/ })).toBeDisabled());
     expect(screen.getByText(/Lecture automatique désactivée/)).toBeInTheDocument();
+    await waitFor(() => expect(lastProps?.flowLayer).toBeTruthy());
+    expect(lastProps!.flowLayer!.particles).toBe(false);
+    expect(lastProps!.reducedMotion).toBe(true);
+    expect(screen.getByRole("button", { name: "Particules animées" })).toBeDisabled();
   });
 
   it("switches the thematic layer and its indicator", async () => {
@@ -190,11 +235,114 @@ describe("MapPanel", { timeout: 20000 }, () => {
     expect(await screen.findByRole("heading", { name: "Flow map - Madagascar" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Show as table" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "National view" })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Map reading" })).getByRole("button", { name: "Entries-Exits" })).toBeInTheDocument();
+  });
+});
+
+describe("MapPanel, layer switcher on the map", { timeout: 20000 }, () => {
+  it("offers five readings with accessible names, origins first, and reports the choice to the host", async () => {
+    const u = userEvent.setup();
+    const onModeChange = vi.fn();
+    setup("fr", { onModeChange });
+    const bar = await screen.findByRole("group", { name: "Lecture de la carte" });
+    const names = within(bar).getAllByRole("button").map((b) => b.textContent);
+    expect(names).toEqual(["Origines", "Destinations", "Entrées-Sorties", "Alertes", "Points actifs"]);
+    expect(within(bar).getByRole("button", { name: "Origines" })).toHaveAttribute("aria-pressed", "true");
+
+    // Origins: entries only, drawn on the fixed scale of the period.
+    await waitFor(() => expect(lastProps?.flowLayer?.data.length).toBeGreaterThan(0));
+    expect(new Set(lastProps!.flowLayer!.data.map((d) => d.direction))).toEqual(new Set(["in"]));
+    expect(lastProps!.flowLayer!.scaleMax).toBe(flows({ day: TIMELINE.end, step: "day", level: "district", direction: "in", validatedOnly: false }).scaleMax);
+    expect(lastProps!.flowLayer!.abroad).toEqual([{ key: "MG-AUTRES-PAYS", label: "Autres pays", anchor: [43.4, -12.9] }]);
+
+    await u.click(within(bar).getByRole("button", { name: "Entrées-Sorties" }));
+    expect(onModeChange).toHaveBeenLastCalledWith("both");
+    await waitFor(() => expect(new Set(lastProps!.flowLayer!.data.map((d) => d.direction))).toEqual(new Set(["in", "out"])));
+    expect(await screen.findByText("Entrées et sorties de Mahajanga")).toBeInTheDocument();
+    expect(screen.getByText("Entrées (trait plein)")).toBeInTheDocument();
+    expect(screen.getByText("Sorties (tirets)")).toBeInTheDocument();
+
+    await u.click(within(bar).getByRole("button", { name: "Alertes" }));
+    await waitFor(() => expect(lastProps!.flowLayer).toBeNull());
+    expect(Object.values(lastProps!.states).every((s) => s.slot === 0)).toBe(true);
+    expect(Object.values(lastProps!.states).some((s) => s.alert > 0)).toBe(true);
+
+    await u.click(within(bar).getByRole("button", { name: "Points actifs" }));
+    await waitFor(() => expect(lastProps!.states).toEqual({}));
+    expect(lastProps!.unitLabels).toBe(false);
+    expect(onModeChange).toHaveBeenLastCalledWith("points");
+  });
+
+  it("toggles the animated particles", async () => {
+    const u = userEvent.setup();
+    setup();
+    const toggle = await screen.findByRole("button", { name: "Particules animées" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(lastProps?.flowLayer?.particles).toBe(true));
+    await u.click(toggle);
+    await waitFor(() => expect(lastProps!.flowLayer!.particles).toBe(false));
+  });
+});
+
+describe("MapPanel, hover cards and arcs", { timeout: 20000 }, () => {
+  it("gives a region its entries, exits, share of the total and change against the previous day", async () => {
+    setup();
+    await waitFor(() => expect(lastProps?.flowLayer?.data.length).toBeGreaterThan(0));
+    const fin = flows({ day: TIMELINE.end, step: "day", level: "district", direction: "in", validatedOnly: false });
+    // A unit whose pairs are all above the minimal cell size (otherwise its total is not given).
+    const code = fin.items.map((i) => i.originCode!).find((c) => fin.items.filter((i) => i.originCode === c).every((i) => i.value !== null))!;
+    expect(code).toBeTruthy();
+    await waitFor(() => expect(lastProps!.tooltipFor({ kind: "unit", id: code })?.rows.some((r) => r.label === "Entrées vers Mahajanga")).toBe(true));
+    const card = lastProps!.tooltipFor({ kind: "unit", id: code })!;
+    expect(card.title).toBe(DEMO.districts.find((d) => d.code === code)!.name);
+    expect(card.subtitle).toBe("30/09/2026");
+    const entries = card.rows.find((r) => r.label === "Entrées vers Mahajanga")!;
+    expect(entries.value).toMatch(/du total$/);
+    expect(entries.note ?? "").toMatch(/^(▲ \+|▼ -|▼ −|= )\d+[\s  ]?% vs jour précédent$|^nouveau/);
+    expect(card.rows.some((r) => r.label === "Sorties depuis Mahajanga")).toBe(true);
+  });
+
+  it("names an arc with origin, destination, volume, share and the signed change", async () => {
+    setup();
+    await waitFor(() => expect(lastProps?.flowLayer).toBeTruthy());
+    const label = lastProps!.flowLayer!.describe({ direction: "in", fromName: "Boeny", toName: "Mahajanga", value: 1234, previous: 1143 });
+    expect(label).toMatch(/^Boeny → Mahajanga : 1[\s\u202f\u00a0]234 \([\d\s\u202f\u00a0]+%\) · ▲ \+8[\s\u202f\u00a0]?% vs jour précédent$/);
+    expect(lastProps!.flowLayer!.describe({ direction: "in", fromName: "A", toName: "B", value: 10, previous: 0 })).toMatch(/· nouveau/);
+  });
+});
+
+describe("MapPanel, legend and map share one classification", { timeout: 20000 }, () => {
+  it("prints the numeric bounds of the very classes that colour the units", async () => {
+    setup();
+    const legend = await screen.findByRole("region", { name: "Légende" });
+    const list = await within(legend).findByRole("list", { name: "Légende" });
+    await waitFor(() => expect(Object.values(lastProps?.states ?? {}).some((s) => s.slot > 0)).toBe(true));
+    const swatches = [...list.querySelectorAll<HTMLElement>(".map-swatch[data-slot]")].map((el) => Number(el.dataset.slot));
+    const classes = within(list).getAllByRole("listitem").filter((li) => li.getAttribute("aria-label")?.startsWith("Classe"));
+    expect(classes).toHaveLength(swatches.length);
+    const bounds = classes.map((li) => {
+      const m = /de (.+) à (.+)$/.exec(li.getAttribute("aria-label") ?? "")!;
+      const num = (s: string) => Number(s.replace(/[\s  ]/g, "").replace(",", "."));
+      return [num(m[1]!), num(m[2]!)] as const;
+    });
+    const data = choropleth({ indicatorId: "mpox-cases", day: TIMELINE.end, step: "day", validatedOnly: false, level: "district" });
+    for (const item of data.items) {
+      if (item.value === null) continue;
+      const k = bounds.findIndex(([from, to], i) => item.value! >= from && (i === bounds.length - 1 ? item.value! <= to : item.value! < to));
+      expect(k, item.unitCode).toBeGreaterThanOrEqual(0);
+      expect(lastProps!.states[item.unitCode]!.slot, item.unitCode).toBe(swatches[k]);
+    }
+    // Flow width samples and point shapes are explained too.
+    expect(within(legend).getByLabelText(/Épaisseur des flux \(échelle fixe sur la période\)/)).toBeInTheDocument();
+    expect(within(legend).getByText("Aéroport")).toBeInTheDocument();
+    expect(within(legend).getByText("Port")).toBeInTheDocument();
+    expect(within(legend).getByText("Gare routière")).toBeInTheDocument();
   });
 });
 
 describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
   it("shows the flow caption, priority note, hub inset with the four sites and the play bar summary", async () => {
+    const u = userEvent.setup();
     server.use(...mapHandlers);
     renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} country="Madagascar" />);
     expect(await screen.findByText("Flux d'origine vers Mahajanga")).toBeInTheDocument();
@@ -202,6 +350,9 @@ describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
     expect(screen.getByText(/découpage indicatif/)).toBeInTheDocument();
     const inset = await screen.findByRole("complementary", { name: "Encart : points de suivi de Mahajanga" });
     for (const site of DEMO.sites) expect(within(inset).getByText(site.name)).toBeInTheDocument();
+    expect(within(inset).getByRole("button", { name: "Zoomer la carte sur Mahajanga" })).toBeInTheDocument();
+    await u.click(within(inset).getByRole("button", { name: `${DEMO.sites[2]!.name} : ouvrir le détail` }));
+    expect(await screen.findByRole("link", { name: "Ouvrir dans Points de suivi" })).toHaveAttribute("href", expect.stringContaining(DEMO.sites[2]!.id));
     expect(screen.getByRole("button", { name: "Rejouer la période" })).toBeInTheDocument();
     // Labelled with the date of the displayed period (the last day of the timeline), never with "today".
     expect(await screen.findByText(/^30\/09\/2026 : /)).toBeInTheDocument();
@@ -215,6 +366,7 @@ describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
     await waitFor(() => expect(lastProps).not.toBeNull());
     expect(lastProps!.states).toEqual({});
     expect(lastProps!.unitLabels).toBe(false);
+    expect(lastProps!.flowLayer).toBeNull();
   });
 });
 
@@ -245,5 +397,3 @@ describe("MapPanel, country name", { timeout: 20000 }, () => {
     expect(await screen.findByRole("heading", { name: "Carte des flux - Madagascar" })).toBeInTheDocument();
   });
 });
-
-void vi;

@@ -26,6 +26,7 @@ export function createStaticGeoJsonProvider({ baseUrl = "/geo", prefix = "demo" 
   const collections = new Map<AdminLevel, Promise<GeoJSON.FeatureCollection>>();
   let meta: Promise<GeoMeta> | null = null;
   let land: Promise<GeoJSON.FeatureCollection> | null = null;
+  let context: Promise<GeoJSON.FeatureCollection> | null = null;
 
   const collection = (level: AdminLevel) => {
     let p = collections.get(level);
@@ -60,6 +61,15 @@ export function createStaticGeoJsonProvider({ baseUrl = "/geo", prefix = "demo" 
       });
       return land;
     },
+    async getContext() {
+      const m = await this.getMeta();
+      if (!m.contextUrl) return null;
+      context ??= fetchJson<GeoJSON.FeatureCollection>(m.contextUrl).catch((e) => {
+        context = null;
+        throw e;
+      });
+      return context;
+    },
   };
 }
 
@@ -76,8 +86,20 @@ export interface PmtilesGeoOptions {
 /** Vector tiles for production (commune level is too heavy for GeoJSON). Requires the pmtiles protocol, registered by the canvas. */
 export function createPmtilesGeoProvider(options: PmtilesGeoOptions): GeoProvider {
   const units = new Map<AdminLevel, Promise<UnitInfo[]>>();
+  let meta: Promise<GeoMeta> | null = null;
+  const readMeta = () =>
+    (meta ??= fetchJson<GeoMeta>(options.metaUrl).catch((e) => {
+      meta = null;
+      throw e;
+    }));
+  const optional = async (pick: (m: GeoMeta) => string | undefined) => {
+    const url = pick(await readMeta());
+    return url ? fetchJson<GeoJSON.FeatureCollection>(url) : null;
+  };
   return {
-    getMeta: () => fetchJson<GeoMeta>(options.metaUrl),
+    getMeta: readMeta,
+    getLand: () => optional((m) => m.landUrl),
+    getContext: () => optional((m) => m.contextUrl),
     async getSource(level): Promise<GeoSourceSpec> {
       const sourceLayer = options.layers[level];
       if (!sourceLayer) throw new Error(`No tile layer for level ${level}`);

@@ -44,6 +44,7 @@ import {
   formContent,
   formNormalisation,
   indicatorSpecs,
+  mapSettings,
   RECIPIENTS,
   sitePages,
   surveySettings,
@@ -200,7 +201,7 @@ export async function seedDemo(client: pg.Client, log: Log = () => undefined): P
       rounds: demoRounds(ROUND_START, ROUND_END),
       // Ten sections of the narrative report (Reports screen and Word export), validated with the contract schema.
       reports: { layout: layoutSchema.parse(demoReportLayout()) },
-      analytics: { minCellSize: 5, evaluateAlerts: false, sitePages: sitePages(), survey: surveySettings(), defaultDashboard: { filters, widgets } },
+      analytics: { minCellSize: 5, evaluateAlerts: false, sitePages: sitePages(), map: mapSettings(), survey: surveySettings(), defaultDashboard: { filters, widgets } },
     };
     const p = await client.query<{ id: string }>(
       `INSERT INTO projects (country_id, code, name, description, status, settings) VALUES ($1, $2, $3, $4, 'active', $5::jsonb)

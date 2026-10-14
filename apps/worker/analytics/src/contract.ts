@@ -11,9 +11,10 @@ import {
   type IndicatorView,
   type LocalizedText,
 } from "@mdp/shared";
+import { activeAlertDays } from "./alerts";
 import { largestRemainder } from "./classify";
-import { type FactRow } from "./facts";
-import { sitesById, siteIdsInUnit, unitsById, listSites } from "./geo";
+import { buildMeta, provisionalShare, queryFacts, valueOf, type FactResult, type FactRow } from "./facts";
+import { sitesById, siteIdsInUnit, unitsAtLevel, unitsById, listSites } from "./geo";
 import { findIndicator, type IndicatorRecord } from "./indicators";
 import { addDays, diffDays, periodEnd, periodStart, todayInZone } from "./periods";
 import {
@@ -31,7 +32,6 @@ import {
   type ResolvedFilters,
 } from "./read";
 import { NIL_UUID, PRODUCTION_SOURCE, rel, rows, type SourceRelations } from "./source";
-import { valueOf, buildMeta, provisionalShare } from "./facts";
 
 /**
  * Adapters between the engine and the wire contract used by the front-ends (docs/api/analytics.md): query-string
@@ -92,6 +92,8 @@ export const contractQuerySchema = z.object({
   format: z.enum(["csv", "xlsx"]).optional(),
   content: z.enum(["widget", "aggregate", "records"]).optional(),
   indicators: csv.optional(),
+  /** Map flows: towards the monitoring points (`in`, entries) or away from them (`out`, exits). */
+  direction: z.enum(["in", "out"]).optional(),
 });
 export type ContractQuery = z.infer<typeof contractQuerySchema>;
 
@@ -359,13 +361,20 @@ export function periodOf(dayStr: string, step: Grain): { from: string; to: strin
   return { from: start, to: periodEnd(start, step) };
 }
 
-export async function mapLayers(indicators: IndicatorView[], locale: Locale) {
+/**
+ * Thematic layers. `flowCodes` (the entries / exits indicators of `settings.analytics.sitePages`) marks the indicator that
+ * counts the flows towards the monitoring points (`flow: "in"`) and away from them (`flow: "out"`), so that the map knows
+ * which indicator to show for origins and destinations without any indicator code in the interface.
+ */
+export async function mapLayers(indicators: IndicatorView[], locale: Locale, flowCodes?: { in?: string; out?: string } | null) {
   const layers = new Map<string, { id: string; label: string; indicators: unknown[] }>();
   for (const v of indicators) {
     if (!v.display.mapLayer || v.definition.kind === "breakdown") continue;
     const theme = v.display.theme ?? "default";
     const layer = layers.get(theme) ?? { id: theme, label: theme === "default" ? "" : theme, indicators: [] };
+    const flow = flowCodes?.in && v.code === flowCodes.in ? "in" : flowCodes?.out && v.code === flowCodes.out ? "out" : undefined;
     layer.indicators.push({
+      ...(flow ? { flow } : {}),
       id: v.id,
       label: pick(v.name, locale) ?? v.code,
       unit: pick(v.unit, locale) ?? "",
@@ -390,6 +399,8 @@ export async function mapTimeline(c: ContractContext, ind: IndicatorRecord, f: R
     end: range?.hi ?? today,
     steps: ["day", "week", "month"],
     valueByPeriod: s.data.points.map((p) => ({ date: p.t, value: p.value ?? 0 })),
+    /** Active alerts of the indicator by the last day of their window (markers of the time slider). */
+    alerts: await activeAlertDays(c.db, ind.project_id, ind.id),
     asOf: s.meta.asOf,
   };
 }
@@ -399,6 +410,22 @@ const severityOf = (total: number, critical: number): "warning" | "critical" | u
 export async function mapChoropleth(c: ContractContext, ind: IndicatorRecord, f: ResolvedFilters, dayStr: string, step: Grain, level: "region" | "district" | "commune") {
   const p = periodOf(dayStr, step);
   const r = await readChoropleth(c, ind, { ...f, grain: step, from: p.from, to: p.to }, { level, countryId: c.countryId });
+  // Value of the preceding period of the same step (day before, week before, month before) for the variation of the hover card.
+  const prev = periodOf(addDays(p.from, -1), step);
+  const before = await queryFacts(c.db, {
+    src: src(c),
+    indicator: ind,
+    grain: step,
+    from: prev.from,
+    to: prev.to,
+    level,
+    states: f.states,
+    formKey: f.formKey,
+    fields: f.fields,
+    groupBy: ["unit"],
+  });
+  const previousByUnit = new Map(before.rows.map((x) => [x.unitId as string, roundTo(valueOf(ind, x), dec(ind))]));
+  const noPrevious = ind.kind === "ratio" ? null : 0;
   return {
     indicatorId: ind.id,
     unit: unitOf(ind, c.locale) ?? "",
@@ -409,6 +436,8 @@ export async function mapChoropleth(c: ContractContext, ind: IndicatorRecord, f:
       unitId: i.unitId,
       name: i.name,
       value: i.value,
+      previousValue: previousByUnit.has(i.unitId) ? (previousByUnit.get(i.unitId) as number | null) : noPrevious,
+      previousDay: prev.from,
       thresholdBreached: i.thresholdBreached,
       alertCount: i.alertCount,
       ...(severityOf(i.alertCount, i.criticalAlertCount) ? { alertSeverity: severityOf(i.alertCount, i.criticalAlertCount) } : {}),
@@ -427,6 +456,8 @@ export async function mapSymbols(c: ContractContext, ind: IndicatorRecord, f: Re
   const p = periodOf(dayStr, step);
   const r = await readSymbols(c, ind, { ...f, grain: step, from: p.from, to: p.to }, { countryId: c.countryId });
   const units = await unitsById(c.db, src(c), r.data.map((s) => s.adminUnitId).filter((x): x is string => Boolean(x)));
+  const info = await sitesById(c.db, src(c), r.data.map((s) => s.siteId));
+  const pages = await sitePagesConfig(c.db, ind.project_id);
   return {
     indicatorId: ind.id,
     unit: unitOf(ind, c.locale) ?? "",
@@ -435,7 +466,9 @@ export async function mapSymbols(c: ContractContext, ind: IndicatorRecord, f: Re
       .filter((s) => s.lon !== null && s.lat !== null && s.value !== null)
       .map((s) => ({
         siteId: s.siteId,
+        siteCode: s.siteCode,
         name: s.name,
+        symbol: siteSymbol(s.siteCode ? pages?.sites?.[s.siteCode]?.symbol : undefined, info.get(s.siteId)?.type ?? null),
         unitCode: (s.adminUnitId ? (units.get(s.adminUnitId)?.code ?? s.adminUnitId) : "") as string,
         lon: s.lon as number,
         lat: s.lat as number,
@@ -446,6 +479,178 @@ export async function mapSymbols(c: ContractContext, ind: IndicatorRecord, f: Re
       })),
     asOf: r.meta.asOf,
   };
+}
+
+/** Map settings of a project (`settings.analytics.map`): units standing for other countries and where their arcs start. */
+export interface MapSettings {
+  abroadUnits?: { code: string; label?: LocalizedText; anchor?: [number, number] }[];
+}
+
+export async function mapSettings(db: Executor, projectId: string): Promise<MapSettings | null> {
+  const [r] = await rows<{ cfg: MapSettings | null }>(db, sql`SELECT settings #> '{analytics,map}' AS cfg FROM projects WHERE id = ${projectId}::uuid`);
+  return r?.cfg ?? null;
+}
+
+export type FlowDirection = "in" | "out";
+
+export interface FlowItem {
+  /** Unit of origin (entries); null for exits, whose origin is the monitoring point. */
+  originCode: string | null;
+  /** Unit of destination (exits); null for entries, whose destination is the monitoring point. */
+  destCode: string | null;
+  /** Monitoring point at the other end of the flow. */
+  siteId: string;
+  name: string;
+  value: number | null;
+  previousValue: number | null;
+  suppressed: boolean;
+}
+
+/**
+ * Origin-destination flows between administrative units and the monitoring points (R-MP-3). The indicator comes from the
+ * project configuration (`settings.analytics.sitePages.entries` for `in`, `.exits` for `out`): records of that indicator are
+ * located at the place of origin (entries) or destination (exits) and carry the monitoring point, so the site-level
+ * pre-aggregates already hold every pair. Pairs are rolled up to `level`; units listed in `settings.analytics.map.abroadUnits`
+ * are returned apart (`abroad`). A pair below the minimal cell size is suppressed (R-NF-13). `scaleMax` is the largest pair over
+ * every period of the step, so that arc widths keep the same scale while the time slider moves.
+ */
+export async function mapFlows(
+  c: ContractContext,
+  projectId: string,
+  f: ResolvedFilters,
+  opts: { direction: FlowDirection; level: "region" | "district" | "commune"; day?: string; step: Grain },
+) {
+  const cfg = await sitePagesConfig(c.db, projectId);
+  const ind = await indicatorByCode(c.db, projectId, opts.direction === "in" ? cfg?.entries : cfg?.exits);
+  const min = await minCellSize(c.db, projectId);
+  const settings = await mapSettings(c.db, projectId);
+  const range = opts.day ? periodOf(opts.day, opts.step) : f.from && f.to ? { from: f.from, to: f.to } : periodOf(c.today ?? todayInZone(), opts.step);
+  const len = diffDays(range.to, range.from) + 1;
+  const previous = opts.day ? periodOf(addDays(range.from, -1), opts.step) : { from: addDays(range.from, -len), to: addDays(range.from, -1) };
+  const empty = {
+    direction: opts.direction,
+    level: opts.level,
+    indicatorId: ind?.id ?? null,
+    from: range.from,
+    to: range.to,
+    previousFrom: previous.from,
+    previousTo: previous.to,
+    items: [] as FlowItem[],
+    abroad: [] as { key: string; label: string; anchor?: [number, number]; value: number | null; previousValue: number | null; suppressed: boolean }[],
+    unplaced: 0,
+    total: 0 as number | null,
+    previousTotal: 0 as number | null,
+    scaleMax: 0,
+    minCount: min,
+    asOf: null as string | null,
+    provisionalShare: 0,
+  };
+  if (!ind || ind.kind === "breakdown" || ind.kind === "ratio") return empty;
+
+  const grain: Grain = opts.day ? opts.step : "day";
+  const siteIds = f.siteIds.length ? f.siteIds : null;
+  const read = (from: string | null, to: string | null, byPeriod: boolean, g: Grain): Promise<FactResult> =>
+    queryFacts(c.db, { src: src(c), indicator: ind, grain: g, from, to, level: "site", siteIds, states: f.states, formKey: f.formKey, fields: f.fields, groupBy: byPeriod ? ["period", "unit", "site"] : ["unit", "site"] });
+  const cur = await read(range.from, range.to, false, grain);
+  const prev = await read(previous.from, previous.to, false, grain);
+  const all = await read(null, null, true, opts.day ? opts.step : "day");
+
+  const unitIds = [...new Set([...cur.rows, ...prev.rows, ...all.rows].map((r) => r.unitId).filter((x): x is string => Boolean(x)))];
+  const atLevel = await unitsAtLevel(c.db, src(c), unitIds, opts.level);
+  const abroadCfg = new Map((settings?.abroadUnits ?? []).map((a) => [a.code, a]));
+
+  interface Cell {
+    value: number;
+    n: number;
+  }
+  const add = (map: Map<string, Cell>, key: string, r: FactRow) => {
+    const cell = map.get(key) ?? { value: 0, n: 0 };
+    cell.value += r.value;
+    cell.n += r.nRecords;
+    map.set(key, cell);
+  };
+  const codeOf = (unitId: string | null) => (unitId ? (atLevel.get(unitId)?.code ?? null) : null);
+  const keyOf = (r: FactRow): string | null => {
+    const code = codeOf(r.unitId);
+    if (!code || !r.siteId) return null;
+    return abroadCfg.has(code) ? `abroad|${code}` : `${code}|${r.siteId}`;
+  };
+  const group = (res: FactResult) => {
+    const map = new Map<string, Cell>();
+    let unplaced = 0;
+    for (const r of res.rows) {
+      const key = keyOf(r);
+      if (key) add(map, key, r);
+      else unplaced += r.value;
+    }
+    return { map, unplaced };
+  };
+  const now = group(cur);
+  const before = group(prev);
+  let scaleMax = 0;
+  const perPeriod = new Map<string, number>();
+  for (const r of all.rows) {
+    const key = keyOf(r);
+    if (!key) continue;
+    const k = `${r.period}|${key}`;
+    perPeriod.set(k, (perPeriod.get(k) ?? 0) + r.value);
+  }
+  for (const v of perPeriod.values()) scaleMax = Math.max(scaleMax, v);
+
+  const small = (n: number) => min > 0 && n > 0 && n < min;
+  const nameOf = new Map<string, string>();
+  for (const u of atLevel.values()) if (u.code) nameOf.set(u.code, u.name);
+  const items: FlowItem[] = [];
+  const abroad: (typeof empty)["abroad"] = [];
+  for (const [key, cell] of now.map) {
+    const p = before.map.get(key);
+    const hidden = small(cell.n);
+    const value = hidden ? null : cell.value;
+    const previousValue = p ? (small(p.n) ? null : p.value) : 0;
+    const [a, b] = key.split("|") as [string, string];
+    if (a === "abroad") {
+      const conf = abroadCfg.get(b);
+      abroad.push({ key: b, label: pick(conf?.label, c.locale) ?? nameOf.get(b) ?? b, ...(conf?.anchor ? { anchor: conf.anchor } : {}), value, previousValue, suppressed: hidden });
+    } else {
+      items.push({
+        originCode: opts.direction === "in" ? a : null,
+        destCode: opts.direction === "out" ? a : null,
+        siteId: b,
+        name: nameOf.get(a) ?? a,
+        value,
+        previousValue,
+        suppressed: hidden,
+      });
+    }
+  }
+  items.sort((x, y) => (y.value ?? -1) - (x.value ?? -1) || x.name.localeCompare(y.name));
+  abroad.sort((x, y) => (y.value ?? -1) - (x.value ?? -1));
+  const total = [...now.map.values()].reduce((s, x) => s + x.value, 0) + now.unplaced;
+  const previousTotal = [...before.map.values()].reduce((s, x) => s + x.value, 0) + before.unplaced;
+  const totalHidden = small(cur.nRecords);
+  return {
+    ...empty,
+    items,
+    abroad,
+    unplaced: now.unplaced,
+    total: totalHidden ? null : total,
+    previousTotal: small(prev.nRecords) ? null : previousTotal,
+    scaleMax,
+    asOf: buildMeta(ind, cur, { ...f, grain }).asOf,
+    provisionalShare: provisionalShare(cur.nRecords, cur.nProvisional),
+  };
+}
+
+/** Map symbols of a site: shape from `sitePages.sites[code].symbol`, else from the site type of the reference data. */
+export const SITE_SYMBOLS = ["airport", "port", "bus", "road", "poe", "fmp", "health", "circle"] as const;
+export type SiteSymbol = (typeof SITE_SYMBOLS)[number];
+
+export function siteSymbol(configured: string | undefined, type: string | null): SiteSymbol {
+  if (configured && (SITE_SYMBOLS as readonly string[]).includes(configured)) return configured as SiteSymbol;
+  if (type === "point_of_entry") return "poe";
+  if (type === "flow_monitoring_point") return "fmp";
+  if (type === "health_facility") return "health";
+  return "circle";
 }
 
 function alertSummary(list: AlertView[]) {
@@ -481,8 +686,22 @@ export async function mapDetail(
   const p = periodOf(dayStr, step);
   const base = { ...f, grain: step, unitIds: unitId ? [unitId] : [], siteIds: siteId ? [siteId] : [], unitId, siteId };
   const panel = await readPanel(c, ind, { ...base, from: p.from, to: p.to }, { countryId: c.countryId });
-  const trend = await readSeries(c, ind, { ...base, from: null, to: p.to });
+  // A site shows its last 30 days, day by day (sparkline of the side panel); a unit its recent periods of the selected step.
+  const trend =
+    target.kind === "site"
+      ? await readSeries(c, ind, { ...base, grain: "day", from: addDays(p.to, -29), to: p.to })
+      : await readSeries(c, ind, { ...base, from: null, to: p.to });
   const suppressed = panel.data.suppressed;
+  let activity: { lastSubmissionAt: string | null; silentAfterHours: number } | null = null;
+  if (siteId) {
+    const [last] = await rows<{ last: Date | null }>(
+      c.db,
+      sql`SELECT max(o.observed_at) AS last FROM ${rel(src(c).observations)} o WHERE o.project_id = ${ind.project_id}::uuid AND o.site_id = ${siteId}::uuid`,
+    );
+    const cfg = await sitePagesConfig(c.db, ind.project_id);
+    const at = last?.last ? new Date(last.last) : null;
+    activity = { lastSubmissionAt: at ? at.toISOString() : null, silentAfterHours: cfg?.silentAfterHours ?? 48 };
+  }
   return {
     kind: target.kind,
     code,
@@ -499,7 +718,7 @@ export async function mapDetail(
     minCount: await minCellSize(c.db, ind.project_id),
     suppressed,
     bySite: panel.data.bySite,
-    ...(target.kind === "site" ? { siteHref: `/fmp?site=${encodeURIComponent(siteId as string)}` } : {}),
+    ...(target.kind === "site" ? { siteHref: `/fmp?site=${encodeURIComponent(siteId as string)}`, ...activity } : {}),
     asOf: panel.meta.asOf,
     provisionalShare: panel.meta.provisionalShare,
   };
@@ -528,7 +747,18 @@ export interface SitePagesConfig {
   /** Record fields that tell whether the place of a record is resolved (flag = "yes") and its label. */
   unresolved?: { flagField: string; labelField: string };
   /** Per point (by site code): presentation text, staffing and the declared daily average of individuals observed. */
-  sites?: Record<string, { description?: LocalizedText; collectionSchedule?: LocalizedText; enumerators?: number; supervisors?: number; dailyAverageObserved?: number }>;
+  sites?: Record<
+    string,
+    {
+      description?: LocalizedText;
+      collectionSchedule?: LocalizedText;
+      enumerators?: number;
+      supervisors?: number;
+      dailyAverageObserved?: number;
+      /** Map symbol of the point (airport, port, bus, road...); defaults to the site type. */
+      symbol?: string;
+    }
+  >;
 }
 
 export type SiteTable = "origin" | "destination" | "transport";

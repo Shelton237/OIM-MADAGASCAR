@@ -1,9 +1,9 @@
 {
   "map": {
     "title": "Carte des flux - {country}",
-    "hint": "Cliquez {unit} ou un point de suivi",
+    "hint": "Cliquez {unit} ou un point de suivi ; molette ou pincement pour zoomer, glisser pour déplacer",
     "aria": "Carte interactive de {country}",
-    "keyboardHelp": "Flèches pour déplacer, + et - pour zoomer, 0 pour réinitialiser, Page suivante et Page précédente pour parcourir les zones, Entrée pour sélectionner, Échap pour désélectionner.",
+    "keyboardHelp": "Flèches pour déplacer, + et - pour zoomer, 0 pour réinitialiser, Page suivante et Page précédente pour parcourir les zones, Entrée pour sélectionner, Échap pour désélectionner. Tabulation pour atteindre les flux et les points de suivi. À la souris : molette pour zoomer, glisser pour déplacer, double-clic pour agrandir.",
     "layerAria": "Couche thématique",
     "indicator": "Indicateur",
     "level": {
@@ -44,7 +44,7 @@
     "legend": {
       "title": "Légende",
       "noData": "Pas de donnée",
-      "circles": "Surface du cercle proportionnelle à {indicator}",
+      "circles": "Surface des points proportionnelle à {indicator}",
       "alert": "Seuil dépassé",
       "provisionalSites": "Données surtout provisoires",
       "provisionalDistricts": "Données entièrement provisoires",
@@ -59,14 +59,27 @@
       "mode": {
         "origin": "Flux d'origine vers {hub}",
         "destination": "Destinations depuis {hub}",
+        "both": "Entrées et sorties de {hub}",
+        "alerts": "Alertes actives",
         "points": "Points de suivi"
       },
       "low": "faible",
       "high": "fort",
       "priority": "Régions prioritaires en pointillé",
       "indicative": "découpage indicatif",
-      "details": "Détail de la légende et échelle",
-      "stripAria": "Échelle de {from} à {to} ({unit}), de faible à fort"
+      "details": "Réglages de l'échelle et source des limites",
+      "stripAria": "Échelle de {from} à {to} ({unit}), de faible à fort",
+      "flowWidths": "Épaisseur des flux (échelle fixe sur la période) : {values} {unit}",
+      "flowIn": "Entrées (trait plein)",
+      "flowOut": "Sorties (tirets)",
+      "noFlow": "Aucun flux",
+      "shape": {
+        "airport": "Aéroport",
+        "port": "Port",
+        "bus": "Gare routière",
+        "other": "Autre point"
+      },
+      "circlesValues": "Taille des points proportionnelle à {indicator} : {values}"
     },
     "timeline": {
       "play": "Rejouer la période",
@@ -84,7 +97,11 @@
       "disabled": "Curseur indisponible : aucune donnée sur la période",
       "summary": "{date} : {entries} entrées · {exits} sorties",
       "summaryTotal": "{date} : {value} {unit}",
-      "options": "Pas et vitesse"
+      "speedValue": "Vitesse {speed}×",
+      "histogram": "Barres : entrées au-dessus, sorties au-dessous, par période{count, plural, =0 {.} one {, # période avec alerte (triangle).} other {, # périodes avec alerte (triangles).}}",
+      "keyEntries": "entrées",
+      "keyExits": "sorties",
+      "keyAlert": "alerte"
     },
     "panel": {
       "title": "Détail",
@@ -104,7 +121,14 @@
       "alerts": "{count, plural, one {# alerte ouverte} other {# alertes ouvertes}}",
       "alertsCritical": "{count, plural, one {# critique} other {# critiques}}",
       "close": "Fermer le détail",
-      "error": "Le détail n'a pas pu être chargé."
+      "error": "Le détail n'a pas pu être chargé.",
+      "trend30": "30 derniers jours",
+      "lastSubmission": "dernière soumission le {datetime}",
+      "status": {
+        "active": "Actif",
+        "silent": "Silencieux (rien depuis plus de {hours} h)",
+        "never": "Aucune soumission"
+      }
     },
     "table": {
       "caption": "Valeurs de {indicator} par zone et par point de suivi, {period}",
@@ -120,16 +144,61 @@
       "no": "Non",
       "units": "Zones",
       "sites": "Points de suivi",
-      "sortBy": "Trier par {column}"
+      "sortBy": "Trier par {column}",
+      "flowsCaption": "Flux origine-destination, {period}",
+      "viewAria": "Contenu du tableau",
+      "viewPlaces": "Zones et points",
+      "viewFlows": "Flux",
+      "entries": "Entrées",
+      "exits": "Sorties",
+      "origin": "Origine",
+      "destination": "Destination",
+      "direction": "Sens",
+      "directionIn": "Entrée",
+      "directionOut": "Sortie",
+      "change": "Variation",
+      "fresh": "nouveau",
+      "noFlows": "Aucun flux sur cette période",
+      "selectFlow": "Sélectionner le flux {origin} vers {destination}"
     },
     "nationalView": "Vue nationale",
-    "options": "Options de la carte",
+    "options": "Réglages de la carte",
     "hubName": "Mahajanga",
     "hubLabel": "{hub} · {count, plural, one {# point} other {# points}}",
     "inset": {
-      "aria": "Encart : points de suivi de {hub}"
+      "aria": "Encart : points de suivi de {hub}",
+      "zoom": "Zoomer la carte sur {hub}",
+      "site": "{name} : ouvrir le détail"
     },
     "controls": "Commandes de la carte",
-    "abroad": "Autres pays"
+    "abroad": "Autres pays",
+    "modeAria": "Lecture de la carte",
+    "mode": {
+      "origin": "Origines",
+      "destination": "Destinations",
+      "both": "Entrées-Sorties",
+      "alerts": "Alertes",
+      "points": "Points actifs"
+    },
+    "particles": "Particules animées",
+    "particlesReduced": "Animations désactivées (préférence de réduction des animations)",
+    "flowsAria": "Flux de la période",
+    "flowTip": "{from} → {to} : {value} ({share})",
+    "fresh": "nouveau (aucun flux la période précédente)",
+    "vsPrevious": {
+      "day": "vs jour précédent",
+      "week": "vs semaine précédente",
+      "month": "vs mois précédent"
+    },
+    "hubZoom": "{hub} : zoomer sur les points de suivi",
+    "siteOpen": "{name} : ouvrir le détail du point de suivi",
+    "card": {
+      "entries": "Entrées vers {hub}",
+      "exits": "Sorties depuis {hub}",
+      "withShare": "{value} · {share} du total",
+      "alerts": "Alertes actives",
+      "siteEntries": "Entrées",
+      "siteExits": "Sorties"
+    }
   }
 }

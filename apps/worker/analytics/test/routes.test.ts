@@ -15,6 +15,7 @@ import * as layersRoute from "../../../web/app/api/(analytics)/analytics/map/lay
 import * as choroplethRoute from "../../../web/app/api/(analytics)/analytics/map/choropleth/route";
 import * as symbolsRoute from "../../../web/app/api/(analytics)/analytics/map/symbols/route";
 import * as timelineRoute from "../../../web/app/api/(analytics)/analytics/map/timeline/route";
+import * as flowsRoute from "../../../web/app/api/(analytics)/analytics/map/flows/route";
 import * as unitRoute from "../../../web/app/api/(analytics)/analytics/unit/[code]/route";
 import * as siteRoute from "../../../web/app/api/(analytics)/analytics/site/[id]/route";
 import * as thresholdsRoute from "../../../web/app/api/(analytics)/analytics/thresholds/route";
@@ -164,12 +165,22 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     expect(item).toMatchObject({ value: 16, thresholdBreached: false, state: "provisional" });
     expect(ch.body.asOf).toBeTruthy();
     const sy = await call(symbolsRoute, "GET", `/api/analytics/map/symbols${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst });
-    expect(sy.body.items[0]).toMatchObject({ siteId, name: "Port", value: 16, lon: 46.3, lat: -15.7 });
+    expect(sy.body.items[0]).toMatchObject({ siteId, name: "Port", value: 16, lon: 46.3, lat: -15.7, symbol: "poe" });
     const code = item.unitCode as string;
     const unit = await call(unitRoute, "GET", `/api/analytics/unit/${code}${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst, params: { code } });
     expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", value: 16, recordCount: 16, minCount: 5 });
     const site = await call(siteRoute, "GET", `/api/analytics/site/${siteId}${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst, params: { id: siteId } });
-    expect(site.body).toMatchObject({ kind: "site", name: "Port", siteHref: `/fmp?site=${siteId}` });
+    expect(site.body).toMatchObject({ kind: "site", name: "Port", siteHref: `/fmp?site=${siteId}`, silentAfterHours: 48 });
+    expect(typeof site.body.lastSubmissionAt).toBe("string");
+    expect(ch.body.items[0]).toHaveProperty("previousValue");
+    expect(tl.body.alerts).toEqual(expect.any(Array));
+    // Flows: the project has no monitoring point configuration, so no indicator is resolved and nothing is invented.
+    const flows = await call(flowsRoute, "GET", `/api/analytics/map/flows${qs({ day: today, step: "month", direction: "in" })}`, { as: analyst });
+    expect(flows.status).toBe(200);
+    expect(flows.body).toMatchObject({ direction: "in", level: "region", indicatorId: null, items: [], abroad: [], minCount: 5 });
+    expect((await call(flowsRoute, "GET", `/api/analytics/map/flows${qs({ direction: "sideways" })}`, { as: analyst })).status).toBe(422);
+    expect((await call(flowsRoute, "GET", `/api/analytics/map/flows${qs()}`, { as: outsider })).status).toBe(404);
+    expect((await call(flowsRoute, "GET", "/api/analytics/map/flows", { as: null })).status).toBe(401);
   });
 
   it("protects records and exports by role and audits both", async () => {

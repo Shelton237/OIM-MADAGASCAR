@@ -21,7 +21,16 @@ export function isEmptyResult(type: WidgetConfig["type"], r: QueryResult): boole
 export function MapSlot({ widget, hubName, summary, aside }: { widget: WidgetConfig; hubName?: string; summary?: MapSummary | null; aside?: ReactNode }) {
   const { renderMap, projectId, filters, map } = useDashboardContext();
   const t = useTranslations("dsb.widget");
-  const rendered = renderMap?.({ widget, projectId, filters, mode: map.mode, hubName: hubName ?? map.hubName, summary: summary !== undefined ? summary : map.summary, aside });
+  const rendered = renderMap?.({
+    widget,
+    projectId,
+    filters,
+    mode: map.mode,
+    onModeChange: map.onModeChange,
+    hubName: hubName ?? map.hubName,
+    summary: summary !== undefined ? summary : map.summary,
+    aside,
+  });
   return (
     <div className="dsb-mapslot">
       {rendered ?? (

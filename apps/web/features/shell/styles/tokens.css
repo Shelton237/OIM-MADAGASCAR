@@ -43,6 +43,27 @@
   --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.18);
   --font: "Manrope Variable", Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   --font-num: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+
+  /* Map (features/map). Sequential ramp: one blue hue, L* 86 > 73 > 59 > 45 > 29 (colour-blind safe, ordered in greyscale).
+     Flows in / out also differ by line style (solid / dashed) and arrowheads, never by colour alone (R-NF-20). */
+  --map-sea: #e4ecf5;
+  --map-land: #f6f3ec;
+  --map-land-muted: #e7e3da;
+  --map-coast: #6b84a8;
+  --map-boundary: #ffffff;
+  --map-ramp-1: #d1d6f2;
+  --map-ramp-2: #a6b1e3;
+  --map-ramp-3: #758bd2;
+  --map-ramp-4: #3a68bf;
+  --map-ramp-5: #0d4388;
+  --map-nodata: #9a968c;
+  --map-flow-in: #1f4fd8;
+  --map-flow-out: #a8650f;
+  --map-poe-fill: #fbf1df;
+  --map-poe-stroke: #8f5710;
+  --map-alert-halo: #ffffff;
+  --map-label-ink: #0e1b2e;
+  --map-label-halo: #ffffff;
   color-scheme: light;
 }
 
@@ -75,6 +96,25 @@
   --danger-ink: #f5b5ab;
   --danger: #f08a7c;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+
+  --map-sea: #0e1a2c;
+  --map-land: #1a2740;
+  --map-land-muted: #152034;
+  --map-coast: #6f8bb3;
+  --map-boundary: #0e1a2c;
+  --map-ramp-1: #334a7f;
+  --map-ramp-2: #4f68ab;
+  --map-ramp-3: #778cce;
+  --map-ramp-4: #a5b1e4;
+  --map-ramp-5: #d4d9f3;
+  --map-nodata: #5b6a82;
+  --map-flow-in: #8fb0f5;
+  --map-flow-out: #e0a450;
+  --map-poe-fill: #3a2b14;
+  --map-poe-stroke: #e0a450;
+  --map-alert-halo: #0b1420;
+  --map-label-ink: #e9eef6;
+  --map-label-halo: #0e1a2c;
   color-scheme: dark;
 }
 
@@ -109,6 +149,25 @@
     --danger-ink: #f5b5ab;
     --danger: #f08a7c;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+
+    --map-sea: #0e1a2c;
+    --map-land: #1a2740;
+    --map-land-muted: #152034;
+    --map-coast: #6f8bb3;
+    --map-boundary: #0e1a2c;
+    --map-ramp-1: #334a7f;
+    --map-ramp-2: #4f68ab;
+    --map-ramp-3: #778cce;
+    --map-ramp-4: #a5b1e4;
+    --map-ramp-5: #d4d9f3;
+    --map-nodata: #5b6a82;
+    --map-flow-in: #8fb0f5;
+    --map-flow-out: #e0a450;
+    --map-poe-fill: #3a2b14;
+    --map-poe-stroke: #e0a450;
+    --map-alert-halo: #0b1420;
+    --map-label-ink: #e9eef6;
+    --map-label-halo: #0e1a2c;
     color-scheme: dark;
   }
 }

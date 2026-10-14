@@ -1,5 +1,5 @@
 import type { Legend } from "./classify";
-import { COLORS, colorForSlot } from "./palette";
+import { FALLBACK_MAP_COLORS, colorForSlot } from "./palette";
 import type { ReferenceCircle } from "./symbols";
 
 /** PNG export (R-MP-8): the current view with legend, source/vintage and timestamp burnt in, always in the light theme. */
@@ -41,7 +41,8 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 
 /** Draws the legend panel, the logo (blue version, light background) and the timestamp over a map snapshot. */
 export async function composeExportCanvas(map: HTMLCanvasElement, input: ExportLegendInput, logoUrl = "/brand/iom-logo-75-blue.svg"): Promise<HTMLCanvasElement> {
-  const colors = COLORS.light;
+  // Always the light theme: values of the light tokens (palette.ts mirrors tokens.css).
+  const colors = FALLBACK_MAP_COLORS;
   const out = document.createElement("canvas");
   out.width = map.width;
   out.height = map.height;
@@ -58,14 +59,16 @@ export async function composeExportCanvas(map: HTMLCanvasElement, input: ExportL
   const boxH = px(28 + lines.length * 17 + 70 + (input.references.length ? 70 : 0));
   const x = px(12);
   const y = out.height - boxH - px(12);
-  ctx.fillStyle = "rgba(255,255,255,0.94)";
-  ctx.strokeStyle = "#D9D9D9";
-  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = colors.surface;
   ctx.fillRect(x, y, boxW, boxH);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = colors.nodata;
+  ctx.lineWidth = 1;
   ctx.strokeRect(x, y, boxW, boxH);
 
   let cursor = y + px(22);
-  ctx.fillStyle = "#444444";
+  ctx.fillStyle = colors.labelInk;
   lines.forEach((line, i) => {
     ctx.font = font(i === 0 ? 14 : 12, i === 0 ? 700 : 400);
     ctx.fillText(line, x + px(12), cursor);
@@ -77,9 +80,9 @@ export async function composeExportCanvas(map: HTMLCanvasElement, input: ExportL
     const w = px(50);
     input.legend.classes.forEach((cls, i) => {
       const sx = x + px(12) + i * (w + px(4));
-      ctx.fillStyle = colorForSlot("light", cls.slot);
+      ctx.fillStyle = colorForSlot(colors, cls.slot);
       ctx.fillRect(sx, cursor, w, px(14));
-      ctx.fillStyle = "#444444";
+      ctx.fillStyle = colors.ink2;
       ctx.font = font(11);
       ctx.fillText(input.formatNumber(cls.from), sx, cursor + px(28));
     });
@@ -87,9 +90,9 @@ export async function composeExportCanvas(map: HTMLCanvasElement, input: ExportL
     ctx.fillText(input.formatNumber(input.legend.max), lastX - px(4), cursor + px(28));
   }
   cursor += px(42);
-  ctx.fillStyle = colors.hatch;
+  ctx.fillStyle = colors.nodata;
   ctx.fillRect(x + px(12), cursor, px(14), px(14));
-  ctx.fillStyle = "#444444";
+  ctx.fillStyle = colors.ink2;
   ctx.font = font(11);
   ctx.fillText(input.noDataLabel, x + px(32), cursor + px(11));
 
@@ -100,17 +103,19 @@ export async function composeExportCanvas(map: HTMLCanvasElement, input: ExportL
       const r = ref.radius * scale * 0.6;
       ctx.beginPath();
       ctx.arc(cx + r, cursor + r, r, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(0, 51, 160, 0.25)";
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = colors.poeFill;
       ctx.fill();
-      ctx.strokeStyle = colors.brand;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = colors.poeStroke;
       ctx.lineWidth = px(1.5);
       ctx.stroke();
-      ctx.fillStyle = "#444444";
+      ctx.fillStyle = colors.ink2;
       ctx.fillText(input.formatNumber(ref.value), cx + r * 2 + px(4), cursor + r + px(4));
       cx += r * 2 + px(52);
     }
     cursor += px(34);
-    ctx.fillStyle = "#444444";
+    ctx.fillStyle = colors.ink2;
     ctx.fillText(input.circlesLabel, x + px(12), cursor);
   }
 
@@ -118,8 +123,10 @@ export async function composeExportCanvas(map: HTMLCanvasElement, input: ExportL
   if (logo) {
     const h = px(32);
     const w = (logo.width / Math.max(1, logo.height)) * h || h * 4;
-    ctx.fillStyle = "rgba(255,255,255,0.94)";
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = colors.surface;
     ctx.fillRect(out.width - w - px(24), px(12), w + px(24), h + px(16));
+    ctx.globalAlpha = 1;
     ctx.drawImage(logo, out.width - w - px(12), px(20), w, h);
   }
   return out;

@@ -1,9 +1,9 @@
 {
   "map": {
     "title": "Flow map - {country}",
-    "hint": "Click {unit} or a monitoring point",
+    "hint": "Click {unit} or a monitoring point; wheel or pinch to zoom, drag to pan",
     "aria": "Interactive map of {country}",
-    "keyboardHelp": "Arrow keys to pan, + and - to zoom, 0 to reset, Page Down and Page Up to move between areas, Enter to select, Escape to clear.",
+    "keyboardHelp": "Arrows to pan, + and - to zoom, 0 to reset, Page Down and Page Up to move through the areas, Enter to select, Escape to clear. Tab to reach the flows and the monitoring points. With a pointer: wheel to zoom, drag to pan, double-click to zoom in.",
     "layerAria": "Thematic layer",
     "indicator": "Indicator",
     "level": {
@@ -59,14 +59,27 @@
       "mode": {
         "origin": "Flows of origin to {hub}",
         "destination": "Destinations from {hub}",
+        "both": "Entries to and exits from {hub}",
+        "alerts": "Active alerts",
         "points": "Monitoring points"
       },
       "low": "low",
       "high": "high",
       "priority": "Priority regions dotted",
       "indicative": "indicative boundaries",
-      "details": "Legend details and scale",
-      "stripAria": "Scale from {from} to {to} ({unit}), low to high"
+      "details": "Scale settings and boundary source",
+      "stripAria": "Scale from {from} to {to} ({unit}), low to high",
+      "flowWidths": "Flow width (fixed scale over the period): {values} {unit}",
+      "flowIn": "Entries (solid line)",
+      "flowOut": "Exits (dashes)",
+      "noFlow": "No flow",
+      "shape": {
+        "airport": "Airport",
+        "port": "Port",
+        "bus": "Bus station",
+        "other": "Other point"
+      },
+      "circlesValues": "Point size proportional to {indicator}: {values}"
     },
     "timeline": {
       "play": "Replay period",
@@ -84,7 +97,11 @@
       "disabled": "Slider unavailable: no data for the period",
       "summary": "{date}: {entries} entries · {exits} exits",
       "summaryTotal": "{date}: {value} {unit}",
-      "options": "Step and speed"
+      "speedValue": "Speed {speed}×",
+      "histogram": "Bars: entries above, exits below, by period{count, plural, =0 {.} one {, # period with an alert (triangle).} other {, # periods with an alert (triangles).}}",
+      "keyEntries": "entries",
+      "keyExits": "exits",
+      "keyAlert": "alert"
     },
     "panel": {
       "title": "Detail",
@@ -104,7 +121,14 @@
       "alerts": "{count, plural, one {# open alert} other {# open alerts}}",
       "alertsCritical": "{count, plural, one {# critical} other {# critical}}",
       "close": "Close detail",
-      "error": "The detail could not be loaded."
+      "error": "The detail could not be loaded.",
+      "trend30": "Last 30 days",
+      "lastSubmission": "last submission on {datetime}",
+      "status": {
+        "active": "Active",
+        "silent": "Silent (nothing for more than {hours} h)",
+        "never": "No submission"
+      }
     },
     "table": {
       "caption": "Values of {indicator} by area and monitoring point, {period}",
@@ -120,16 +144,61 @@
       "no": "No",
       "units": "Areas",
       "sites": "Monitoring points",
-      "sortBy": "Sort by {column}"
+      "sortBy": "Sort by {column}",
+      "flowsCaption": "Origin-destination flows, {period}",
+      "viewAria": "Table content",
+      "viewPlaces": "Areas and points",
+      "viewFlows": "Flows",
+      "entries": "Entries",
+      "exits": "Exits",
+      "origin": "Origin",
+      "destination": "Destination",
+      "direction": "Direction",
+      "directionIn": "Entry",
+      "directionOut": "Exit",
+      "change": "Change",
+      "fresh": "new",
+      "noFlows": "No flow in this period",
+      "selectFlow": "Select the flow {origin} to {destination}"
     },
     "nationalView": "National view",
-    "options": "Map options",
+    "options": "Map settings",
     "hubName": "Mahajanga",
     "hubLabel": "{hub} · {count, plural, one {# point} other {# points}}",
     "inset": {
-      "aria": "Inset: monitoring points of {hub}"
+      "aria": "Inset: monitoring points of {hub}",
+      "zoom": "Zoom the map on {hub}",
+      "site": "{name}: open the detail"
     },
     "controls": "Map controls",
-    "abroad": "Other countries"
+    "abroad": "Other countries",
+    "modeAria": "Map reading",
+    "mode": {
+      "origin": "Origins",
+      "destination": "Destinations",
+      "both": "Entries-Exits",
+      "alerts": "Alerts",
+      "points": "Active points"
+    },
+    "particles": "Animated particles",
+    "particlesReduced": "Animations off (reduced motion preference)",
+    "flowsAria": "Flows of the period",
+    "flowTip": "{from} → {to}: {value} ({share})",
+    "fresh": "new (no flow in the previous period)",
+    "vsPrevious": {
+      "day": "vs previous day",
+      "week": "vs previous week",
+      "month": "vs previous month"
+    },
+    "hubZoom": "{hub}: zoom on the monitoring points",
+    "siteOpen": "{name}: open the monitoring point detail",
+    "card": {
+      "entries": "Entries to {hub}",
+      "exits": "Exits from {hub}",
+      "withShare": "{value} · {share} of total",
+      "alerts": "Active alerts",
+      "siteEntries": "Entries",
+      "siteExits": "Exits"
+    }
   }
 }

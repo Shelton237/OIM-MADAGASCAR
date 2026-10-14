@@ -1,6 +1,5 @@
 /**
- * Data contracts used by the map. They follow the proposals of docs/design/01-dashboard.md section 3
- * (docs/api/analytics.md does not exist yet); backend-analytics has the final say.
+ * Data contracts used by the map (docs/api/analytics.md, section "Carte").
  * Business values (layer, indicator, unit and site names) come from the API, never from message files.
  */
 import type * as GeoJSON from "geojson";
@@ -17,9 +16,9 @@ export type StateBreakdown = Partial<Record<DataState, number>>;
 export type ClassificationMethod = "quantile" | "equal" | "manual";
 export interface Classification {
   method: ClassificationMethod;
-  /** Number of classes, 3 to 6 (default 6). Ignored for "manual", where it is breaks.length + 1. */
+  /** Number of classes, 3 to 5 (default 5). Ignored for "manual", where it is breaks.length + 1. */
   classes: number;
-  /** Inner class boundaries, ascending; only for "manual". */
+  /** Inner class boundaries, ascending: "manual" boundaries, or the boundaries the server computed over every period. */
   breaks?: number[];
 }
 
@@ -32,6 +31,8 @@ export interface IndicatorDef {
   classification?: Classification;
   /** Administrative levels for which the indicator is available (defaults to all). */
   levels?: AdminLevel[];
+  /** Set when the indicator counts the flows towards the monitoring points (`in`, entries) or away from them (`out`, exits). */
+  flow?: FlowDirection;
 }
 
 /** A thematic layer (R-MP-7): already filtered by the server to the user's project permissions. */
@@ -50,6 +51,8 @@ export interface TimelineResponse {
   /** Steps the server can aggregate; the slider offers these only. */
   steps: TimeStep[];
   valueByPeriod?: { date: string; value: number }[];
+  /** Active alerts of the indicator by the last day of their window (markers of the slider). */
+  alerts?: { date: string; count: number; critical: number }[];
   asOf: string;
 }
 
@@ -65,6 +68,8 @@ export interface ChoroplethItem {
   unitCode: string;
   /** null = no data. */
   value: number | null;
+  /** Value of the preceding period of the same step (day, week or month before); null when unknown. */
+  previousValue?: number | null;
   thresholdBreached: boolean;
   alertCount?: number;
   alertSeverity?: "warning" | "critical";
@@ -85,9 +90,14 @@ export interface ChoroplethResponse {
   stateBreakdown: StateBreakdown;
 }
 
+/** Shape of a site on the map; configured per site (`sitePages.sites[code].symbol`) or derived from the site type. */
+export type SiteSymbol = "airport" | "port" | "bus" | "road" | "poe" | "fmp" | "health" | "circle";
+
 export interface SymbolItem {
   siteId: string;
+  siteCode?: string | null;
   name: string;
+  symbol?: SiteSymbol;
   unitCode: string;
   lon: number;
   lat: number;
@@ -124,6 +134,55 @@ export interface DetailResponse {
   minCount?: number;
   /** Set for a site: link target in the monitoring points screen. */
   siteHref?: string;
+  /** Site only: time of the last record and the silence delay of the project (active / silent status). */
+  lastSubmissionAt?: string | null;
+  silentAfterHours?: number;
+}
+
+export type FlowDirection = "in" | "out";
+
+export interface FlowItem {
+  /** Unit of origin of an entry (`in`); null for an exit. */
+  originCode: string | null;
+  /** Unit of destination of an exit (`out`); null for an entry. */
+  destCode: string | null;
+  /** Monitoring point at the other end of the flow. */
+  siteId: string;
+  name: string;
+  value: number | null;
+  previousValue: number | null;
+  /** Below the minimal cell size (R-NF-13): the value is not given. */
+  suppressed: boolean;
+}
+
+export interface FlowsResponse {
+  direction: FlowDirection;
+  level: AdminLevel;
+  indicatorId: string | null;
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  items: FlowItem[];
+  /** Flows from or to other countries (units configured as abroad), with an optional [lon, lat] where their arc starts. */
+  abroad: { key: string; label: string; anchor?: [number, number]; value: number | null; previousValue: number | null; suppressed: boolean }[];
+  /** Flows whose place could not be placed in a unit (quarantined records). */
+  unplaced: number;
+  total: number | null;
+  previousTotal: number | null;
+  /** Largest pair over every period of the step: fixed scale of the arc widths. */
+  scaleMax: number;
+  minCount: number;
+  asOf: string | null;
+  provisionalShare: number;
+}
+
+export interface FlowParams {
+  day: string;
+  step: TimeStep;
+  validatedOnly: boolean;
+  level: AdminLevel;
+  direction: FlowDirection;
 }
 
 export interface MapDataSource {
@@ -133,6 +192,8 @@ export interface MapDataSource {
   getSymbols(params: DataParams, signal?: AbortSignal): Promise<SymbolsResponse>;
   getUnitDetail(code: string, params: DataParams & { level: AdminLevel }, signal?: AbortSignal): Promise<DetailResponse>;
   getSiteDetail(id: string, params: DataParams, signal?: AbortSignal): Promise<DetailResponse>;
+  /** Origin-destination flows; optional so that a source without flows still draws the choropleth and the symbols. */
+  getFlows?(params: FlowParams, signal?: AbortSignal): Promise<FlowsResponse>;
 }
 
 /** What the map needs to know about one boundary feature (name, parent, centroid, bounding box). */
@@ -160,6 +221,11 @@ export interface GeoMeta {
   basemapUrl?: string;
   /** Optional GeoJSON of the land silhouette (coast line), drawn under the units. */
   landUrl?: string;
+  /**
+   * Optional GeoJSON of the geographic context: neighbouring land (`kind: "land"`, polygons) and main cities
+   * (`kind: "city"`, points with `name`), drawn in muted colours around the units (docs/runbooks/carte-contexte.md).
+   */
+  contextUrl?: string;
 }
 
 export type GeoSourceSpec =
@@ -173,6 +239,8 @@ export interface GeoProvider {
   getUnits(level: AdminLevel): Promise<UnitInfo[]>;
   /** Land silhouette; null when the provider has none. */
   getLand?(): Promise<GeoJSON.FeatureCollection | null>;
+  /** Geographic context (neighbouring land, main cities); null when the provider has none. */
+  getContext?(): Promise<GeoJSON.FeatureCollection | null>;
 }
 
 export type Selection = { kind: "unit"; code: string } | { kind: "site"; id: string } | null;

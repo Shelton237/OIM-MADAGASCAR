@@ -7,5 +7,6 @@
     "region",
     "district"
   ],
-  "landUrl": "/geo/demo-coast.geojson"
+  "landUrl": "/geo/demo-coast.geojson",
+  "contextUrl": "/geo/demo-context.geojson"
 }
