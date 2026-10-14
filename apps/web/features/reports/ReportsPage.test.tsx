@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { mockContext, PROJECT } from "@/test-utils/fixtures";
 import { ANALYST, renderWithProviders } from "@/test-utils/render";
 import { server } from "@/test-utils/server";
@@ -494,26 +494,33 @@ describe("ReportsPage", () => {
 
     it("checks a template file without storing it and lists what the project cannot fill", async () => {
       mockReports();
-      server.use(
-        http.get("*/api/integrations/report-catalog", () => HttpResponse.json(CATALOG)),
-        http.post("*/api/integrations/report-templates/validate", () =>
-          HttpResponse.json({
-            format: "docx",
-            placeholders: [
-              { name: "ind.arrivals", kind: "value" },
-              { name: "ind.unknown", kind: "value" },
-            ],
-            issues: [{ name: "ind.unknown", reason: "unknown_indicator", detail: "unknown" }],
-            ok: false,
-          }),
-        ),
-      );
+      server.use(http.get("*/api/integrations/report-catalog", () => HttpResponse.json(CATALOG)));
+      // The check posts multipart form data, which the test DOM cannot hand to the Node fetch: answer that call directly.
+      const check = {
+        format: "docx",
+        placeholders: [
+          { name: "ind.arrivals", kind: "value" },
+          { name: "ind.unknown", kind: "value" },
+        ],
+        issues: [{ name: "ind.unknown", reason: "unknown_indicator", detail: "unknown" }],
+        ok: false,
+      };
+      const realFetch = globalThis.fetch;
+      const posted: string[] = [];
+      const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (!url.includes("/api/integrations/report-templates/validate")) return realFetch(input, init);
+        posted.push(url);
+        return Promise.resolve(new Response(JSON.stringify(check), { status: 200, headers: { "content-type": "application/json" } }));
+      });
+      onTestFinished(() => spy.mockRestore());
       renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
       await userEvent.click(await screen.findByRole("button", { name: "Champs disponibles" }));
       const dialog = await screen.findByRole("dialog");
       await userEvent.upload(within(dialog).getByLabelText("Fichier Word ou Excel (.docx, .xlsx)"), new File(["PK"], "modele.docx"));
       expect(await within(dialog).findByText("1 champ à corriger :")).toBeInTheDocument();
       expect(within(dialog).getByText(/indicateur absent de ce projet/)).toBeInTheDocument();
+      expect(posted).toHaveLength(1);
     });
   });
 });
