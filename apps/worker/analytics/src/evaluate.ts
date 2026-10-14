@@ -1,13 +1,13 @@
 import { sql } from "drizzle-orm";
-import type { Db, Executor } from "@mdp/db";
-import type { UnitLevel } from "@mdp/shared";
+import { enqueueNotification, type Db, type Executor, type GatewayRecipient } from "@mdp/db";
+import { isEmailRecipient, type UnitLevel } from "@mdp/shared";
 import { queryFacts, valueOf, type FactRow } from "./facts";
 import { sitesById, unitsById } from "./geo";
 import { findIndicator, type IndicatorRecord } from "./indicators";
 import type { AlertNotificationPayload } from "./notify";
 import { addDays, todayInZone } from "./periods";
 import { evaluateRule, windowDays, type RuleOutcome } from "./rules";
-import { PRODUCTION_SOURCE, rows, type SourceRelations } from "./source";
+import { PRODUCTION_SOURCE, rows, uuidArray, type SourceRelations } from "./source";
 import { findThresholdRecord, type ThresholdRecord } from "./thresholds";
 
 /**
@@ -168,13 +168,45 @@ function payloadOf(t: ThresholdRecord, ind: IndicatorRecord, targetName: string 
   };
 }
 
-async function queue(db: Executor, t: ThresholdRecord, alertId: string, kind: "raised" | "repeated", payload: AlertNotificationPayload, now: Date): Promise<number> {
+/**
+ * Threshold recipients as gateway recipients: external e-mail addresses (historical entries), roles of the project,
+ * and users, kept only while they can read the project (a former member no longer receives its alerts).
+ */
+async function gatewayRecipients(db: Executor, t: ThresholdRecord): Promise<GatewayRecipient[]> {
+  const out: GatewayRecipient[] = [];
+  const userIds: string[] = [];
   for (const r of t.recipients) {
-    await db.execute(sql`
-      INSERT INTO alert_notifications (alert_id, project_id, channel, address, kind, payload, next_attempt_at)
-      VALUES (${alertId}::uuid, ${t.project_id}::uuid, ${r.channel}, ${r.address}, ${kind}, ${JSON.stringify(payload)}::jsonb, ${now.toISOString()}::timestamptz)`);
+    if (isEmailRecipient(r)) out.push({ kind: "email", address: r.address });
+    else if (r.kind === "role") out.push({ kind: "role", role: r.role });
+    else userIds.push(r.userId);
   }
-  return t.recipients.length;
+  if (userIds.length) {
+    const allowed = await rows<{ user_id: string }>(
+      db,
+      sql`SELECT DISTINCT m.user_id FROM memberships m
+          WHERE m.user_id = ANY(${uuidArray(userIds)}) AND (m.project_id = ${t.project_id}::uuid OR (m.project_id IS NULL AND m.role = 'administrator'))`,
+    );
+    for (const a of allowed) out.push({ kind: "user", userId: a.user_id });
+  }
+  return out;
+}
+
+/** Queues the alert message through the notification gateway (one outbox for every channel, ADR-0021). */
+async function queue(db: Executor, t: ThresholdRecord, alertId: string, kind: "raised" | "repeated", payload: AlertNotificationPayload, now: Date): Promise<number> {
+  const recipients = await gatewayRecipients(db, t);
+  if (!recipients.length) return 0;
+  return enqueueNotification(db, {
+    source: "alert",
+    event: kind === "raised" ? "alert_raised" : "alert_repeated",
+    countryId: t.country_id,
+    projectId: t.project_id,
+    alertId,
+    priority: t.severity === "critical" ? "critical" : "normal",
+    recipients,
+    payload: { ...payload },
+    dedupeKey: `alert:${alertId}:${kind}:${now.getTime()}`,
+    now,
+  });
 }
 
 const event = (db: Executor, alertId: string, type: string, data: Record<string, unknown>, at: Date) =>

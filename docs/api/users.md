@@ -43,6 +43,8 @@ Single server-side check for every agent: `can(user, action, project?)` from `@m
 | `project:update`, `project:manage_members`, `threshold:manage`, `form:map`, `audit:read` (project) | no | no | yes | yes |
 | Global: `project:create`, `user:manage`, `settings:manage`, `connector:manage`, `audit:read_all` | no | no | no | yes |
 
+`settings:manage` also covers Administration › Notifications (channels, secrets, caps, escalation, delivery log; `docs/api/workflow.md` "Notification gateway"). Every authenticated user manages only their own notification preferences and phone contacts (`/notification-preferences`, `/me/contacts`); nobody, administrators included, can read or set another user's number.
+
 Helpers for other agents (`@mdp/db/http`): `route()` (error mapping, CSRF, request id), `requireSession(req, db)`, `requirePermission()`, `contextFor()`, `parseBody()`, `parseQuery()`, `json()`. Audit from any module: `recordAudit(tx, {...})` from `@mdp/db`, in the same transaction as the change.
 
 ## Authentication

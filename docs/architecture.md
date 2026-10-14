@@ -23,6 +23,8 @@ flowchart LR
   WK -->|connexion directe\nLISTEN/NOTIFY| DB
   WK -->|export| DHIS2[(DHIS2)]
   WK -->|courriel| SMTP[(SMTP)]
+  WK -.->|Teams, webhook, SMS, WhatsApp si configurés| NOTIF[(Fournisseurs de messages)]
+  NOTIF -.->|statuts de livraison signés| AP
   WK -. optionnel .-> IA[(API d'IA)]
 ```
 
@@ -87,7 +89,8 @@ flowchart TD
 | `analytics.tick` | chaque minute | Recalcul des agrégats des jours sales, seuils, alertes |
 | `analytics.reconcile` | 02:00 (fuseau du projet) | Recalcul de contrôle |
 | `analytics.export`, `analytics.drilldown_records` | à la demande | Exports de données |
-| `core.notifications.dispatch` | chaque minute | Envoi des notifications (courriel) |
+| `core.notifications.dispatch` | chaque minute | Passerelle de notifications (ADR-0021) : escalade des alertes critiques non prises en charge, puis envoi de l'outbox unique (e-mail, Teams, webhook, SMS, WhatsApp) en deux phases, sans verrou pendant l'appel réseau ; heures calmes, résumés, plafonds, repli |
+| `notifications.email` | à la demande | Alertes d'échec KoBo écrites par l'ingestion, déposées dans l'outbox par le worker core |
 | `core.datasets.batch` | toutes les 15 min (`DATASET_BATCHING_CRON`) | Regroupement automatique en lots |
 | `report_runs` (integrations) | interrogée toutes les 5 s | Génération des rapports Word/Excel |
 
@@ -96,9 +99,9 @@ Le worker doit se connecter **directement** à PostgreSQL (pas via PgBouncer en 
 ## 5. Modèle de données (repères)
 
 - **Pays** dès le départ (`countries`, `country_id` partout) ; Madagascar seul en phase 1.
-- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots) + `dataset_submissions`, `dataset_batching_rules`, commentaires, `workflow_configs`, notifications.
+- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots) + `dataset_submissions`, `dataset_batching_rules`, commentaires, `workflow_configs`. Notifications (ADR-0021) : `notification_outbox` (outbox unique de tous les domaines : source, priorité, clé d'idempotence, destinataire utilisateur ou externe, bail, statut fournisseur, coût), `notification_preferences` (événement × canal, résumé), `notification_channels` (fournisseurs par pays, secrets chiffrés, plafond, heures calmes), `notification_settings` (escalade, heure du résumé, fuseau), `user_contacts` (numéros chiffrés, consentement, vérification), `notification_deliveries` (statuts des fournisseurs), `notification_ack_tokens` (liens d'accusé à usage unique, empreinte seulement).
 - **Ingestion** : `kobo_connectors` (URL, jeton chiffré, état), `forms` / `form_versions` / champs et choix, `submissions` (partitionnée par mois, colonnes de cycle de vie `root_uuid`, `superseded_by`, `kobo_deleted_at`, `validation_status`), unités administratives, frontières, `sites`, alias de lieux, quarantaine, journal d'ingestion.
-- **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils, alertes, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement).
+- **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils (destinataires : utilisateurs, rôles ou adresses externes), alertes (`escalated_at`), historique `alert_notifications` en lecture seule depuis 0077, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement).
 - **Integrations** : modèles de rapport, `report_runs`, cibles et correspondances d'export, tâches d'export, journaux d'IA.
 
 Migrations : `packages/db/migrations/`, lues dans l'ordre numérique, réversibles (ADR-0016).

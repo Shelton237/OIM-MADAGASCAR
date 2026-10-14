@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { UNIT_LEVELS, type CreateThresholdInput, type ThresholdView, type UnitLevel } from "@mdp/shared";
+import { isEmailRecipient, PROJECT_ROLES, UNIT_LEVELS, type CreateThresholdInput, type ProjectRole, type ThresholdView, type UnitLevel } from "@mdp/shared";
+import { ROLE_LABEL_KEY } from "@/features/shell/lib/roles";
 import { Button } from "@/features/shell/ui/Button";
 import { Dialog } from "@/features/shell/ui/Dialog";
 import { CheckField, FormError, SelectField, TextField } from "@/features/shell/ui/Fields";
@@ -21,6 +22,8 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
   const t = useTranslations("adm.thr");
   const te = useTranslations("adm.errors");
   const tc = useTranslations("common");
+  const tn = useTranslations("adm.notif.thresholds");
+  const tr = useTranslations("adm.role");
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const rule = threshold?.rule;
@@ -34,7 +37,10 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
   const [level, setLevel] = useState<UnitLevel>(threshold?.targetLevel ?? "district");
   const [severity, setSeverity] = useState<"warning" | "critical">(threshold?.severity ?? "warning");
   const [hours, setHours] = useState(String((threshold?.minRepeatMinutes ?? 1440) / 60));
-  const [recipients, setRecipients] = useState((threshold?.recipients ?? []).map((r) => r.address).join(", "));
+  const [recipients, setRecipients] = useState((threshold?.recipients ?? []).filter(isEmailRecipient).map((r) => r.address).join(", "));
+  // Users and roles (notification gateway, ADR-0021) follow their own channel preferences; user entries set through the API are kept.
+  const [roles, setRoles] = useState<ProjectRole[]>((threshold?.recipients ?? []).flatMap((r) => (r.kind === "role" ? [r.role] : [])));
+  const keptUsers = (threshold?.recipients ?? []).filter((r) => r.kind === "user");
   const [enabled, setEnabled] = useState(threshold?.enabled ?? true);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,11 +82,15 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
       overrides: threshold?.overrides ?? [],
       severity,
       minRepeatMinutes: Math.round(Number(hours) * 60),
-      recipients: recipients
-        .split(",")
-        .map((r) => r.trim())
-        .filter(Boolean)
-        .map((address) => ({ channel: "email" as const, address })),
+      recipients: [
+        ...keptUsers,
+        ...roles.map((role) => ({ kind: "role" as const, role })),
+        ...recipients
+          .split(",")
+          .map((r) => r.trim())
+          .filter(Boolean)
+          .map((address) => ({ channel: "email" as const, address })),
+      ],
       states: threshold?.states ?? ["ingested", "provisional", "under_review", "validated", "published"],
       enabled,
     };
@@ -121,7 +131,20 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
         <option value="critical">{t("severityOption.critical")}</option>
       </SelectField>
       <TextField label={t("minInterval")} help={t("minIntervalHelp")} type="number" min={0} value={hours} error={touched ? errors.hours : null} onChange={(e) => setHours(e.target.value)} />
+      <fieldset className="ui-field">
+        <legend className="ui-label">{tn("roles")}</legend>
+        {PROJECT_ROLES.map((role) => (
+          <CheckField
+            key={role}
+            label={tr(ROLE_LABEL_KEY[role])}
+            checked={roles.includes(role)}
+            onChange={(e) => setRoles(e.target.checked ? [...roles, role] : roles.filter((x) => x !== role))}
+          />
+        ))}
+        <span className="ui-help">{tn("rolesHelp")}</span>
+      </fieldset>
       <TextField label={t("col.recipients")} help={t("channelHelp")} value={recipients} onChange={(e) => setRecipients(e.target.value)} />
+      {keptUsers.length ? <p className="small">{tn("usersKept", { count: keptUsers.length })}</p> : null}
       <CheckField label={t("enabled")} checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
       <div className="ui-dialog-actions">
         <Button onClick={onClose} disabled={save.isPending}>

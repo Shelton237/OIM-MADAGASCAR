@@ -15,3 +15,8 @@ export * from "./workflow";
 export * from "./batching";
 export * from "./comments";
 export * from "./notifications";
+export * from "./notification-channels";
+export * from "./notification-contacts";
+export * from "./notification-dispatch";
+export * from "./notification-webhooks";
+export { sealSecret, openSecret } from "./secrets";

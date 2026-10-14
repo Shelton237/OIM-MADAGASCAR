@@ -7,3 +7,4 @@ export * from "./workflow";
 export * from "./integrations";
 export * from "./analytics";
 export * from "./ingestion";
+export * from "./notifications";

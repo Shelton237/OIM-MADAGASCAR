@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { thresholdRecipientSchema, type ThresholdRecipient } from "./notifications";
 import { datasetStateSchema, DATASET_STATES, type DatasetState } from "./workflow";
 
 /**
@@ -24,7 +25,7 @@ export type IndicatorKind = (typeof INDICATOR_KINDS)[number];
 export const WIDGET_TYPES = ["kpi", "timeseries", "bar", "stacked_bar", "donut", "gauge", "table", "map", "text"] as const;
 export type WidgetType = (typeof WIDGET_TYPES)[number];
 
-/** Notification channels. Adding "whatsapp" in Phase 2 is a one-word change here plus a channel implementation (R-AL-7). */
+/** Channel of an external (free-text) threshold recipient. Other channels reach users through the gateway (ADR-0021). */
 export const NOTIFICATION_CHANNELS = ["email"] as const;
 export type NotificationChannelName = (typeof NOTIFICATION_CHANNELS)[number];
 
@@ -571,12 +572,13 @@ const thresholdRuleSchema = z.discriminatedUnion("type", [
 ]);
 export type ThresholdRule = z.infer<typeof thresholdRuleSchema>;
 
-export const recipientSchema = z.object({
-  channel: z.enum(NOTIFICATION_CHANNELS).default("email"),
-  /** E-mail address; a phone number once WhatsApp exists. */
-  address: z.string().trim().min(3).max(254),
-});
-export type Recipient = z.infer<typeof recipientSchema>;
+/**
+ * Threshold recipient: a platform user `{ kind: "user", userId }`, every member of the project holding a role
+ * `{ kind: "role", role }`, or an external e-mail address (historical shape `{ channel: "email", address }`, stored
+ * unchanged). Users follow their own channel preferences (notification gateway, ADR-0021).
+ */
+export const recipientSchema = thresholdRecipientSchema;
+export type Recipient = ThresholdRecipient;
 
 const thresholdShape = {
   name: z.string().trim().min(1).max(200),
@@ -654,7 +656,8 @@ export type AlertsQuery = z.infer<typeof alertsQuerySchema>;
 
 export const acknowledgeSchema = z.object({ note: z.string().trim().max(1000).optional() });
 
-export type AlertEventType = "raised" | "repeated" | "notified" | "notification_suppressed" | "acknowledged" | "resolved" | "reopened";
+/** `escalated`: unacknowledged critical alert escalated to the project managers (notification gateway, 0077). */
+export type AlertEventType = "raised" | "repeated" | "notified" | "notification_suppressed" | "acknowledged" | "resolved" | "reopened" | "escalated";
 
 export interface AlertView {
   id: string;

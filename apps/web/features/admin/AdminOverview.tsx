@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
-import type { ThresholdView } from "@mdp/shared";
+import { recipientLabel, type ThresholdView } from "@mdp/shared";
 import { useCan } from "@/features/shell/auth/SessionProvider";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { canAnyOf } from "@/features/shell/lib/access";
@@ -262,7 +262,7 @@ function ThresholdsCard() {
                   <td>
                     <RuleText rule={th.rule} />
                   </td>
-                  <td>{th.recipients.map((r) => r.address).join(", ") || "-"}</td>
+                  <td>{th.recipients.map((r) => recipientLabel(r)).join(", ") || "-"}</td>
                   <td>{t("thr.email")}</td>
                 </tr>
               ))}

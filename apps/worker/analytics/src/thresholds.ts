@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { auditActor, recordAudit, requireProject, ServiceError, type Db, type Executor, type RequestContext, type SessionUser } from "@mdp/db";
 import {
+  isEmailRecipient,
   recipientSchema,
   type CreateThresholdInput,
   type DatasetState,
@@ -82,13 +83,25 @@ export async function listThresholds(db: Executor, user: SessionUser, projectId:
   return list.map(thresholdView);
 }
 
-function checkRecipients(list: Recipient[]): void {
+/** E-mail entries must be addresses; user entries must be members of the project (or administrators). */
+async function checkRecipients(db: Executor, projectId: string, list: Recipient[]): Promise<void> {
+  const userIds: string[] = [];
   for (const r of list) {
     recipientSchema.parse(r);
-    if (r.channel === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.address)) {
-      throw new ServiceError("validation_failed", `Invalid e-mail address: ${r.address}`);
-    }
+    if (isEmailRecipient(r)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.address)) throw new ServiceError("validation_failed", `Invalid e-mail address: ${r.address}`);
+    } else if (r.kind === "user") userIds.push(r.userId);
   }
+  if (!userIds.length) return;
+  const found = await rows<{ user_id: string }>(
+    db,
+    sql`SELECT DISTINCT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id
+        WHERE m.user_id = ANY(${uuidArray(userIds)}) AND u.status = 'active'
+          AND (m.project_id = ${projectId}::uuid OR (m.project_id IS NULL AND m.role = 'administrator'))`,
+  );
+  const ok = new Set(found.map((f) => f.user_id));
+  const unknown = userIds.filter((id) => !ok.has(id));
+  if (unknown.length) throw new ServiceError("validation_failed", "Recipient is not a member of the project", { userIds: unknown });
 }
 
 async function checkIndicator(db: Executor, projectId: string, indicatorId: string): Promise<void> {
@@ -101,7 +114,7 @@ async function checkIndicator(db: Executor, projectId: string, indicatorId: stri
 export async function createThreshold(db: Db, ctx: RequestContext, input: CreateThresholdInput): Promise<ThresholdView> {
   const project = await requireProject(db, ctx.actor, input.projectId, "threshold:manage");
   await checkIndicator(db, project.id, input.indicatorId);
-  checkRecipients(input.recipients);
+  await checkRecipients(db, project.id, input.recipients);
   return db.transaction(async (tx) => {
     const [c] = await rows<{ id: string }>(
       tx,
@@ -132,7 +145,7 @@ export async function createThreshold(db: Db, ctx: RequestContext, input: Create
 export async function updateThreshold(db: Db, ctx: RequestContext, id: string, input: UpdateThresholdInput): Promise<ThresholdView> {
   const cur = await requireThreshold(db, ctx.actor, id, "threshold:manage");
   if (input.indicatorId && input.indicatorId !== cur.indicator_id) await checkIndicator(db, cur.project_id, input.indicatorId);
-  if (input.recipients) checkRecipients(input.recipients);
+  if (input.recipients) await checkRecipients(db, cur.project_id, input.recipients);
   return db.transaction(async (tx) => {
     await tx.execute(sql`
       UPDATE thresholds SET

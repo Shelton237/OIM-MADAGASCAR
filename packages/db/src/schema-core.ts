@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { DatasetState, TransitionRule } from "@mdp/shared";
 import { countries, projects, users } from "./schema";
 
-/** Typed mirror of migrations 0002-0005 and 0072 (backend-core workflow tables). The SQL files are the source of truth. */
+/** Typed mirror of migrations 0002-0005, 0072 and 0077 (workflow and notification tables). The SQL files are the source of truth. */
 
 export const datasets = pgTable(
   "datasets",
@@ -97,18 +97,22 @@ export const notificationPreferences = pgTable(
     event: text("event").notNull(),
     channel: text("channel").notNull().default("email"),
     enabled: boolean("enabled").notNull(),
+    /** 0077: immediate | hourly | daily (digest of non-critical messages). */
+    digest: text("digest").notNull().default("immediate"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.event, t.channel] })],
 );
 
+/** Single outbox of the notification gateway (0005, extended by 0077; ADR-0021). */
 export const notificationOutbox = pgTable(
   "notification_outbox",
   {
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
     countryId: uuid("country_id").notNull().references(() => countries.id),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
-    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Platform user; null for an external recipient (`recipientContact`). */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     channel: text("channel").notNull().default("email"),
     event: text("event").notNull(),
     datasetId: uuid("dataset_id").references(() => datasets.id, { onDelete: "set null" }),
@@ -119,11 +123,98 @@ export const notificationOutbox = pgTable(
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    source: text("source").notNull().default("workflow"),
+    priority: text("priority").notNull().default("normal"),
+    dedupeKey: text("dedupe_key"),
+    recipientContact: jsonb("recipient_contact"),
+    alertId: uuid("alert_id"),
+    channelId: uuid("channel_id"),
+    digest: text("digest"),
+    fallbackOf: bigint("fallback_of", { mode: "number" }),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    providerMessageId: text("provider_message_id"),
+    providerStatus: text("provider_status"),
+    costUnits: numeric("cost_units"),
   },
-  (t) => [index("notification_outbox_pending_idx").on(t.nextAttemptAt)],
+  (t) => [index("notification_outbox_pending_idx").on(t.nextAttemptAt), uniqueIndex("notification_outbox_dedupe_uq").on(t.dedupeKey)],
 );
 
 export type DatasetRow = typeof datasets.$inferSelect;
 export type CommentRow = typeof comments.$inferSelect;
 export type WorkflowConfigRow = typeof workflowConfigs.$inferSelect;
 export type NotificationOutboxRow = typeof notificationOutbox.$inferSelect;
+
+/** Notification channels configured per country (0077). Secrets are encrypted JSON; settings never hold a secret. */
+export const notificationChannels = pgTable("notification_channels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  countryId: uuid("country_id").notNull().references(() => countries.id),
+  channel: text("channel").notNull(),
+  provider: text("provider").notNull(),
+  name: text("name").notNull(),
+  enabled: boolean("enabled").notNull().default(false),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+  secretEncrypted: text("secret_encrypted"),
+  secretHints: jsonb("secret_hints").$type<Record<string, string>>().notNull().default({}),
+  monthlyCapUnits: numeric("monthly_cap_units"),
+  quietHours: jsonb("quiet_hours"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export type NotificationChannelRow = typeof notificationChannels.$inferSelect;
+
+export const notificationSettings = pgTable("notification_settings", {
+  countryId: uuid("country_id").primaryKey().references(() => countries.id),
+  escalationMinutes: integer("escalation_minutes"),
+  digestHour: integer("digest_hour").notNull().default(7),
+  timezone: text("timezone").notNull().default("Indian/Antananarivo"),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Phone contacts (0077): personal data, encrypted at rest, deletable. */
+export const userContacts = pgTable(
+  "user_contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    addressEncrypted: text("address_encrypted"),
+    addressHint: text("address_hint"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    consentAt: timestamp("consent_at", { withTimezone: true }),
+    consentSource: text("consent_source"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    codeHash: text("code_hash"),
+    codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
+    codeAttempts: integer("code_attempts").notNull().default(0),
+    codeSentAt: timestamp("code_sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("user_contacts_user_channel_uq").on(t.userId, t.channel)],
+);
+export type UserContactRow = typeof userContacts.$inferSelect;
+
+export const notificationDeliveries = pgTable("notification_deliveries", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  outboxId: bigint("outbox_id", { mode: "number" }).notNull(),
+  channel: text("channel").notNull(),
+  provider: text("provider").notNull(),
+  providerMessageId: text("provider_message_id").notNull(),
+  status: text("status").notNull(),
+  errorCode: text("error_code"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notificationAckTokens = pgTable("notification_ack_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  alertId: uuid("alert_id").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  outboxId: bigint("outbox_id", { mode: "number" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
