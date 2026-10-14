@@ -1,0 +1,56 @@
+{
+  "privacy": {
+    "outbound": {
+      "tokenRequired": "The server address changed: enter the API token again in the same change. The previous token is never sent to another server.",
+      "secretRequired": "The target address changed: enter the secret again (or remove it) in the same change. The previous secret is never sent to another server.",
+      "refused": "Address refused: HTTPS is required, with no credentials in the URL, no private, local or reserved address and no redirect. An internal server must be allowed by operations (OUTBOUND_ALLOWED_PRIVATE_HOSTS)."
+    },
+    "retention": {
+      "title": "Retention of personal data",
+      "intro": "Retention periods per project (law 2014-038, R-NF-14). The purge runs every night; aggregates, normalised fields and the audit log are kept.",
+      "warning": "A shorter period permanently erases data at the next purge. Nothing can be restored from the platform.",
+      "project": "Project",
+      "defaults": "Default values",
+      "customised": "Project-specific setting",
+      "noProject": "No project.",
+      "supersededPayloadDays": "Raw answers replaced or deleted in KoBo (days)",
+      "supersededPayloadDaysHelp": "Raw content of replaced revisions and of submissions deleted in KoBo, erased after this delay. Default: 180 days.",
+      "aiLogDays": "Log of AI requests (days)",
+      "aiLogDaysHelp": "Content sent to the AI provider. The hash of each request stays in the audit log. Default: 365 days.",
+      "notificationDays": "Notifications sent or given up (days)",
+      "notificationDaysHelp": "Workflow and alert emails already processed. Default: 90 days.",
+      "minimise": "Minimise old raw answers",
+      "rawPayloadMonths": "Age of the answers to minimise (months)",
+      "rawPayloadMonthsHelp": "Keeps only the KoBo identifiers and the questions read by the indicators and the normalisation; the other questions, including the enumerator name, are erased.",
+      "range": "Value between {min} and {max}.",
+      "confirmTitle": "Minimise old answers?",
+      "confirmMinimise": "Project {project}: at the next purge, answers older than {months} months permanently lose every question the indicators do not use. Ad-hoc filters on those questions will no longer work for these answers."
+    },
+    "erase": {
+      "title": "Access or erasure request",
+      "intro": "Find a submission by its KoBo identifier to answer a person's request. The content is never shown here: look at it in KoBo.",
+      "ref": "KoBo identifier (_uuid or _id)",
+      "refHelp": "Value of the _uuid column (UUID format) or _id column (number) in KoBo.",
+      "refInvalid": "Enter a _uuid (UUID) or an _id (number).",
+      "search": "Search",
+      "none": "No stored submission matches.",
+      "tableCaption": "Stored revisions of the submission",
+      "form": "Form",
+      "submitted": "Submitted on",
+      "revision": "Revision",
+      "payload": "Raw content",
+      "live": "Current",
+      "replaced": "Replaced or deleted in KoBo",
+      "kept": "Kept",
+      "minimised": "Minimised",
+      "erased": "Erased",
+      "reason": "Reason (request reference)",
+      "reasonHelp": "Kept in the audit log. Do not write any personal data in it.",
+      "erase": "Erase the content",
+      "confirmTitle": "Erase permanently?",
+      "confirm": "Revisions concerned: {count}. The raw content, the enumerator name, the GPS coordinates and the attachments will be erased; the normalised place, date and counts stay in the aggregates. Delete the submission in KoBo too.",
+      "done": "Content erased: {count} revision(s).",
+      "koboToo": "Delete the submission in KoBo too, otherwise it remains visible at the source."
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { StatusTag, type Tone } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
 import { useDateTime } from "../common";
 import { adminErrorMessage } from "../errors";
+import { outboundErrorMessage } from "../privacy/outbound";
 import { createJob, fetchJobs, fetchMappings, fetchTargets, retryJob, saveMappings, updateTarget, type ExportJob, type ExportTarget } from "./api";
 
 const JOB_TONE: Record<ExportJob["status"], Tone> = {
@@ -170,6 +171,7 @@ function TargetCard({ target }: { target: ExportTarget }) {
   const t = useTranslations("adm.export");
   const te = useTranslations("adm.errors");
   const ts = useTranslations("state");
+  const to = useTranslations("privacy.outbound");
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const { projectId } = useProjectContext();
@@ -185,7 +187,7 @@ function TargetCard({ target }: { target: ExportTarget }) {
       notify(te("savedLogged"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "export", "targets"] });
     },
-    onError: (e) => notify(adminErrorMessage(te, e), "error"),
+    onError: (e) => notify(outboundErrorMessage(to, e) ?? adminErrorMessage(te, e), "error"),
   });
   const run = useMutation({
     mutationFn: (mode: "dry_run" | "live") =>

@@ -7,6 +7,7 @@ import { registerAnalyticsProviders } from "@mdp/analytics/providers";
 import { startIntegrationsWorker } from "@mdp/integrations";
 import { registerCoreJobs } from "../core";
 import { registerIngestionJobs } from "@mdp/ingestion";
+import { registerMaintenanceJobs } from "./maintenance";
 
 loadRootEnv();
 
@@ -34,6 +35,8 @@ await registerAnalyticsJobs(boss, analyticsDb, log);
 registerAnalyticsProviders(analyticsDb);
 // Reports, exports and DHIS2 (backend-integrations): the tables report_runs / export_jobs are the queues.
 const integrations = startIntegrationsWorker({ db: createDb(databaseUrl, { max: 3 }), log });
+// Retention purge and audit log export (ADR-0022).
+await registerMaintenanceJobs(boss, createDb(databaseUrl, { max: 2 }), log);
 log("info", "worker started");
 
 // Minimal liveness endpoint for container health checks.

@@ -326,8 +326,16 @@ describeDb("front-end contract (query, map, dashboards, sites, survey, providers
     const period = { start: "2026-03-01", end: "2026-03-31", label: "March", type: "monthly" as const };
     const all = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published", "provisional", "ingested", "under_review"] });
     const national = all.values.find((v) => v.geographyCode === "*")!;
-    expect(national).toMatchObject({ value: 15, dataState: "provisional" });
-    expect(all.values.find((v) => v.geographyCode === "DISTRICT A1")?.value).toBe(13);
+    expect(national).toMatchObject({ value: 15, base: 15, dataState: "provisional" });
+    // Small cells (default threshold 5, R-NF-15): B1 rests on 2 records; A1 is suppressed too, otherwise 15 - A1 gives B1.
+    expect(all.values.find((v) => v.geographyCode === "DISTRICT B1")).toMatchObject({ value: null, suppressed: true, base: 2 });
+    expect(all.values.find((v) => v.geographyCode === "DISTRICT A1")).toMatchObject({ value: null, suppressed: true });
+    const [saved] = (await db.execute(sql`SELECT settings FROM projects WHERE id = ${w.projectId}::uuid`)).rows as { settings: Record<string, unknown> | null }[];
+    await db.execute(sql`UPDATE projects SET settings = ${JSON.stringify({ ...(saved?.settings ?? {}), analytics: { ...((saved?.settings?.analytics as object) ?? {}), minCellSize: 0 } })}::jsonb WHERE id = ${w.projectId}::uuid`);
+    const open = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published", "provisional", "ingested", "under_review"] });
+    await db.execute(sql`UPDATE projects SET settings = ${JSON.stringify(saved?.settings ?? {})}::jsonb WHERE id = ${w.projectId}::uuid`);
+    expect(open.values.find((v) => v.geographyCode === "DISTRICT A1")).toMatchObject({ value: 13, base: 13 });
+    expect(open.values.some((v) => v.suppressed)).toBe(false);
     const validated = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published"] });
     expect(validated.values.find((v) => v.geographyCode === "*")).toMatchObject({ value: 10, dataState: "validated" });
     expect(validated.dataAsOf).toBe(all.dataAsOf);

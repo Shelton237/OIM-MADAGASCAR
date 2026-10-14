@@ -14,3 +14,16 @@ Administrator only (`settings:manage`, otherwise `403`). Body `{ "text": { "fr"?
 Rounds of a project: `{ "items": [{ "id", "label", "from", "to", "status" }] }` (`from`/`to` are ISO dates, `status` is `planned | ongoing | closed | published`). Requires read access to the project (`404` otherwise, so ids cannot be probed). The shell displays `label` as is.
 
 Source: `projects.settings.rounds`, an array of the same objects. Invalid entries are ignored; a project without the key returns `items: []`. The demo project stores `[{ id: "round-1", label: "Round 1 · 2 mars-2 juin 2026 · publié", from: "2026-03-02", to: "2026-06-02", status: "published" }]` (written by `packages/db/scripts/demo/seed.ts`). The demo project also stores a second, ongoing round `{ id: "round-2", label: "Round 2 · Mahajanga, Boeny · juin", from: "2026-05-04", to: "2026-06-30", status: "ongoing" }` (the screen shows it as provisional). Real projects set the key through project settings.
+
+## Retention of personal data (ADR-0022)
+
+Administrators only (`settings:manage`), otherwise `403`. Runbook: `docs/runbooks/suppression-et-droit-acces.md`.
+
+| Method and path | Result |
+|---|---|
+| `GET /retention` | `{ defaults, items: [{ projectId, projectName, policy, isDefault, updatedAt }] }` for every project of the country. `policy` = `{ supersededPayloadDays (1-3650, default 180), rawPayloadMonths (1-240 or null = keep, default null), aiLogDays (1-3650, default 365), notificationDays (1-3650, default 90) }` |
+| `PUT /retention` `{ projectId, supersededPayloadDays?, rawPayloadMonths?, aiLogDays?, notificationDays? }` | The saved `ProjectRetention`. Fields left out keep their value. Audited `retention.policy.update` (previous and new values). Another country's project: `404` |
+| `GET /retention/submissions?koboUuid=` or `?koboId=` | `{ items: [{ id, koboUuid, koboId, rootUuid, formId, formName, projectId, submittedAt, live, payloadPurgedAt, payloadPurgeKind: null\|"minimised"\|"erased" }] }`: every stored revision of one KoBo submission (by `_uuid`, root or replaced uuid, or `_id`). Metadata only, never the payload. Exactly one parameter, otherwise `422` |
+| `POST /retention/submissions` `{ koboUuid \| koboId, reason (3-300) }` | `{ erased, submissions }`. Erases the raw payload (`{}`), enumerator name, coordinates and attachment references of every revision, and any waiting webhook body. Irreversible. Audited `retention.erase_submission` with the reason (never the content). Nothing matches: `404` |
+
+The worker purges every night (`core.retention.purge`, 03:23 UTC or `RETENTION_PURGE_CRON`) with the policy of each project and writes one audit event `retention.purge` with the counts `{ supersededErased, minimised, aiLogsDeleted, notificationsDeleted, alertNotificationsDeleted, inboxDeleted }`.

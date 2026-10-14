@@ -34,6 +34,17 @@ export interface IngestSubmissionJob {
   receivedAt: string;
   source: "webhook" | "catchup" | "manual";
 }
+/**
+ * Webhook submission queued by reference (0078): the raw body waits in `ingestion_inbox` and the job carries only its
+ * id, so that personal data (before the exclusion of fields) never sits in the pg-boss job tables.
+ */
+export interface IngestSubmissionRefJob {
+  countryId: string;
+  inboxId: string;
+  assetUid?: string | null;
+  receivedAt: string;
+  source: "webhook";
+}
 export interface CatchUpJob {
   countryId: string;
   formId?: string | null;
@@ -220,12 +231,20 @@ export const unitSearchQuerySchema = z.object({
 
 // ---- Connector and forms --------------------------------------------------------------------------------------
 
+/** ALLOW_INSECURE_OUTBOUND=true (or the former INTEGRATIONS_ALLOW_HTTP=true) in the server environment; false in a browser. */
+export function insecureOutboundAllowedHere(): boolean {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  return env?.ALLOW_INSECURE_OUTBOUND === "true" || env?.INTEGRATIONS_ALLOW_HTTP === "true";
+}
+
 export const updateConnectorSchema = z
   .object({
     baseUrl: z
       .url()
       .max(300)
-      .refine((u) => /^https?:\/\//i.test(u), "http(s) only")
+      // HTTPS only; plain http only for local development and tests (ALLOW_INSECURE_OUTBOUND=true, ADR-0022). The
+      // server also refuses private addresses (outbound guard of @mdp/db).
+      .refine((u) => /^https:\/\//i.test(u) || (/^http:\/\//i.test(u) && insecureOutboundAllowedHere()), "https only")
       .transform((u) => u.replace(/\/+$/, "")),
     /** Write-only. Never returned after being saved. */
     token: z.string().trim().min(8).max(500),

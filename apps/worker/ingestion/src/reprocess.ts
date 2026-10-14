@@ -30,7 +30,8 @@ export async function reprocessForm(db: Db, job: ReprocessJob, batchSize = 500):
   for (;;) {
     const rows: { rows: { id: string; submitted_at: Date; payload: Payload; form_version_id: string | null; live: boolean }[] } = await db.execute(sql`
       SELECT id, submitted_at, payload, form_version_id, (superseded_by IS NULL AND kobo_deleted_at IS NULL) AS live FROM submissions
-      WHERE form_id = ${form.id} ${cursor ? sql`AND (submitted_at, id) > (${cursor.at}, ${cursor.id})` : sql``}
+      WHERE form_id = ${form.id} AND payload_purge_kind IS DISTINCT FROM 'erased' -- erased by retention (0078): nothing left to re-read
+        ${cursor ? sql`AND (submitted_at, id) > (${cursor.at}, ${cursor.id})` : sql``}
       ORDER BY submitted_at, id LIMIT ${batchSize}`);
     if (!rows.rows.length) break;
     for (const r of rows.rows) {

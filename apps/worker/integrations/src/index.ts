@@ -2,6 +2,8 @@ export * from "./crypto";
 export * from "./errors";
 export * from "./providers";
 export * from "./urls";
+export * from "./zip-limits";
+export * from "./suppression";
 export * from "./reports/data";
 export * from "./reports/render";
 export * from "./reports/service";

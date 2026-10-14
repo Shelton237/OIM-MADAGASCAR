@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import PizZip from "pizzip";
 import type { ReportFormat } from "@mdp/shared";
 import { fail } from "../errors";
+import { assertZipWithinLimits } from "../zip-limits";
 import { isOoxml } from "./zip";
 
 /**
@@ -64,6 +65,8 @@ function collectTagNames(node: unknown, out: Set<string>): void {
 
 /** Parses a template and lists its named fields. Throws a 422 error when the file is unusable. */
 export async function inspectTemplate(format: ReportFormat, buf: Buffer): Promise<Placeholder[]> {
+  // Archive-bomb guard before any parser decompresses the file: entry count and inflated size are capped.
+  assertZipWithinLimits(buf);
   if (!isOoxml(buf)) throw fail("invalid_template", "validation_failed", "The file is not a valid Office document");
   const names = new Set<string>();
   if (format === "docx") {

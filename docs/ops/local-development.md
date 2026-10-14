@@ -24,6 +24,8 @@ pnpm dev
 
 Voir `.env.example` à la racine : `DATABASE_URL`, `SECRET_KEY`, `APP_BASE_URL`, `DEFAULT_LOCALE`, `KOBO_*`. Le worker (pg-boss) a besoin d'une connexion directe à PostgreSQL (LISTEN/NOTIFY), pas d'une connexion PgBouncer en mode transaction.
 
+Serveur KoBo, DHIS2 ou d'IA sur le poste (adresse `http://localhost:…`) : la garde des requêtes sortantes le refuse par défaut (ADR-0022). Mettre `ALLOW_INSECURE_OUTBOUND=true` et `OUTBOUND_ALLOWED_PRIVATE_HOSTS=localhost,127.0.0.1` dans `.env.local` uniquement. Les tests d'ingestion le font eux-mêmes (`apps/worker/ingestion/test/helpers.ts`).
+
 ## Commandes utiles
 
 `pnpm lint`, `pnpm turbo run typecheck`, `pnpm test`, `pnpm build`, `pnpm db:migrate`. La CI exécute la même séquence (`.github/workflows/ci.yml`).

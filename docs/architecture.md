@@ -70,7 +70,7 @@ flowchart TD
   W --> R[rapports, exports, DHIS2\nvalidé + publié par défaut]
 ```
 
-1. **Arrivée** : webhook (`/api/ingestion/webhook?asset=<uid>`, secret dans l'en-tête `x-mdp-webhook-secret`), réponse 202 immédiate, traitement en file ; ou rattrapage planifié (tick chaque minute, intervalle par connecteur) ; ou réconciliation quotidienne.
+1. **Arrivée** : webhook (`/api/ingestion/webhook?asset=<uid>`, secret dans l'en-tête `x-mdp-webhook-secret`), corps rangé dans `ingestion_inbox`, réponse 202 immédiate, traitement en file (la tâche ne porte que l'identifiant de la ligne, ADR-0022) ; ou rattrapage planifié (tick chaque minute, intervalle par connecteur) ; ou réconciliation quotidienne.
 2. **Stockage** : charge brute en JSONB, **après** retrait des champs exclus. Une soumission par `_uuid` ; une seule révision vivante par soumission KoBo (ADR-0010).
 3. **Normalisation** pilotée par la configuration du formulaire (`forms.normalisation`, éditée dans la console) ; géographie résolue par libellé, alias, point dans un polygone ou site ; sinon quarantaine.
 4. **Lots** : regroupement automatique par période (semaine par défaut) et par formulaire ou site (ADR-0012), puis workflow de validation.
@@ -90,14 +90,16 @@ flowchart TD
 | `core.notifications.dispatch` | chaque minute | Envoi des notifications (courriel) |
 | `core.datasets.batch` | toutes les 15 min (`DATASET_BATCHING_CRON`) | Regroupement automatique en lots |
 | `report_runs` (integrations) | interrogée toutes les 5 s | Génération des rapports Word/Excel |
+| `core.retention.purge` | 03:23 UTC (`RETENTION_PURGE_CRON`) | Conservation et minimisation des données personnelles, événement d'audit `retention.purge` (ADR-0022) |
+| `core.audit.export` | 00:47 UTC, si `AUDIT_EXPORT_DIR` | Copie NDJSON du journal d'audit, un fichier par jour avec empreinte SHA-256 |
 
 Le worker doit se connecter **directement** à PostgreSQL (pas via PgBouncer en mode transaction) à cause de LISTEN/NOTIFY.
 
 ## 5. Modèle de données (repères)
 
 - **Pays** dès le départ (`countries`, `country_id` partout) ; Madagascar seul en phase 1.
-- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots) + `dataset_submissions`, `dataset_batching_rules`, commentaires, `workflow_configs`, notifications.
-- **Ingestion** : `kobo_connectors` (URL, jeton chiffré, état), `forms` / `form_versions` / champs et choix, `submissions` (partitionnée par mois, colonnes de cycle de vie `root_uuid`, `superseded_by`, `kobo_deleted_at`, `validation_status`), unités administratives, frontières, `sites`, alias de lieux, quarantaine, journal d'ingestion.
+- **Core** : `users`, `memberships` (rôle par projet ou global), sessions, `audit_events` (écriture seule), `retention_policies` (durées de conservation par projet), `projects` (`settings` JSONB : démo, rounds, mise en page des rapports, tableau de bord par défaut), `datasets` (lots) + `dataset_submissions`, `dataset_batching_rules`, commentaires, `workflow_configs`, notifications.
+- **Ingestion** : `kobo_connectors` (URL, jeton chiffré, état), `forms` / `form_versions` / champs et choix, `submissions` (partitionnée par mois, colonnes de cycle de vie `root_uuid`, `superseded_by`, `kobo_deleted_at`, `validation_status`, purge `payload_purged_at` / `payload_purge_kind`), `ingestion_inbox` (corps de webhook en attente, 7 jours au plus), unités administratives, frontières, `sites`, alias de lieux, quarantaine, journal d'ingestion.
 - **Analytics** : `indicators`, agrégats, `indicator_runs`, seuils, alertes, tableaux de bord et widgets ; vue `analytics_observations` (lignes utilisables seulement).
 - **Integrations** : modèles de rapport, `report_runs`, cibles et correspondances d'export, tâches d'export, journaux d'IA.
 
@@ -109,7 +111,12 @@ Migrations : `packages/db/migrations/`, lues dans l'ordre numérique, réversibl
 - Rôles (4) : administrateur, chef de projet, analyste pays, validateur siège (l'enquêteur terrain n'a pas de compte : il saisit dans KoBo) ; permissions par action (`packages/shared/src/permissions.ts`), vérifiées côté serveur ; le menu n'est qu'un indice.
 - Journal d'audit en écriture seule pour toute écriture sensible.
 - Jeton KoBo chiffré (AES-256-GCM avec `SECRET_KEY`), jamais renvoyé ; secret du webhook en base.
-- Champs personnels exclus avant stockage ; IA désactivée par défaut et sans données personnelles.
+- **Requêtes sortantes** (KoBo, DHIS2, IA) : une seule garde, `packages/db/src/outbound.ts` (ADR-0022). HTTPS seulement (`http` si `ALLOW_INSECURE_OUTBOUND=true`, développement et tests), pas d'identifiants dans l'URL, nom résolu avant chaque appel et refusé s'il pointe vers une adresse privée, de bouclage, lien-local, CGNAT, multidiffusion ou réservée (sauf hôte de `OUTBOUND_ALLOWED_PRIVATE_HOSTS`), redirections jamais suivies. Erreur `422 outbound_refused`.
+- **Secrets liés à l'origine** : jeton KoBo, secret DHIS2 et clé d'IA ne valent que pour le schéma, l'hôte et le port pour lesquels ils ont été saisis ; changer d'origine sans les ressaisir est refusé (`422 credentials_required`).
+- **Fichiers déposés** : modèles de rapport lus avec un plafond d'octets avant l'analyse, archive ZIP contrôlée avant tout analyseur (1000 entrées, 50 Mo décompressés au plus).
+- Champs personnels exclus avant stockage ; IA désactivée par défaut et sans données personnelles. **Petits effectifs** masqués côté serveur pour les rapports, l'IA et les exports, avec suppression secondaire (`minCellSize` du projet).
+- **Conservation** : purge quotidienne selon la politique du projet (contenus bruts remplacés ou supprimés dans KoBo, minimisation optionnelle, journaux d'IA, notifications, corps de webhook) ; effacement des données d'une soumission sur demande (`docs/runbooks/suppression-et-droit-acces.md`).
+- **Audit** : en plus des déclencheurs, rôle applicatif limité à `INSERT, SELECT` sur `audit_events` et copie quotidienne hors base (`AUDIT_EXPORT_DIR`), voir le même runbook.
 - En-têtes : `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP en `Report-Only` (application) ; HSTS et masquage de version (Apache, `deploy/apache/security-headers.conf`).
 
 ## 7. Environnements

@@ -52,7 +52,7 @@ Generation is done by the application only (docxtemplater core, MIT; exceljs). A
 | Method and path | Result |
 |---|---|
 | `GET /report-templates?projectId=` | `{ items: Template[] }` (active only with `projectId`; admin without it sees all, `includeInactive`) |
-| `POST /report-templates` multipart `file` (.docx/.xlsx, 10 MB max), `name?` | `201 Template`. Same name = next version, older versions stay usable. Malformed placeholders: 422 `invalid_template` |
+| `POST /report-templates` multipart `file` (.docx/.xlsx, 10 MB max), `name?` | `201 Template`. Same name = next version, older versions stay usable. Malformed placeholders: 422 `invalid_template`. The body is read with a byte cap before parsing (`422 "File too large"`, Content-Length or not); the archive is checked before any parser: more than 1000 entries or more than 50 MB once inflated, `422 archive_too_large`; ZIP64, encrypted or non-deflate archives, `422 invalid_template` |
 | `GET|PATCH /report-templates/:id`, `GET /report-templates/:id/file` | Template `{ id, name, format, version, sha256, sizeBytes, placeholders: [{ name, kind }], active, createdAt }`; PATCH `{ name?, active? }`; file download (admin) |
 | `GET /report-settings?projectId=` | `{ templates, ai: { provider: { endpoint, model, credentialsSet } \| null, enabledForProject } }` |
 | `GET /reports?projectId=`, `POST /reports` | `POST { projectId, templateId, title, parameters }` -> `201 Report` |
@@ -140,7 +140,7 @@ Provider settings (`aiProviderInputSchema`):
 | Field | Rule |
 |---|---|
 | `protocol` | `openai_chat` (OpenAI and compatible servers; the former value `chat_completions` is accepted and converted), `azure_openai`, `anthropic`. Default `openai_chat` |
-| `endpoint` | https URL (http only on loopback or with `INTEGRATIONS_ALLOW_HTTP=true`). Required except for `anthropic` (default `https://api.anthropic.com`) |
+| `endpoint` | https URL (http only with `ALLOW_INSECURE_OUTBOUND=true`, formerly `INTEGRATIONS_ALLOW_HTTP=true`; a private or loopback host only if listed in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`). Required except for `anthropic` (default `https://api.anthropic.com`) |
 | `model` | Model name; for Azure OpenAI the **deployment name** |
 | `apiVersion` | Azure OpenAI only. Set: deployment URL with `api-version`; absent: Azure v1 API |
 | `apiKey` | Write-only, encrypted (AES-256-GCM). Omitted = keep the stored key, **only if the endpoint origin is unchanged** (otherwise 422 `credentials_required`); `null` removes it |
@@ -177,7 +177,7 @@ Eligible states for a job = target `exportableStates` intersected with the proje
 | `GET /connectors` (admin) | `{ items: ["dhis2", "flatfile"] }` |
 | `GET /export-targets` | Admin: all; others: targets usable on their `export:run` projects |
 | `POST /export-targets` (admin) | `{ name, kind, projectId?, config, secret? (write-only), exportableStates, trigger: manual\|scheduled\|on_publish, schedule?, enabled, liveEnabled }` -> `201`. Response never contains the secret, only `secretSet`, `secretHint` (last 4 characters of secrets of 12+ characters) |
-| `GET|PATCH /export-targets/:id` (admin) | PATCH any field; `secret: null` removes it |
+| `GET|PATCH /export-targets/:id` (admin) | PATCH any field; `secret: null` removes it. The secret is bound to the origin of `config.baseUrl`: a new origin without `secret` (new value or `null`) in the same request is refused, `422 credentials_required`. A `projectId` of another country: `404`. URL rules as below (`422 outbound_refused`) |
 | `GET|PUT /export-targets/:id/mappings` | PUT replaces `{ mappings: [{ indicatorCode, targetElement, targetOptions, transform, enabled }] }`; previous and new values audited |
 | `GET|PUT /export-targets/:id/unit-mappings` | `{ unitMappings: [{ unitCode, targetUnit }] }` (takes precedence over the reference data id) |
 | `POST /export-targets/:id/test` | `{ ok, detail }` (DHIS2: `GET /api/system/info`) |
@@ -193,6 +193,8 @@ Job status: `queued`, `running`, `succeeded`, `partial`, `failed`, `dry_run`, `r
 Triggers: `manual`; `scheduled` (`schedule: { frequency: daily\|weekly\|monthly, hour, minute (UTC), weekday?, dayOfMonth?, periodType }`, exports the last complete period; the job is `live` only if the target is `liveEnabled`, otherwise dry-run); `on_publish`: the workflow calls `enqueueOnPublishExports(db, { projectId, period, actorId })` from `@mdp/integrations` when a dataset is published (no call is wired yet, see report).
 
 ## DHIS2 connector (R-DH-1 to R-DH-4)
+
+Outbound rules (ADR-0022, shared with KoBo and the AI provider): `https` only (plain `http` with `ALLOW_INSECURE_OUTBOUND=true`), no credentials in the URL, no private, loopback, link-local, CGNAT, multicast or reserved address after DNS resolution unless the host is in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`, redirects never followed (a 3xx answer fails the call, without retry). Small cells (fewer records than the project's `minCellSize`, plus one secondary cell when a single one of an indicator is hidden) are never transmitted: excluded with the reason `suppressed` in `summary.excluded`.
 
 `config`: `{ baseUrl (https), authType: basic\|token, username?, importStrategy (CREATE_AND_UPDATE), periodType (weekly...), dataSet?, timeoutSeconds }`; the secret is the password or the API token. Values are sent as `POST {baseUrl}/api/dataValueSets?importStrategy=...&dryRun=false` with `{ dataValues: [{ dataElement, orgUnit, period, value, categoryOptionCombo?, attributeOptionCombo? }] }`. Periods use DHIS2 identifiers (`2026W2`, `202601`, `2026Q1`, `2026`, `20260105`) from the target's `periodType`.
 

@@ -1,3 +1,5 @@
+import { assertOutboundUrl, createGuardedFetch, OutboundRefusedError } from "@mdp/db";
+
 /**
  * KoboToolbox v2 client (R-KB-1, R-KB-2, R-KB-3, R-KB-8). The server URL and the token are constructor arguments read
  * from configuration; nothing is hard-coded, so kf.kobotoolbox.org, eu.kobotoolbox.org or a self-hosted instance work.
@@ -65,7 +67,9 @@ export type KoboErrorCode =
   | "server_error"
   | "network"
   | "bad_response"
-  | "not_configured";
+  | "not_configured"
+  /** Refused by the outbound guard (private address, redirect, plain http): a configuration problem (ADR-0022). */
+  | "refused";
 
 export class KoboError extends Error {
   constructor(
@@ -143,7 +147,8 @@ export class KoboClient {
     if (!opts.token) throw new KoboError("not_configured", "KoBo token is missing");
     this.base = base;
     this.token = opts.token;
-    this.doFetch = opts.fetch ?? fetch;
+    // Default: the host is resolved and must be public (or allow-listed), and redirects are never followed.
+    this.doFetch = opts.fetch ?? (createGuardedFetch({ label: "KoBo server URL" }) as typeof fetch);
     this.timeoutMs = opts.timeoutMs ?? 20_000;
     this.pageSize = opts.pageSize ?? 500;
     this.maxRetries = Math.max(0, opts.maxRetries ?? DEFAULT_MAX_RETRIES);
@@ -168,15 +173,28 @@ export class KoboClient {
    * back-off) tries again later. Each attempt has its own timeout.
    */
   private async getJson<T>(url: URL, retries: number = this.maxRetries): Promise<T> {
+    try {
+      // Checked at each call rather than in the constructor, so a stored URL that became invalid surfaces as a connector error.
+      assertOutboundUrl(url, "KoBo server URL");
+    } catch (err) {
+      throw new KoboError("refused", (err as Error).message);
+    }
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
         res = await this.doFetch(url, {
           headers: { authorization: `Token ${this.token}`, accept: "application/json" },
           signal: AbortSignal.timeout(this.timeoutMs),
+          redirect: "manual",
         });
       } catch (err) {
+        if (err instanceof OutboundRefusedError) throw new KoboError("refused", err.message);
         throw new KoboError("network", `KoBo unreachable: ${(err as Error).name === "TimeoutError" ? "timeout" : (err as Error).message}`);
+      }
+      if (res.status >= 300 && res.status < 400) {
+        // The token is never sent after a redirect: the final server URL must be configured.
+        await res.body?.cancel().catch(() => undefined);
+        throw new KoboError("refused", `KoBo answered with a redirect (HTTP ${res.status}): configure the final server URL`, res.status);
       }
       if (res.status === 429 || res.status === 503) {
         const wait = parseRetryAfter(res.headers.get("retry-after"));

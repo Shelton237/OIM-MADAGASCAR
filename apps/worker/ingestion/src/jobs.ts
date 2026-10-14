@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
 import type { Db } from "@mdp/db";
-import { INGESTION_QUEUES, type CatchUpJob, type IngestionAlertJob, type IngestSubmissionJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
+import { INGESTION_QUEUES, type CatchUpJob, type IngestionAlertJob, type IngestSubmissionJob, type IngestSubmissionRefJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
 import { dueCatchUps, dueReconciliations, runCatchUp, runReconcile } from "./catchup";
 import { getKoboClient } from "./connector";
 import { logIngestion, type AlertSink } from "./failures";
 import { discoverForms, syncFormSchema } from "./forms";
+import { dropInbox, readInbox } from "./inbox";
 import { ingestSubmission } from "./ingest";
 import { ensureQueues, SUBMISSION_RETRY_LIMIT } from "./queue";
 import { reprocessForm } from "./reprocess";
@@ -38,15 +39,44 @@ export async function ensurePartitions(db: Db, from: Date = new Date()): Promise
   return out;
 }
 
+/**
+ * One queued submission. A reference job (webhook, 0078) reads the raw body from the inbox and deletes it once the
+ * submission is processed, or on the last attempt; a body already gone (erased, expired) is skipped: the catch-up
+ * recovers anything KoBo still holds. A job carrying the payload itself (queued before 0078) is processed as is.
+ */
+export async function processSubmissionJob(
+  deps: Parameters<typeof ingestSubmission>[0],
+  data: IngestSubmissionJob | IngestSubmissionRefJob,
+  opts: { retryCount: number; finalAttempt: boolean },
+  log: Log = () => undefined,
+): Promise<void> {
+  if (!("inboxId" in data)) {
+    await ingestSubmission(deps, data, opts);
+    return;
+  }
+  const payload = await readInbox(deps.db, data.inboxId);
+  if (!payload) {
+    log("warn", "webhook body no longer in the inbox", { inboxId: data.inboxId });
+    return;
+  }
+  try {
+    await ingestSubmission(deps, { countryId: data.countryId, payload, assetUid: data.assetUid ?? null, receivedAt: data.receivedAt, source: data.source }, opts);
+  } catch (err) {
+    if (opts.finalAttempt) await dropInbox(deps.db, data.inboxId);
+    throw err;
+  }
+  await dropInbox(deps.db, data.inboxId);
+}
+
 /** Registers every ingestion queue consumer and cron schedule on the worker's pg-boss instance. */
 export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Promise<void> {
   await ensureQueues(boss);
   const alert = queueAlertSink(boss);
   const deps = { db, alert };
 
-  await boss.work<IngestSubmissionJob>(INGESTION_QUEUES.submission, { localConcurrency: 4 }, async (jobs) => {
+  await boss.work<IngestSubmissionJob | IngestSubmissionRefJob>(INGESTION_QUEUES.submission, { localConcurrency: 4 }, async (jobs) => {
     for (const job of jobs) {
-      await ingestSubmission(deps, job.data, { retryCount: job.retryCount, finalAttempt: job.retryCount >= SUBMISSION_RETRY_LIMIT });
+      await processSubmissionJob(deps, job.data, { retryCount: job.retryCount, finalAttempt: job.retryCount >= SUBMISSION_RETRY_LIMIT }, log);
     }
   });
 
