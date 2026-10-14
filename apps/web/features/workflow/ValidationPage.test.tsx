@@ -213,6 +213,111 @@ describe("ValidationPage", () => {
     expect(screen.queryByText("Aucun événement enregistré.")).not.toBeInTheDocument();
   });
 
+  describe("data trust (ADR-0019)", () => {
+    const RECORD = {
+      submissionId: "bbbbbbbb-2222-4222-8222-222222222222",
+      submittedAt: "2026-03-04T09:30:00Z",
+      site: null,
+      direction: null,
+      origin: null,
+      destination: null,
+      commentCount: 0,
+      openThreads: 0,
+      qualityFlags: ["incomplete", "range:personnes", "location_from_point"],
+      completeness: 0.5,
+      delayHours: 30,
+      duplicateOf: null,
+    };
+
+    it("shows the quality flags of each record and filters the records with an anomaly", async () => {
+      mockWorkflow();
+      const queries: (string | null)[] = [];
+      server.use(
+        http.get("*/api/core/datasets/:id/records", ({ request }) => {
+          const anomalies = new URL(request.url).searchParams.get("anomalies");
+          queries.push(anomalies);
+          return HttpResponse.json(anomalies === "true" ? { items: [], total: 0 } : { items: [RECORD], total: 1 });
+        }),
+      );
+      renderPage();
+      await userEvent.click(await screen.findByRole("tab", { name: "Enregistrements" }));
+      const table = await screen.findByRole("table", { name: "1 enregistrement" });
+      expect(within(table).getByRole("columnheader", { name: "Qualité" })).toBeInTheDocument();
+      expect(within(table).getByText("Incomplet")).toBeInTheDocument();
+      expect(within(table).getByText("Hors plage : personnes").closest("[title]")).toHaveAttribute("title", "range:personnes");
+      expect(within(table).getByText("Lieu déduit du point GPS")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("checkbox", { name: "Seulement les enregistrements avec anomalie" }));
+      expect(await screen.findByText("Aucun enregistrement avec anomalie dans ce lot.")).toBeInTheDocument();
+      expect(queries).toContain("true");
+      // The filter stays available to go back to every record.
+      expect(screen.getByRole("checkbox", { name: "Seulement les enregistrements avec anomalie" })).toBeChecked();
+    });
+
+    it("shows the anomaly counts, the frozen composition and the 'changed after validation' banner", async () => {
+      const changed = {
+        ...detail({ ...LOT_B, changedAfterValidationAt: "2026-03-15T10:00:00Z", compositionSha256: "abcdef0123456789abcdef", frozenAt: null }),
+        anomalies: { records: 3, byFlag: [{ flag: "duplicate_suspected", count: 2 }, { flag: "outlier:age", count: 1 }] },
+        composition: { count: 79, sha256: "ffff", matchesSnapshot: false },
+      };
+      const frozen = {
+        ...detail({ ...LOT_A, state: "validated", provisional: false, frozenAt: "2026-03-12T10:00:00Z", compositionSha256: "0123456789abcdef0123" }),
+        anomalies: { records: 0, byFlag: [] },
+        composition: { count: 120, sha256: "0123456789abcdef0123", matchesSnapshot: true },
+      };
+      search = "lot=d2";
+      mockWorkflow({ details: { d1: frozen as never, d2: changed as never } });
+      renderPage();
+      expect(await screen.findByText(/Modifié après validation : des enregistrements de ce lot ont changé dans KoBo le/)).toBeInTheDocument();
+      expect(screen.getByText("3 enregistrements avec anomalie")).toBeInTheDocument();
+      expect(screen.getByText("Doublon suspecté (2)")).toBeInTheDocument();
+      expect(screen.getByText("Valeur atypique : age (1)")).toBeInTheDocument();
+      expect(screen.getByText("Non figée : la composition est figée à la validation.")).toBeInTheDocument();
+    });
+
+    it("shows a frozen composition with its fingerprint", async () => {
+      const frozen = {
+        ...detail({ ...LOT_A, state: "validated", provisional: false, frozenAt: "2026-03-12T10:00:00Z", compositionSha256: "0123456789abcdef0123" }),
+        anomalies: { records: 0, byFlag: [] },
+        composition: { count: 120, sha256: "0123456789abcdef0123", matchesSnapshot: true },
+      };
+      mockWorkflow({ details: { d1: frozen as never, d2: detail(LOT_B) } });
+      renderPage();
+      const hash = await screen.findByText("0123456789ab");
+      expect(hash).toHaveAttribute("title", "Empreinte SHA-256 complète : 0123456789abcdef0123");
+      expect(screen.getByText(/Figée le .* : 120 enregistrements/)).toBeInTheDocument();
+      expect(screen.queryByText(/Modifié après validation/)).not.toBeInTheDocument();
+    });
+
+    it("tells in the history that a KoBo change reopened the batch and when its composition was frozen", async () => {
+      mockWorkflow();
+      server.use(
+        http.get("*/api/core/datasets/:id/history", () =>
+          HttpResponse.json({
+            items: [
+              {
+                at: "2026-03-15T10:00:00Z", actor: null, action: "dataset.reopened", from: "validated", to: "under_review", reason: "Modification KoBo après validation",
+                details: { state: "under_review", trigger: "source_change", kind: "kobo_revision", touchedCount: 2, submissionIds: [] },
+              },
+              {
+                at: "2026-03-15T10:00:00Z", actor: null, action: "dataset.transition", from: "validated", to: "under_review", reason: "Modification KoBo après validation",
+                details: { state: "under_review", trigger: "source_change", kind: "kobo_revision" },
+              },
+              { at: "2026-03-12T10:00:00Z", actor: "Hana Reviewer", action: "dataset.snapshot", from: null, to: "validated", reason: null, details: { state: "validated", count: 120, sha256: "0123456789abcdef0123" } },
+            ],
+          }),
+        ),
+      );
+      renderPage();
+      await userEvent.click(await screen.findByRole("tab", { name: "Historique" }));
+      const timeline = await screen.findByRole("list", { name: "Historique du lot" });
+      expect(within(timeline).getByText("Modifié après validation (révision KoBo) : 2 enregistrements touchés")).toBeInTheDocument();
+      expect(within(timeline).getByText("Système : Validé → En revue (modification KoBo après validation)")).toBeInTheDocument();
+      expect(within(timeline).getAllByText("Motif : modification KoBo après validation")).toHaveLength(1);
+      expect(within(timeline).getByText("Composition figée (Validé) : 120 enregistrements, empreinte 0123456789ab")).toBeInTheDocument();
+    });
+  });
+
   it("shows an error state with retry", async () => {
     mockWorkflow();
     server.use(http.get("*/api/core/datasets", () => HttpResponse.json({ error: { code: "internal", message: "x" } }, { status: 500 })));

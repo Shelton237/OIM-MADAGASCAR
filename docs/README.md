@@ -10,7 +10,7 @@ Point d'entrée pour tout lecteur. Les agents de développement commencent par `
 | `design-system.md` | Jetons, maquette de référence, règle anti-dérive, dette visuelle | Avant de toucher une interface |
 | `roadmap.md` | Contre-analyse, priorités P1/P2/P3, risques, dépendances OIM | Pour choisir quoi faire ensuite |
 | `decisions/` | ADR : pourquoi chaque choix structurant | Avant de remettre un choix en cause |
-| `runbooks/` | Procédures : publier, déploiement continu et retour arrière, KoBo jour J, référentiel géo, reprise après sinistre, configuration du fournisseur d'IA | Exploitation |
+| `runbooks/` | Procédures : publier, déploiement continu et retour arrière, KoBo jour J, référentiel géo, reprise après sinistre, configuration du fournisseur d'IA, qualité des données et lots rouverts | Exploitation |
 | `api/` | Contrats des API par domaine (ingestion, workflow, analytics, integrations, users, settings) | Avant de changer une route ou un écran qui l'appelle |
 | `design/` | Fiches d'écran 00 à 07, charte IOM relevée, captures de la maquette | Avant de construire ou modifier un écran |
 | `ops/` | Développement local, jeu de démonstration, pipeline de déploiement (référence technique de Saturin) | Mise en route, démo, exploitation |

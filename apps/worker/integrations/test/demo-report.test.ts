@@ -50,7 +50,7 @@ async function freshSchema(url: string): Promise<void> {
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
       // 0073 only alters integrations tables (AI providers, drafts, payload logs) and is needed by the report code.
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 73) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
+      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 70 || n === 72 || n === 73 || n === 75) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
     }
     await migrateUp(url, dir);
   } finally {
@@ -364,6 +364,12 @@ describeDb("demonstration report templates filled with the demonstration figures
     const { run } = await generate("docx", DEFAULT_EXPORTABLE_STATES);
     expect(run.warnings).toEqual([]);
     expect(run.dataState).toMatchObject({ provisional: false });
+    // Traceability (ADR-0019): the validated and published lots behind the figures, each with the fingerprint of its
+    // composition, which is the one frozen at validation.
+    const used = (run.dataState as { datasets: { code: string; state: string; sha256: string; snapshotSha256: string | null }[] }).datasets;
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.every((d) => ["validated", "published"].includes(d.state) && /^[0-9a-f]{64}$/.test(d.sha256) && d.snapshotSha256 === d.sha256)).toBe(true);
+    expect(used.map((d) => d.code)).toEqual([...used.map((d) => d.code)].sort());
     const text = docxLines(run.file as Buffer).join("\n");
     expect(text).not.toContain("34 546");
     expect(text).not.toContain("Données provisoires");

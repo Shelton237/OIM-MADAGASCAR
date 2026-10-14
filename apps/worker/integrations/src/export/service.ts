@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import {
   auditActor,
+  compositionsForScope,
   exportJobs,
   exportLedger,
   exportMappings,
@@ -487,6 +488,8 @@ interface Outcome {
   summary?: unknown;
   artifact?: { name: string; type: string; data: Buffer };
   retryWait?: boolean;
+  /** Batches whose records feed the exported values, with their composition sha256 (traceability, ADR-0019). */
+  datasets?: { id: string; code: string; state: string; sha256: string }[];
 }
 
 async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, ledger: { key: string; hash: string }[] = []) {
@@ -502,7 +505,7 @@ async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, l
         ...(o.payloadSha256 ? { payloadSha256: o.payloadSha256 } : {}),
         ...(o.rowCount !== undefined ? { rowCount: o.rowCount } : {}),
         ...(o.excludedCount !== undefined ? { excludedCount: o.excludedCount } : {}),
-        ...(o.summary !== undefined ? { summary: o.summary } : {}),
+        ...(o.summary !== undefined ? { summary: o.datasets && o.summary && typeof o.summary === "object" ? { ...(o.summary as object), datasets: o.datasets } : o.summary } : {}),
         ...(o.artifact ? { artifact: o.artifact.data, artifactName: o.artifact.name, artifactType: o.artifact.type } : {}),
         ...(o.retryWait ? { nextAttemptAt: new Date(now.getTime() + wait * 1000), finishedAt: null } : { finishedAt: now }),
       })
@@ -529,6 +532,7 @@ async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, l
         payloadSha256: o.payloadSha256 ?? job.payloadSha256,
         rowCount: o.rowCount ?? null,
         error: o.error ?? null,
+        ...(o.datasets ? { datasets: o.datasets.map((d) => ({ id: d.id, code: d.code, sha256: d.sha256 })) } : {}),
       },
     });
   });
@@ -570,7 +574,13 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
   const { points, excluded } = buildPoints({ rows, mappings, unitMap, period: scope.period, periodType: connector.periodType(config), exportableStates: states });
   const payload = connector.buildPayload(points, config);
   const payloadSha256 = sha256(stableStringify(payload));
-  const base = { payload, payloadSha256, rowCount: points.length, excludedCount: excluded.length };
+  const datasets = (await compositionsForScope(db, { projectId: job.projectId, states, from: scope.period.start, to: scope.period.end })).map((d) => ({
+    id: d.datasetId,
+    code: d.code,
+    state: d.state,
+    sha256: d.sha256,
+  }));
+  const base = { payload, payloadSha256, rowCount: points.length, excludedCount: excluded.length, datasets };
   const excludedSummary = excluded.reduce<Record<string, number>>((acc, e) => ((acc[e.reason] = (acc[e.reason] ?? 0) + 1), acc), {});
 
   if (job.mode === "dry_run") {

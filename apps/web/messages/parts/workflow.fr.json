@@ -315,5 +315,59 @@
         }
       }
     }
+  },
+  "valTrust": {
+    "banner": {
+      "changed": "Modifié après validation : des enregistrements de ce lot ont changé dans KoBo le {date}. Le lot est repassé en relecture et doit être validé de nouveau.",
+      "mismatch": "La composition actuelle ne correspond plus à l'empreinte figée lors de la validation."
+    },
+    "detail": {
+      "anomalies": "Anomalies",
+      "anomalyRecords": "{count, plural, one {# enregistrement avec anomalie} other {# enregistrements avec anomalie}}",
+      "composition": "Composition",
+      "frozen": "Figée le {date} : {count, plural, one {# enregistrement} other {# enregistrements}}",
+      "notFrozen": "Non figée : la composition est figée à la validation.",
+      "hash": "Empreinte SHA-256 complète : {hash}"
+    },
+    "records": {
+      "onlyAnomalies": "Seulement les enregistrements avec anomalie",
+      "col": "Qualité",
+      "none": "Aucune anomalie",
+      "noAnomalies": "Aucun enregistrement avec anomalie dans ce lot."
+    },
+    "flag": {
+      "incomplete": "Incomplet",
+      "duplicate_suspected": "Doublon suspecté",
+      "location_missing": "Lieu absent",
+      "location_from_point": "Lieu déduit du point GPS",
+      "site_unit_mismatch": "Point de suivi hors de son unité",
+      "event_time_from_submission": "Date d'observation reprise de l'envoi",
+      "event_time_fallback": "Date d'observation de repli",
+      "event_time_invalid": "Date d'observation invalide",
+      "event_time_future": "Date d'observation future",
+      "event_time_implausible": "Date d'observation invraisemblable",
+      "subject_count_invalid": "Effectif invalide",
+      "normalisation_error": "Erreur de normalisation"
+    },
+    "rule": {
+      "range": "Hors plage : {field}",
+      "required": "Réponse manquante : {field}",
+      "regex": "Format invalide : {field}",
+      "outlier": "Valeur atypique : {field}"
+    },
+    "flagCount": "{label} ({count})",
+    "history": {
+      "snapshot": "Composition figée ({state}) : {count, plural, one {# enregistrement} other {# enregistrements}}, empreinte {hash}",
+      "reopened": "Modifié après validation ({kind}) : {count, plural, one {# enregistrement touché} other {# enregistrements touchés}}",
+      "sourceChanged": "Enregistrements modifiés dans KoBo ({kind}) : {count, plural, one {# enregistrement} other {# enregistrements}}",
+      "sourceTransition": "{actor} : {from} → {to} (modification KoBo après validation)",
+      "sourceReason": "Motif : modification KoBo après validation"
+    },
+    "kind": {
+      "kobo_revision": "révision KoBo",
+      "kobo_deletion": "suppression dans KoBo",
+      "kobo_restoration": "restauration dans KoBo",
+      "unknown": "modification KoBo"
+    }
   }
 }

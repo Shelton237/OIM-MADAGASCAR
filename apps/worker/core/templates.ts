@@ -10,12 +10,14 @@ const SUBJECT: Record<Locale, Record<NotificationEvent, string>> = {
     comment_added: "Nouveau commentaire sur le lot {code}",
     dataset_validated: "Lot {code} validé",
     dataset_rejected: "Lot {code} rejeté",
+    dataset_changed_after_validation: "Lot {code} modifié après validation",
   },
   en: {
     dataset_awaiting_review: "Dataset {code} awaiting review",
     comment_added: "New comment on dataset {code}",
     dataset_validated: "Dataset {code} validated",
     dataset_rejected: "Dataset {code} rejected",
+    dataset_changed_after_validation: "Dataset {code} changed after validation",
   },
 };
 
@@ -25,12 +27,14 @@ const BODY: Record<Locale, Record<NotificationEvent, string>> = {
     comment_added: "{actor} a commenté le lot {code} ({project}).",
     dataset_validated: "{actor} a validé le lot {code} ({project}).",
     dataset_rejected: "{actor} a rejeté le lot {code} ({project}).",
+    dataset_changed_after_validation: "Des enregistrements du lot {code} ({project}) ont changé dans KoBo après sa validation : le lot est repassé en relecture.",
   },
   en: {
     dataset_awaiting_review: "{actor} submitted dataset {code} ({project}) for review.",
     comment_added: "{actor} commented on dataset {code} ({project}).",
     dataset_validated: "{actor} validated dataset {code} ({project}).",
     dataset_rejected: "{actor} rejected dataset {code} ({project}).",
+    dataset_changed_after_validation: "Records of dataset {code} ({project}) changed in KoBo after its validation: the dataset is back under review.",
   },
 };
 

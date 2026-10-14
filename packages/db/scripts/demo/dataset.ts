@@ -447,6 +447,10 @@ export interface DemoRecord {
   payload: Record<string, unknown>;
   flags: string[];
   delayHours: number;
+  /** Share of required answers (0..1), stored in submissions.completeness (ADR-0019). */
+  completeness?: number;
+  /** Record a suspected duplicate repeats, stored in submissions.duplicate_of. */
+  duplicateOfSeq?: number | null;
 }
 
 export const UNRESOLVED_LABELS: { label: string; count: number }[] = [
@@ -749,6 +753,13 @@ export function buildDemoData(): DemoData {
     r.payload.delay_hours = r.delayHours;
     r.payload.data_complete = incomplete.has(i) ? "no" : "yes";
     r.payload.duplicate_suspected = duplicates.has(i) ? "yes" : "no";
+    // The same figures in the quality columns (ADR-0019), which the indicators read: 4 of 5 required answers for an
+    // incomplete record; for a suspected duplicate, the interview listed just before it is the "original".
+    r.completeness = incomplete.has(i) ? 0.8 : 1;
+    if (duplicates.has(i)) {
+      const k = fmsIdx.indexOf(i);
+      r.duplicateOfSeq = fmsIdx[k > 0 ? k - 1 : k + 1] ?? null;
+    }
     r.payload.location_unresolved = unresolvedSet.has(i) ? "yes" : "no";
     if (duplicates.has(i)) r.flags.push("duplicate_suspected");
     if (unresolvedSet.has(i)) r.flags.push("location_unresolved");

@@ -183,6 +183,25 @@ export const transitionInputSchema = z.object({
   expectedVersion: z.number().int().min(1).optional(),
 });
 
+/** Records of a batch on the Validation screen; `anomalies=true` keeps the records with at least one anomaly flag. */
+export const listRecordsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+  anomalies: z.stringbool().optional(),
+});
+
+/** Snapshots of a batch; `withIds=true` adds the frozen submission ids. */
+export const listSnapshotsQuerySchema = z.object({ withIds: z.stringbool().optional() });
+
+/** States whose composition is frozen (ADR-0019): a snapshot is taken on entry, a source change reopens the batch. */
+export const FROZEN_STATES: readonly DatasetState[] = ["validated", "published"];
+export function isFrozenState(state: DatasetState): boolean {
+  return FROZEN_STATES.includes(state);
+}
+
+/** Reason recorded when a source change reopens a frozen batch (audit, notification, batch note). */
+export const SOURCE_CHANGE_REASON = "Modification KoBo après validation";
+
 export const correctionInputSchema = z.object({
   submissionId: uuid,
   field: z.string().trim().min(1).max(200).optional(),
@@ -222,7 +241,8 @@ export const listCommentsQuerySchema = z.object({
 
 // ---- Notifications (R-VW-6) ----------------------------------------------------------------------
 
-export const NOTIFICATION_EVENTS = ["dataset_awaiting_review", "comment_added", "dataset_validated", "dataset_rejected"] as const;
+/** `dataset_changed_after_validation`: a KoBo change touched a validated or published batch, which went back to review (ADR-0019). */
+export const NOTIFICATION_EVENTS = ["dataset_awaiting_review", "comment_added", "dataset_validated", "dataset_rejected", "dataset_changed_after_validation"] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 /** Delivery channels. Only "email" has a sender today; the abstraction is ready for others (e.g. WhatsApp). */

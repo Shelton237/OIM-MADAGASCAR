@@ -74,3 +74,58 @@ export function batchingDetails(details: unknown): {
 export function historyActionKey(action: string): (typeof HISTORY_ACTIONS)[keyof typeof HISTORY_ACTIONS] | null {
   return (HISTORY_ACTIONS as Record<string, (typeof HISTORY_ACTIONS)[keyof typeof HISTORY_ACTIONS]>)[action] ?? null;
 }
+
+// ---- Data trust (ADR-0019): quality flags and the freezing of validated batches ---------------------------------------
+
+/** Flags with their own label under `valTrust.flag`; any other flag is shown as its raw code. */
+const KNOWN_FLAGS = [
+  "incomplete",
+  "duplicate_suspected",
+  "location_missing",
+  "location_from_point",
+  "site_unit_mismatch",
+  "event_time_from_submission",
+  "event_time_fallback",
+  "event_time_invalid",
+  "event_time_future",
+  "event_time_implausible",
+  "subject_count_invalid",
+  "normalisation_error",
+] as const;
+export type KnownFlag = (typeof KNOWN_FLAGS)[number];
+/** Mirrors INFORMATIONAL_QUALITY_FLAGS of @mdp/shared: how a record was normalised, not a problem with it. */
+const INFORMATIONAL_FLAGS: readonly string[] = ["location_from_point", "event_time_from_submission"];
+const RULE_FLAG = /^(range|required|regex|outlier):(.+)$/;
+export type RuleKind = "range" | "required" | "regex" | "outlier";
+
+export type QualityFlagLabel =
+  | { kind: "flag"; key: KnownFlag; field: null; anomaly: boolean }
+  | { kind: "rule"; key: RuleKind; field: string; anomaly: true }
+  | { kind: "other"; key: null; field: string; anomaly: boolean };
+
+/** How to label a quality flag of a record: a known flag, a failed rule on a field, or an unknown code shown as is. */
+export function qualityFlagLabel(flag: string): QualityFlagLabel {
+  const rule = RULE_FLAG.exec(flag);
+  if (rule) return { kind: "rule", key: rule[1] as RuleKind, field: rule[2] as string, anomaly: true };
+  if ((KNOWN_FLAGS as readonly string[]).includes(flag)) return { kind: "flag", key: flag as KnownFlag, field: null, anomaly: !INFORMATIONAL_FLAGS.includes(flag) };
+  return { kind: "other", key: null, field: flag, anomaly: !INFORMATIONAL_FLAGS.includes(flag) };
+}
+
+const SOURCE_KINDS = ["kobo_revision", "kobo_deletion", "kobo_restoration"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+/** What the trust audit events of a batch carry (packages/db/src/snapshots.ts); unknown shapes give empty values. */
+export function trustDetails(details: unknown): { trigger: string | null; kind: SourceKind | null; count: number; sha256: string | null } {
+  const d = (details && typeof details === "object" ? details : {}) as { trigger?: unknown; kind?: unknown; count?: unknown; touchedCount?: unknown; sha256?: unknown };
+  return {
+    trigger: typeof d.trigger === "string" ? d.trigger : null,
+    kind: (SOURCE_KINDS as readonly unknown[]).includes(d.kind) ? (d.kind as SourceKind) : null,
+    count: typeof d.touchedCount === "number" ? d.touchedCount : typeof d.count === "number" ? d.count : 0,
+    sha256: typeof d.sha256 === "string" ? d.sha256 : null,
+  };
+}
+
+/** Short form of a sha256 for display; the full value goes in a title attribute. */
+export function shortHash(sha: string | null | undefined): string {
+  return sha ? sha.slice(0, 12) : "";
+}
