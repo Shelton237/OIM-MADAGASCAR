@@ -22,6 +22,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0016](0016-numerotation-des-migrations.md) | Numérotation des migrations | accepté |
 | [0017](0017-livraison-continue.md) | Livraison continue : images GHCR, déploiement automatique de `main` | accepté |
 | [0018](0018-fournisseurs-ia.md) | Fournisseurs d'IA (compatible OpenAI, Azure OpenAI, Claude) et contrôles de la rédaction assistée | proposé |
+| [0021](0021-rapports-graphiques-pdf-diffusion.md) | Rapports automatisés : graphiques Word natifs, PDF par un service séparé (Gotenberg), diffusion programmée par e-mail | proposé |
 
 ## Modèle
 

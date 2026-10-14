@@ -164,6 +164,83 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     expect((await payload.json()).error.code).toBe("ai_disabled");
   });
 
+  it("serves distribution, sendings, the field catalogue, the sample template and the template check, with rights", async () => {
+    const w = world();
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const reviewer = await cookieFor([{ role: "hq_reviewer", projectId: w.projectId }]);
+    const tpl = await uploadTemplate(w.db, w.admin, { name: `Dist ${Math.random()}`, fileName: "d.docx", content: makeDocx(["{report.title} {ind.arrivals}"]) });
+    const reports = (await import("../../../web/app/api/(integrations)/integrations/reports/route")) as unknown as Record<string, Handler>;
+    const distribution = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/distribution/route")) as unknown as Record<string, Handler>;
+    const deliveries = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/deliveries/route")) as unknown as Record<string, Handler>;
+    const runs = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/runs/route")) as unknown as Record<string, Handler>;
+    const settings = (await import("../../../web/app/api/(integrations)/integrations/report-settings/route")) as unknown as Record<string, Handler>;
+    const catalog = (await import("../../../web/app/api/(integrations)/integrations/report-catalog/route")) as unknown as Record<string, Handler>;
+    const sample = (await import("../../../web/app/api/(integrations)/integrations/report-catalog/sample/route")) as unknown as Record<string, Handler>;
+    const validate = (await import("../../../web/app/api/(integrations)/integrations/report-templates/validate/route")) as unknown as Record<string, Handler>;
+    vi.stubEnv("GOTENBERG_URL", "");
+    vi.stubEnv("SMTP_HOST", "");
+    try {
+      const parameters = { period: PERIOD, states: ["validated", "published"], locale: "fr" };
+      const reportId = (await (await call(reports.POST!, "POST", analyst.cookie, { projectId: w.projectId, templateId: tpl.id, title: "Dist report", parameters })).json()).id as string;
+
+      // Capabilities: no PDF service, no SMTP; a PDF version is refused clearly.
+      expect(await (await call(settings.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}`)).json()).toMatchObject({ capabilities: { pdf: false, mail: false } });
+      const pdf = await call(runs.POST!, "POST", analyst.cookie, { parameters, pdf: true }, { id: reportId });
+      expect(pdf.status).toBe(409);
+      expect((await pdf.json()).error.code).toBe("pdf_unavailable");
+
+      // Reading needs project:read, writing report:publish (the reviewer has neither publish nor draft).
+      const read = await call(distribution.GET!, "GET", reviewer.cookie, undefined, { id: reportId });
+      expect(read.status).toBe(200);
+      expect(await read.json()).toMatchObject({ distribution: null, eligible: true, templateFormat: "docx" });
+      const body = { enabled: false, schedule: null, onPublish: false, recipients: ["a@example.test"], formats: ["docx"], annexTemplateId: null };
+      expect((await call(distribution.PUT!, "PUT", reviewer.cookie, body, { id: reportId })).status).toBe(403);
+      expect((await call(distribution.PUT!, "PUT", analyst.cookie, { ...body, recipients: ["not an address"] }, { id: reportId })).status).toBe(422);
+      const saved = await call(distribution.PUT!, "PUT", analyst.cookie, body, { id: reportId });
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({ distribution: { recipients: ["a@example.test"], formats: ["docx"] } });
+
+      // Sending needs SMTP; then it is accepted (202) and listed.
+      const refused = await call(deliveries.POST!, "POST", analyst.cookie, {}, { id: reportId });
+      expect(refused.status).toBe(409);
+      expect((await refused.json()).error.code).toBe("mail_not_configured");
+      vi.stubEnv("SMTP_HOST", "smtp.example.test");
+      expect((await call(deliveries.POST!, "POST", reviewer.cookie, {}, { id: reportId })).status).toBe(403);
+      const sent = await call(deliveries.POST!, "POST", analyst.cookie, {}, { id: reportId });
+      expect(sent.status).toBe(202);
+      expect(await sent.json()).toMatchObject({ trigger: "manual", status: "queued", recipients: ["a@example.test"], period: { label: PERIOD.label } });
+      const listed = await (await call(deliveries.GET!, "GET", reviewer.cookie, undefined, { id: reportId })).json();
+      expect(listed.items).toHaveLength(1);
+
+      // Catalogue and sample template (no indicator list registered here: only the general fields are checked).
+      const cat = await (await call(catalog.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}&locale=en`)).json();
+      expect(cat).toMatchObject({ locale: "en", indicatorsKnown: false });
+      expect(cat.groups.find((g: { key: string }) => g.key === "meta").items).toEqual(expect.arrayContaining([{ tag: "project.name", snippet: "{project.name}", label: "Project name" }]));
+      const file = await call(sample.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}`);
+      expect(file.status).toBe(200);
+      expect(file.headers.get("content-type")).toContain("wordprocessingml");
+      expect(docxText(Buffer.from(await file.arrayBuffer()))).toContain("{project.name}");
+      expect((await call(sample.GET!, "GET", null, undefined, {}, `?projectId=${w.projectId}`)).status).toBe(401);
+
+      // Dry run of a template: report:draft on the project, nothing stored.
+      const check = (cookie: string) => {
+        const form = new FormData();
+        form.append("projectId", w.projectId);
+        form.append("file", new Blob([new Uint8Array(makeDocx(["{ind.arrivals} {chart.pie.a+b} {mystery}"]))]), "check.docx");
+        return validate.POST!(new Request(`${ORIGIN}/api/integrations/x`, { method: "POST", headers: { cookie, origin: ORIGIN }, body: form }));
+      };
+      expect((await check(reviewer.cookie)).status).toBe(403);
+      const checked = await (await check(analyst.cookie)).json();
+      expect(checked).toMatchObject({ format: "docx", ok: false });
+      expect(checked.issues).toEqual([
+        { name: "chart.pie.a+b", reason: "invalid_chart", detail: "one_indicator" },
+        { name: "mystery", reason: "unknown_syntax" },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("configures the AI provider (write-only key bound to its origin), tests it and sets the project context", async () => {
     const w = world();
     const admin = await cookieFor([{ role: "administrator" }]);

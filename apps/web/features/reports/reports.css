@@ -391,6 +391,102 @@
   user-select: text;
 }
 
+/* "Programmer / Diffuser" dialog: triggers, attachments, recipients, history of sendings */
+.rep-dist {
+  display: grid;
+  gap: var(--sp-3);
+}
+.rep-dist-group {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-3);
+  margin: 0;
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.rep-dist-group:disabled {
+  opacity: 0.75;
+}
+.rep-dist-grid {
+  display: grid;
+  gap: var(--sp-2);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.rep-dist-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.rep-dist-recipients {
+  min-height: 96px;
+  resize: vertical;
+  font-family: var(--font);
+}
+.rep-dist-history {
+  margin-top: var(--sp-4);
+  display: grid;
+  gap: var(--sp-2);
+}
+
+/* "Champs disponibles" dialog: catalogue of fields with copy buttons, sample template, dry-run check */
+.rep-cat-sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.rep-cat-check {
+  display: grid;
+  gap: var(--sp-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-3);
+  margin: var(--sp-3) 0;
+}
+.rep-cat-issues {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+.rep-cat-group {
+  margin-top: var(--sp-3);
+}
+.rep-cat-list {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.rep-cat-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-1) var(--sp-2);
+  align-items: center;
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--line-2);
+}
+.rep-cat-label {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.rep-cat-code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+  padding: var(--sp-1) var(--sp-2);
+  font-size: 12.5px;
+  user-select: all;
+}
+.rep-cat-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
 /* PDF = browser print of the preview: only the sheet is printed */
 @page {
   size: A4;

@@ -18,6 +18,9 @@ x-app-env: &app-env
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  # Optional PDF copies of reports (service "gotenberg", profile "pdf"); empty = no PDF, the Reports screen hides it.
+  GOTENBERG_URL: ${GOTENBERG_URL:-}
+  REPORT_MAIL_MAX_MB: ${REPORT_MAIL_MAX_MB:-15}
 
 services:
   db:
@@ -127,6 +130,22 @@ services:
         condition: service_completed_successfully
     # The worker also needs outbound access (KoBo, DHIS2, SMTP, AI provider): attach it to the non-internal network.
     networks: [backend, frontend]
+
+  # Optional: Word/Excel -> PDF conversion of reports (LibreOffice in its own container, ADR-0021). Started only with
+  # the "pdf" profile (COMPOSE_PROFILES=pdf), reachable on the internal network only, then GOTENBERG_URL=http://gotenberg:3000.
+  gotenberg:
+    image: ${GOTENBERG_IMAGE:-gotenberg/gotenberg:8}
+    profiles: ["pdf"]
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=120s", "--chromium-disable-routes=true", "--webhook-disable=true", "--log-level=warn"]
+    mem_limit: ${GOTENBERG_MEM_LIMIT:-1g}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 networks:
   backend:

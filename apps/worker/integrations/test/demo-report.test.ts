@@ -49,8 +49,9 @@ async function freshSchema(url: string): Promise<void> {
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
-      // 0073 only alters integrations tables (AI providers, drafts, payload logs) and is needed by the report code.
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 73) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
+      // 0073 and 0077 only alter integrations tables (AI providers, drafts, payload logs; distribution, deliveries,
+      // PDF copies) and are needed by the report code.
+      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 73 || n === 77) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
     }
     await migrateUp(url, dir);
   } finally {
@@ -358,6 +359,24 @@ describeDb("demonstration report templates filled with the demonstration figures
     expect(text).toContain("(Section à rédiger par la mission.)");
     expect(text).toContain("Entrées : 8 157");
     expect(text).not.toMatch(/[{}]/);
+  });
+
+  it("Word: native charts for the figures of the sections and for the annexes, in French formats", async () => {
+    const { run } = await generate("docx", ALL_STATES);
+    const zip = new PizZip(run.file as Buffer);
+    const charts = Object.keys(zip.files).filter((n) => /^word\/charts\/chart\d+\.xml$/.test(n));
+    // Five daily lines (overview and the four sites), three bar figures, the regions of origin and the transport modes.
+    expect(charts.length).toBeGreaterThanOrEqual(8);
+    const xml = charts.map((n) => zip.file(n)!.asText()).join("\n");
+    expect(xml).toContain("<c:lineChart>");
+    expect(xml).toContain("<c:barChart>");
+    expect(xml).toContain("<c:pieChart>");
+    expect(xml).toContain("<c:v>Boeny</c:v>");
+    expect(xml).toContain("[$-40C]");
+    const doc = zip.file("word/document.xml")!.asText();
+    expect(doc.match(/<w:drawing>/g)).toHaveLength(charts.length);
+    expect(doc).not.toContain("__MDP_CHART");
+    expect(run.warnings).toEqual([{ code: "provisional_data" }]);
   });
 
   it("validated and published data only is the default and gives smaller figures, without the provisional flag", async () => {

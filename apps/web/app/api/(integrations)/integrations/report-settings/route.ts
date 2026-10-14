@@ -4,7 +4,7 @@ import { z } from "zod";
 import { authed, idParam, requireAdminAction } from "../_lib";
 
 export const dynamic = "force-dynamic";
-import { listTemplates, getProvider, providerView, isAiEnabled } from "@mdp/integrations";
+import { listTemplates, getProvider, providerView, isAiEnabled, mailConfigured, pdfServiceUrl } from "@mdp/integrations";
 
 
 /**
@@ -23,5 +23,7 @@ export const GET = route(async (args) => {
       provider: provider.configured ? { endpoint: provider.endpoint, model: provider.model, credentialsSet: provider.credentialsSet } : null,
       ...(q.projectId ? { enabledForProject: await isAiEnabled(args.db, q.projectId) } : {}),
     },
+    // What this platform can do with reports: PDF copies (GOTENBERG_URL) and e-mail distribution (SMTP_HOST).
+    capabilities: { pdf: Boolean(pdfServiceUrl()), mail: mailConfigured() },
   });
 });

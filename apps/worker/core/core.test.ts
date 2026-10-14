@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PgBoss } from "pg-boss";
 import type { Db } from "@mdp/db";
 import type { NotificationMessage } from "@mdp/shared";
-import { EmailSender, smtpConfigFromEnv } from "./channels";
+import { createReportMailer, EmailSender, smtpConfigFromEnv } from "./channels";
 import { BATCHING_QUEUE, batchingCron, batchingJobOptions, DEFAULT_BATCHING_CRON, NOTIFICATION_QUEUE, registerCoreJobs } from "./index";
 import { renderNotification } from "./templates";
 
@@ -73,6 +73,20 @@ describe("EmailSender", () => {
     const sender = new EmailSender({ host: "h", port: 587, from: "mdp@example.test", secure: false }, "https://x.test", { sendMail });
     await sender.send(message());
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "a@example.test", from: "mdp@example.test" }));
+  });
+  it("sends a scheduled report with its attachments to blind copies only", async () => {
+    const sendMail = vi.fn().mockResolvedValue({});
+    const mailer = createReportMailer({ host: "h", port: 587, from: "mdp@example.test", secure: false }, { sendMail });
+    const content = Buffer.from("PK synthetic");
+    await mailer.send({ bcc: ["a@example.test", "b@example.test"], subject: "Bulletin - 2026-W02", text: "Bonjour", attachments: [{ filename: "b.docx", content, contentType: "application/octet-stream" }] });
+    expect(sendMail).toHaveBeenCalledWith({
+      from: "mdp@example.test",
+      to: "mdp@example.test",
+      bcc: ["a@example.test", "b@example.test"],
+      subject: "Bulletin - 2026-W02",
+      text: "Bonjour",
+      attachments: [{ filename: "b.docx", content, contentType: "application/octet-stream" }],
+    });
   });
   it("reads SMTP settings from the environment", () => {
     expect(smtpConfigFromEnv({})).toBeNull();

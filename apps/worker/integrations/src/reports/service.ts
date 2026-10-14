@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
+  aiPayloadLogs,
   auditActor,
   projects,
   recordAudit,
@@ -22,11 +23,15 @@ import {
 import { actorById } from "../audit";
 import { sha256 } from "../crypto";
 import { fail, notFound } from "../errors";
-import { getProviders } from "../providers";
+import { getProviders, type ReportAlert, type ValuesResult } from "../providers";
+import type { FetchLike } from "../urls";
+import { ChartRegistry, readChartStyle, resolveTemplateCharts } from "./charts";
+import { previousPeriod } from "./compare";
 import { buildRenderModel } from "./data";
-import { docSections, previewAll } from "./preview";
+import { convertToPdf, pdfServiceUrl } from "./pdf";
+import { docSections, previewAll, samePeriod } from "./preview";
 import { renderDocument } from "./render";
-import { indicatorCodesOf, inspectTemplate, type Placeholder } from "./template";
+import { indicatorCodesOf, inspectTemplate, previousPeriodCodesOf, type Placeholder } from "./template";
 
 export const MAX_TEMPLATE_BYTES = 10 * 1024 * 1024;
 
@@ -181,6 +186,10 @@ export function runView(r: Omit<ReportRunRow, "file">) {
     createdAt: r.createdAt,
     startedAt: r.startedAt,
     finishedAt: r.finishedAt,
+    pdfRequested: r.pdfRequested,
+    pdfFileName: r.pdfFileName,
+    pdfSha256: r.pdfSha256,
+    deliveryId: r.deliveryId,
   };
 }
 
@@ -235,38 +244,77 @@ export async function reportSections(db: Db, report: ReportRow) {
   }));
 }
 
-/** Queues a new version. Generation itself runs in the worker (processNextReportRun). */
-export async function requestRun(db: Db, ctx: RequestContext, reportId: string, input: { parameters?: ReportParameters; includePendingDrafts?: boolean }) {
+/**
+ * Inserts a version in the queue inside a transaction (the report row is locked so version numbers stay consecutive).
+ * Used by the screen (requestRun) and by deliveries; the caller writes the audit event.
+ */
+export async function insertRun(
+  tx: Db,
+  input: {
+    reportId: string;
+    template: { id: string; sha256: string };
+    parameters: ReportParameters;
+    includePendingDrafts?: boolean;
+    pdfRequested?: boolean;
+    deliveryId?: string | null;
+    requestedBy: string | null;
+  },
+): Promise<ReportRunRow> {
+  await tx.execute(sql`SELECT 1 FROM reports WHERE id = ${input.reportId} FOR UPDATE`);
+  const [last] = await tx.select({ v: sql<number>`coalesce(max(${reportRuns.versionNo}), 0)::int` }).from(reportRuns).where(eq(reportRuns.reportId, input.reportId));
+  const [row] = await tx
+    .insert(reportRuns)
+    .values({
+      reportId: input.reportId,
+      versionNo: (last?.v ?? 0) + 1,
+      templateId: input.template.id,
+      templateSha256: input.template.sha256,
+      parameters: input.parameters,
+      includePendingDrafts: input.includePendingDrafts ?? false,
+      pdfRequested: input.pdfRequested ?? false,
+      deliveryId: input.deliveryId ?? null,
+      requestedBy: input.requestedBy,
+    })
+    .returning();
+  return row!;
+}
+
+/**
+ * Queues a new version. Generation itself runs in the worker (processNextReportRun). `pdf`: also convert the file to PDF
+ * (refused with 409 `pdf_unavailable` when no conversion service is configured).
+ */
+export async function requestRun(
+  db: Db,
+  ctx: RequestContext,
+  reportId: string,
+  input: { parameters?: ReportParameters; includePendingDrafts?: boolean; pdf?: boolean },
+  env: Record<string, string | undefined> = process.env,
+) {
   const report = await getReport(db, ctx.actor.countryId, reportId);
   const tpl = await getTemplate(db, ctx.actor.countryId, report.templateId);
   const parameters = input.parameters ?? reportParametersSchema.parse(report.parameters);
+  if (input.pdf && !pdfServiceUrl(env)) throw fail("pdf_unavailable", "conflict", "PDF conversion is not configured on this platform");
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT 1 FROM reports WHERE id = ${reportId} FOR UPDATE`);
-    const [last] = await tx.select({ v: sql<number>`coalesce(max(${reportRuns.versionNo}), 0)::int` }).from(reportRuns).where(eq(reportRuns.reportId, reportId));
-    const [row] = await tx
-      .insert(reportRuns)
-      .values({
-        reportId,
-        versionNo: (last?.v ?? 0) + 1,
-        templateId: tpl.id,
-        templateSha256: tpl.sha256,
-        parameters,
-        includePendingDrafts: input.includePendingDrafts ?? false,
-        requestedBy: ctx.actor.id,
-      })
-      .returning();
+    const row = await insertRun(tx as unknown as Db, {
+      reportId,
+      template: tpl,
+      parameters,
+      includePendingDrafts: input.includePendingDrafts,
+      pdfRequested: input.pdf ?? false,
+      requestedBy: ctx.actor.id,
+    });
     await recordAudit(tx, {
       actor: auditActor(ctx.actor),
       countryId: ctx.actor.countryId,
       projectId: report.projectId,
       action: "report.generate.request",
       entityType: "report_run",
-      entityId: row!.id,
-      next: { reportId, versionNo: row!.versionNo, parameters, includePendingDrafts: row!.includePendingDrafts },
+      entityId: row.id,
+      next: { reportId, versionNo: row.versionNo, parameters, includePendingDrafts: row.includePendingDrafts, pdf: row.pdfRequested },
       ip: ctx.ip,
       requestId: ctx.requestId,
     });
-    return runView(row!);
+    return runView(row);
   });
 }
 
@@ -306,12 +354,19 @@ async function claimRun(db: Db, now: Date): Promise<ReportRunRow | null> {
   });
 }
 
+/** What a generation needs from outside: the HTTP client and the PDF service (GOTENBERG_URL by default). */
+export interface ReportRunDeps {
+  fetch?: FetchLike;
+  /** Base URL of the PDF conversion service; undefined = read GOTENBERG_URL, null = disabled. */
+  pdfUrl?: string | null;
+}
+
 /** Claims and generates one version. Returns its id, or null when the queue is empty. */
-export async function processNextReportRun(db: Db, now: () => Date = () => new Date()): Promise<string | null> {
+export async function processNextReportRun(db: Db, now: () => Date = () => new Date(), deps: ReportRunDeps = {}): Promise<string | null> {
   const run = await claimRun(db, now());
   if (!run) return null;
   try {
-    await generate(db, run, now);
+    await generate(db, run, now, deps);
   } catch (err) {
     const message = err instanceof ServiceError ? `${err.message}${err.details ? ` ${JSON.stringify(err.details)}` : ""}` : (err as Error).message;
     await db.update(reportRuns).set({ status: "failed", error: message.slice(0, 1000), finishedAt: now() }).where(eq(reportRuns.id, run.id));
@@ -324,14 +379,16 @@ function fileSlug(s: string): string {
   return s.normalize("NFKD").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "report";
 }
 
-async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<void> {
+async function generate(db: Db, run: ReportRunRow, now: () => Date, deps: ReportRunDeps = {}): Promise<void> {
   const [report] = await db.select().from(reports).where(eq(reports.id, run.reportId));
   const [template] = await db.select().from(reportTemplates).where(eq(reportTemplates.id, run.templateId));
   const [project] = report ? await db.select().from(projects).where(eq(projects.id, report.projectId)) : [];
   if (!report || !template || !project) throw new Error("Report, template or project no longer exists");
   const parameters = reportParametersSchema.parse(run.parameters);
+  const placeholders = template.placeholders as Placeholder[];
+  const names = new Set(placeholders.map((p) => p.name));
 
-  const referenced = indicatorCodesOf(template.placeholders as Placeholder[]);
+  const referenced = indicatorCodesOf(placeholders);
   const result = await getProviders().indicators.getValues({
     projectId: project.id,
     period: parameters.period,
@@ -340,12 +397,46 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
     indicatorCodes: parameters.indicatorCodes ?? (referenced.length ? referenced : undefined),
     states: parameters.states,
   });
-  const drafts = (await db.select().from(reportAiDrafts).where(eq(reportAiDrafts.reportId, report.id)).orderBy(reportAiDrafts.createdAt, reportAiDrafts.id)).map((d) => ({
-    id: d.id,
-    sectionKey: d.sectionKey,
-    text: d.text,
-    status: d.status as "pending" | "accepted" | "edited" | "rejected",
-  }));
+
+  // Previous period (N-1), only when the template compares with it: same states, scope and indicators.
+  const prevCodes = previousPeriodCodesOf(placeholders);
+  let previous: { period: ReportParameters["period"]; result: ValuesResult } | null = null;
+  if (prevCodes.length || [...names].some((n) => n.startsWith("period.prev."))) {
+    const period = previousPeriod(parameters.period);
+    previous = {
+      period,
+      result: await getProviders().indicators.getValues({
+        projectId: project.id,
+        period,
+        geographyCodes: parameters.geographyCodes,
+        indicatorCodes: prevCodes.length ? prevCodes : (parameters.indicatorCodes ?? (referenced.length ? referenced : undefined)),
+        states: parameters.states,
+      }),
+    };
+  }
+
+  // Alerts of the period, only when the template lists them.
+  let alerts: ReportAlert[] | null = null;
+  if (names.has("alerts") || names.has("alerts.count")) {
+    alerts = (await getProviders().report.getAlerts?.({ projectId: project.id, period: parameters.period, locale: parameters.locale })) ?? [];
+  }
+
+  // A version generated for an automatic delivery only carries AI drafts written for its own period.
+  const automatic = Boolean(run.deliveryId);
+  const draftRows = await db
+    .select({ d: reportAiDrafts, payload: aiPayloadLogs.payload })
+    .from(reportAiDrafts)
+    .leftJoin(aiPayloadLogs, eq(aiPayloadLogs.id, reportAiDrafts.payloadLogId))
+    .where(eq(reportAiDrafts.reportId, report.id))
+    .orderBy(reportAiDrafts.createdAt, reportAiDrafts.id);
+  const drafts = draftRows
+    .filter((r) => !automatic || samePeriod(r.payload, parameters.period))
+    .map(({ d }) => ({
+      id: d.id,
+      sectionKey: d.sectionKey,
+      text: d.text,
+      status: d.status as "pending" | "accepted" | "edited" | "rejected",
+    }));
   const model = buildRenderModel({
     title: report.title,
     versionNo: run.versionNo,
@@ -354,20 +445,53 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
     result,
     drafts,
     includePendingDrafts: run.includePendingDrafts,
+    previous,
+    alerts,
   });
+
+  // Native charts ({chart.*} tags and the figures of the layout), coloured with the project palette.
+  const registry = new ChartRegistry(model.charts);
+  const style = readChartStyle(project.settings);
+  const chartTags = placeholders.filter((p) => p.kind === "chart" || p.name.startsWith("chart.")).map((p) => p.name);
+  if (chartTags.length) {
+    const resolved = await resolveTemplateCharts({
+      tags: chartTags,
+      data: model.data,
+      parameters,
+      style,
+      registry,
+      series: (codes, site) => getProviders().report.getSeries({ projectId: project.id, period: parameters.period, indicatorCodes: codes, siteCode: site, states: parameters.states }),
+    });
+    for (const tag of resolved) model.knownTags.add(tag);
+  }
   // Narrative sections of the project layout (the 10 sections of the Reports screen) for templates that loop over them.
-  if ((template.placeholders as Placeholder[]).some((p) => p.name === "report_sections")) {
-    const previews = await previewAll(db, report, parameters);
-    model.data.report_sections = previews ? docSections(previews) : [];
+  if (names.has("report_sections")) {
+    const previews = await previewAll(db, report, parameters, { draftsOfPeriodOnly: automatic });
+    model.data.report_sections = previews ? docSections(previews, parameters.locale, { registry, style }) : [];
     model.knownTags.add("report_sections");
   }
   const format = template.format as ReportFormat;
   const out = await renderDocument(format, template.content, model);
   const fileName = `${fileSlug(report.title)}-v${run.versionNo}.${format}`;
-  const warnings = [
+  const warnings: Record<string, unknown>[] = [
     ...out.missing.map((m) => ({ code: "placeholder_without_data", placeholder: m })),
     ...(model.dataState.provisional ? [{ code: "provisional_data" }] : []),
   ];
+
+  // Optional PDF copy. A failure leaves the version usable (Word/Excel) and is reported as a warning.
+  let pdf: { file: Buffer; name: string; sha256: string } | null = null;
+  if (run.pdfRequested) {
+    const url = deps.pdfUrl === undefined ? pdfServiceUrl() : deps.pdfUrl;
+    if (!url) warnings.push({ code: "pdf_unavailable" });
+    else {
+      try {
+        const file = await convertToPdf({ fileName, content: out.file, contentType: MIME[format] }, { url, fetch: deps.fetch });
+        pdf = { file, name: fileName.replace(/\.(docx|xlsx)$/, ".pdf"), sha256: sha256(file) };
+      } catch (err) {
+        warnings.push({ code: "pdf_failed", message: (err as Error).message.slice(0, 300) });
+      }
+    }
+  }
   await db.transaction(async (tx) => {
     await tx
       .update(reportRuns)
@@ -380,6 +504,9 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
         dataState: model.dataState,
         warnings,
         aiDraftIds: model.usedDraftIds,
+        pdfFile: pdf?.file ?? null,
+        pdfFileName: pdf?.name ?? null,
+        pdfSha256: pdf?.sha256 ?? null,
         finishedAt: now(),
         error: null,
       })
@@ -391,7 +518,15 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date): Promise<voi
       action: "report.generate.complete",
       entityType: "report_run",
       entityId: run.id,
-      next: { reportId: report.id, versionNo: run.versionNo, fileSha256: sha256(out.file), valuesSha256: model.dataState.valuesSha256, provisional: model.dataState.provisional },
+      next: {
+        reportId: report.id,
+        versionNo: run.versionNo,
+        fileSha256: sha256(out.file),
+        valuesSha256: model.dataState.valuesSha256,
+        provisional: model.dataState.provisional,
+        charts: model.charts.length,
+        ...(run.pdfRequested ? { pdfSha256: pdf?.sha256 ?? null } : {}),
+      },
     });
   });
 }

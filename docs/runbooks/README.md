@@ -10,5 +10,6 @@ Procédures pas à pas, écrites pour être suivies sans contexte. Chaque runboo
 | [import-referentiel-geo.md](import-referentiel-geo.md) | administrateur de la plateforme | Charger unités, frontières COD-AB et sites |
 | [reprise-apres-sinistre.md](reprise-apres-sinistre.md) | Saturin | Sauvegardes, test de restauration, perte du serveur, fuite de secret |
 | [configurer-ia.md](configurer-ia.md) | administrateur de la plateforme (choix du fournisseur : Fabrice avec l'OIM) | Brancher ou changer le fournisseur d'IA de la rédaction assistée (Azure OpenAI, Claude, compatible OpenAI) |
+| [rapports-programmes.md](rapports-programmes.md) | analyste ou chef de projet (programmation) ; Saturin (messagerie, service PDF) ; destinataires validés par Fabrice avec l'OIM | Programmer un bulletin, le diffuser par e-mail, activer les copies PDF, lire l'historique des envois |
 
 Références d'exploitation : `docs/ops/` (développement local, données de démo, pipeline de déploiement `production-deployment.md`).

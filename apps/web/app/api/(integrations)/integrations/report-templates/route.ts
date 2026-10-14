@@ -4,7 +4,7 @@ import { z } from "zod";
 import { authed, idParam, requireAdminAction } from "../_lib";
 
 export const dynamic = "force-dynamic";
-import { clientTemplateView, listTemplates, uploadTemplate } from "@mdp/integrations";
+import { checkPlaceholders, clientTemplateView, listTemplates, uploadTemplate, type Placeholder } from "@mdp/integrations";
 import { ServiceError } from "@mdp/db";
 
 
@@ -34,5 +34,6 @@ export const POST = route(async (args) => {
   if (file.size > MAX) throw new ServiceError("validation_failed", "File too large");
   const name = z.string().trim().min(1).max(200).parse(form.get("name") || file.name.replace(/\.[^.]+$/, ""));
   const created = await uploadTemplate(args.db, ctx, { name, fileName: file.name, content: Buffer.from(await file.arrayBuffer()) });
-  return json(created, { status: 201 });
+  // Static check of the fields (grammar, charts); the check against a project's indicators is POST /report-templates/validate.
+  return json({ ...created, issues: checkPlaceholders(created.placeholders as Placeholder[], null) }, { status: 201 });
 });

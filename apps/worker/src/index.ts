@@ -6,6 +6,7 @@ import { registerAnalyticsJobs } from "@mdp/analytics/jobs";
 import { registerAnalyticsProviders } from "@mdp/analytics/providers";
 import { startIntegrationsWorker } from "@mdp/integrations";
 import { registerCoreJobs } from "../core";
+import { createReportMailer, smtpConfigFromEnv } from "../core/channels";
 import { registerIngestionJobs } from "@mdp/ingestion";
 
 loadRootEnv();
@@ -32,8 +33,10 @@ await registerIngestionJobs(boss, createDb(databaseUrl, { max: 5 }), log);
 const analyticsDb = createDb(databaseUrl, { max: 4 });
 await registerAnalyticsJobs(boss, analyticsDb, log);
 registerAnalyticsProviders(analyticsDb);
-// Reports, exports and DHIS2 (backend-integrations): the tables report_runs / export_jobs are the queues.
-const integrations = startIntegrationsWorker({ db: createDb(databaseUrl, { max: 3 }), log });
+// Reports, exports and DHIS2 (backend-integrations): the tables report_runs / report_deliveries / export_jobs are the
+// queues. Scheduled reports are e-mailed with the SMTP_* settings; the PDF copies use GOTENBERG_URL (optional).
+const smtp = smtpConfigFromEnv();
+const integrations = startIntegrationsWorker({ db: createDb(databaseUrl, { max: 3 }), log, mailer: smtp ? createReportMailer(smtp) : null });
 log("info", "worker started");
 
 // Minimal liveness endpoint for container health checks.

@@ -1,7 +1,18 @@
 import ExcelJS from "exceljs";
 import PizZip from "pizzip";
 import type { DatasetState } from "@mdp/shared";
-import type { ExportableBatchProvider, ExportableRow, IndicatorValue, IndicatorValueProvider, ValuesResult } from "../src/providers";
+import type {
+  BreakdownResult,
+  ExportableBatchProvider,
+  ExportableRow,
+  IndicatorCatalogEntry,
+  IndicatorValue,
+  IndicatorValueProvider,
+  ReportAlert,
+  ReportDataProvider,
+  SeriesResult,
+  ValuesResult,
+} from "../src/providers";
 
 /** Synthetic data only. */
 
@@ -65,18 +76,60 @@ export function sampleValues(state: DatasetState = "validated"): IndicatorValue[
 
 export class FakeIndicatorProvider implements IndicatorValueProvider {
   calls = 0;
+  /** Values of other periods, by period start (previous period of the N-1 placeholders). */
+  byPeriod: Record<string, IndicatorValue[]> = {};
   constructor(private readonly values: IndicatorValue[] = sampleValues()) {}
-  async getValues(q: { states: DatasetState[]; indicatorCodes?: string[] }): Promise<ValuesResult> {
+  async getValues(q: { states: DatasetState[]; indicatorCodes?: string[]; period?: { start: string } }): Promise<ValuesResult> {
     this.calls++;
+    const values = (q.period && this.byPeriod[q.period.start]) || this.values;
     return {
       indicators: [
         { code: "arrivals", label: "Arrivals", unit: "persons" },
         { code: "share_women", label: "Share of women", unit: "%" },
       ],
-      values: this.values.filter((v) => q.states.includes(v.dataState) && (!q.indicatorCodes || q.indicatorCodes.includes(v.indicatorCode))),
+      values: values.filter((v) => q.states.includes(v.dataState) && (!q.indicatorCodes || q.indicatorCodes.includes(v.indicatorCode))),
       dataAsOf: "2026-01-12T08:00:00.000Z",
       batchIds: ["batch-1"],
     };
+  }
+}
+
+/** Daily series, alerts and indicator list for charts, alerts and the catalogue (synthetic). */
+export class FakeReportProvider implements ReportDataProvider {
+  alerts: ReportAlert[] = [
+    {
+      indicatorCode: "arrivals",
+      indicatorLabel: "Arrivals",
+      severity: "critical",
+      status: "open",
+      targetName: "Analamanga",
+      value: 600,
+      baseline: 400,
+      changePct: 50,
+      windowStart: PERIOD.start,
+      windowEnd: PERIOD.end,
+      raisedAt: "2026-01-11T10:00:00.000Z",
+    },
+  ];
+  async getSeries(q: { indicatorCodes: string[] }): Promise<SeriesResult> {
+    const days = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10", "2026-01-11"];
+    return {
+      series: q.indicatorCodes.map((code, k) => ({ code, label: code === "arrivals" ? "Arrivals" : code, points: days.map((x, i) => ({ x, y: 100 + 10 * i + k * 5 })) })),
+      dataAsOf: "2026-01-12T08:00:00.000Z",
+    };
+  }
+  async getBreakdown(): Promise<BreakdownResult> {
+    return { label: "x", base: null, categories: [], dataAsOf: "2026-01-12T08:00:00.000Z" };
+  }
+  async getAlerts(): Promise<ReportAlert[]> {
+    return this.alerts;
+  }
+  async listIndicators(): Promise<IndicatorCatalogEntry[]> {
+    return [
+      { code: "arrivals", label: "Arrivals", unit: "persons", kind: "count" },
+      { code: "share_women", label: "Share of women", unit: "%", kind: "ratio" },
+      { code: "origin", label: "Origin", unit: null, kind: "breakdown" },
+    ];
   }
 }
 

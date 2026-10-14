@@ -91,7 +91,8 @@ function documentXml(): string {
   body.push(para("Période : {period.label} (du {period.start} au {period.end})", { size: 20, after: 40 }));
   body.push(para("Version {report.version}. Données arrêtées au {data.as_of}. États inclus : {data.states}.", { color: GREY, size: 18 }));
 
-  // Narrative of the project layout: the ten sections of the Reports screen (text only, figures as captions and lines).
+  // Narrative of the project layout: the ten sections of the Reports screen (text, figures as native charts with their
+  // caption and one line per series or bar).
   body.push(para("{#report_sections}"));
   body.push(para("{section_no}. {section_title}", { style: "Heading2", keepNext: true }));
   body.push(para("{#paragraphs}"));
@@ -99,6 +100,7 @@ function documentXml(): string {
   body.push(para("{/paragraphs}"));
   body.push(para("{#figures}"));
   body.push(para("{figure_caption}", { bold: true, color: BLUE, size: 16, keepNext: true, after: 40 }));
+  body.push(para("{figure_chart}"));
   body.push(para("{#figure_lines}"));
   body.push(para("{line_label} : {line_value}", { size: 18, after: 20 }));
   body.push(para("{/figure_lines}"));
@@ -134,6 +136,7 @@ function documentXml(): string {
       [1, 2],
     ),
   );
+  body.push(para("{chart.bar.origin_regions}"));
 
   body.push(h2("Annexe 4. Direction des flux et moyens de transport"));
   body.push(
@@ -152,6 +155,7 @@ function documentXml(): string {
       [1, 2],
     ),
   );
+  body.push(para("{chart.pie.transport_modes}"));
 
   body.push(h2("Annexe 5. Qualité des données"));
   body.push(
