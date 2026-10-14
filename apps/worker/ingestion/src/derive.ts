@@ -30,6 +30,8 @@ export interface DerivedField {
   dataType: DataType;
   label: Record<string, string>;
   required: boolean;
+  /** The question or one of its groups has a `relevant` condition: it may be legitimately skipped (not stored). */
+  conditional: boolean;
   choiceList: string | null;
   parentPath: string | null;
   repeatPath: string | null;
@@ -108,6 +110,12 @@ interface Frame {
   name: string;
   path: string;
   repeat: boolean;
+  conditional: boolean;
+}
+
+function hasRelevant(row: KoboRow): boolean {
+  const v = row.relevant;
+  return typeof v === "string" ? v.trim() !== "" : Array.isArray(v) ? v.some((x) => typeof x === "string" && x.trim() !== "") : false;
 }
 
 export function deriveSchema(content: KoboContent | null | undefined): DerivedSchema {
@@ -127,8 +135,9 @@ export function deriveSchema(content: KoboContent | null | undefined): DerivedSc
     }
     const name = (row.name ?? row.$autoname ?? "").toString();
     if (rawType.startsWith("begin_")) {
+      const conditional = hasRelevant(row) || (stack.at(-1)?.conditional ?? false);
       if (!name) {
-        stack.push({ name: "", path: stack.at(-1)?.path ?? "", repeat: false });
+        stack.push({ name: "", path: stack.at(-1)?.path ?? "", repeat: false, conditional });
         continue;
       }
       const parent = stack.at(-1);
@@ -145,13 +154,14 @@ export function deriveSchema(content: KoboContent | null | undefined): DerivedSc
           dataType: repeat ? "repeat" : "group",
           label: labels(row.label, translations),
           required: false,
+          conditional,
           choiceList: null,
           parentPath: parent?.path || null,
           repeatPath: repeat ? (stack.findLast((f) => f.repeat)?.path ?? null) : repeatPath,
           position: fields.length,
         });
       }
-      stack.push({ name, path, repeat });
+      stack.push({ name, path, repeat, conditional });
       continue;
     }
     if (!name) continue;
@@ -170,6 +180,7 @@ export function deriveSchema(content: KoboContent | null | undefined): DerivedSc
       dataType: DATA_TYPES[type] ?? "text",
       label: labels(row.label, translations),
       required: isRequired(row.required),
+      conditional: hasRelevant(row) || (parent?.conditional ?? false),
       choiceList: type.startsWith("select_") || type === "rank" ? choiceList : null,
       parentPath: parent?.path || null,
       repeatPath: stack.findLast((f) => f.repeat)?.path ?? null,

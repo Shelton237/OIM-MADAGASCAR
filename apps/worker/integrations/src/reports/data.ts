@@ -1,6 +1,8 @@
-import { DEFAULT_EXPORTABLE_STATES, type ReportParameters } from "@mdp/shared";
+import { DEFAULT_EXPORTABLE_STATES, type ReportParameters, type ReportPeriod } from "@mdp/shared";
 import { sha256, stableStringify } from "../crypto";
-import type { IndicatorValue, ValuesResult } from "../providers";
+import type { IndicatorValue, ReportAlert, ValuesResult } from "../providers";
+import type { ChartSpec } from "./charts";
+import { INTL_LOCALE, reportMessages } from "./i18n";
 
 /** Geography code used by providers for "the whole selected scope" (project or filter total). */
 export const TOTAL_GEOGRAPHY = "*";
@@ -12,6 +14,17 @@ export interface DraftForRender {
   status: "pending" | "accepted" | "edited" | "rejected";
 }
 
+/** Composition of a batch whose records feed the figures (ADR-0019); mirrors CompositionRef of @mdp/db. */
+export interface DatasetCompositionRef {
+  datasetId: string;
+  code: string;
+  state: string;
+  count: number;
+  sha256: string;
+  snapshotSha256: string | null;
+  frozenAt: string | null;
+}
+
 export interface RenderInput {
   title: string;
   versionNo: number;
@@ -20,6 +33,12 @@ export interface RenderInput {
   result: ValuesResult;
   drafts: DraftForRender[];
   includePendingDrafts: boolean;
+  /** Batches used, with the sha256 of their composition at generation time (traceability, ADR-0019). */
+  datasets?: DatasetCompositionRef[];
+  /** Values of the previous period (N-1), when the template refers to .prev, .delta or .delta_pct. */
+  previous?: { period: ReportPeriod; result: ValuesResult } | null;
+  /** Alerts of the period, when the template has an {#alerts} loop or {alerts.count}. */
+  alerts?: ReportAlert[] | null;
 }
 
 export interface RenderModel {
@@ -33,43 +52,46 @@ export interface RenderModel {
     batchIds: string[];
     valueCount: number;
     valuesSha256: string;
+    /** Batches whose records feed the figures, ordered by code, with their composition sha256 (ADR-0019). */
+    datasets: DatasetCompositionRef[];
   };
   usedDraftIds: string[];
   /** Tags that exist in the data (used to detect unknown placeholders in a template). */
   knownTags: Set<string>;
+  /** Charts referenced by markers in `data` (see charts.ts); filled after the model is built. */
+  charts: ChartSpec[];
 }
 
-const LABELS = {
-  fr: {
-    draftPending: "Brouillon IA - à relire",
-    draftReviewed: "Brouillon IA - relu",
-    notice: "Données provisoires : ce document inclut des données non encore validées.",
-    none: "-",
-  },
-  en: {
-    draftPending: "AI draft - to be reviewed",
-    draftReviewed: "AI draft - reviewed",
-    notice: "Provisional data: this document includes data that is not yet validated.",
-    none: "-",
-  },
-} as const;
-
 export function formatNumber(value: number | null | undefined, locale: "fr" | "en"): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return LABELS[locale].none;
-  return new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 }).format(value);
+  if (value === null || value === undefined || !Number.isFinite(value)) return reportMessages(locale).none;
+  return new Intl.NumberFormat(INTL_LOCALE[locale], { maximumFractionDigits: 2 }).format(value);
 }
 
 /** Share of the total as a percentage with at most one decimal, or "-" when it cannot be computed. */
 export function formatShare(value: number | null, total: number | null, locale: "fr" | "en"): string {
-  if (value === null || total === null || !(total > 0)) return LABELS[locale].none;
+  if (value === null || total === null || !(total > 0)) return reportMessages(locale).none;
   return `${formatNumber(Math.round((value / total) * 1000) / 10, locale)} %`;
 }
+
+/** Signed number ("+1 234", "-56", "0"): changes from the previous period. */
+export function formatSigned(value: number | null | undefined, locale: "fr" | "en", maximumFractionDigits = 2): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return reportMessages(locale).none;
+  return new Intl.NumberFormat(INTL_LOCALE[locale], { maximumFractionDigits, signDisplay: "exceptZero" }).format(value);
+}
+
+/** Signed percentage with one decimal ("+12,5 %" in French, "+12.5%" in English). */
+export function formatSignedPercent(value: number | null | undefined, locale: "fr" | "en"): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return reportMessages(locale).none;
+  return `${formatSigned(Math.round(value * 10) / 10, locale, 1)}${locale === "fr" ? " %" : "%"}`;
+}
+
+const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function buildRenderModel(input: RenderInput): RenderModel {
   const { parameters: p, result } = input;
-  const L = LABELS[p.locale];
+  const L = reportMessages(p.locale);
   const data: Record<string, unknown> = {};
   const meta = new Map(result.indicators.map((i) => [i.code, i]));
 
@@ -140,6 +162,48 @@ export function buildRenderModel(input: RenderInput): RenderModel {
     data[`ind.${m.code}.unit`] ??= m.unit ?? "";
   }
 
+  // Previous period (N-1): same states, same scope; the whole-scope value of each indicator.
+  if (input.previous) {
+    const prevTotals = wholeScopeTotals(input.previous.result, allowed);
+    data["period.prev.label"] = input.previous.period.label;
+    data["period.prev.start"] = input.previous.period.start;
+    data["period.prev.end"] = input.previous.period.end;
+    const codes = new Set<string>([...byIndicator.keys(), ...prevTotals.keys(), ...result.indicators.map((m) => m.code)]);
+    for (const code of codes) {
+      const cur = typeof data[`ind.${code}.raw`] === "number" ? (data[`ind.${code}.raw`] as number) : null;
+      const prev = prevTotals.get(code) ?? null;
+      data[`ind.${code}.prev`] = formatNumber(prev, p.locale);
+      data[`ind.${code}.prev.raw`] = prev ?? "";
+      const delta = cur !== null && prev !== null ? round6(cur - prev) : null;
+      data[`ind.${code}.delta`] = formatSigned(delta, p.locale);
+      data[`ind.${code}.delta.raw`] = delta ?? "";
+      const pct = delta !== null && prev !== null && prev !== 0 ? round6((delta / Math.abs(prev)) * 100) : null;
+      data[`ind.${code}.delta_pct`] = formatSignedPercent(pct, p.locale);
+      data[`ind.${code}.delta_pct.raw`] = pct ?? "";
+      // {ind.CODE.deltaPct} is the documented name; {ind.CODE.delta_pct} stays accepted.
+      data[`ind.${code}.deltaPct`] = data[`ind.${code}.delta_pct`];
+      data[`ind.${code}.deltaPct.raw`] = pct ?? "";
+    }
+  }
+
+  // Alerts of the period ({#alerts} loop): aggregate levels only (unit or site names), never a person.
+  if (input.alerts) {
+    data.alerts = input.alerts.map((a) => ({
+      alert_code: a.indicatorCode,
+      alert_indicator: a.indicatorLabel,
+      alert_target: a.targetName ?? L.none,
+      alert_severity: L.severity[a.severity],
+      alert_status: L.alertStatus[a.status],
+      alert_value: formatNumber(a.value, p.locale),
+      alert_value_raw: a.value ?? "",
+      alert_baseline: formatNumber(a.baseline, p.locale),
+      alert_change: formatSignedPercent(a.changePct, p.locale),
+      alert_window: `${a.windowStart} - ${a.windowEnd}`,
+      alert_raised: a.raisedAt.slice(0, 10),
+    }));
+    data["alerts.count"] = String(input.alerts.length);
+  }
+
   const provisional = p.states.some((s) => !(DEFAULT_EXPORTABLE_STATES as readonly string[]).includes(s));
   data["project.name"] = input.project.name;
   data["project.code"] = input.project.code;
@@ -170,6 +234,7 @@ export function buildRenderModel(input: RenderInput): RenderModel {
     data,
     knownTags: new Set(Object.keys(data)),
     usedDraftIds,
+    charts: [],
     dataState: {
       states: [...p.states].sort(cmp),
       provisional,
@@ -177,6 +242,26 @@ export function buildRenderModel(input: RenderInput): RenderModel {
       batchIds: [...result.batchIds].sort(cmp),
       valueCount: sorted.length,
       valuesSha256,
+      datasets: [...(input.datasets ?? [])].sort((a, b) => cmp(a.code, b.code) || cmp(a.datasetId, b.datasetId)),
     },
   };
+}
+
+/** Whole-scope value of each indicator in the latest period slice (the value behind {ind.CODE}). */
+function wholeScopeTotals(result: ValuesResult, allowed: Set<string>): Map<string, number> {
+  const out = new Map<string, number>();
+  const byIndicator = new Map<string, IndicatorValue[]>();
+  for (const v of result.values) {
+    if (!allowed.has(v.dataState)) continue;
+    const list = byIndicator.get(v.indicatorCode) ?? [];
+    list.push(v);
+    byIndicator.set(v.indicatorCode, list);
+  }
+  for (const [code, list] of byIndicator) {
+    const latestStart = list.reduce((max, v) => (v.periodStart > max ? v.periodStart : max), "");
+    const latest = list.filter((v) => v.periodStart === latestStart);
+    const total = latest.find((v) => v.geographyCode === TOTAL_GEOGRAPHY) ?? (latest.length === 1 ? latest[0] : undefined);
+    if (total && total.value !== null && Number.isFinite(total.value)) out.set(code, total.value);
+  }
+  return out;
 }

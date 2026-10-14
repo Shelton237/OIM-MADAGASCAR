@@ -1,7 +1,7 @@
 import type * as GeoJSON from "geojson";
 import type { ExpressionSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from "maplibre-gl";
 import type { GeoSourceSpec } from "../api/types";
-import { COLORS, RAMP, type MapTheme } from "./palette";
+import { FALLBACK_MAP_COLORS, type MapColors, type MapTheme } from "./palette";
 import { MAX_RADIUS, MIN_RADIUS } from "./symbols";
 
 /**
@@ -53,11 +53,10 @@ export function hexToRgba(hex: string, alpha: number): string {
 const state = (name: string): ExpressionSpecification => ["coalesce", ["feature-state", name], 0];
 const flag = (name: string): ExpressionSpecification => ["==", state(name), 1];
 
-function fillColorExpression(theme: MapTheme): ExpressionSpecification {
-  const ramp = RAMP[theme];
+function fillColorExpression(c: MapColors): ExpressionSpecification {
   const match: unknown[] = ["match", state("slot")];
-  ramp.forEach((color, i) => match.push(i + 1, color));
-  match.push(COLORS[theme].land);
+  c.ramp.forEach((color, i) => match.push(i + 1, color));
+  match.push(c.land);
   return match as ExpressionSpecification;
 }
 
@@ -69,6 +68,8 @@ export function clusterRadiusExpression(maxValue: number): ExpressionSpecificati
 
 export interface StyleInput {
   theme: MapTheme;
+  /** Computed `--map-*` tokens of the theme (readMapColors); the light fallback when absent. */
+  colors?: MapColors;
   boundaries: GeoSourceSpec;
   /** Self-hosted PMTiles basemap (Protomaps layer names "earth" and "water"), optional. */
   basemapUrl?: string;
@@ -85,7 +86,7 @@ export const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", 
 
 export function buildMapStyle(input: StyleInput): StyleSpecification {
   const { theme, boundaries } = input;
-  const c = COLORS[theme];
+  const c = input.colors ?? FALLBACK_MAP_COLORS;
   const names = imageNames(theme);
 
   const sources: Record<string, SourceSpecification> = {};
@@ -125,14 +126,14 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
       id: LAYER.fill,
       type: "fill",
       source: SRC_ADMIN,
-      paint: { "fill-color": fillColorExpression(theme), "fill-color-transition": { duration: 300, delay: 0 } },
+      paint: { "fill-color": fillColorExpression(c), "fill-color-transition": { duration: 300, delay: 0 } },
     }),
     // "No data" is a hatch, never a ramp colour (R-NF-20).
     adminLayer({
       id: LAYER.hatch,
       type: "fill",
       source: SRC_ADMIN,
-      paint: { "fill-pattern": names.hatch, "fill-opacity": ["case", ["==", state("slot"), 0], 1, 0] },
+      paint: { "fill-pattern": names.hatch, "fill-opacity": ["case", flag("nodata"), 1, 0] },
     }),
     adminLayer({
       id: LAYER.line,
@@ -146,7 +147,7 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
       type: "line",
       source: SRC_ADMIN,
       filter: ["==", ["get", "priority"], true],
-      paint: { "line-color": c.priorityInk, "line-width": 1.2, "line-dasharray": [2, 1.5] },
+      paint: { "line-color": c.labelInk, "line-width": 1.2, "line-dasharray": [2, 1.5] },
     }),
     // Districts fully provisional: thin dotted outline in warn-ink.
     adminLayer({
@@ -162,7 +163,7 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
       type: "line",
       source: SRC_ADMIN,
       layout: { "line-join": "round" },
-      paint: { "line-color": c.halo, "line-width": ["case", [">", state("alert"), 0], 6, 0] },
+      paint: { "line-color": c.alertHalo, "line-width": ["case", [">", state("alert"), 0], 6, 0] },
     }),
     adminLayer({
       id: LAYER.alert,
@@ -176,7 +177,7 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
       type: "line",
       source: SRC_ADMIN,
       layout: { "line-join": "round" },
-      paint: { "line-color": c.halo, "line-width": ["case", flag("selected"), 5.5, 0] },
+      paint: { "line-color": c.alertHalo, "line-width": ["case", flag("selected"), 5.5, 0] },
     }),
     adminLayer({
       id: LAYER.selected,
@@ -242,7 +243,7 @@ export function buildMapStyle(input: StyleInput): StyleSpecification {
       type: "circle",
       source: SRC_SITES,
       filter: ["all", ["!", ["has", "point_count"]], [">", ["get", "alert"], 0]],
-      paint: { "circle-radius": ["+", ["get", "r"], 1.5], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": c.halo, "circle-stroke-width": 6 },
+      paint: { "circle-radius": ["+", ["get", "r"], 1.5], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": c.alertHalo, "circle-stroke-width": 6 },
     },
     {
       id: LAYER.siteAlert,

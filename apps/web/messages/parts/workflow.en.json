@@ -315,5 +315,59 @@
         }
       }
     }
+  },
+  "valTrust": {
+    "banner": {
+      "changed": "Changed after validation: records of this batch changed in KoBo on {date}. The batch is back under review and must be validated again.",
+      "mismatch": "The current composition no longer matches the fingerprint frozen at validation."
+    },
+    "detail": {
+      "anomalies": "Anomalies",
+      "anomalyRecords": "{count, plural, one {# record with an anomaly} other {# records with an anomaly}}",
+      "composition": "Composition",
+      "frozen": "Frozen on {date}: {count, plural, one {# record} other {# records}}",
+      "notFrozen": "Not frozen: the composition is frozen at validation.",
+      "hash": "Full SHA-256 fingerprint: {hash}"
+    },
+    "records": {
+      "onlyAnomalies": "Only records with an anomaly",
+      "col": "Quality",
+      "none": "No anomaly",
+      "noAnomalies": "No record with an anomaly in this batch."
+    },
+    "flag": {
+      "incomplete": "Incomplete",
+      "duplicate_suspected": "Suspected duplicate",
+      "location_missing": "No place",
+      "location_from_point": "Place found from the GPS point",
+      "site_unit_mismatch": "Monitoring point outside its unit",
+      "event_time_from_submission": "Observation time taken from the submission",
+      "event_time_fallback": "Fallback observation time",
+      "event_time_invalid": "Invalid observation time",
+      "event_time_future": "Observation time in the future",
+      "event_time_implausible": "Implausible observation time",
+      "subject_count_invalid": "Invalid head count",
+      "normalisation_error": "Normalisation error"
+    },
+    "rule": {
+      "range": "Out of range: {field}",
+      "required": "Missing answer: {field}",
+      "regex": "Invalid format: {field}",
+      "outlier": "Unusual value: {field}"
+    },
+    "flagCount": "{label} ({count})",
+    "history": {
+      "snapshot": "Composition frozen ({state}): {count, plural, one {# record} other {# records}}, fingerprint {hash}",
+      "reopened": "Changed after validation ({kind}): {count, plural, one {# record affected} other {# records affected}}",
+      "sourceChanged": "Records changed in KoBo ({kind}): {count, plural, one {# record} other {# records}}",
+      "sourceTransition": "{actor}: {from} → {to} (KoBo change after validation)",
+      "sourceReason": "Reason: KoBo change after validation"
+    },
+    "kind": {
+      "kobo_revision": "KoBo edit",
+      "kobo_deletion": "deletion in KoBo",
+      "kobo_restoration": "restoration in KoBo",
+      "unknown": "KoBo change"
+    }
   }
 }

@@ -36,7 +36,7 @@ export function DrillDialog({ title, spec, onClose }: { title: string; spec: Que
       {query.isPending ? (
         <LoadingState rows={4} />
       ) : query.isError ? (
-        <ErrorState message={t("error")} onRetry={() => void query.refetch()} />
+        <ErrorState message={t("error")} error={query.error} onRetry={() => void query.refetch()} />
       ) : !page || page.rows.length === 0 ? (
         <EmptyState>{t("empty")}</EmptyState>
       ) : (

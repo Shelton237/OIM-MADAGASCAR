@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ThresholdView } from "@mdp/shared";
+import { recipientLabel, type ThresholdView } from "@mdp/shared";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
+import { NoProjectState } from "@/features/shell/components/NoProjectState";
 import { useProjectCan } from "@/features/shell/context/useProjectCan";
 import { Button } from "@/features/shell/ui/Button";
 import { ConfirmDialog } from "@/features/shell/ui/ConfirmDialog";
@@ -67,7 +68,7 @@ function ThresholdList({ projectId }: { projectId: string }) {
       {list.isPending ? (
         <LoadingState />
       ) : list.isError ? (
-        <ErrorState message={adminErrorMessage(te, list.error)} onRetry={() => list.refetch()} />
+        <ErrorState message={adminErrorMessage(te, list.error)} error={list.error} onRetry={() => list.refetch()} />
       ) : list.data.items.length === 0 ? (
         <EmptyState action={canManage ? <Button onClick={() => setEditing("new")}>{t("add")}</Button> : undefined}>{t("empty")}</EmptyState>
       ) : (
@@ -102,7 +103,7 @@ function ThresholdList({ projectId }: { projectId: string }) {
                     <RuleText rule={th.rule} />
                   </td>
                   <td className="hide-narrow">{t(`levelOption.${th.targetLevel}`)}</td>
-                  <td className="hide-narrow">{th.recipients.map((r) => r.address).join(", ") || "-"}</td>
+                  <td className="hide-narrow">{th.recipients.map((r) => recipientLabel(r)).join(", ") || "-"}</td>
                   <td>
                     <StatusTag tone={th.enabled ? "success" : "neutral"}>{th.enabled ? t("on") : t("off")}</StatusTag>
                     {th.severity === "critical" ? <StatusTag tone="danger">{t("severityOption.critical")}</StatusTag> : null}
@@ -181,7 +182,7 @@ function AlertHistory({ projectId }: { projectId: string }) {
       {alerts.isPending ? (
         <LoadingState />
       ) : alerts.isError ? (
-        <ErrorState message={adminErrorMessage(te, alerts.error)} onRetry={() => alerts.refetch()} />
+        <ErrorState message={adminErrorMessage(te, alerts.error)} error={alerts.error} onRetry={() => alerts.refetch()} />
       ) : alerts.data.items.length === 0 ? (
         <EmptyState>{t("alertsEmpty")}</EmptyState>
       ) : (
@@ -249,7 +250,7 @@ export function ThresholdsPage() {
       {projectsLoading ? (
         <LoadingState rows={2} />
       ) : !projectId ? (
-        <EmptyState>{t("noProject")}</EmptyState>
+        <NoProjectState />
       ) : (
         <Tabs
           label={t("tabs")}

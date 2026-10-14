@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
-import type { ThresholdView } from "@mdp/shared";
+import { recipientLabel, type ThresholdView } from "@mdp/shared";
 import { useCan } from "@/features/shell/auth/SessionProvider";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { canAnyOf } from "@/features/shell/lib/access";
@@ -16,6 +16,7 @@ import { useDateTime } from "./common";
 import { fetchMappings, fetchTargets, type ExportTarget } from "./export/api";
 import { CONNECTOR_TONE, connectorStatus, fetchConnector, fetchForms, fetchQuarantine, type ConnectorState } from "./kobo/api";
 import { fetchThresholds } from "./thresholds/api";
+import { GettingStarted } from "./start/GettingStarted";
 
 const ROWS = 6;
 
@@ -262,7 +263,7 @@ function ThresholdsCard() {
                   <td>
                     <RuleText rule={th.rule} />
                   </td>
-                  <td>{th.recipients.map((r) => r.address).join(", ") || "-"}</td>
+                  <td>{th.recipients.map((r) => recipientLabel(r)).join(", ") || "-"}</td>
                   <td>{t("thr.email")}</td>
                 </tr>
               ))}
@@ -346,7 +347,8 @@ function AuditCard() {
 }
 
 /**
- * Administration overview (mock-up screen "Administration"): one card per area, showing the real state. Each card is
+ * Administration overview (mock-up screen "Administration"): the getting-started checklist while the instance is
+ * not fully set up, then one card per area, showing the real state. Each card is
  * drawn only for users holding the right; the detailed sections stay reachable through the tabs and the card links.
  */
 export function AdminOverview() {
@@ -360,6 +362,7 @@ export function AdminOverview() {
   return (
     <div className="adm-stack">
       <h1 className="sr-only">{t("title")}</h1>
+      <GettingStarted />
       <div className="adm-grid2">
         {kobo ? <KoboCard /> : null}
         {kobo ? <ExportCard /> : null}

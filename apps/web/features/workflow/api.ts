@@ -33,12 +33,27 @@ export interface DatasetListItem {
   version: number;
   note: string | null;
   lastAction: LastAction | null;
+  /** Set while validated / published: when the composition was frozen (ADR-0019). */
+  frozenAt?: string | null;
+  /** sha256 of the last frozen composition. */
+  compositionSha256?: string | null;
+  /** Records changed after validation sent the batch back to review; null once validated again. */
+  changedAfterValidationAt?: string | null;
+}
+
+/** Quality flags of the usable records of a batch: records with an anomaly, and records per flag. */
+export interface DatasetAnomalies {
+  records: number;
+  byFlag: { flag: string; count: number }[];
 }
 
 export interface DatasetDetail extends DatasetListItem {
   allowedTransitions: AllowedTransition[];
   blockers: { code: "unresolved_threads"; count: number }[];
   exportable: boolean;
+  anomalies?: DatasetAnomalies;
+  /** Usable records now and whether they still match the frozen composition (null when never frozen). */
+  composition?: { count: number; sha256: string; matchesSnapshot: boolean | null };
 }
 
 export interface DatasetSummary {
@@ -141,10 +156,18 @@ export interface RecordItem {
   destination?: RecordValue | null;
   commentCount: number;
   openThreads: number;
+  /** Quality flags (ADR-0019): `incomplete`, `duplicate_suspected`, rule flags `<kind>:<field>`, normalisation flags. */
+  qualityFlags?: string[];
+  completeness?: number | null;
+  delayHours?: number | null;
+  duplicateOf?: string | null;
 }
 
-export function fetchRecords(datasetId: string, limit: number, offset: number, signal?: AbortSignal) {
-  return apiFetch<{ items: RecordItem[]; total: number }>(`/datasets/${datasetId}/records`, { query: { limit, offset }, signal });
+export function fetchRecords(datasetId: string, limit: number, offset: number, signal?: AbortSignal, anomalies = false) {
+  return apiFetch<{ items: RecordItem[]; total: number }>(`/datasets/${datasetId}/records`, {
+    query: { limit, offset, ...(anomalies ? { anomalies: "true" } : {}) },
+    signal,
+  });
 }
 
 export interface HistoryEvent {

@@ -15,3 +15,4 @@ export * from "./admin";
 export * from "./webhook";
 export * from "./queue";
 export * from "./jobs";
+export * from "./inbox";

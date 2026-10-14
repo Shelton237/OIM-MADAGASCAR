@@ -3,9 +3,9 @@ import type { NotificationMessage, NotificationSender } from "@mdp/shared";
 import { renderNotification } from "./templates";
 
 /**
- * Notification channels. A channel is a NotificationSender (see @mdp/shared); the worker registers the
- * ones that are configured. WhatsApp is not implemented: adding it means a class implementing
- * NotificationSender, "whatsapp" in WORKFLOW_CHANNELS and a phone number on the user.
+ * SMTP transport of the platform: the single e-mail configuration (SMTP_*, including SMTP_SECURE) used by the
+ * notification gateway's e-mail adapter (./gateway/adapters.ts). Other channels (Teams, webhook, SMS, WhatsApp) are
+ * adapters of the gateway too (ADR-0021).
  */
 
 export interface SmtpConfig {
@@ -29,6 +29,42 @@ export function smtpConfigFromEnv(env: Record<string, string | undefined> = proc
     password: env.SMTP_PASSWORD || undefined,
     from: env.SMTP_FROM || env.SMTP_USER || `no-reply@${env.SMTP_HOST.trim()}`,
     secure: env.SMTP_SECURE ? env.SMTP_SECURE === "true" : port === 465,
+  };
+}
+
+/** E-mail of a scheduled report (structurally the ReportMail of @mdp/integrations; kept local so core does not depend on it). */
+export interface ReportMailMessage {
+  bcc: string[];
+  subject: string;
+  text: string;
+  attachments: { filename: string; content: Buffer; contentType: string }[];
+}
+
+/**
+ * Sender of the scheduled reports (bulletins) over the same SMTP settings as the notifications. The recipients are
+ * blind copies; the visible recipient is the sender address itself. TODO(ADR to come, unified notifications): becomes
+ * a channel of the notification service once it handles attachments.
+ */
+export function createReportMailer(config: SmtpConfig, transport?: Pick<Transporter, "sendMail">): { send(mail: ReportMailMessage): Promise<void> } {
+  const t =
+    transport ??
+    nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      auth: config.user ? { user: config.user, pass: config.password } : undefined,
+    });
+  return {
+    async send(mail) {
+      await t.sendMail({
+        from: config.from,
+        to: config.from,
+        bcc: mail.bcc,
+        subject: mail.subject,
+        text: mail.text,
+        attachments: mail.attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
+      });
+    },
   };
 }
 

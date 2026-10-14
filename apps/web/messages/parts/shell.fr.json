@@ -18,7 +18,110 @@
       "history": "Historique des alertes"
     },
     "demoBadge": "Environnement de démonstration",
-    "demoBadgeHint": "Données fictives, à des fins de démonstration uniquement."
+    "demoBadgeHint": "Données fictives, à des fins de démonstration uniquement.",
+    "notif": {
+      "menuLink": "Mes notifications",
+      "title": "Mes notifications",
+      "intro": "Choisissez comment être prévenu : e-mail, SMS ou WhatsApp. Les messages ne contiennent jamais de données individuelles, seulement un court texte et un lien vers la plateforme.",
+      "channels": {
+        "email": "E-mail",
+        "sms": "SMS",
+        "whatsapp": "WhatsApp"
+      },
+      "status": {
+        "verified": "Numéro vérifié",
+        "unverified": "À vérifier",
+        "revoked": "Consentement retiré",
+        "none": "Aucun numéro"
+      },
+      "numberHint": "Numéro enregistré : {hint}",
+      "consentLine": "Consentement donné le {date}",
+      "codeLabel": "Code reçu (6 chiffres)",
+      "codeHelp": "Valable 10 minutes, 5 essais au maximum.",
+      "verify": "Vérifier",
+      "resend": "Renvoyer un code",
+      "phoneLabel": "Numéro de téléphone",
+      "phoneHelp": "Format international, par exemple +261 32 00 000 00.",
+      "consent": {
+        "sms": "J'accepte de recevoir des notifications de la plateforme MDP par SMS à ce numéro. Je peux retirer ce consentement à tout moment.",
+        "whatsapp": "J'accepte de recevoir des notifications de la plateforme MDP par WhatsApp à ce numéro. Je peux retirer ce consentement à tout moment."
+      },
+      "addNumber": "Enregistrer et recevoir un code",
+      "revoke": "Retirer mon consentement",
+      "delete": "Supprimer le numéro",
+      "deleteHistory": "Effacer l'historique de consentement",
+      "codeSent": "Code envoyé",
+      "verifiedToast": "Numéro vérifié",
+      "revokedToast": "Consentement retiré, numéro effacé",
+      "deletedToast": "Numéro supprimé",
+      "savedToast": "Préférences enregistrées",
+      "errors": {
+        "invalid_phone": "Numéro invalide : utilisez le format international (+261…).",
+        "invalid_code": "Code incorrect.",
+        "invalidCodeRemaining": "Code incorrect : {remaining} essai(s) restant(s).",
+        "code_expired": "Code expiré : demandez-en un nouveau.",
+        "too_many_attempts": "Trop d'essais : demandez un nouveau code.",
+        "code_required": "Demandez d'abord un code.",
+        "already_verified": "Ce numéro est déjà vérifié.",
+        "rateLimited": "Trop de demandes : réessayez plus tard.",
+        "generic": "L'opération a échoué. Réessayez."
+      },
+      "prefsTitle": "Canaux par événement",
+      "prefsHelp": "Cochez les canaux à utiliser pour chaque événement. SMS et WhatsApp demandent un numéro vérifié. Le résumé regroupe les messages non critiques.",
+      "event": "Événement",
+      "digest": "Envoi",
+      "toggleLabel": "{event} par {channel}",
+      "digestLabel": "Mode d'envoi pour {event}",
+      "criticalNote": "Les alertes critiques sont toujours envoyées immédiatement, même la nuit, et passent à l'e-mail si un autre canal échoue.",
+      "events": {
+        "dataset_awaiting_review": "Lot à relire",
+        "comment_added": "Nouveau commentaire",
+        "dataset_validated": "Lot validé",
+        "dataset_rejected": "Lot rejeté",
+        "dataset_changed_after_validation": "Lot modifié après validation",
+        "alert_raised": "Alerte déclenchée",
+        "alert_repeated": "Rappel d'alerte",
+        "alert_escalated": "Alerte escaladée",
+        "ingestion_failure": "Échec d'ingestion KoBo",
+        "report_ready": "Rapport disponible"
+      },
+      "digestModes": {
+        "immediate": "Immédiat",
+        "hourly": "Résumé horaire",
+        "daily": "Résumé quotidien"
+      },
+      "ack": {
+        "title": "Accuser réception d'une alerte",
+        "question": "Confirmez-vous la prise en charge de cette alerte ?",
+        "note": "Note (facultative)",
+        "confirm": "Confirmer la prise en charge",
+        "done": "Alerte prise en charge.",
+        "alreadyHandled": "Cette alerte n'est plus ouverte : elle a déjà été prise en charge ou résolue.",
+        "openAlert": "Ouvrir l'alerte",
+        "home": "Retour à l'accueil",
+        "errors": {
+          "invalid_link": "Ce lien n'est pas valide.",
+          "link_expired": "Ce lien a expiré : ouvrez l'alerte depuis la plateforme.",
+          "link_used": "Ce lien a déjà été utilisé.",
+          "other_user": "Ce lien a été envoyé à une autre personne.",
+          "generic": "Impossible d'utiliser ce lien."
+        }
+      }
+    },
+    "net": {
+      "timeout": "Le serveur met trop de temps à répondre. La connexion est peut-être lente : réessayez dans un instant.",
+      "offline": "Vous êtes hors connexion. Les données reviendront au retour du réseau.",
+      "unreachable": "Le serveur est injoignable. Vérifiez votre connexion et réessayez.",
+      "slow": "Toujours en cours… la connexion semble lente.",
+      "offlineTitle": "Hors connexion.",
+      "offlineText": "Les données affichées peuvent être anciennes ; elles seront actualisées au retour de la connexion.",
+      "reconnected": "Connexion rétablie : actualisation des données."
+    },
+    "empty": {
+      "noProjectAdmin": "Aucun projet n'existe encore. Créez le premier projet, puis suivez la liste de démarrage de l'administration.",
+      "noProjectMember": "Aucun projet ne vous est encore attribué : les données s'afficheront ici dès qu'un administrateur vous aura ajouté à un projet.",
+      "createProject": "Créer un projet"
+    }
   },
   "state": {
     "banner": {

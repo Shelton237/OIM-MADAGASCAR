@@ -11,7 +11,8 @@
   "adm": {
     "nav": {
       "forms": "Formulaires KoBo",
-      "overview": "Vue d'ensemble"
+      "overview": "Vue d'ensemble",
+      "notifications": "Notifications"
     },
     "errors": {
       "savedLogged": "Modification enregistrée et journalisée"
@@ -975,6 +976,229 @@
         "contextPlaceholder": "Public : bailleurs et partenaires. Ton factuel et sobre. Environ 150 mots par section.",
         "chars": "{count} / {max} caractères",
         "privacy": "N'écrivez ici aucune donnée personnelle ni information confidentielle : ce texte quitte la plateforme avec chaque demande."
+      }
+    },
+    "notif": {
+      "title": "Notifications",
+      "intro": "Passerelle unique : e-mail, Teams, webhook, SMS et WhatsApp. Un canal reste inactif tant qu'il n'est pas configuré et activé. Les secrets ne sont jamais réaffichés.",
+      "saved": "Modification enregistrée et journalisée",
+      "jsonInvalid": "Un champ JSON n'est pas valide.",
+      "credentialsRequired": "Secrets à saisir : ils sont obligatoires pour activer le canal, et à ressaisir quand l'adresse du fournisseur change.",
+      "conflict": "Un canal porte déjà ce nom, ou un autre fournisseur est déjà actif pour ce canal.",
+      "invalid": "Paramètres invalides.",
+      "failed": "L'opération a échoué.",
+      "editTitle": "Modifier « {name} »",
+      "addTitle": "Ajouter un canal",
+      "provider": "Fournisseur",
+      "providers": {
+        "teams_workflow": "Microsoft Teams (Workflows)",
+        "webhook_hmac": "Webhook signé (HMAC)",
+        "twilio": "SMS – API compatible Twilio",
+        "http_json": "SMS – agrégateur HTTP JSON",
+        "meta_cloud": "WhatsApp Cloud API (Meta)"
+      },
+      "providerHelp": {
+        "teams_workflow": "Collez l'URL du flux Teams « Workflows » (Power Automate) : elle est traitée comme un secret.",
+        "webhook_hmac": "POST JSON signé : en-têtes X-MDP-Timestamp et X-MDP-Signature (HMAC-SHA256).",
+        "twilio": "API Messages compatible Twilio (formulaire, authentification Basic). Coût compté par segment SMS.",
+        "http_json": "Agrégateur local : URL, en-têtes et corps JSON configurables, sans code.",
+        "meta_cloud": "Compte WhatsApp Business, identifiant du numéro, jeton permanent et modèles approuvés par événement."
+      },
+      "name": "Nom",
+      "enabled": "Canal actif",
+      "fields": {
+        "events": "Événements transmis",
+        "url": "URL",
+        "baseUrl": "URL de l'API",
+        "accountSid": "Account SID",
+        "from": "Expéditeur",
+        "messagingServiceSid": "Messaging Service SID (facultatif)",
+        "unitCost": "Coût par message ou segment (unités)",
+        "headers": "En-têtes (JSON)",
+        "bodyTemplate": "Corps de la requête (modèle JSON)",
+        "messageIdPath": "Chemin de l'identifiant du message dans la réponse",
+        "apiVersion": "Version de l'API Graph",
+        "phoneNumberId": "Identifiant du numéro (phone number ID)",
+        "templates": "Modèles par événement (JSON)"
+      },
+      "fieldHelp": {
+        "headers": "Objet nom vers valeur ; la variable secret entre doubles accolades insère le secret.",
+        "bodyTemplate": "Variables entre doubles accolades : to, from, text, title, link, secret. Les valeurs sont échappées.",
+        "templates": "Pour chaque événement : name, language (auto ou code), params (title, text, link, code, project, severity), codeButton."
+      },
+      "events": {
+        "dataset_awaiting_review": "Lot à relire",
+        "comment_added": "Nouveau commentaire",
+        "dataset_validated": "Lot validé",
+        "dataset_rejected": "Lot rejeté",
+        "dataset_changed_after_validation": "Lot modifié après validation",
+        "alert_raised": "Alerte déclenchée",
+        "alert_repeated": "Rappel d'alerte",
+        "alert_escalated": "Alerte escaladée",
+        "ingestion_failure": "Échec d'ingestion KoBo",
+        "report_ready": "Rapport disponible",
+        "contact_verification": "Code de vérification",
+        "channel_cap_reached": "Plafond atteint",
+        "channel_test": "Message de test"
+      },
+      "secretsTitle": "Secrets",
+      "secretsHelp": "Laisser vide pour conserver la valeur enregistrée. Une nouvelle URL de fournisseur exige de ressaisir les secrets.",
+      "secrets": {
+        "url": "URL du flux Teams",
+        "signingSecret": "Secret de signature",
+        "authToken": "Auth token",
+        "secret": "Clé de l'API",
+        "accessToken": "Jeton d'accès permanent",
+        "appSecret": "App secret (signature des webhooks)",
+        "verifyToken": "Jeton de vérification du webhook"
+      },
+      "secretSavedHint": "Enregistré (se termine par {last4})",
+      "secretSaved": "Enregistré",
+      "secretNone": "Non renseigné",
+      "cap": "Plafond mensuel (unités)",
+      "capHelp": "Vide : pas de plafond. Une fois atteint, les envois s'arrêtent et les administrateurs sont prévenus par e-mail.",
+      "quietTitle": "Heures calmes",
+      "quietHelp": "Les messages non critiques sont reportés à la fin de la plage. Laisser vide pour aucune plage.",
+      "quietStart": "Début",
+      "quietEnd": "Fin",
+      "timezone": "Fuseau horaire",
+      "whatsappWebhook": "URL de rappel à déclarer chez Meta : {url}",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "settingsTitle": "Réglages généraux",
+      "smtpLabel": "E-mail (SMTP du serveur) :",
+      "smtpOn": "configuré",
+      "smtpOff": "non configuré, messages en attente",
+      "testEmail": "M'envoyer un e-mail de test",
+      "escalation": "Délai d'escalade des alertes critiques (minutes)",
+      "escalationHelp": "Sans prise en charge après ce délai, les chefs de projet sont prévenus. Vide : pas d'escalade.",
+      "digestHour": "Heure du résumé quotidien (0 à 23)",
+      "testQueued": "Message de test en file : il part à la prochaine minute.",
+      "channelsTitle": "Canaux",
+      "channelsHelp": "Un fournisseur actif par canal personnel (SMS, WhatsApp) ; plusieurs destinations Teams ou webhook possibles.",
+      "noChannel": "Aucun canal configuré : seul l'e-mail est utilisé.",
+      "state": "État",
+      "usage": "Consommation du mois",
+      "actions": "Actions",
+      "on": "Actif",
+      "off": "Inactif",
+      "usageNoCap": "{units} unités, {messages} messages",
+      "usageCap": "{units} / {cap} unités, {messages} messages",
+      "capReached": "Plafond atteint",
+      "edit": "Modifier",
+      "editLabel": "Modifier {name}",
+      "test": "Tester",
+      "testLabel": "Envoyer un test sur {name}",
+      "delete": "Supprimer",
+      "deleteLabel": "Supprimer {name}",
+      "deleted": "Canal supprimé",
+      "add": "Ajouter un canal",
+      "testNoContact": "Ajoutez et vérifiez d'abord votre numéro dans « Mes notifications ».",
+      "testDisabled": "Activez le canal avant de le tester.",
+      "logTitle": "Journal des envois",
+      "logHelp": "Métadonnées seulement : ni contenu de message ni numéro de téléphone.",
+      "logStatus": "Statut",
+      "logChannel": "Canal",
+      "all": "Tous",
+      "statuses": {
+        "pending": "En attente",
+        "sending": "En cours",
+        "sent": "Envoyé",
+        "failed": "Échec",
+        "cancelled": "Annulé"
+      },
+      "channels": {
+        "email": "E-mail",
+        "teams": "Teams",
+        "webhook": "Webhook",
+        "sms": "SMS",
+        "whatsapp": "WhatsApp"
+      },
+      "logDate": "Date",
+      "logEvent": "Événement",
+      "logRecipient": "Destinataire",
+      "logDetail": "Détail",
+      "critical": "Critique",
+      "external": "Adresse externe",
+      "attempts": "{n} essai(s)",
+      "cost": "{units} unité(s)",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageInfo": "{from} à {to} sur {total}",
+      "thresholds": {
+        "roles": "Rôles prévenus sur ce projet",
+        "rolesHelp": "Chaque membre reçoit l'alerte sur les canaux qu'il a choisis (e-mail, SMS, WhatsApp) avec un lien d'accusé de réception.",
+        "usersKept": "{count} utilisateur(s) désigné(s) nommément : conservé(s)."
+      }
+    },
+    "fieldErrors": {
+      "invalid": "Valeur refusée par le serveur : {detail}",
+      "fix": "Corrigez les champs signalés puis enregistrez de nouveau.",
+      "otherLabel": "Autres erreurs signalées par le serveur"
+    },
+    "start": {
+      "title": "Mise en route",
+      "intro": "Ce qu'il reste à faire pour que les analystes voient des données. L'état de chaque étape est lu en direct.",
+      "progress": "{done} sur {total} étapes terminées",
+      "dismiss": "Masquer la liste",
+      "state": {
+        "done": "Fait",
+        "todo": "À faire",
+        "unknown": "À vérifier"
+      },
+      "steps": {
+        "project": {
+          "label": "Créer un projet",
+          "help": "Le projet regroupe formulaires, tableaux de bord et lots de validation.",
+          "action": "Créer un projet"
+        },
+        "connector": {
+          "label": "Tester le connecteur KoBo",
+          "help": "Adresse du serveur et jeton de service enregistrés, test de connexion réussi.",
+          "action": "Configurer le connecteur KoBo"
+        },
+        "forms": {
+          "label": "Rattacher les formulaires",
+          "help": "Au moins un formulaire KoBo rattaché à un projet.",
+          "action": "Rattacher les formulaires"
+        },
+        "mapping": {
+          "label": "Saisir la correspondance des champs",
+          "help": "Pour chaque formulaire rattaché, la question qui porte le lieu.",
+          "action": "Saisir la correspondance des champs"
+        },
+        "geography": {
+          "label": "Importer le référentiel géographique",
+          "help": "Régions, districts et communes, avec leurs codes.",
+          "action": "Importer le référentiel géographique"
+        },
+        "batching": {
+          "label": "Définir la règle de regroupement",
+          "help": "Comment les soumissions forment les lots à valider (période, découpage).",
+          "action": "Définir la règle de regroupement"
+        },
+        "thresholds": {
+          "label": "Définir des seuils d'alerte",
+          "help": "Au moins un seuil sur le projet en cours.",
+          "action": "Définir des seuils d'alerte"
+        },
+        "users": {
+          "label": "Créer les comptes utilisateurs",
+          "help": "Analystes, validateurs et responsables, avec leurs rôles par projet.",
+          "action": "Créer les comptes utilisateurs"
+        }
+      },
+      "project": {
+        "title": "Nouveau projet",
+        "name": "Nom du projet",
+        "code": "Code",
+        "codeHelp": "2 à 40 caractères : minuscules, chiffres, tiret ou tiret bas, sans espace.",
+        "description": "Description (facultatif)",
+        "submit": "Créer le projet",
+        "created": "Projet {name} créé",
+        "codeTaken": "Ce code est déjà utilisé par un autre projet.",
+        "nameRequired": "Indiquez le nom du projet.",
+        "codeInvalid": "Code invalide : 2 à 40 caractères, minuscules, chiffres, tiret ou tiret bas."
       }
     }
   }

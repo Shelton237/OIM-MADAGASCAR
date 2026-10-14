@@ -2,7 +2,7 @@
 
 Owner: `backend-integrations`. Requirements: R-RP-1 to R-RP-8, R-IO-1 to R-IO-5, R-DH-1 to R-DH-4, R-VW-4, R-NF-10.
 Conventions (session cookie, CSRF, error format, `x-request-id`) are those of `docs/api/users.md`. Base path `/api/integrations`.
-Code: services in `apps/worker/integrations/src` (package `@mdp/integrations`), routes in `apps/web/app/api/(integrations)/integrations/`, zod schemas in `packages/shared/src/integrations.ts`, tables in `packages/db/src/schema-integrations.ts` (migrations `0060`, `0061`, `0073`).
+Code: services in `apps/worker/integrations/src` (package `@mdp/integrations`), routes in `apps/web/app/api/(integrations)/integrations/`, zod schemas in `packages/shared/src/integrations.ts`, tables in `packages/db/src/schema-integrations.ts` (migrations `0060`, `0061`, `0073`, `0076`). Decisions: ADR-0018 (AI providers), ADR-0020 (charts, PDF, scheduled distribution).
 
 ## Errors specific to this area
 
@@ -15,6 +15,9 @@ Same envelope as core; the `code` is specific, the HTTP status comes from the co
 | 409 | `target_disabled`, `template_inactive`, `not_retryable`, `not_ready` | State conflicts |
 | 422 | `invalid_template`, `unsupported_format`, `render_failed`, `invalid_config`, `duplicate_mapping`, `schedule_required`, `unknown_connector`, `unknown_section`, `no_narrative_section`, `payload_not_aggregate`, `wrong_project` | Invalid input |
 | 409 | `ai_disabled`, `ai_not_configured` | AI not enabled for the project / no provider configured |
+| 409 | `pdf_unavailable`, `mail_not_configured`, `distribution_not_configured` | No PDF conversion service (`PDF_CONVERTER_URL`), no SMTP (`SMTP_HOST`), no saved recipients for a manual send |
+| 422 | `provisional_not_allowed`, `trigger_required`, `recipients_required`, `unknown_recipient`, `annex_template_required`, `annex_template_invalid` | Distribution settings refused: report states other than validated/published without `allowProvisional`, no schedule nor publication trigger, no recipient, a user recipient unknown in the country, no (valid) template for the other office format |
+| 404 / 410 | `not_found` / `link_expired` | Signed download link of a distribution e-mail invalid (or unknown version) / expired |
 | 422 | `credentials_required` | `PUT /ai/provider` moves the endpoint to another origin (scheme, host or port) without a new `apiKey` (or `apiKey: null`): the stored key is never sent to a new origin (`details.previousOrigin`, `details.origin`) |
 | 500 | `ai_provider_error` | Provider did not answer or answered nothing usable (`details.reason`: `unauthorized`, `not_found`, `bad_request`, `rate_limited`, `provider_unavailable`, `timeout`, `network`, `provider_refused`, `max_tokens`, `empty_answer`, `invalid_answer`); the report is untouched and can be generated without narration. (The core error union has no 502.) |
 | 501 | `provider_unavailable` | The indicator-values or exportable-batches provider is not registered yet |
@@ -26,9 +29,12 @@ Same envelope as core; the `code` is specific, the HTTP status comes from the co
 | Templates upload / edit / download file, AI provider (and its connection test), enable AI and set the drafting context of a project, connectors and export targets (create, edit, mappings, test) | `settings:manage` or `connector:manage` (administrator) |
 | Create report, generate a version, AI payload preview, AI draft, review draft | `report:draft` on the project |
 | Read reports, versions, sections, drafts; download a version | `project:read` / `data:read` on the project |
+| Read the distribution and the sendings of a report, the field catalogue and the sample template | `project:read` on the project |
+| Save the distribution of a report, send it now | `report:publish` on the project (an automatic send also needs its author to still hold it) |
+| Check a template file (dry run, nothing stored) | `report:draft` on the project |
 | Create export job (dry run or live), list/read jobs, payload, retry, artifact | `export:run` on the project |
 
-Every write goes through `recordAudit` in the same transaction. Actions: `report_template.upload|update`, `report.create`, `report.generate.request|complete|failed`, `report.download`, `ai.provider.update`, `ai.provider.test`, `ai.project.toggle`, `ai.project.context`, `ai.payload.send`, `ai.draft.accept|reject|edit` (with `unverifiedNumbers`), `export_target.create|update|test`, `export_mapping.replace`, `export_unit_mapping.replace`, `export.dry_run.request`, `export.job.request|complete|retry_scheduled`, `export.artifact.download`. Job completion events carry target, mode, outcome, attempt, `payloadSha256` and row count (R-IO-3). Secrets never appear in audit values.
+Every write goes through `recordAudit` in the same transaction. Actions: `report_template.upload|update`, `report.create`, `report.generate.request|complete|failed`, `report.download`, `report.distribution.update`, `report.delivery.request|sent|blocked|failed|retry_scheduled` (recipients, period, files with SHA-256, `delivery: "links"` when links replaced the attachments), `report.download.link` (download through a signed link, no actor), `ai.provider.update`, `ai.provider.test`, `ai.project.toggle`, `ai.project.context`, `ai.payload.send`, `ai.draft.accept|reject|edit` (with `unverifiedNumbers`), `export_target.create|update|test`, `export_mapping.replace`, `export_unit_mapping.replace`, `export.dry_run.request`, `export.job.request|complete|retry_scheduled`, `export.artifact.download`. Job completion events carry target, mode, outcome, attempt, `payloadSha256` and row count (R-IO-3). Secrets never appear in audit values.
 
 ## Reports (R-RP-1 to R-RP-8)
 
@@ -44,15 +50,21 @@ Placeholders are single-brace flat names, identical in DOCX and XLSX templates:
 | `{#series.CODE}...{/series.CODE}` | Loop over period slices; inside `{period_start} {period_end} {value} {value_raw}` |
 | `{project.name} {project.code} {period.label} {period.start} {period.end} {geography.label} {report.title} {report.version} {data.states} {data.as_of} {data.notice}` | Metadata. `data.notice` is non-empty when non-exportable states are included |
 | `{ai.KEY}` | AI draft for section KEY, always prefixed with a draft mark |
+| `{ind.CODE.prev}`, `{ind.CODE.delta}`, `{ind.CODE.deltaPct}` (alias `{ind.CODE.delta_pct}`; each also `.raw`), `{period.prev.label}`, `{period.prev.start}`, `{period.prev.end}` | Previous period (N-1): value, absolute change (signed) and relative change in % (one decimal), same states and scope. Whole calendar months give the same number of months just before (month, quarter, year); anything else the same number of days just before (a week gives the ISO week label). `-` when a value is missing |
+| `{#alerts}...{/alerts}`, `{alerts.count}` | Threshold alerts whose window overlaps the period (critical first). Inside: `{alert_indicator} {alert_code} {alert_target} {alert_severity} {alert_status} {alert_value} {alert_value_raw} {alert_baseline} {alert_change} {alert_window} {alert_raised}`; severity and status in the report language |
+| `{chart.line.CODE}`, `{chart.line.CODE1+CODE2}`, `{chart.line.CODE@SITE}` | Native Word line chart of the daily series of the period (up to 6 indicators; whole scope or one monitoring site by code) |
+| `{chart.bar.CODE}`, `{chart.pie.CODE}`, `{chart.donut.CODE}` (or `chart.KIND.by_geo|by_site|by_cat.CODE`) | Horizontal bars (15 largest), pie or doughnut (8 slices, the rest grouped): categories of a breakdown indicator, else one value per monitoring site, else per administrative unit, or the source named |
 
-XLSX: a row containing `{by_geo.CODE[].field}` (or `by_site`, `by_cat`, `series`, `site_table[].ind.CODE.raw`) is repeated once per element; a cell holding only a `.raw`/`value_raw` tag receives a number.
+XLSX: a row containing `{by_geo.CODE[].field}` (or `by_site`, `by_cat`, `series`, `alerts`, `site_table[].ind.CODE.raw`) is repeated once per element; a cell holding only a `.raw`/`value_raw` tag receives a number.
+
+Language (R-RP-1): the texts the platform writes itself (provisional notice, draft marks, "section to be written", staff counts, numbers in words, chart labels, alert severities) and the number and date formats follow `parameters.locale` (`apps/worker/integrations/src/reports/i18n.ts`). Labels coming from the configuration (sections, captions, indicator names) are written as configured.
 
 Generation is done by the application only (docxtemplater core, MIT; exceljs). Archives are rewritten canonically (sorted entries, fixed dates, no clock), so two generations with the same template, parameters and data are byte-identical (tested). Only the version number and `data.as_of` come from stored state. A language model never writes the file.
 
 | Method and path | Result |
 |---|---|
 | `GET /report-templates?projectId=` | `{ items: Template[] }` (active only with `projectId`; admin without it sees all, `includeInactive`) |
-| `POST /report-templates` multipart `file` (.docx/.xlsx, 10 MB max), `name?` | `201 Template`. Same name = next version, older versions stay usable. Malformed placeholders: 422 `invalid_template` |
+| `POST /report-templates` multipart `file` (.docx/.xlsx, 10 MB max), `name?` | `201 Template`. Same name = next version, older versions stay usable. Malformed placeholders: 422 `invalid_template`. The body is read with a byte cap before parsing (`422 "File too large"`, Content-Length or not); the archive is checked before any parser: more than 1000 entries or more than 50 MB once inflated, `422 archive_too_large`; ZIP64, encrypted or non-deflate archives, `422 invalid_template` |
 | `GET|PATCH /report-templates/:id`, `GET /report-templates/:id/file` | Template `{ id, name, format, version, sha256, sizeBytes, placeholders: [{ name, kind }], active, createdAt }`; PATCH `{ name?, active? }`; file download (admin) |
 | `GET /report-settings?projectId=` | `{ templates, ai: { provider: { endpoint, model, credentialsSet } \| null, enabledForProject } }` |
 | `GET /reports?projectId=`, `POST /reports` | `POST { projectId, templateId, title, parameters }` -> `201 Report` |
@@ -62,8 +74,8 @@ Generation is done by the application only (docxtemplater core, MIT; exceljs). A
 | `POST /reports/:id/versions` `{ parameters?, includePendingDrafts? }` | `202` version `queued`; the worker generates it. Poll `GET /reports/:id/versions` |
 | `GET /reports/:id/versions` | `{ items: Version[] }`: `{ id, versionNo, status, parameters, dataState: { states, provisional, dataAsOf, batchIds, valueCount, valuesSha256 }, templateId, templateSha256, fileName, fileSha256, fileSize, warnings, aiDraftIds, requestedBy, createdAt, finishedAt, error }` (R-RP-8) |
 | `GET /reports/:id/versions/:versionId/file` | DOCX/XLSX download, audited |
-| `POST|GET /reports/:id/runs` | Aliases of `versions` in the shape of the Reports screen: `{ id, reportId, versionNo, status, createdAt, author, parameters (+ templateName), provisionalShare (null), dataState, files: [{ format, name }], error }` |
-| `GET /report-runs/:versionId/download?format=` | Same file, found by the version id alone; `format` must match the file (404 otherwise); audited |
+| `POST|GET /reports/:id/runs` | Aliases of `versions` in the shape of the Reports screen: `{ id, reportId, versionNo, status, createdAt, author, parameters (+ templateName), provisionalShare (null), dataState, files: [{ format: docx\|xlsx\|pdf, name }], pdfRequested, deliveryId, error }`. `POST` body also accepts `pdf: true` (409 `pdf_unavailable` without conversion service) |
+| `GET /report-runs/:versionId/download?format=` | Same file, found by the version id alone; `format` must match the file (404 otherwise), `pdf` returns the PDF copy; audited |
 
 `parameters`: `{ period: { start, end, label, type }, geographyCodes?, indicatorCodes?, states (default validated, published), locale (fr|en) }`. Any state outside validated/published marks the version provisional.
 
@@ -71,7 +83,7 @@ Sections (`GET /reports/:id/sections`) are returned as `{ id, key, title, kind: 
 
 When `indicatorCodes` is not given, a version fetches the indicators its template refers to (`ind.*`, `by_geo.*`, `by_site.*`, `by_cat.*`, `series.*`), which is how breakdown indicators (categories) reach a report.
 
-Not provided: charts as images in DOCX (docxtemplater image support is a paid module; see report to the coordinator), HTML preview endpoint, manual section texts (the human narrative is written in the downloaded DOCX).
+Not provided: HTML preview endpoint, charts in headers and footers of a Word template (the tag is emptied), native charts in Excel (see "Charts").
 
 ## Reports screen contract (structured preview, manual sections, AI switch)
 
@@ -118,7 +130,68 @@ Controls kept: values are aggregates computed with the registered providers and 
 
 Layout tokens (`values` of a section): `period` (pattern with `{from}` `{to}`), `scalar` (indicator, optional site, `int|words|decimal`, suffix), `ratio` (numerator over the sum of parts, as "pour cent" or "%"), `unitShare` (value of an administrative unit over the whole scope), `categories` (main categories of a breakdown with their shares: "Boeny (96 %), Melaky (3 %)"), `categoryShare`, `siteShares` (share of a category at each site of the layout), `siteRank`, `staff` (enumerators and supervisors of the site pages), `siteText` (description from the site pages, not highlighted). Blocks: `heading`, `paragraph` (`**bold**` allowed, `tone: muted`), `line` (daily series of indicators, whole scope or one site), `bars` (categories of a breakdown or one share per site), `manual`. The demonstration layout is `packages/db/scripts/demo/report-layout.ts`.
 
-Word export of a project with a layout: a template that contains the loop `{#report_sections}` (`{section_no} {section_title}`, `{#paragraphs}{para}{/paragraphs}`, `{#figures}{figure_caption}{#figure_lines}{line_label} {line_value}{/figure_lines}{/figures}`) receives the same ten sections as the screen, text only (charts need a paid module): a figure becomes its caption and one line per series (period total) or bar. Text saved in a manual section is inserted; otherwise "(Section à rédiger par la mission.)". An accepted or edited AI draft is added with the mark "Brouillon IA - relu".
+Word export of a project with a layout: a template that contains the loop `{#report_sections}` (`{section_no} {section_title}`, `{#paragraphs}{para}{/paragraphs}`, `{#figures}{figure_caption}{#figure_lines}{line_label} {line_value}{/figure_lines}{/figures}`) receives the same ten sections as the screen: a figure becomes its caption, a native chart where the template has `{figure_chart}` inside `{#figures}` (line chart of the daily series, horizontal bars of the shares), and one line per series (period total) or bar. Text saved in a manual section is inserted; otherwise "(Section à rédiger par la mission.)" ("(Section to be written by the mission.)" in English). An accepted or edited AI draft is added with the mark "Brouillon IA - relu" / "AI draft - reviewed".
+
+## Charts in generated documents (R-RP-2, ADR-0020)
+
+No paid module: the chart tags (`{chart.*}`, `{figure_chart}`) are filled with a marker during the docxtemplater pass, then `embedCharts` (`src/reports/chart-docx.ts`) replaces each marker of the document body by an inline DrawingML chart: part `word/charts/chartN.xml` with cached values (`chart-xml.ts`), its relationships, an embedded workbook `word/embeddings/mdp-chart-N.xlsx` holding the same data (Word "Edit data" works), the content types and the relationship of the document. Everything is generated without clock or randomness, so generations stay byte-identical (R-RP-3).
+
+| Kind | Drawing | Labels |
+|---|---|---|
+| `line` | Lines without markers, category axis = days of the period (`02/03` French, `2 Mar` English), value axis from 0, legend at the bottom when several series | - |
+| `bar` | Horizontal bars, largest first (layout bars keep their order), value axis hidden | Value at the end of each bar |
+| `pie`, `donut` | Slices separated by the background colour, legend on the right | Percentage of each slice (outside for a pie, in a box on a doughnut) |
+
+Number formats carry the language of the report (`[$-40C]#,##0` French: "13 203", `[$-809]#,##0` English: "13,203"; shares `0\ %` / `0%`; layout percentages `0" %"` / `0"%"`). A chart without data writes "(Aucune donnée pour ce graphique.)" / "(No data for this chart.)". The drawing carries a text alternative (`descr`): title and values.
+
+Colours: `projects.settings.reports.charts` (schema `chartStyleSchema`, every key optional): `palette` (1 to 12 colours `RRGGBB`, series and slices in order), `text` (labels, legend, title), `grid` (gridlines, axis line), `background` (chart area and slice borders). Defaults: palette `0033A0, 418FDE, 00A3AD, F2A900, D22630, 5C2D91, 3A913F, 7A7A7A`, text `404040`, grid `D9D9D9`, background `FFFFFF`. An invalid value falls back to the defaults.
+
+Excel: exceljs cannot write charts. A chart tag in an Excel template writes "Graphique : voir l'onglet « Graphique N »" and adds a sheet `Graphique N` (`Chart N`) with the title, the text alternative and a table (categories, one numeric column per series, formatted) from which an Excel chart can be drawn in two clicks. Documented limitation.
+
+## PDF copies (ADR-0020)
+
+Optional. `PDF_CONVERTER_URL` (web and worker) points to a Gotenberg-compatible service (Compose service `gotenberg`, profile `pdf`, internal network only; procedure `docs/runbooks/configurer-pdf.md`). The code depends on the `PdfConverter` interface (`reports/pdf.ts`); `GotenbergPdfConverter` is its only implementation, built by `pdfConverterFromEnv`. The URL is checked before use: https always, plain http only towards loopback, a single-label host (Docker service name), a private IPv4 address or with `INTEGRATIONS_ALLOW_HTTP=true`; no credentials, query or fragment; otherwise PDF is considered not configured. Redirects are refused; `PDF_CONVERTER_TIMEOUT_SECONDS` (5 to 600, default 120) bounds each conversion. A version requested with `pdf: true` (screen: "Exporter en PDF" when the service exists; distribution with the PDF format) is generated as usual, then its file is sent as multipart field `files` to `POST {PDF_CONVERTER_URL}/forms/libreoffice/convert`; the answer must start with `%PDF-` and stay under 50 MB. The PDF is stored on the version (`pdfFileName`, `pdfSha256`) and listed in `files`. A conversion failure leaves the Word/Excel file usable and adds the warning `pdf_failed` (or `pdf_unavailable` when the service is not configured). The PDF is not byte-deterministic (LibreOffice); the reference hash of a version stays the one of its Word/Excel file. `PDF_CONVERTER_URL` empty: the screen keeps the browser print of the preview and hides the PDF format of the distribution.
+
+## Scheduled reports and distribution (bulletins)
+
+A report (the entity of a template, a period and states) may be distributed by e-mail. Settings (`reports.distribution`, migration 0076):
+
+```
+{ enabled, schedule: { frequency: daily|weekly|monthly, hour, minute (UTC), weekday? (1-7), dayOfMonth? (1-28), periodType: weekly|monthly|quarterly|yearly } | null,
+  onPublish, recipients: [email] (50 max, plain addresses, lower-cased, blind copies),
+  recipientUserIds: [uuid] (50 max, users of the country; address read at send time, only while active and reader of the project),
+  allowProvisional (default false: explicit permission to distribute a report whose states include provisional data),
+  formats: [docx|xlsx|pdf] (1 to 3), annexTemplateId (template of the other office format, required when that format is chosen) }
+```
+
+| Method and path | Result |
+|---|---|
+| `GET /reports/:id/distribution` | `{ reportId, templateFormat, distribution (+ configuredBy, updatedAt) \| null, nextRunAt, eligible, capabilities: { pdf, mail } }`. `eligible`: the report states are validated/published only; `provisional`: the opposite (distribution then needs `allowProvisional`) |
+| `PUT /reports/:id/distribution` | Same shape. `report:publish`. Refused: provisional states without `allowProvisional` (422 `provisional_not_allowed`), unknown user recipient (`unknown_recipient`), `enabled` without schedule nor `onPublish` (`trigger_required`), `enabled` without recipient (`recipients_required`), other office format without its template (`annex_template_required`, `annex_template_invalid`), PDF without service (409 `pdf_unavailable`). Audited (`report.distribution.update`, previous and new settings) |
+| `POST /reports/:id/deliveries` `{ period? }` | `202` delivery `queued`: the report period (or `period`), the saved recipients and formats. `report:publish`; 409 `distribution_not_configured`, `mail_not_configured`; 422 `provisional_not_allowed` |
+| `GET /reports/:id/deliveries` | `{ items: [{ id, reportId, trigger: manual\|scheduled\|on_publish, period, recipients, formats, status, reason, error, attempts, files: [{ name, format, sha256, size }], runIds, createdAt, finishedAt }] }` |
+
+Triggers: `scheduled` creates, when `reports.next_run_at` is due, one delivery for the last complete period of `periodType` (same rule as the scheduled exports, `export/periods.ts`), then moves `next_run_at` (compare-and-set, safe with several workers). `onPublish` reads the batches (`datasets`) of the project published since `publish_watermark` (set when the trigger is switched on, so earlier publications are not sent) and creates one delivery per period of those batches (the report period when a batch has no dates). `enqueueOnPublishReports(db, { projectId, period })` does the same for a direct call from the workflow. An automatic trigger sends a period at most once per report (unique index); a manual send can be repeated.
+
+Processing (worker): a queued delivery gets its versions (the report template with `pdfRequested` when PDF is asked, plus the annex template if any; `deliveryId` set, AI drafts pending excluded), generated with the other versions, then the e-mail is sent with nodemailer through the `SMTP_*` settings (`createReportMailer`, `apps/worker/core/channels.ts`): recipients in blind copy, the sender as visible recipient, subject `{title} - {period label}`, a body with the period, the basis ("lots validés et publiés (N soumissions)") and the data cut-off, the files attached. When the attachments together exceed `REPORT_MAIL_ATTACH_MAX_MB` (8 by default), the e-mail carries signed download links instead (`GET /api/integrations/report-files/:versionId/:format?exp=&sig=`, HMAC-SHA256 with a key derived from `SECRET_KEY`, valid `REPORT_LINK_TTL_HOURS`, 168 by default; no session needed, each download audited `report.download.link`; built on `APP_BASE_URL`). A report that includes provisional data and whose distribution allows it carries a warning at the top of the e-mail, and the "provisional data" notice in the file. Status: `queued`, `generating`, `retry_wait` (SMTP refusal: again after 1 then 5 minutes, 3 attempts), `sent`, `blocked`, `failed`, with `reason`:
+
+| Reason | Status | Meaning |
+|---|---|---|
+| `provisional_data` | blocked | A version includes states other than validated and published and the distribution does not allow it (R-VW-1) |
+| `ai_draft_not_reviewed` | blocked | An AI draft written for this period waits for review (R-RP-5). A reviewed draft of another period is never inserted in an automatic or sent version |
+| `not_authorised` | blocked | The person who configured an automatic send no longer holds `report:publish` on the project |
+| `generation_failed`, `pdf_unavailable`, `no_file`, `no_recipients`, `attachment_too_large` (files above `REPORT_MAIL_ATTACH_MAX_MB` and no link possible: `APP_BASE_URL` or `SECRET_KEY` missing), `mail_not_configured`, `mail_error`, `configuration`, `unexpected` | failed | The cause; nothing is sent |
+
+Blocked and failed deliveries are never sent later on their own: fix the cause, then "send now".
+
+## Template authoring (catalogue, sample, check)
+
+| Method and path | Result |
+|---|---|
+| `GET /report-catalog?projectId=&locale=fr\|en` | `{ locale, indicatorsKnown, indicators, groups: [{ key: meta\|indicators\|comparison\|loops\|charts\|alerts\|sections\|ai, items: [{ tag, snippet, label }] }] }`: every field the project can fill, with the text to paste (loops with their closing tag and usual inner fields) and a description in the language asked. Indicators come from `ReportDataProvider.listIndicators` |
+| `GET /report-catalog/sample?projectId=&locale=` | `.docx` holding every field of the catalogue with its description, a valid template (deterministic) |
+| `POST /report-templates/validate` multipart `file`, `projectId`, `locale?` | `{ format, placeholders, issues: [{ name, reason: unknown_syntax\|unknown_indicator\|invalid_chart\|not_breakdown, detail? }], ok }`. Nothing stored; malformed placeholders: 422 `invalid_template` |
+| `POST /report-templates` (upload) | Also returns `issues` (grammar and charts only, without project) |
 
 ## AI narrative (R-RP-4 to R-RP-7)
 
@@ -140,7 +213,7 @@ Provider settings (`aiProviderInputSchema`):
 | Field | Rule |
 |---|---|
 | `protocol` | `openai_chat` (OpenAI and compatible servers; the former value `chat_completions` is accepted and converted), `azure_openai`, `anthropic`. Default `openai_chat` |
-| `endpoint` | https URL (http only on loopback or with `INTEGRATIONS_ALLOW_HTTP=true`). Required except for `anthropic` (default `https://api.anthropic.com`) |
+| `endpoint` | https URL (http only with `ALLOW_INSECURE_OUTBOUND=true`, formerly `INTEGRATIONS_ALLOW_HTTP=true`; a private or loopback host only if listed in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`). Required except for `anthropic` (default `https://api.anthropic.com`) |
 | `model` | Model name; for Azure OpenAI the **deployment name** |
 | `apiVersion` | Azure OpenAI only. Set: deployment URL with `api-version`; absent: Azure v1 API |
 | `apiKey` | Write-only, encrypted (AES-256-GCM). Omitted = keep the stored key, **only if the endpoint origin is unchanged** (otherwise 422 `credentials_required`); `null` removes it |
@@ -177,7 +250,7 @@ Eligible states for a job = target `exportableStates` intersected with the proje
 | `GET /connectors` (admin) | `{ items: ["dhis2", "flatfile"] }` |
 | `GET /export-targets` | Admin: all; others: targets usable on their `export:run` projects |
 | `POST /export-targets` (admin) | `{ name, kind, projectId?, config, secret? (write-only), exportableStates, trigger: manual\|scheduled\|on_publish, schedule?, enabled, liveEnabled }` -> `201`. Response never contains the secret, only `secretSet`, `secretHint` (last 4 characters of secrets of 12+ characters) |
-| `GET|PATCH /export-targets/:id` (admin) | PATCH any field; `secret: null` removes it |
+| `GET|PATCH /export-targets/:id` (admin) | PATCH any field; `secret: null` removes it. The secret is bound to the origin of `config.baseUrl`: a new origin without `secret` (new value or `null`) in the same request is refused, `422 credentials_required`. A `projectId` of another country: `404`. URL rules as below (`422 outbound_refused`) |
 | `GET|PUT /export-targets/:id/mappings` | PUT replaces `{ mappings: [{ indicatorCode, targetElement, targetOptions, transform, enabled }] }`; previous and new values audited |
 | `GET|PUT /export-targets/:id/unit-mappings` | `{ unitMappings: [{ unitCode, targetUnit }] }` (takes precedence over the reference data id) |
 | `POST /export-targets/:id/test` | `{ ok, detail }` (DHIS2: `GET /api/system/info`) |
@@ -194,6 +267,8 @@ Triggers: `manual`; `scheduled` (`schedule: { frequency: daily\|weekly\|monthly,
 
 ## DHIS2 connector (R-DH-1 to R-DH-4)
 
+Outbound rules (ADR-0022, shared with KoBo and the AI provider): `https` only (plain `http` with `ALLOW_INSECURE_OUTBOUND=true`), no credentials in the URL, no private, loopback, link-local, CGNAT, multicast or reserved address after DNS resolution unless the host is in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`, redirects never followed (a 3xx answer fails the call, without retry). Small cells (fewer records than the project's `minCellSize`, plus one secondary cell when a single one of an indicator is hidden) are never transmitted: excluded with the reason `suppressed` in `summary.excluded`.
+
 `config`: `{ baseUrl (https), authType: basic\|token, username?, importStrategy (CREATE_AND_UPDATE), periodType (weekly...), dataSet?, timeoutSeconds }`; the secret is the password or the API token. Values are sent as `POST {baseUrl}/api/dataValueSets?importStrategy=...&dryRun=false` with `{ dataValues: [{ dataElement, orgUnit, period, value, categoryOptionCombo?, attributeOptionCombo? }] }`. Periods use DHIS2 identifiers (`2026W2`, `202601`, `2026Q1`, `2026`, `20260105`) from the target's `periodType`.
 
 The import summary (HTTP status, status, counts imported/updated/ignored/deleted, conflicts, message) is stored on the job (`summary`) and returned by the job endpoints. Both the legacy flat summary and the 2.38+ envelope are read.
@@ -204,7 +279,9 @@ Nothing assumes a real instance (question Q11): tests run against an in-memory D
 
 ## Flat file connector
 
-`config`: `{ format: csv\|xlsx, delimiter: , ; tab, fileNamePrefix }`. Columns `element, org_unit, unit_code, indicator, period, value`. CSV is UTF-8 with BOM, RFC 4180 quoting, formula-neutralised cells. The file is kept on the job (`artifact`) and downloaded from `/export-jobs/:id/artifact`.
+`config`: `{ format: csv\|xlsx, delimiter: , ; tab, fileNamePrefix }`. Columns `element, org_unit, unit_code, indicator, period, value`. CSV is UTF-8 with BOM, RFC 4180 quoting, formula-neutralised cells. Excel files are written with the streaming writer (rows serialised as they are added, inline strings, no styles), then normalised so that two generations are byte-identical. The file is kept on the job (`artifact`) and downloaded from `/export-jobs/:id/artifact`.
+
+Size cap: a transmission of more than `EXPORT_MAX_ROWS` rows (worker environment, default 200,000; never above the Excel limit of 1,048,575 for `xlsx`) is not built: the job fails without retry, `summary = { rows, maxRows, format }`, error `File too large: ...`. Narrow the period, units or indicators, or raise the cap together with `WORKER_MEM_LIMIT`.
 
 ## Interfaces towards other agents
 
@@ -215,11 +292,13 @@ Nothing assumes a real instance (question Q11): tests run against an in-memory D
 
 The analytics implementation (`registerAnalyticsProviders`, `@mdp/analytics/providers`) is registered by the worker at start-up, which generates the files (table `report_runs`), and lazily by the web routes (`ensureProviders` in `_lib.ts`) for the AI payload preview and export checks. Besides districts and the country total, it returns one value per monitoring site (`geographyKind: "site"`, code = site code) and, for breakdown indicators named in `indicatorCodes`, one value per category (`geographyKind: "category"`) plus the base `*`.
 
+`ReportDataProvider` (series and breakdowns of the layout figures and the line charts) may also implement `getAlerts({ projectId, period, locale })` (alerts whose window overlaps the period, `{#alerts}` loop; without it the loop is empty) and `listIndicators({ projectId, locale })` (active indicators with label, unit and kind, for the catalogue and the template check; without it indicator codes are not checked). The analytics implementation provides both.
+
 Until registered, report generation and exports answer `provider_unavailable` (501). Test doubles: `apps/worker/integrations/test/fixtures.ts`.
 
 ## Worker
 
-`startIntegrationsWorker({ db })` (called from `apps/worker/src/index.ts`) polls every 5 s: due scheduled targets, then queued report versions, then queued/retry-due export jobs. The tables `report_runs` and `export_jobs` are the queues, claimed with `FOR UPDATE SKIP LOCKED` (several workers are safe; jobs left `running` for 15 minutes are reclaimed). pg-boss is not used for these jobs because the web process creates the work and does not depend on pg-boss.
+`startIntegrationsWorker({ db, mailer })` (called from `apps/worker/src/index.ts`, `mailer` built from `SMTP_*` when `SMTP_HOST` is set) polls every 5 s: due scheduled targets, due scheduled reports and batches published since the last look (deliveries), versions of the queued deliveries, then queued report versions, then queued/retry-due export jobs, then the deliveries whose versions are ready (sent or held back). The tables `report_runs`, `report_deliveries` and `export_jobs` are the queues, claimed with `FOR UPDATE SKIP LOCKED` (several workers are safe; jobs left `running` for 15 minutes are reclaimed). pg-boss is not used for these jobs because the web process creates the work and does not depend on pg-boss.
 
 ## Secrets (R-NF-10)
 

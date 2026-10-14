@@ -9,6 +9,7 @@ import {
   filtersOf,
   mapChoropleth,
   mapDetail,
+  mapFlows,
   mapLayers,
   mapSymbols,
   mapTimeline,
@@ -176,7 +177,10 @@ describeDb("front-end contract (query, map, dashboards, sites, survey, providers
     const ch = await mapChoropleth(c, movements, f(), "2026-03-03", "week", "district");
     expect(ch.day).toBe("2026-03-02");
     const a1 = ch.items.find((i) => i.unitId === w.districts.a1)!;
-    expect(a1).toMatchObject({ unitCode: "DISTRICT A1", value: 10, thresholdBreached: false, state: "validated" });
+    expect(a1).toMatchObject({ unitCode: "DISTRICT A1", value: 10, previousValue: 0, previousDay: "2026-02-23", thresholdBreached: false, state: "validated" });
+    const next = await mapChoropleth(c, movements, f(), "2026-03-10", "week", "district");
+    expect(next.items.find((i) => i.unitId === w.districts.a1)).toMatchObject({ value: 3, previousValue: 10 });
+    expect(tl.alerts).toEqual([]);
     expect(ch.classification.breaks).toEqual(ch.legend.breaks);
     expect(ch.asOf).not.toBeNull();
 
@@ -190,8 +194,46 @@ describeDb("front-end contract (query, map, dashboards, sites, survey, providers
     expect(unit.stateBreakdown).toMatchObject({ validated: 10, provisional: 3 });
     const site = await mapDetail(c, movements, { kind: "site", id: w.sites.s3 }, f(), "2026-03-10", "day");
     expect(site.suppressed).toBe(true);
+    expect(site).toMatchObject({ lastSubmissionAt: "2026-03-11T08:00:00.000Z", silentAfterHours: 24 });
+    const s1 = await mapDetail(c, movements, { kind: "site", id: w.sites.s1 }, f(), "2026-03-03", "week");
+    // A site shows its last 30 days, day by day.
+    expect(s1.trend).toHaveLength(30);
+    expect(s1.trend.at(-1)?.date).toBe("2026-03-08");
     expect(site.siteHref).toBe(`/fmp?site=${w.sites.s3}`);
     await expect(mapDetail(c, movements, { kind: "unit", code: "NOPE" }, f(), "2026-03-02", "day")).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("serves origin-destination flows from the configured entries and exits indicators, with suppression and a fixed scale", async () => {
+    const list = await listIndicators(db, analyst, w.projectId);
+    const flagged = await mapLayers(list.map((v) => (v.code === "entries" || v.code === "exits" ? { ...v, display: { ...v.display, mapLayer: true, theme: "Flows" } } : v)), "fr", { in: "entries", out: "exits" });
+    const flowLayer = flagged.find((l) => l.id === "Flows")!;
+    expect((flowLayer.indicators as { id: string; flow?: string }[]).map((i) => [i.id, i.flow])).toEqual(
+      expect.arrayContaining([
+        [ids.entries, "in"],
+        [ids.exits, "out"],
+      ]),
+    );
+
+    const week1 = await mapFlows(c, w.projectId, f(), { direction: "in", level: "region", day: "2026-03-03", step: "week" });
+    expect(week1).toMatchObject({ direction: "in", level: "region", indicatorId: ids.entries, from: "2026-03-02", to: "2026-03-08", previousFrom: "2026-02-23", total: 6, previousTotal: 0, scaleMax: 6, minCount: 5 });
+    expect(week1.items).toEqual([{ originCode: "REGION A", destCode: null, siteId: w.sites.s1, name: "Region A", value: 6, previousValue: 0, suppressed: false }]);
+    expect(week1.provisionalShare).toBe(0);
+
+    // Three records only: the pair and the total are suppressed (R-NF-13), the fixed scale is unchanged.
+    const week2 = await mapFlows(c, w.projectId, f(), { direction: "in", level: "district", day: "2026-03-10", step: "week" });
+    expect(week2.items).toEqual([{ originCode: "DISTRICT A1", destCode: null, siteId: w.sites.s2, name: "District A1", value: null, previousValue: 0, suppressed: true }]);
+    expect(week2.total).toBeNull();
+    expect(week2.scaleMax).toBe(6);
+
+    // Exits over a free range; a unit configured as "other countries" is returned apart with its label and anchor.
+    await db.execute(sql`UPDATE projects SET settings = jsonb_set(settings, '{analytics,map}', ${JSON.stringify({ abroadUnits: [{ code: "REGION B", label: { fr: "Autres pays", en: "Other countries" }, anchor: [43, -12] }] })}::jsonb) WHERE id = ${w.projectId}::uuid`);
+    const out = await mapFlows(c, w.projectId, f({ from: "2026-03-01", to: "2026-03-10" }), { direction: "out", level: "region", step: "day" });
+    expect(out).toMatchObject({ indicatorId: ids.exits, from: "2026-03-01", to: "2026-03-10", total: 6, previousTotal: 0 });
+    expect(out.items).toEqual([{ originCode: null, destCode: "REGION A", siteId: w.sites.s1, name: "Region A", value: null, previousValue: 0, suppressed: true }]);
+    expect(out.abroad).toEqual([{ key: "REGION B", label: "Autres pays", anchor: [43, -12], value: null, previousValue: 0, suppressed: true }]);
+    const validated = await mapFlows(c, w.projectId, f({ validatedOnly: "true" }), { direction: "in", level: "region", day: "2026-03-10", step: "week" });
+    expect(validated.items).toEqual([]);
+    expect(validated.total).toBe(0);
   });
 
   it("serves the monitoring point screens from project configuration", async () => {
@@ -326,8 +368,16 @@ describeDb("front-end contract (query, map, dashboards, sites, survey, providers
     const period = { start: "2026-03-01", end: "2026-03-31", label: "March", type: "monthly" as const };
     const all = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published", "provisional", "ingested", "under_review"] });
     const national = all.values.find((v) => v.geographyCode === "*")!;
-    expect(national).toMatchObject({ value: 15, dataState: "provisional" });
-    expect(all.values.find((v) => v.geographyCode === "DISTRICT A1")?.value).toBe(13);
+    expect(national).toMatchObject({ value: 15, base: 15, dataState: "provisional" });
+    // Small cells (default threshold 5, R-NF-15): B1 rests on 2 records; A1 is suppressed too, otherwise 15 - A1 gives B1.
+    expect(all.values.find((v) => v.geographyCode === "DISTRICT B1")).toMatchObject({ value: null, suppressed: true, base: 2 });
+    expect(all.values.find((v) => v.geographyCode === "DISTRICT A1")).toMatchObject({ value: null, suppressed: true });
+    const [saved] = (await db.execute(sql`SELECT settings FROM projects WHERE id = ${w.projectId}::uuid`)).rows as { settings: Record<string, unknown> | null }[];
+    await db.execute(sql`UPDATE projects SET settings = ${JSON.stringify({ ...(saved?.settings ?? {}), analytics: { ...((saved?.settings?.analytics as object) ?? {}), minCellSize: 0 } })}::jsonb WHERE id = ${w.projectId}::uuid`);
+    const open = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published", "provisional", "ingested", "under_review"] });
+    await db.execute(sql`UPDATE projects SET settings = ${JSON.stringify(saved?.settings ?? {})}::jsonb WHERE id = ${w.projectId}::uuid`);
+    expect(open.values.find((v) => v.geographyCode === "DISTRICT A1")).toMatchObject({ value: 13, base: 13 });
+    expect(open.values.some((v) => v.suppressed)).toBe(false);
     const validated = await indicators.getValues({ projectId: w.projectId, period, indicatorCodes: ["movements"], states: ["validated", "published"] });
     expect(validated.values.find((v) => v.geographyCode === "*")).toMatchObject({ value: 10, dataState: "validated" });
     expect(validated.dataAsOf).toBe(all.dataAsOf);

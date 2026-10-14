@@ -80,6 +80,33 @@ docker compose --project-name mdp --project-directory "$release/deploy" \
 
 Après vérification, mettre à jour les marqueurs manuellement. Si le schéma est incompatible, préparer une restauration avec arrêt des écritures et validation de la sauvegarde. La restauration peut perdre les écritures postérieures à la sauvegarde. Ne pas lancer `db:rollback` à l'aveugle.
 
+## Réglages PostgreSQL et mémoire
+
+Le service `db` démarre avec des réglages passés par `command:` et paramétrés dans `deploy/.env`. Ils ne s'appliquent qu'à la **recréation** du conteneur `db` (le pipeline ne le recrée pas) : `dc up -d --no-deps db` dans un créneau calme (coupure de quelques secondes, web et worker se reconnectent). `DB_MEM_LIMIT` reste à 512 Mo par défaut ; **recommandation : 1 à 2 Go** pour des volumes réels (décision de Fabrice, le serveur est partagé). Changer les valeurs ensemble :
+
+| Variable | 512 Mo (défaut) | 1 Go | 2 Go |
+|---|---|---|---|
+| `PG_SHARED_BUFFERS` | 128MB | 256MB | 512MB |
+| `PG_EFFECTIVE_CACHE_SIZE` | 384MB | 768MB | 1536MB |
+| `PG_WORK_MEM` | 4MB | 8MB | 16MB |
+| `PG_MAINTENANCE_WORK_MEM` | 64MB | 128MB | 256MB |
+
+Fixes quelle que soit la taille : `PG_RANDOM_PAGE_COST=1.1` (disque SSD), `DB_SHM_SIZE=256m` (requêtes parallèles), `PG_STATEMENT_TIMEOUT=60s` et `PG_IDLE_IN_TRANSACTION_TIMEOUT=5min` (défauts du serveur, donc des requêtes web via PgBouncer), `PG_LOG_MIN_DURATION=1s` (requêtes lentes journalisées, jamais leurs paramètres). Le worker relève `statement_timeout` pour ses propres connexions (`WORKER_STATEMENT_TIMEOUT=30min`) ; les migrations ont `MIGRATION_LOCK_TIMEOUT=5s` et `MIGRATION_STATEMENT_TIMEOUT=15min` ; `pg_dump` lève les deux limites lui-même.
+
+Worker : `NODE_OPTIONS=--max-old-space-size=$WORKER_MAX_OLD_SPACE_MB`, environ 75 % de `WORKER_MEM_LIMIT` (256m → 192, 512m → 384, 1g → 768). Les fichiers d'export à plat sont limités à `EXPORT_MAX_ROWS` lignes (200 000).
+
+## Santé et supervision
+
+Web : `/api/health` (base joignable). Worker : `/health` interne (base joignable en 2 s **et** pg-boss démarré, sinon 503 et conteneur `unhealthy`), détails JSON sur `/health/details` en boucle locale. Surveillance externe, signal de vie des sauvegardes et lecture des journaux : `docs/runbooks/supervision.md`. Sauvegarde quotidienne et test de restauration : `deploy/scripts/backup.sh`, `deploy/scripts/restore-test.sh` (`docs/runbooks/reprise-apres-sinistre.md`), testés par `node --test .github/scripts/backup.test.mjs`.
+
+## Images, journaux et nettoyage
+
+- **Images épinglées** : jamais `latest`. PgBouncer : `edoburu/pgbouncer:v1.23.1-p3` par défaut, **à vérifier** avant de recréer le service (`docker pull edoburu/pgbouncer:v1.23.1-p3` ; si l'étiquette n'existe pas, choisir la plus récente de la ligne `v1.23.x` sur Docker Hub). Le plus sûr est d'épingler l'image qui tourne déjà : `docker image inspect --format '{{index .RepoDigests 0}}' edoburu/pgbouncer:latest` puis `PGBOUNCER_IMAGE=edoburu/pgbouncer@sha256:…` dans `deploy/.env`. Le `.env` du serveur contient encore `PGBOUNCER_IMAGE=edoburu/pgbouncer:latest` (ancien `.env.example`) : le remplacer. PostGIS : `postgis/postgis:16-3.4` (mineures de sécurité incluses ; changement de majeure = procédure de mise à niveau, jamais par simple changement d'étiquette).
+- **Journaux des conteneurs** : pilote `json-file`, 10 Mo × 5 fichiers par service (`LOG_MAX_SIZE`, `LOG_MAX_FILE`), appliqué à la recréation de chaque conteneur.
+- **Images** : chaque déploiement télécharge trois images ; garder celles de `current-release` et `previous-release` (retour arrière). Mensuellement : `docker image prune -f` (images orphelines), puis supprimer les images `ghcr.io/care-business-consulting/oim-madagascar-*` dont le digest n'apparaît ni dans `releases/$(cat current-release)/images.env` ni dans `releases/$(cat previous-release)/images.env` (`docker image ls --digests`, puis `docker image rm <id>`). Ne jamais lancer `docker system prune -a` ni `docker volume prune` : le volume `pgdata` et les images d'autres piles du serveur partagé seraient touchés.
+- **Releases** : garder les 10 répertoires `releases/<SHA>/` les plus récents, plus ceux de `current-release` et `previous-release` (ils contiennent les manifestes d'images et `deploy/` de la version).
+- **Sauvegardes** : rétention automatique par `backup.sh` (14 quotidiennes, 5 pré-déploiement). Les anciens `backups/mdp-*.dump` de l'ancien cron sont à retirer à la main une fois la nouvelle chaîne vérifiée.
+
 ## Installation historique
 
 Le 7 octobre 2026 : installation dans `/opt/oim-madagascar` à partir d'une archive, images construites sur place. Services : PostGIS 16, PgBouncer, migrations, web et worker. Apache et certbot assurent TLS ; modèle `deploy/apache/oim-madagascar.conf`, avec `X-Forwarded-Proto: https`. Limites mémoire par défaut : web 512 Mo, worker 256 Mo, db 512 Mo. Profil `bootstrap` réservé à la création du premier administrateur.

@@ -17,6 +17,7 @@ import { invalidateGeoIndex } from "../src/geo-resolve";
 import { ingestSubmission, type IngestDeps } from "../src/ingest";
 import { getQuarantine, listQuarantine, resolveQuarantine, resolveQuarantineBulk } from "../src/quarantine";
 import { reprocessForm } from "../src/reprocess";
+import { processSubmissionJob } from "../src/jobs";
 import { handleWebhook } from "../src/webhook";
 import {
   addAsset, alertCollector, closeDb, ctxOf, deployV2, describeDb, ensureCountry, fakeSender, makeAdmin, makeProject, openDb, seedReference,
@@ -468,10 +469,36 @@ describeDb("webhook receiver (R-KB-3a)", () => {
     expect(await ok.json()).toEqual({ status: "accepted", duplicate: false });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ name: INGESTION_QUEUES.submission, singletonKey: p._uuid, data: { source: "webhook", assetUid: "aHook" } });
+    // The job carries a reference to the inbox row, never the raw body (personal data stays out of pg-boss, 0078).
+    expect(sent[0]!.data.payload).toBeUndefined();
+    expect(JSON.stringify(sent[0]!.data)).not.toContain(p._uuid as string);
+    const inboxOf = async (uuid: unknown) => count(sql`SELECT count(*) AS n FROM ingestion_inbox WHERE kobo_uuid = ${uuid as string}::uuid`);
+    expect(await inboxOf(p._uuid)).toBe(1);
     const again = await handleWebhook(req(p, { authorization: `Bearer ${secret}` }), options);
     expect(again.status).toBe(202);
     expect(await again.json()).toEqual({ status: "accepted", duplicate: true });
     expect(sent).toHaveLength(1);
+    // The duplicate's own copy is dropped at once.
+    expect(await inboxOf(p._uuid)).toBe(1);
+  });
+
+  it("processes a queued reference from the inbox and deletes the raw body afterwards", async () => {
+    const { sender, sent } = fakeSender();
+    const form = await newForm(`aInbox${randomUUID().slice(0, 6)}`);
+    const p = submission(form.assetUid);
+    const res = await handleWebhook(req(p, { "x-mdp-webhook-secret": secret }, `http://localhost/api/ingestion/webhook?asset=${form.assetUid}`), { db, sender: async () => sender, options: { rateLimitMax: 1000 } });
+    expect(res.status).toBe(202);
+    const data = sent[0]!.data as { inboxId: string; countryId: string; receivedAt: string; source: "webhook"; assetUid: string };
+    expect(data.inboxId).toMatch(/^[0-9a-f-]{36}$/);
+    await processSubmissionJob(deps, data, { retryCount: 0, finalAttempt: false });
+    expect(await subs(p._uuid)).toBe(1);
+    expect(await count(sql`SELECT count(*) AS n FROM ingestion_inbox WHERE id = ${data.inboxId}::uuid`)).toBe(0);
+    // Already processed (or erased, or expired): skipped without error; the catch-up recovers what KoBo still holds.
+    await expect(processSubmissionJob(deps, data, { retryCount: 1, finalAttempt: false })).resolves.toBeUndefined();
+    // A job queued before 0078 still carries the payload itself.
+    const legacy = submission(form.assetUid);
+    await processSubmissionJob(deps, job(legacy), { retryCount: 0, finalAttempt: false });
+    expect(await subs(legacy._uuid)).toBe(1);
   });
 
   it("validates the body", async () => {
@@ -542,6 +569,35 @@ describeDb("connector configuration (R-KB-8, R-NF-10)", () => {
     expect(JSON.stringify(audits.rows)).not.toContain(kobo.token);
     expect(JSON.stringify(audits.rows)).not.toContain("another-wrong-token");
     await updateConnector(db, ctxOf(admin), { token: kobo.token });
+    expect(await testConnection(db, countryId)).toMatchObject({ ok: true });
+  });
+
+  it("binds the stored token to the server origin: another origin needs a new token in the same request", async () => {
+    await updateConnector(db, ctxOf(admin), { baseUrl: kobo.url, token: kobo.token });
+    const other = kobo.url.replace("127.0.0.1", "localhost");
+    await expect(updateConnector(db, ctxOf(admin), { baseUrl: other })).rejects.toMatchObject({ code: "credentials_required", status: 422 });
+    // Same origin, another path: the token stays.
+    await expect(updateConnector(db, ctxOf(admin), { baseUrl: `${kobo.url}/kobo` })).resolves.toMatchObject({ baseUrl: `${kobo.url}/kobo` });
+    // New origin with a new token in the same request: accepted.
+    await expect(updateConnector(db, ctxOf(admin), { baseUrl: other, token: kobo.token })).resolves.toMatchObject({ baseUrl: other });
+    await updateConnector(db, ctxOf(admin), { baseUrl: kobo.url, token: kobo.token });
+  });
+
+  it("refuses a private or plain-http server URL unless the environment allows it (ADR-0022)", async () => {
+    const saved = { insecure: process.env.ALLOW_INSECURE_OUTBOUND, hosts: process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS };
+    try {
+      process.env.ALLOW_INSECURE_OUTBOUND = "false";
+      await expect(updateConnector(db, ctxOf(admin), { baseUrl: "http://kobo.example.org", token: kobo.token })).rejects.toMatchObject({ code: "outbound_refused", status: 422 });
+      process.env.ALLOW_INSECURE_OUTBOUND = "true";
+      process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS = "";
+      await expect(updateConnector(db, ctxOf(admin), { baseUrl: "https://169.254.169.254", token: kobo.token })).rejects.toMatchObject({ code: "outbound_refused" });
+      // A stored URL that the rules refuse surfaces as a connector error, without any network call.
+      expect(await testConnection(db, countryId)).toMatchObject({ ok: false, status: "error", code: "refused" });
+    } finally {
+      const restore = (k: string, v: string | undefined) => (v === undefined ? delete process.env[k] : (process.env[k] = v));
+      restore("ALLOW_INSECURE_OUTBOUND", saved.insecure);
+      restore("OUTBOUND_ALLOWED_PRIVATE_HOSTS", saved.hosts);
+    }
     expect(await testConnection(db, countryId)).toMatchObject({ ok: true });
   });
 });

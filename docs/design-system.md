@@ -24,6 +24,7 @@ Définis sur `:root` (thème clair), redéfinis sous `:root[data-theme="dark"]` 
 | Formes | `--r` (10 px), `--r-field` (8 px), `--shadow`, `--shadow-menu` | Rayons et ombres |
 | Typographie | `--font` (Manrope), `--font-num` (Source Serif 4 pour les chiffres clés) | Toute l'interface ; chiffres tabulaires via `.num` |
 | Interaction | `--btn-hover` | Survol des boutons |
+| Carte | `--map-sea`, `--map-land`, `--map-land-muted`, `--map-coast`, `--map-boundary`, `--map-ramp-1` … `--map-ramp-5`, `--map-nodata`, `--map-flow-in`, `--map-flow-out`, `--map-poe-fill`, `--map-poe-stroke`, `--map-alert-halo`, `--map-label-ink`, `--map-label-halo` | Cartographie (`features/map`) : mer, terre, terres voisines, côte, limites ; rampe séquentielle mono-teinte à 5 classes (ordonnée en luminosité, sûre pour les daltonismes) ; hachure « pas de donnée » ; flux entrants (trait plein) et sortants (tirets) ; points d'entrée ; halo des alertes ; libellés. Contrastes vérifiés par `features/map/lib/lib.test.ts` à partir de ce fichier |
 
 Composants de base (propriété design-system) : `features/shell/ui/` — `Button`, `Fields`, `Dialog`, `ConfirmDialog`, `Tabs`, `Tags`, `StateTag`, `States` (chargement, vide, erreur), `Toast`, `Glyph`. Styles communs : `base.css`, `screens.css`.
 
@@ -49,7 +50,7 @@ grep -rnoE "#[0-9a-fA-F]{3,8}\b" apps/web/features --include=*.css | grep -v she
 
 ## 4. Dette connue (oct. 2026)
 
-Mesure au 13 oct. 2026 : couleurs en dur hors jetons — `shell/styles/login.css` (56, page de connexion construite sur la maquette dédiée `login.png`), `dashboards/styles/fmp.css` (26), `map/map.css` (16), `dashboards/styles/dashboards.css` (12), `reports/reports.css` (3). Méthode de résorption : créer les jetons manquants (par ex. `--login-hero-*`, rampe de la carte `--map-ramp-1..5`), remplacer, vérifier le contraste et les captures. Priorité P3 (`docs/roadmap.md`), sauf si la charte OIM est confirmée : alors P1, car la bascule de charte ne doit toucher que `tokens.css`.
+Mesure au 14 oct. 2026 : couleurs en dur hors jetons — `shell/styles/login.css` (56, page de connexion construite sur la maquette dédiée `login.png`), `dashboards/styles/fmp.css` (26), `dashboards/styles/dashboards.css` (12), `reports/reports.css` (3), `shell/styles/screens.css` (1). `map/map.css` est passé de 16 à **0** : la carte lit la famille `--map-*` (CSS et `var(--map-…)` dans le SVG, valeurs calculées pour MapLibre et l'export PNG, clair et sombre automatique compris). Méthode de résorption pour le reste : créer les jetons manquants (par ex. `--login-hero-*`), remplacer, vérifier le contraste et les captures. Priorité P3 (`docs/roadmap.md`), sauf si la charte OIM est confirmée : alors P1, car la bascule de charte ne doit toucher que `tokens.css`.
 
 ## 5. Si l'OIM fournit sa charte
 

@@ -1,7 +1,8 @@
-import { bigint, boolean, date, doublePrecision, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, boolean, date, doublePrecision, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /**
- * Typed mirror of migrations 0020-0023 and 0070 (backend-ingestion). The SQL files are the source of truth (triggers,
+ * Typed mirror of migrations 0020-0023, 0070, 0075 and 0079 (backend-ingestion). The SQL files are the source of truth (triggers,
  * partial indexes, partitioning); foreign keys are deliberately not repeated here.
  */
 
@@ -164,6 +165,8 @@ export const submissionKeys = pgTable("submission_keys", {
   formId: uuid("form_id"),
   rootUuid: uuid("root_uuid"),
   koboId: bigint("kobo_id", { mode: "number" }),
+  /** Duplicate signature: sha256 of project, configured answers, event date and place (0075). */
+  duplicateKey: text("duplicate_key"),
 });
 
 /** Partitioned by month of `submitted_at` in SQL; the primary key is (id, submitted_at). */
@@ -211,6 +214,12 @@ export const submissions = pgTable("submissions", {
   koboDeletedAt: timestamp("kobo_deleted_at", { withTimezone: true }),
   validationStatus: text("validation_status"),
   lifecycleChangedAt: timestamp("lifecycle_changed_at", { withTimezone: true }),
+  // Read path (0079): day the record counts for, computed by PostgreSQL (never written by the application).
+  observedOn: date("observed_on").generatedAlwaysAs(sql`COALESCE(event_date, (submitted_at AT TIME ZONE 'Indian/Antananarivo')::date)`),
+  // Quality metrics (0075): delay in hours, share of required questions answered, earlier submission with the same signature.
+  delayHours: numeric("delay_hours", { precision: 10, scale: 2 }),
+  completeness: numeric("completeness", { precision: 5, scale: 4 }),
+  duplicateOf: uuid("duplicate_of"),
 });
 
 export const locationQuarantine = pgTable("location_quarantine", {

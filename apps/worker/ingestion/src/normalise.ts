@@ -7,7 +7,8 @@ import { normaliseKey } from "./text";
  * per-form configuration (forms.normalisation); when absent, conventional question names are tried.
  */
 
-export const NORMALISATION_VERSION = 1;
+/** 2: quality metrics (delay, completeness, duplicate signature, rule flags; ADR-0019). */
+export const NORMALISATION_VERSION = 2;
 export const DEFAULT_TIMEZONE = "Indian/Antananarivo";
 
 export type Payload = Record<string, unknown>;

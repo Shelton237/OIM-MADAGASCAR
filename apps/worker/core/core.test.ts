@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { PgBoss } from "pg-boss";
 import type { Db } from "@mdp/db";
 import type { NotificationMessage } from "@mdp/shared";
-import { EmailSender, smtpConfigFromEnv } from "./channels";
-import { BATCHING_QUEUE, batchingCron, batchingJobOptions, DEFAULT_BATCHING_CRON, deliverIngestionAlert, INGESTION_ALERT_QUEUE, NOTIFICATION_QUEUE, registerCoreJobs } from "./index";
+import { createReportMailer, EmailSender, smtpConfigFromEnv } from "./channels";
+import { BATCHING_QUEUE, batchingCron, batchingJobOptions, buildChannelAdapters, DEFAULT_BATCHING_CRON, INGESTION_ALERT_QUEUE, ingestionRecipients, NOTIFICATION_QUEUE, registerCoreJobs } from "./index";
 import { renderNotification } from "./templates";
 
 describe("batching job", () => {
@@ -66,6 +66,17 @@ describe("renderNotification", () => {
     const r = renderNotification(message({ event: "comment_added", recipient: { userId: "u", email: "a@example.test", name: "A", locale: "en" } }), "https://x.test");
     expect(r.subject).toContain("New comment");
   });
+  it("tells that a KoBo change sent a validated batch back to review, without an actor", () => {
+    const fr = renderNotification(message({ event: "dataset_changed_after_validation", payload: { ...message().payload, actorName: null, reason: null } }), "https://x.test");
+    expect(fr.subject).toContain("modifié après validation");
+    expect(fr.text).toContain("ont changé dans KoBo après sa validation");
+    expect(fr.text).not.toContain("Un utilisateur");
+    const en = renderNotification(
+      message({ event: "dataset_changed_after_validation", payload: { ...message().payload, actorName: null, reason: null }, recipient: { userId: "u", email: "a@example.test", name: "A", locale: "en" } }),
+      "https://x.test",
+    );
+    expect(en.subject).toContain("changed after validation");
+  });
 });
 
 describe("EmailSender", () => {
@@ -75,6 +86,20 @@ describe("EmailSender", () => {
     await sender.send(message());
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "a@example.test", from: "mdp@example.test" }));
   });
+  it("sends a scheduled report with its attachments to blind copies only", async () => {
+    const sendMail = vi.fn().mockResolvedValue({});
+    const mailer = createReportMailer({ host: "h", port: 587, from: "mdp@example.test", secure: false }, { sendMail });
+    const content = Buffer.from("PK synthetic");
+    await mailer.send({ bcc: ["a@example.test", "b@example.test"], subject: "Bulletin - 2026-W02", text: "Bonjour", attachments: [{ filename: "b.docx", content, contentType: "application/octet-stream" }] });
+    expect(sendMail).toHaveBeenCalledWith({
+      from: "mdp@example.test",
+      to: "mdp@example.test",
+      bcc: ["a@example.test", "b@example.test"],
+      subject: "Bulletin - 2026-W02",
+      text: "Bonjour",
+      attachments: [{ filename: "b.docx", content, contentType: "application/octet-stream" }],
+    });
+  });
   it("reads SMTP settings from the environment", () => {
     expect(smtpConfigFromEnv({})).toBeNull();
     expect(smtpConfigFromEnv({ SMTP_HOST: "smtp.example.test", SMTP_PORT: "465" })).toMatchObject({ port: 465, secure: true });
@@ -82,20 +107,19 @@ describe("EmailSender", () => {
 });
 
 describe("ingestion failure alerts", () => {
-  const job = { kind: "ingestion.failure" as const, countryId: "c1", to: ["admin@demo.mdp.test"], subject: "[MDP] KoBo ingestion", text: "failed 3 times", formId: null, consecutiveFailures: 3 };
-
   it("consumes the queue the ingestion domain writes to", () => {
     expect(INGESTION_ALERT_QUEUE).toBe("notifications.email");
   });
 
-  it("sends the rendered alert by e-mail", async () => {
-    const sendMail = vi.fn().mockResolvedValue({});
-    const sender = new EmailSender({ host: "smtp.test", port: 587, from: "mdp@demo.mdp.test", secure: false }, "https://mdp.test", { sendMail });
-    await deliverIngestionAlert(job, [sender]);
-    expect(sendMail).toHaveBeenCalledWith({ from: "mdp@demo.mdp.test", to: "admin@demo.mdp.test", subject: job.subject, text: job.text });
+  it("turns platform users into user recipients and keeps other addresses as e-mail", () => {
+    const r = ingestionRecipients(["Admin@demo.mdp.test", "ops@partner.test", "admin@demo.mdp.test", " "], [{ id: "u1", email: "admin@demo.mdp.test" }]);
+    expect(r).toEqual([{ kind: "user", userId: "u1" }, { kind: "email", address: "ops@partner.test" }]);
   });
+});
 
-  it("keeps the job for retry when no e-mail channel is configured", async () => {
-    await expect(deliverIngestionAlert(job, [])).rejects.toThrow(/no e-mail channel/);
+describe("channel adapters from the environment", () => {
+  it("adds e-mail only when SMTP_HOST is set, HTTP channels always (inert until configured)", () => {
+    expect(buildChannelAdapters({}).map((a) => a.channel)).toEqual(["teams", "webhook", "sms", "sms", "whatsapp"]);
+    expect(buildChannelAdapters({ SMTP_HOST: "smtp.example.test" }).map((a) => a.channel)[0]).toBe("email");
   });
 });

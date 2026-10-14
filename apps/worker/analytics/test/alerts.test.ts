@@ -1,11 +1,10 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { Db, RequestContext, SessionUser } from "@mdp/db";
+import { runNotificationDispatch, type ChannelAdapter, type Db, type OutboundMessage, type RequestContext, type SendResult, type SessionUser } from "@mdp/db";
 import { createThresholdSchema, updateThresholdSchema } from "@mdp/shared";
 import { acknowledgeAlert, getAlert, listAlerts } from "../src/alerts";
 import { refreshProject } from "../src/compute";
 import { evaluateProject, evaluateThreshold } from "../src/evaluate";
-import { ChannelRegistry, dispatchNotifications, type NotificationChannel, type NotificationMessage } from "../src/notify";
 import { createThreshold, deleteThreshold, listThresholds, updateThreshold } from "../src/thresholds";
 import { addObservations, closeDb, describeDb, makeIndicator, makeUser, makeWorld, openDb, SRC, type ObsInput, type World } from "./helpers";
 
@@ -105,16 +104,18 @@ describeDb("thresholds and alerts (BE-24)", () => {
     alertId = a.id;
     expect(a).toMatchObject({ status: "open", severity: "critical", targetName: "District A1", value: 8, baseline: 4, changePct: 100, unitLevel: "district", ruleType: "relative" });
     expect(list.counts).toEqual({ open: 1, acknowledged: 0, critical: 1 });
-    const notes = (await db.execute(sql`SELECT address, kind, status, payload FROM alert_notifications WHERE alert_id = ${alertId} ORDER BY id`)).rows as { address: string; kind: string; status: string; payload: { link: string; targetName: string } }[];
+    // One outbox for every producer (ADR-0021): external e-mail recipients, source "alert", critical priority.
+    const notes = (await db.execute(sql`SELECT recipient_contact ->> 'address' AS address, event, source, priority, channel, status, payload FROM notification_outbox WHERE alert_id = ${alertId} ORDER BY id`))
+      .rows as { address: string; event: string; source: string; priority: string; channel: string; status: string; payload: { link: string; targetName: string } }[];
     expect(notes.map((n) => n.address)).toEqual(["alerts@example.test", "second@example.test"]);
-    expect(notes[0]).toMatchObject({ kind: "raised", status: "pending" });
+    expect(notes[0]).toMatchObject({ event: "alert_raised", source: "alert", priority: "critical", channel: "email", status: "pending" });
     expect(notes[0]?.payload.link).toBe(`https://mdp.example.test/?alert=${alertId}`);
   });
 
   it("does not duplicate the alert or its notification on re-evaluation, inside the minimum interval (R-AL-8)", async () => {
     const again = await evaluateThreshold(db, thresholdId, { ...opts, now: new Date(NOW.getTime() + 30 * 60_000) });
     expect(again).toMatchObject({ raised: 0, repeated: 0, notificationsQueued: 0 });
-    const n = (await db.execute(sql`SELECT count(*)::int AS n FROM alert_notifications WHERE alert_id = ${alertId}`)).rows[0] as { n: number };
+    const n = (await db.execute(sql`SELECT count(*)::int AS n FROM notification_outbox WHERE alert_id = ${alertId}`)).rows[0] as { n: number };
     expect(n.n).toBe(2);
   });
 
@@ -221,33 +222,37 @@ describeDb("thresholds and alerts (BE-24)", () => {
     await expect(db.execute(sql`UPDATE alert_events SET type = 'x' WHERE alert_id = ${alertId}::uuid`)).rejects.toThrow();
   });
 
-  it("delivers the outbox through a channel registry; retries then gives up; a new channel needs no engine change (R-AL-7)", async () => {
-    await db.execute(sql`UPDATE alert_notifications SET next_attempt_at = now() - interval '1 minute' WHERE status = 'pending'`);
-    const sent: NotificationMessage[] = [];
-    const email: NotificationChannel = { name: "email", send: async (m) => void sent.push(m) };
-    const reg = new ChannelRegistry().register(email);
-    const res = await dispatchNotifications(db, reg, { batch: 100 });
+  it("delivers alert messages through the single gateway dispatcher, e-mail unchanged (R-AL-7, ADR-0021)", async () => {
+    const sent: OutboundMessage[] = [];
+    const email: ChannelAdapter = {
+      channel: "email",
+      providers: ["smtp"],
+      send: async (m): Promise<SendResult> => {
+        sent.push(m);
+        return {};
+      },
+    };
+    const res = await runNotificationDispatch(db, [email], { batchSize: 500, now: new Date(Date.now() + 60_000), baseUrl: "https://mdp.example.test" });
     expect(res.sent).toBeGreaterThanOrEqual(4);
-    expect(sent[0]?.payload.thresholdName).toBeTruthy();
-    expect(sent[0]?.payload).not.toHaveProperty("data");
-    expect((await db.execute(sql`SELECT count(*)::int AS n FROM alert_notifications WHERE status = 'pending' AND channel = 'email'`)).rows[0]).toEqual({ n: 0 });
+    const mine = sent.filter((m) => m.source === "alert" && (m.payload as { thresholdName?: string }).thresholdName === "Rise in suspected cases");
+    expect(mine.map((m) => m.recipient.email).sort()).toEqual(expect.arrayContaining(["alerts@example.test", "second@example.test"]));
+    expect(mine[0]?.payload).not.toHaveProperty("data");
+    // External addresses get no acknowledgement link (it is bound to a user account).
+    expect(mine.every((m) => m.ackLink === null)).toBe(true);
+    expect((await db.execute(sql`SELECT count(*)::int AS n FROM notification_outbox WHERE alert_id = ${alertId} AND status = 'pending'`)).rows[0]).toEqual({ n: 0 });
+    // The former outbox is history only.
+    await expect(
+      db.execute(sql`INSERT INTO alert_notifications (alert_id, project_id, channel, address, kind, payload) VALUES (${alertId}::uuid, ${w.projectId}::uuid, 'email', 'x@example.test', 'raised', '{}'::jsonb)`),
+    ).rejects.toThrow();
+  });
 
-    // A WhatsApp row stays queued until a channel is registered, then is delivered by the same dispatcher.
-    await db.execute(sql`INSERT INTO alert_notifications (alert_id, project_id, channel, address, kind, payload) VALUES (${alertId}::uuid, ${w.projectId}::uuid, 'whatsapp', '+261340000000', 'raised', ${JSON.stringify({ thresholdName: "x" })}::jsonb)`);
-    expect((await dispatchNotifications(db, reg)).claimed).toBe(0);
-    const wa: NotificationChannel = { name: "whatsapp", send: async (m) => void sent.push(m) };
-    expect((await dispatchNotifications(db, reg.register(wa))).sent).toBe(1);
-
-    // Failing channel: retried with back-off, then marked failed after the last attempt.
-    const failing: NotificationChannel = { name: "email", send: async () => Promise.reject(new Error("smtp down")) };
-    await db.execute(sql`INSERT INTO alert_notifications (alert_id, project_id, channel, address, kind, payload) VALUES (${alertId}::uuid, ${w.projectId}::uuid, 'email', 'x@example.test', 'raised', ${JSON.stringify({ thresholdName: "x" })}::jsonb)`);
-    const bad = new ChannelRegistry().register(failing);
-    const r1 = await dispatchNotifications(db, bad, { maxAttempts: 2 });
-    expect(r1.retried).toBe(1);
-    await db.execute(sql`UPDATE alert_notifications SET next_attempt_at = now() - interval '1 minute' WHERE status = 'pending'`);
-    const r2 = await dispatchNotifications(db, bad, { maxAttempts: 2 });
-    expect(r2.failed).toBe(1);
-    const [row] = (await db.execute(sql`SELECT status, attempts, last_error FROM alert_notifications WHERE address = 'x@example.test'`)).rows as { status: string; attempts: number; last_error: string }[];
-    expect(row).toMatchObject({ status: "failed", attempts: 2, last_error: "smtp down" });
+  it("notifies user and role recipients and checks that users belong to the project", async () => {
+    await expect(createThreshold(db, ctx(manager), { ...relative(), name: "outsider", recipients: [{ kind: "user", userId: outsider.id }] })).rejects.toMatchObject({ code: "validation_failed" });
+    const t = await createThreshold(db, ctx(manager), { ...relative(), name: "people", minRepeatMinutes: 0, recipients: [{ kind: "user", userId: analyst.id }, { kind: "role", role: "project_manager" }] });
+    const r = await evaluateThreshold(db, t.id, { ...opts, now: new Date(NOW.getTime() + 200 * 3600_000) });
+    expect(r.raised + r.repeated).toBeGreaterThanOrEqual(1);
+    const rows = (await db.execute(sql`SELECT o.user_id, o.channel FROM notification_outbox o JOIN alerts a ON a.id = o.alert_id WHERE a.threshold_id = ${t.id}::uuid`)).rows as { user_id: string; channel: string }[];
+    expect([...new Set(rows.map((x) => x.user_id))].sort()).toEqual([analyst.id, manager.id].sort());
+    expect(rows.every((x) => x.channel === "email")).toBe(true);
   });
 });

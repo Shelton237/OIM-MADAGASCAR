@@ -118,6 +118,14 @@ describe("data state and AI drafts in the render model", () => {
     expect(String(m.data["data.notice"])).toContain("provisoires");
     expect(m.dataState.dataAsOf).toBe("2026-01-12T08:00:00.000Z");
     expect(m.dataState.valuesSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(m.dataState.datasets).toEqual([]);
+  });
+
+  it("records the batches behind the figures with the fingerprint of their composition, ordered by code (ADR-0019)", async () => {
+    const ref = (code: string, datasetId: string) => ({ datasetId, code, state: "validated", count: 3, sha256: "a".repeat(64), snapshotSha256: "a".repeat(64), frozenAt: "2026-03-10T00:00:00.000Z" });
+    const m = await model({ datasets: [ref("S12", "d2"), ref("S11", "d1")] });
+    expect(m.dataState.datasets.map((d) => d.code)).toEqual(["S11", "S12"]);
+    expect(m.dataState.datasets[0]).toMatchObject({ datasetId: "d1", sha256: "a".repeat(64), snapshotSha256: "a".repeat(64) });
   });
 
   it("inserts only reviewed drafts, always marked, never rejected ones", async () => {

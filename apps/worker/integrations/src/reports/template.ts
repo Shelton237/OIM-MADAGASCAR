@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import PizZip from "pizzip";
 import type { ReportFormat } from "@mdp/shared";
 import { fail } from "../errors";
+import { assertZipWithinLimits } from "../zip-limits";
 import { isOoxml } from "./zip";
 
 /**
@@ -19,21 +20,60 @@ import { isOoxml } from "./zip";
  *   {project.name} {project.code} {period.label} {period.start} {period.end} {geography.label}
  *   {report.title} {report.version} {data.states} {data.as_of} {data.notice}
  *   {ai.KEY}              AI narrative draft for section KEY, always inserted with a draft mark
+ *   {ind.CODE.prev} {ind.CODE.delta} {ind.CODE.deltaPct}    previous period (N-1), absolute and relative change
+ *                         (each also with .raw); {period.prev.label} {period.prev.start} {period.prev.end}
+ *   {#alerts}...{/alerts} threshold alerts of the period; inside: {alert_indicator} {alert_target} {alert_severity}
+ *                         {alert_status} {alert_value} {alert_baseline} {alert_change} {alert_window}; {alerts.count}
+ *   {chart.line.CODE} {chart.bar.CODE} {chart.pie.CODE} {chart.donut.CODE}   native charts (grammar in charts.ts)
  *
- * In XLSX a row holding {by_geo.CODE[].field} (or {series.CODE[].field}) is repeated once per element.
+ * In XLSX a row holding {by_geo.CODE[].field} (or {series.CODE[].field}, {alerts[].field}) is repeated once per element.
  */
 
-export type PlaceholderKind = "value" | "loop" | "meta" | "narrative" | "other";
+export type PlaceholderKind = "value" | "loop" | "meta" | "narrative" | "chart" | "other";
 export interface Placeholder {
   name: string;
   kind: PlaceholderKind;
 }
 
-const META = /^(project\.(name|code)|period\.(label|start|end)|geography\.label|report\.(title|version)|data\.(states|as_of|notice))$/;
+const META = /^(project\.(name|code)|period\.(label|start|end)|period\.prev\.(label|start|end)|geography\.label|report\.(title|version)|data\.(states|as_of|notice)|alerts\.count)$/;
+
+/** Fields available inside the loops (by_geo, series, alerts, report_sections...): known, not placeholders of their own. */
+export const LOOP_FIELDS = new Set([
+  "geo_code",
+  "geo_name",
+  "value",
+  "value_raw",
+  "state",
+  "share",
+  "period_start",
+  "period_end",
+  "section_no",
+  "section_title",
+  "paragraphs",
+  "para",
+  "figures",
+  "figure_caption",
+  "figure_chart",
+  "figure_lines",
+  "line_label",
+  "line_value",
+  "alert_code",
+  "alert_indicator",
+  "alert_target",
+  "alert_severity",
+  "alert_status",
+  "alert_value",
+  "alert_value_raw",
+  "alert_baseline",
+  "alert_change",
+  "alert_window",
+  "alert_raised",
+]);
 
 export function classifyTag(name: string): PlaceholderKind {
   if (name.startsWith("ai.")) return "narrative";
-  if (/^(by_geo|by_site|by_cat|series)\./.test(name) || name === "site_table" || name === "report_sections") return "loop";
+  if (name.startsWith("chart.")) return "chart";
+  if (/^(by_geo|by_site|by_cat|series)\./.test(name) || name === "site_table" || name === "report_sections" || name === "alerts") return "loop";
   if (name.startsWith("ind.")) return "value";
   if (META.test(name)) return "meta";
   return "other";
@@ -64,6 +104,8 @@ function collectTagNames(node: unknown, out: Set<string>): void {
 
 /** Parses a template and lists its named fields. Throws a 422 error when the file is unusable. */
 export async function inspectTemplate(format: ReportFormat, buf: Buffer): Promise<Placeholder[]> {
+  // Archive-bomb guard before any parser decompresses the file: entry count and inflated size are capped.
+  assertZipWithinLimits(buf);
   if (!isOoxml(buf)) throw fail("invalid_template", "validation_failed", "The file is not a valid Office document");
   const names = new Set<string>();
   if (format === "docx") {
@@ -100,6 +142,18 @@ export function indicatorCodesOf(placeholders: readonly Placeholder[]): string[]
   const codes = new Set<string>();
   for (const p of placeholders) {
     const m = /^(?:ind|by_geo|by_site|by_cat|series)\.([^.@]+)/.exec(p.name);
+    if (m) codes.add(m[1] as string);
+    const chart = /^chart\.[a-z]+\.(?:(?:by_geo|by_site|by_cat)\.)?([a-z0-9_+]+)/.exec(p.name);
+    if (chart) for (const c of (chart[1] as string).split("+")) if (c) codes.add(c);
+  }
+  return [...codes].sort();
+}
+
+/** Indicators whose previous-period value is used ({ind.CODE.prev}, {ind.CODE.delta}, {ind.CODE.deltaPct} or its alias delta_pct). */
+export function previousPeriodCodesOf(placeholders: readonly Placeholder[]): string[] {
+  const codes = new Set<string>();
+  for (const p of placeholders) {
+    const m = /^ind\.([^.@]+)\.(?:prev|delta|delta_pct|deltaPct)(?:\.raw)?$/.exec(p.name);
     if (m) codes.add(m[1] as string);
   }
   return [...codes].sort();

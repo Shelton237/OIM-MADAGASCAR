@@ -1,6 +1,6 @@
 import type { Action } from "@mdp/shared";
 
-export type SectionKey = "kobo" | "forms" | "geo" | "thresholds" | "export" | "users" | "settings" | "audit";
+export type SectionKey = "kobo" | "forms" | "geo" | "thresholds" | "export" | "users" | "settings" | "notifications" | "audit";
 
 export interface AdminSection {
   key: SectionKey;
@@ -21,6 +21,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { key: "export", href: "/admin/export", anyOf: ["connector:manage"] },
   { key: "users", href: "/admin/users", anyOf: ["user:manage"] },
   { key: "settings", href: "/admin/settings", anyOf: ["settings:manage"] },
+  { key: "notifications", href: "/admin/notifications", anyOf: ["settings:manage"] },
   { key: "audit", href: "/admin/audit", anyOf: ["audit:read_all"] },
 ];
 

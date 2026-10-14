@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "./helpers";
-import { assertSameOrigin, clientIp, errorResponse, readCookie } from "../src/http";
+import { assertSameOrigin, clientIp, errorResponse, readBodyLimited, readCookie } from "../src/http";
 import { ServiceError } from "../src/errors";
 
 const req = (init: RequestInit & { url?: string } = {}) =>
@@ -29,5 +29,26 @@ describe("http helpers", () => {
     expect(e.status).toBe(500);
     expect(await e.text()).not.toContain("hunter2");
     expect(errorResponse(new ServiceError("forbidden", "no"), "rid").status).toBe(403);
+  });
+
+  it("reads a body with a byte cap, whatever Content-Length says", async () => {
+    const stream = (chunks: number, size: number) =>
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          for (let i = 0; i < chunks; i++) c.enqueue(new Uint8Array(size).fill(65));
+          c.close();
+        },
+      });
+    const post = (body: NonNullable<RequestInit["body"]>, headers: Record<string, string> = {}) =>
+      new Request("http://localhost:3000/api/x", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+    // No Content-Length (chunked): stopped at the cap.
+    await expect(readBodyLimited(post(stream(10, 1024)), 4096)).rejects.toMatchObject({ code: "validation_failed", message: "File too large" });
+    // A declared length above the cap is refused before reading.
+    await expect(readBodyLimited(post("x", { "content-length": "999999" }), 4096)).rejects.toMatchObject({ code: "validation_failed" });
+    // Within the cap: the copy can be parsed as usual.
+    const form = new FormData();
+    form.set("name", "Modèle");
+    const copy = await readBodyLimited(new Request("http://localhost:3000/api/x", { method: "POST", body: form }), 4096);
+    expect((await copy.formData()).get("name")).toBe("Modèle");
   });
 });

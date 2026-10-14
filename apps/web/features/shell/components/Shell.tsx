@@ -18,6 +18,7 @@ import { ProjectContextProvider, useProjectContext } from "../context/ProjectCon
 import { AlertsBell } from "./AlertsBell";
 import { ContextBar } from "./ContextBar";
 import { NavIcon } from "./Icons";
+import { OfflineBanner } from "./OfflineBanner";
 import { LocaleSwitcher, ThemeToggle } from "./PreferenceControls";
 
 const GROUPS = ["monitoring", "workflow", "system"] as const;
@@ -104,6 +105,9 @@ function UserMenu({ onPersistLocale }: { onPersistLocale: (locale: string) => vo
           </p>
           <p>
             <Link href="/change-password">{t("changePassword")}</Link>
+          </p>
+          <p>
+            <Link href="/account/notifications">{t("notif.menuLink")}</Link>
           </p>
           <LocaleSwitcher onPersist={onPersistLocale} />
           <button type="button" className="ui-btn" onClick={signOut}>
@@ -210,6 +214,7 @@ function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: bo
           </div>
         </nav>
         <main id="main" className="shell-main" tabIndex={-1}>
+          <OfflineBanner />
           {children}
         </main>
       </div>

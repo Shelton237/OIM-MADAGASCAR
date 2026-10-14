@@ -37,7 +37,7 @@ Points à trancher avec l'OIM avant de commencer : où les données sont traité
 ## 4. Compatible OpenAI
 
 - OpenAI : adresse `https://api.openai.com/v1`, modèle (par exemple `gpt-4o-mini`), clé du projet OpenAI.
-- Serveur interne : son adresse de base (`/chat/completions` est ajouté s'il manque). Une adresse en `http://` n'est acceptée que sur la boucle locale ou si l'exploitant a positionné `INTEGRATIONS_ALLOW_HTTP=true` (réseau privé uniquement).
+- Serveur interne : son adresse de base (`/chat/completions` est ajouté s'il manque). Une adresse en `http://` n'est acceptée que si l'exploitant a positionné `ALLOW_INSECURE_OUTBOUND=true` (ancien nom `INTEGRATIONS_ALLOW_HTTP`, réseau privé uniquement) ; un serveur sur une adresse privée ou locale doit en plus figurer dans `OUTBOUND_ALLOWED_PRIVATE_HOSTS` (ADR-0022).
 - Si le serveur ne connaît pas la sortie structurée (`response_format`), la plateforme renvoie la requête sans elle et lit la réponse avec tolérance.
 
 ## 5. Saisir la configuration dans la plateforme

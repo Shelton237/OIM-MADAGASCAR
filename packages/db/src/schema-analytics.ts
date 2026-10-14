@@ -114,6 +114,8 @@ export const alerts = pgTable("alerts", {
   acknowledgedBy: uuid("acknowledged_by").references(() => users.id, { onDelete: "set null" }),
   acknowledgeNote: text("acknowledge_note"),
   resolvedAt: ts("resolved_at"),
+  /** 0077: an unacknowledged critical alert was escalated to the project managers (notification gateway). */
+  escalatedAt: ts("escalated_at"),
 });
 
 export const alertEvents = pgTable("alert_events", {
@@ -125,6 +127,7 @@ export const alertEvents = pgTable("alert_events", {
   data: jsonb("data").notNull(),
 });
 
+/** Read-only history since 0077 (pending rows moved to notification_outbox; INSERT and UPDATE are rejected). */
 export const alertNotifications = pgTable("alert_notifications", {
   id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   alertId: uuid("alert_id").notNull().references(() => alerts.id, { onDelete: "cascade" }),

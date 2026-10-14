@@ -3,13 +3,15 @@ import type {
   ChoroplethResponse,
   DataParams,
   DetailResponse,
+  FlowParams,
+  FlowsResponse,
   MapDataSource,
   MapLayerDef,
   SymbolsResponse,
   TimelineResponse,
 } from "./types";
 
-/** Paths follow the proposals of docs/design/01-dashboard.md section 3; adjust here once docs/api/analytics.md is published. */
+/** Paths of docs/api/analytics.md, section "Carte". */
 const BASE = "/api/analytics";
 
 export class MapApiError extends Error {
@@ -46,5 +48,7 @@ export function createHttpMapDataSource(options: { projectId?: string } = {}): M
     getUnitDetail: (code, p: DataParams & { level: AdminLevel }, signal) =>
       get<DetailResponse>(`/unit/${encodeURIComponent(code)}`, { ...dataQuery(p, pid), level: p.level }, signal),
     getSiteDetail: (id, p, signal) => get<DetailResponse>(`/site/${encodeURIComponent(id)}`, dataQuery(p, pid), signal),
+    getFlows: (p: FlowParams, signal) =>
+      get<FlowsResponse>("/map/flows", { projectId: pid, day: p.day, step: p.step, level: p.level, direction: p.direction, validatedOnly: p.validatedOnly ? 1 : undefined }, signal),
   };
 }

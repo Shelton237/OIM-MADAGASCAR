@@ -3,6 +3,13 @@
 # No secret is stored in this file or in the repository.
 name: mdp
 
+# Container logs are rotated on the host (json-file): 5 files of 10 MB per service at most.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: "${LOG_MAX_FILE:-5}"
+
 x-app-env: &app-env
   NODE_ENV: production
   LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -14,22 +21,61 @@ x-app-env: &app-env
   KOBO_BASE_URL: ${KOBO_BASE_URL:?}
   KOBO_API_TOKEN: ${KOBO_API_TOKEN:?}
   KOBO_WEBHOOK_SECRET: ${KOBO_WEBHOOK_SECRET:?}
+  # Outbound guard and data protection (ADR-0022).
+  ALLOW_INSECURE_OUTBOUND: ${ALLOW_INSECURE_OUTBOUND:-false}
+  OUTBOUND_ALLOWED_PRIVATE_HOSTS: ${OUTBOUND_ALLOWED_PRIVATE_HOSTS:-}
+  AUDIT_EXPORT_DIR: ${AUDIT_EXPORT_DIR:-}
+  RETENTION_PURGE_CRON: ${RETENTION_PURGE_CRON:-}
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
   SMTP_SECURE: ${SMTP_SECURE:-}
+  # Optional PDF copies of reports (service "gotenberg", profile "pdf"); empty = no PDF, the Reports screen hides it.
+  PDF_CONVERTER_URL: ${PDF_CONVERTER_URL:-}
+  PDF_CONVERTER_TIMEOUT_SECONDS: ${PDF_CONVERTER_TIMEOUT_SECONDS:-120}
+  # Scheduled reports: larger attachments are replaced by signed links (APP_BASE_URL, SECRET_KEY).
+  REPORT_MAIL_ATTACH_MAX_MB: ${REPORT_MAIL_ATTACH_MAX_MB:-8}
+  REPORT_LINK_TTL_HOURS: ${REPORT_LINK_TTL_HOURS:-168}
 
 services:
   db:
     image: ${POSTGIS_IMAGE:-postgis/postgis:16-3.4}
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?}
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     mem_limit: ${DB_MEM_LIMIT:-512m}
+    # Parallel queries use /dev/shm (Docker default 64 MB is too small for parallel hash joins).
+    shm_size: ${DB_SHM_SIZE:-256m}
+    # Tuning sized for DB_MEM_LIMIT (defaults: 512 MB). Values for 1 GB and 2 GB: docs/ops/production-deployment.md.
+    # Taken into account only when the db container is recreated (the deployment pipeline does not recreate it).
+    # statement_timeout and idle_in_transaction_session_timeout protect the web requests (through PgBouncer); the
+    # worker raises statement_timeout for its own connections (WORKER_STATEMENT_TIMEOUT), migrations set their own,
+    # pg_dump disables both. Bind parameters are never written to the slow-query log (they may hold personal data).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-128MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-384MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-4MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-64MB}
+      - -c
+      - random_page_cost=${PG_RANDOM_PAGE_COST:-1.1}
+      - -c
+      - statement_timeout=${PG_STATEMENT_TIMEOUT:-60s}
+      - -c
+      - idle_in_transaction_session_timeout=${PG_IDLE_IN_TRANSACTION_TIMEOUT:-5min}
+      - -c
+      - log_min_duration_statement=${PG_LOG_MIN_DURATION:-1s}
+      - -c
+      - log_parameter_max_length=0
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks: [backend]
@@ -41,8 +87,10 @@ services:
       start_period: 30s
 
   pgbouncer:
-    image: ${PGBOUNCER_IMAGE:-edoburu/pgbouncer:latest}
+    # Pinned tag (verify it exists before recreating the service: docs/ops/production-deployment.md, "Images").
+    image: ${PGBOUNCER_IMAGE:-edoburu/pgbouncer:v1.23.1-p3}
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       db:
         condition: service_healthy
@@ -66,10 +114,14 @@ services:
     build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: tools }
     image: ${TOOLS_IMAGE:-mdp-tools:${IMAGE_TAG:-local}}
     restart: "no"
+    logging: *default-logging
     command: ["pnpm", "db:migrate"]
     environment:
       <<: *app-env
       DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      # Per migration transaction: a lock that cannot be obtained quickly stops the deployment instead of blocking traffic.
+      MIGRATION_LOCK_TIMEOUT: ${MIGRATION_LOCK_TIMEOUT:-5s}
+      MIGRATION_STATEMENT_TIMEOUT: ${MIGRATION_STATEMENT_TIMEOUT:-15min}
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +132,7 @@ services:
     image: ${TOOLS_IMAGE:-mdp-tools:${IMAGE_TAG:-local}}
     profiles: ["bootstrap"]
     restart: "no"
+    logging: *default-logging
     command: ["pnpm", "db:bootstrap-admin"]
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
@@ -97,6 +150,7 @@ services:
     build: { context: .., dockerfile: deploy/docker/web.Dockerfile, target: runtime }
     image: ${WEB_IMAGE:-mdp-web:${IMAGE_TAG:-local}}
     restart: unless-stopped
+    logging: *default-logging
     # Host port bound to loopback only; the host Apache proxies to it. One replica per host port.
     ports:
       - "127.0.0.1:${WEB_PORT:-3210}:3000"
@@ -116,12 +170,20 @@ services:
     build: { context: .., dockerfile: deploy/docker/worker.Dockerfile, target: runtime }
     image: ${WORKER_IMAGE:-mdp-worker:${IMAGE_TAG:-local}}
     restart: unless-stopped
+    logging: *default-logging
     mem_limit: ${WORKER_MEM_LIMIT:-256m}
     environment:
       <<: *app-env
       # pg-boss needs a direct connection (LISTEN/NOTIFY), not PgBouncer transaction mode.
       DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
       WORKER_HEALTH_PORT: "3001"
+      # Optional bearer token for /health/details from another container (loopback callers need none).
+      WORKER_HEALTH_TOKEN: ${WORKER_HEALTH_TOKEN:-}
+      WORKER_STATEMENT_TIMEOUT: ${WORKER_STATEMENT_TIMEOUT:-30min}
+      EXPORT_MAX_ROWS: ${EXPORT_MAX_ROWS:-200000}
+      # V8 heap about 75 % of WORKER_MEM_LIMIT (256m -> 192, 512m -> 384, 1g -> 768): the process fails with a clear
+      # heap error and restarts instead of being killed by the kernel OOM killer. Change both values together.
+      NODE_OPTIONS: --max-old-space-size=${WORKER_MAX_OLD_SPACE_MB:-192}
     depends_on:
       db:
         condition: service_healthy
@@ -129,6 +191,23 @@ services:
         condition: service_completed_successfully
     # The worker also needs outbound access (KoBo, DHIS2, SMTP, AI provider): attach it to the non-internal network.
     networks: [backend, frontend]
+
+  # Optional: Word/Excel -> PDF conversion of reports (LibreOffice in its own container, ADR-0020). Started only with
+  # the "pdf" profile (COMPOSE_PROFILES=pdf), reachable on the internal network only, then PDF_CONVERTER_URL=http://gotenberg:3000.
+  gotenberg:
+    # Pinned tag (MIT; bundles LibreOffice MPL-2.0 inside this separate container, ADR-0020).
+    image: ${GOTENBERG_IMAGE:-gotenberg/gotenberg:8.20.1}
+    profiles: ["pdf"]
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=120s", "--chromium-disable-routes=true", "--webhook-disable=true", "--log-level=warn"]
+    mem_limit: ${GOTENBERG_MEM_LIMIT:-1g}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 networks:
   backend:

@@ -1,0 +1,74 @@
+{
+  "type": "FeatureCollection",
+  "name": "demo-context",
+  "metadata": {
+    "provisional": true,
+    "source": "Contexte géographique indicatif : contours simplifiés à la main (côte du Mozambique, Comores, Mayotte, La Réunion) et 6 villes principales (anciens chefs-lieux de province)",
+    "vintage": "demo-2026",
+    "note": "Not a reference dataset. Replace with outlines derived from Natural Earth 1:10m (public domain), see docs/runbooks/carte-contexte.md. Coordinates are WGS84 [lon, lat]."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "kind": "land", "name": "Mozambique" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [40.45, -10.47], [40.55, -11.0], [40.55, -12.0], [40.5, -12.97], [40.68, -14.0], [40.75, -14.55], [40.4, -15.3],
+          [39.95, -16.2], [39.1, -16.9], [37.3, -17.7], [36.9, -17.9], [35.6, -18.95], [34.85, -19.83], [35.25, -20.7],
+          [35.3, -21.45], [35.48, -22.15], [35.55, -23.0], [35.4, -23.9], [35.1, -24.5], [33.6, -25.1], [32.95, -25.9],
+          [32.89, -26.86], [31.5, -26.9], [31.5, -10.4], [40.45, -10.47]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "land", "name": "Ngazidja (Grande Comore)" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [43.38, -11.36], [43.47, -11.45], [43.5, -11.55], [43.52, -11.75], [43.47, -11.9], [43.38, -11.93], [43.3, -11.86],
+          [43.27, -11.8], [43.24, -11.6], [43.28, -11.43], [43.38, -11.36]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "land", "name": "Mwali (Mohéli)" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[43.63, -12.27], [43.72, -12.25], [43.85, -12.3], [43.87, -12.37], [43.75, -12.38], [43.66, -12.36], [43.63, -12.27]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "land", "name": "Ndzuani (Anjouan)" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[44.42, -12.08], [44.53, -12.2], [44.47, -12.37], [44.38, -12.33], [44.2, -12.17], [44.3, -12.12], [44.42, -12.08]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "land", "name": "Mayotte" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[45.1, -12.65], [45.2, -12.7], [45.23, -12.8], [45.2, -12.95], [45.1, -13.0], [45.05, -12.9], [45.04, -12.75], [45.1, -12.65]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "land", "name": "La Réunion" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[55.22, -21.03], [55.35, -20.9], [55.58, -20.88], [55.79, -21.03], [55.84, -21.2], [55.68, -21.37], [55.45, -21.38], [55.28, -21.25], [55.22, -21.03]]]
+      }
+    },
+    { "type": "Feature", "properties": { "kind": "city", "name": "Antananarivo" }, "geometry": { "type": "Point", "coordinates": [47.5079, -18.8792] } },
+    { "type": "Feature", "properties": { "kind": "city", "name": "Toamasina" }, "geometry": { "type": "Point", "coordinates": [49.4023, -18.1492] } },
+    { "type": "Feature", "properties": { "kind": "city", "name": "Mahajanga" }, "geometry": { "type": "Point", "coordinates": [46.3167, -15.7167] } },
+    { "type": "Feature", "properties": { "kind": "city", "name": "Fianarantsoa" }, "geometry": { "type": "Point", "coordinates": [47.0857, -21.4527] } },
+    { "type": "Feature", "properties": { "kind": "city", "name": "Toliara" }, "geometry": { "type": "Point", "coordinates": [43.6855, -23.3516] } },
+    { "type": "Feature", "properties": { "kind": "city", "name": "Antsiranana" }, "geometry": { "type": "Point", "coordinates": [49.2917, -12.2787] } }
+  ]
+}

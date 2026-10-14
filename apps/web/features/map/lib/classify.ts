@@ -1,8 +1,12 @@
 import type { Classification } from "../api/types";
-import { slotFor } from "./palette";
+import { RAMP_SIZE, slotFor } from "./palette";
 
+/**
+ * ONE classification for the map fill and its legend: the classes computed here colour the units (prepare.ts) and print the
+ * legend bounds (MapLegend), so the two can never disagree. Default: 5 quantile classes, the size of the token ramp.
+ */
 export const MIN_CLASSES = 3;
-export const MAX_CLASSES = 6;
+export const MAX_CLASSES = RAMP_SIZE;
 export const DEFAULT_CLASSIFICATION: Classification = { method: "quantile", classes: MAX_CLASSES };
 
 /** Rounds to 3 significant digits so legend bounds stay readable ("0 · 50 · 200 · 500"). */
@@ -66,7 +70,7 @@ export function classIndex(value: number | null | undefined, breaks: readonly nu
 export interface LegendClass {
   /** 1-based class index. */
   index: number;
-  /** Ramp slot 1 to 6 (c1 to c6). */
+  /** Ramp slot 1 to 5 (`--map-ramp-1` to `--map-ramp-5`). */
   slot: number;
   from: number;
   to: number;

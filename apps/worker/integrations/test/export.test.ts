@@ -14,6 +14,7 @@ import {
   updateTarget,
   type ExportDeps,
 } from "../src";
+import { ensureCountry, makeProject } from "../../../../packages/db/test/helpers";
 import { FakeDhis2 } from "./fake-dhis2";
 import { describeDb, rawQuery, useWorld } from "./db-helpers";
 import { PERIOD } from "./fixtures";
@@ -70,6 +71,66 @@ describeDb("export layer and DHIS2 connector", () => {
     const audit = await w.db.select().from(auditEvents).where(eq(auditEvents.entityId, targetId));
     expect(JSON.stringify(audit)).not.toContain(PASSWORD);
     expect(JSON.stringify(audit)).not.toContain("v1:");
+  });
+
+  it("binds the secret to the target origin and checks the project on update (ADR-0022)", async () => {
+    const w = world();
+    const cfg = (baseUrl: string) => ({ config: { baseUrl, username: "svc" } });
+    await expect(updateTarget(w.db, w.admin, targetId, cfg("https://other-dhis2.example.test"))).rejects.toMatchObject({ code: "credentials_required", status: 422 });
+    // Same origin, another path: the secret stays.
+    await expect(updateTarget(w.db, w.admin, targetId, cfg("https://dhis2.example.test/dhis"))).resolves.toMatchObject({ secretSet: true });
+    // Another origin with a new secret, or with the secret removed, in the same request: accepted.
+    await expect(updateTarget(w.db, w.admin, targetId, { ...cfg("https://other-dhis2.example.test"), secret: "pw-synthetic-0002" })).resolves.toMatchObject({ secretSet: true });
+    await expect(updateTarget(w.db, w.admin, targetId, { ...cfg("https://third-dhis2.example.test"), secret: null })).resolves.toMatchObject({ secretSet: false });
+    // Private or plain-http URLs are refused when saved.
+    await expect(updateTarget(w.db, w.admin, targetId, { ...cfg("https://10.0.0.8"), secret: null })).rejects.toMatchObject({ code: "outbound_refused", status: 422 });
+    await expect(updateTarget(w.db, w.admin, targetId, { ...cfg("http://dhis2.example.test"), secret: null })).rejects.toMatchObject({ code: "outbound_refused" });
+    // A project of another country is refused, as at creation.
+    const foreign = await makeProject(w.db, await ensureCountry(w.db, "XZ"));
+    await expect(updateTarget(w.db, w.admin, targetId, { projectId: foreign.id })).rejects.toMatchObject({ code: "not_found" });
+    await expect(updateTarget(w.db, w.admin, targetId, { projectId: w.projectId })).resolves.toMatchObject({ projectId: w.projectId });
+  });
+
+  it("never follows a DHIS2 redirect with the credentials and does not retry it", async () => {
+    const w = world();
+    const inits: RequestInit[] = [];
+    const redirecting: ExportDeps = {
+      fetch: async (_u, init) => {
+        inits.push(init ?? {});
+        return new Response(null, { status: 301, headers: { location: "https://elsewhere.example/" } });
+      },
+      now: () => clock,
+    };
+    expect(await testTargetConnection(w.db, w.admin, targetId, redirecting)).toMatchObject({ ok: false });
+    expect(inits[0]?.redirect).toBe("manual");
+    const { job: j } = await job();
+    await processNextExportJob(w.db, redirecting);
+    const row = await getJob(w.db, w.countryId, j.id);
+    expect(row.status).toBe("failed");
+    expect(row.attempts).toBe(1);
+    expect(row.error).toContain("redirect");
+    expect(inits.every((i) => i.redirect === "manual")).toBe(true);
+  });
+
+  it("never transmits a small cell, nor the cell that would reveal it (R-NF-15)", async () => {
+    const w = world();
+    const base: Record<string, number> = { "arrivals|MG-ANA": 2, "arrivals|MG-ATS": 40, "arrivals|MG-VAK": 100, "share_women|MG-ANA": 60 };
+    w.batches.rows = (await import("./fixtures")).defaultRows().map((r) => ({ ...r, base: base[`${r.indicatorCode}|${r.unitCode}`] }));
+    const { job: j } = await job({ mode: "dry_run" });
+    await processNextExportJob(w.db, deps);
+    const done = await getJob(w.db, w.countryId, j.id);
+    expect(done.status).toBe("dry_run");
+    const payload = done.payload as { dataValues: { dataElement: string; orgUnit: string }[] };
+    // MG-ANA rests on 2 records; MG-ATS is suppressed too, otherwise the total would give it away.
+    expect(payload.dataValues.filter((d) => d.dataElement === "DEarrivals1")).toEqual([]);
+    expect(payload.dataValues).toEqual([expect.objectContaining({ dataElement: "DEwomen001", orgUnit: "OUanalamanga" })]);
+    expect((done.summary as { excluded: Record<string, number> }).excluded).toMatchObject({ suppressed: 2 });
+    // A provider that already flagged a cell is obeyed even without a base.
+    w.batches.rows = (await import("./fixtures")).defaultRows().map((r) => (r.indicatorCode === "share_women" ? { ...r, value: null, suppressed: true } : r));
+    const { job: j2 } = await job({ mode: "dry_run" });
+    await processNextExportJob(w.db, deps);
+    const second = await getJob(w.db, w.countryId, j2.id);
+    expect((second.payload as { dataValues: { dataElement: string }[] }).dataValues.some((d) => d.dataElement === "DEwomen001")).toBe(false);
   });
 
   it("tests the connection with the decrypted credential", async () => {

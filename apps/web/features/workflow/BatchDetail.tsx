@@ -13,15 +13,24 @@ import { ActionBar } from "./ActionBar";
 import { CommentsPanel } from "./CommentsPanel";
 import { isConflict } from "./errors";
 import { HistoryPanel } from "./HistoryPanel";
+import { shortHash } from "./labels";
+import { QualityFlagTags } from "./QualityFlags";
 import { RecordsPanel } from "./RecordsPanel";
 
 type TabId = "exchanges" | "records" | "history";
 
 export const datasetKey = (id: string) => ["workflow", "dataset", id] as const;
 
-/** Detail of one batch: state, message, discussion, records, history and the actions the server allows. */
+/** Shown in the header: the most frequent flags, the rest stays in the Records tab. */
+const HEADER_FLAGS = 6;
+
+/**
+ * Detail of one batch: state, message, data trust (anomalies, frozen composition, change after validation, ADR-0019),
+ * discussion, records, history and the actions the server allows.
+ */
 export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRefresh: () => void }) {
   const t = useTranslations("val");
+  const tq = useTranslations("valTrust");
   const format = useFormatter();
   const [tab, setTab] = useState<TabId>("exchanges");
   const [conflict, setConflict] = useState(false);
@@ -39,6 +48,9 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
   }
   const d = detail.data;
   const locked = d.state === "published" || d.state === "rejected";
+  const changedAt = d.changedAfterValidationAt ? new Date(d.changedAfterValidationAt) : null;
+  const frozenAt = d.frozenAt ? new Date(d.frozenAt) : null;
+  const mismatch = Boolean(frozenAt && d.composition && d.composition.matchesSnapshot === false);
 
   return (
     <article className="ui-card val-detail" aria-labelledby="val-detail-title">
@@ -64,6 +76,17 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
         </Banner>
       ) : null}
 
+      {changedAt ? (
+        <Banner tone="warning">
+          <p>{tq("banner.changed", { date: format.dateTime(changedAt, { dateStyle: "medium", timeStyle: "short" }) })}</p>
+        </Banner>
+      ) : null}
+      {mismatch ? (
+        <Banner tone="danger">
+          <p>{tq("banner.mismatch")}</p>
+        </Banner>
+      ) : null}
+
       <dl className="val-kv">
         <dt>{t("detail.project")}</dt>
         <dd>{d.projectName}</dd>
@@ -82,6 +105,28 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
         ))}
         <dt>{t("detail.export")}</dt>
         <dd>{d.exportable ? t("detail.exportable") : t("detail.notExportable")}</dd>
+        {d.anomalies ? (
+          <div className="val-kv-row">
+            <dt>{tq("detail.anomalies")}</dt>
+            <dd>
+              <span>{tq("detail.anomalyRecords", { count: d.anomalies.records })}</span>{" "}
+              <QualityFlagTags flags={d.anomalies.byFlag.slice(0, HEADER_FLAGS)} />
+            </dd>
+          </div>
+        ) : null}
+        <dt>{tq("detail.composition")}</dt>
+        <dd>
+          {frozenAt ? (
+            <>
+              {tq("detail.frozen", { date: format.dateTime(frozenAt, { dateStyle: "medium" }), count: d.composition?.count ?? d.submissionCount })}{" "}
+              {d.compositionSha256 ? (
+                <code title={tq("detail.hash", { hash: d.compositionSha256 })}>{shortHash(d.compositionSha256)}</code>
+              ) : null}
+            </>
+          ) : (
+            tq("detail.notFrozen")
+          )}
+        </dd>
       </dl>
 
       <ActionBar dataset={d} onConflict={() => setConflict(true)} />

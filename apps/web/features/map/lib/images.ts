@@ -1,4 +1,4 @@
-import { COLORS, type MapTheme } from "./palette";
+import type { MapColors } from "./palette";
 
 /** Small raster images the style needs (hatch for "no data", dotted ring for provisional circles); drawn on the fly, no asset to host. */
 function context(size: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
@@ -9,14 +9,13 @@ function context(size: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderin
   return ctx ? { canvas, ctx } : null;
 }
 
-export function createHatchImage(theme: MapTheme): ImageData | null {
+export function createHatchImage(c: MapColors): ImageData | null {
   const made = context(8);
   if (!made) return null;
   const { ctx } = made;
-  const c = COLORS[theme];
   ctx.fillStyle = c.land;
   ctx.fillRect(0, 0, 8, 8);
-  ctx.strokeStyle = c.hatch;
+  ctx.strokeStyle = c.nodata;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(-1, 9);
@@ -29,11 +28,11 @@ export function createHatchImage(theme: MapTheme): ImageData | null {
   return ctx.getImageData(0, 0, 8, 8);
 }
 
-export function createRingImage(theme: MapTheme): ImageData | null {
+export function createRingImage(c: MapColors): ImageData | null {
   const made = context(64);
   if (!made) return null;
   const { ctx } = made;
-  ctx.strokeStyle = COLORS[theme].warnInk;
+  ctx.strokeStyle = c.warnInk;
   ctx.lineWidth = 3;
   ctx.setLineDash([2, 5]);
   ctx.lineCap = "round";

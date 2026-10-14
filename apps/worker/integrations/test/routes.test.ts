@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { login } from "@mdp/db";
+import { and, eq } from "drizzle-orm";
+import { auditEvents, login, reportRuns } from "@mdp/db";
 import { makeUser, strongPassword } from "../../../../packages/db/test/helpers";
 import { describeDb, useWorld } from "./db-helpers";
 import { docxText, makeDocx, PERIOD } from "./fixtures";
-import { processNextReportRun, uploadTemplate } from "../src";
+import { createReport, processNextReportRun, reportLinkUrl, uploadTemplate } from "../src";
 
 const ORIGIN = "http://localhost:3000";
 const LOGIN_OPTS = { rateLimitMax: 100, rateLimitWindowSeconds: 60 };
@@ -164,6 +165,118 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     expect((await payload.json()).error.code).toBe("ai_disabled");
   });
 
+  it("serves distribution, sendings, the field catalogue, the sample template and the template check, with rights", async () => {
+    const w = world();
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const reviewer = await cookieFor([{ role: "hq_reviewer", projectId: w.projectId }]);
+    const tpl = await uploadTemplate(w.db, w.admin, { name: `Dist ${Math.random()}`, fileName: "d.docx", content: makeDocx(["{report.title} {ind.arrivals}"]) });
+    const reports = (await import("../../../web/app/api/(integrations)/integrations/reports/route")) as unknown as Record<string, Handler>;
+    const distribution = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/distribution/route")) as unknown as Record<string, Handler>;
+    const deliveries = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/deliveries/route")) as unknown as Record<string, Handler>;
+    const runs = (await import("../../../web/app/api/(integrations)/integrations/reports/[id]/runs/route")) as unknown as Record<string, Handler>;
+    const settings = (await import("../../../web/app/api/(integrations)/integrations/report-settings/route")) as unknown as Record<string, Handler>;
+    const catalog = (await import("../../../web/app/api/(integrations)/integrations/report-catalog/route")) as unknown as Record<string, Handler>;
+    const sample = (await import("../../../web/app/api/(integrations)/integrations/report-catalog/sample/route")) as unknown as Record<string, Handler>;
+    const validate = (await import("../../../web/app/api/(integrations)/integrations/report-templates/validate/route")) as unknown as Record<string, Handler>;
+    vi.stubEnv("PDF_CONVERTER_URL", "");
+    vi.stubEnv("SMTP_HOST", "");
+    try {
+      const parameters = { period: PERIOD, states: ["validated", "published"], locale: "fr" };
+      const reportId = (await (await call(reports.POST!, "POST", analyst.cookie, { projectId: w.projectId, templateId: tpl.id, title: "Dist report", parameters })).json()).id as string;
+
+      // Capabilities: no PDF service, no SMTP; a PDF version is refused clearly.
+      expect(await (await call(settings.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}`)).json()).toMatchObject({ capabilities: { pdf: false, mail: false } });
+      const pdf = await call(runs.POST!, "POST", analyst.cookie, { parameters, pdf: true }, { id: reportId });
+      expect(pdf.status).toBe(409);
+      expect((await pdf.json()).error.code).toBe("pdf_unavailable");
+
+      // Reading needs project:read, writing report:publish (the reviewer has neither publish nor draft).
+      const read = await call(distribution.GET!, "GET", reviewer.cookie, undefined, { id: reportId });
+      expect(read.status).toBe(200);
+      expect(await read.json()).toMatchObject({ distribution: null, eligible: true, templateFormat: "docx" });
+      const body = { enabled: false, schedule: null, onPublish: false, recipients: ["a@example.test"], formats: ["docx"], annexTemplateId: null };
+      expect((await call(distribution.PUT!, "PUT", reviewer.cookie, body, { id: reportId })).status).toBe(403);
+      expect((await call(distribution.PUT!, "PUT", analyst.cookie, { ...body, recipients: ["not an address"] }, { id: reportId })).status).toBe(422);
+      const saved = await call(distribution.PUT!, "PUT", analyst.cookie, body, { id: reportId });
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({ distribution: { recipients: ["a@example.test"], formats: ["docx"] } });
+
+      // Sending needs SMTP; then it is accepted (202) and listed.
+      const refused = await call(deliveries.POST!, "POST", analyst.cookie, {}, { id: reportId });
+      expect(refused.status).toBe(409);
+      expect((await refused.json()).error.code).toBe("mail_not_configured");
+      vi.stubEnv("SMTP_HOST", "smtp.example.test");
+      expect((await call(deliveries.POST!, "POST", reviewer.cookie, {}, { id: reportId })).status).toBe(403);
+      const sent = await call(deliveries.POST!, "POST", analyst.cookie, {}, { id: reportId });
+      expect(sent.status).toBe(202);
+      expect(await sent.json()).toMatchObject({ trigger: "manual", status: "queued", recipients: ["a@example.test"], period: { label: PERIOD.label } });
+      const listed = await (await call(deliveries.GET!, "GET", reviewer.cookie, undefined, { id: reportId })).json();
+      expect(listed.items).toHaveLength(1);
+
+      // Catalogue and sample template (no indicator list registered here: only the general fields are checked).
+      const cat = await (await call(catalog.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}&locale=en`)).json();
+      expect(cat).toMatchObject({ locale: "en", indicatorsKnown: false });
+      expect(cat.groups.find((g: { key: string }) => g.key === "meta").items).toEqual(expect.arrayContaining([{ tag: "project.name", snippet: "{project.name}", label: "Project name" }]));
+      const file = await call(sample.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}`);
+      expect(file.status).toBe(200);
+      expect(file.headers.get("content-type")).toContain("wordprocessingml");
+      expect(docxText(Buffer.from(await file.arrayBuffer()))).toContain("{project.name}");
+      expect((await call(sample.GET!, "GET", null, undefined, {}, `?projectId=${w.projectId}`)).status).toBe(401);
+
+      // Dry run of a template: report:draft on the project, nothing stored.
+      const check = (cookie: string) => {
+        const form = new FormData();
+        form.append("projectId", w.projectId);
+        form.append("file", new Blob([new Uint8Array(makeDocx(["{ind.arrivals} {chart.pie.a+b} {mystery}"]))]), "check.docx");
+        return validate.POST!(new Request(`${ORIGIN}/api/integrations/x`, { method: "POST", headers: { cookie, origin: ORIGIN }, body: form }));
+      };
+      expect((await check(reviewer.cookie)).status).toBe(403);
+      const checked = await (await check(analyst.cookie)).json();
+      expect(checked).toMatchObject({ format: "docx", ok: false });
+      expect(checked.issues).toEqual([
+        { name: "chart.pie.a+b", reason: "invalid_chart", detail: "one_indicator" },
+        { name: "mystery", reason: "unknown_syntax" },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("serves a file through a signed link without a session, until it expires, and audits the download", async () => {
+    const w = world();
+    const secret = "r".repeat(40);
+    vi.stubEnv("SECRET_KEY", secret);
+    try {
+      const files = (await import("../../../web/app/api/(integrations)/integrations/report-files/[runId]/[format]/route")) as unknown as Record<string, Handler>;
+      const tpl = await uploadTemplate(w.db, w.admin, { name: `Link ${Math.random()}`, fileName: "l.docx", content: makeDocx(["{report.title}"]) });
+      const report = await createReport(w.db, w.analyst, { projectId: w.projectId, templateId: tpl.id, title: "Linked", parameters: { period: PERIOD, states: ["validated", "published"], locale: "fr" } });
+      const content = Buffer.from("PK synthetic docx");
+      const [run] = await w.db
+        .insert(reportRuns)
+        .values({ reportId: report.id, versionNo: 1, templateId: tpl.id, templateSha256: tpl.sha256, parameters: report.parameters, status: "succeeded", file: content, fileName: "linked-v1.docx", fileSha256: "x", fileSize: content.length })
+        .returning();
+      const get = (url: string, format = "docx") => {
+        const u = new URL(url);
+        return files.GET!(new Request(`${ORIGIN}${u.pathname}${u.search}`), { params: Promise.resolve({ runId: run!.id, format }) });
+      };
+      const valid = reportLinkUrl(ORIGIN, { runId: run!.id, format: "docx", expiresAt: new Date(Date.now() + 3_600_000) }, secret);
+      const ok = await get(valid);
+      expect(ok.status).toBe(200);
+      expect(Buffer.from(await ok.arrayBuffer()).equals(content)).toBe(true);
+      expect(ok.headers.get("content-disposition")).toContain("linked-v1.docx");
+      const [trail] = await w.db.select().from(auditEvents).where(and(eq(auditEvents.entityId, run!.id), eq(auditEvents.action, "report.download.link")));
+      expect(trail).toMatchObject({ actorId: null, projectId: w.projectId });
+
+      // Wrong format for the same signature, tampered signature, expired link, no PDF copy.
+      expect((await get(valid, "pdf")).status).toBe(404);
+      expect((await get(valid.replace(/sig=[\w-]{4}/, "sig=AAAA"))).status).toBe(404);
+      expect((await get(reportLinkUrl(ORIGIN, { runId: run!.id, format: "docx", expiresAt: new Date(Date.now() - 1000) }, secret))).status).toBe(410);
+      expect((await get(reportLinkUrl(ORIGIN, { runId: run!.id, format: "pdf", expiresAt: new Date(Date.now() + 3_600_000) }, secret), "pdf")).status).toBe(404);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("configures the AI provider (write-only key bound to its origin), tests it and sets the project context", async () => {
     const w = world();
     const admin = await cookieFor([{ role: "administrator" }]);
@@ -187,6 +300,9 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     // Connection test: administrators only; the request goes to the Azure URL with the api-key header and no project data.
     expect((await call(test.POST!, "POST", analyst.cookie, {})).status).toBe(403);
     const seen: { url: string; headers: Record<string, string>; body: string }[] = [];
+    // The outbound guard resolves the host before calling fetch; listing it skips the DNS lookup (no network in tests).
+    const savedHosts = process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS;
+    process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS = "res-mdp.openai.azure.com";
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       seen.push({ url, headers: init?.headers as Record<string, string>, body: String(init?.body) });
       return new Response(JSON.stringify({ model: "gpt-4o-2024-08-06", choices: [{ finish_reason: "stop", message: { content: '{"ping":"ok"}' } }] }), { status: 200 });
@@ -199,6 +315,8 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
       expect(JSON.parse(text)).toMatchObject({ ok: true, model: "gpt-4o-2024-08-06", structured: true });
     } finally {
       vi.unstubAllGlobals();
+      if (savedHosts === undefined) delete process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS;
+      else process.env.OUTBOUND_ALLOWED_PRIVATE_HOSTS = savedHosts;
     }
     expect(seen[0]!.url).toBe("https://res-mdp.openai.azure.com/openai/deployments/gpt4o-reports/chat/completions?api-version=2024-10-21");
     expect(seen[0]!.headers["api-key"]).toBe(KEY);
@@ -212,6 +330,56 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     expect(await got.json()).toEqual({ projectId: w.projectId, enabled: true, context: { fr: "Public : bailleurs.", en: "Audience: donors." } });
     expect((await call(projectAi.PUT!, "PUT", admin.cookie, { context: { fr: "x".repeat(2001) } }, { projectId: w.projectId })).status).toBe(422);
     expect((await call(projectAi.PUT!, "PUT", admin.cookie, {}, { projectId: w.projectId })).status).toBe(422);
+  });
+
+  it("caps the template upload while reading it, even without Content-Length, and refuses an archive bomb", async () => {
+    const admin = await cookieFor([{ role: "administrator" }]);
+    const templates = (await import("../../../web/app/api/(integrations)/integrations/report-templates/route")) as unknown as Record<string, Handler>;
+    const chunk = new Uint8Array(1024 * 1024).fill(97);
+    let sent = 0;
+    // 20 MB streamed in chunks, no Content-Length: refused once the cap is passed, the rest is never read.
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent >= 20) return c.close();
+        sent++;
+        c.enqueue(chunk);
+      },
+    });
+    const big = await templates.POST!(
+      new Request(`${ORIGIN}/api/integrations/report-templates`, { method: "POST", headers: { cookie: admin.cookie, origin: ORIGIN, "content-type": "multipart/form-data; boundary=x" }, body, duplex: "half" } as RequestInit),
+    );
+    expect(big.status).toBe(422);
+    expect((await big.json()).error.message).toBe("File too large");
+    expect(sent).toBeLessThan(20);
+
+    const bombZip = new (await import("pizzip")).default();
+    bombZip.file("[Content_Types].xml", "<Types/>");
+    bombZip.file("word/document.xml", new Uint8Array(60 * 1024 * 1024));
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array(bombZip.generate({ type: "nodebuffer", compression: "DEFLATE" }))], "bomb.docx"));
+    const bomb = await templates.POST!(new Request(`${ORIGIN}/api/integrations/report-templates`, { method: "POST", headers: { cookie: admin.cookie, origin: ORIGIN }, body: form }));
+    expect(bomb.status).toBe(422);
+    expect((await bomb.json()).error.code).toBe("archive_too_large");
+  });
+
+  it("serves retention settings and erasure requests to administrators only (settings:manage)", async () => {
+    const w = world();
+    const admin = await cookieFor([{ role: "administrator" }]);
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const retention = (await import("../../../web/app/api/(core)/core/retention/route")) as unknown as Record<string, Handler>;
+    const subs = (await import("../../../web/app/api/(core)/core/retention/submissions/route")) as unknown as Record<string, Handler>;
+    expect((await call(retention.GET!, "GET", null)).status).toBe(401);
+    expect((await call(retention.GET!, "GET", analyst.cookie)).status).toBe(403);
+    expect((await call(subs.POST!, "POST", analyst.cookie, { koboId: 1, reason: "Request REF-9" })).status).toBe(403);
+    const list = await (await call(retention.GET!, "GET", admin.cookie)).json();
+    expect(list.items.find((i: { projectId: string }) => i.projectId === w.projectId)).toMatchObject({ isDefault: true });
+    const saved = await call(retention.PUT!, "PUT", admin.cookie, { projectId: w.projectId, aiLogDays: 30, rawPayloadMonths: null });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ isDefault: false, policy: { aiLogDays: 30, rawPayloadMonths: null } });
+    expect((await call(retention.PUT!, "PUT", admin.cookie, { projectId: w.projectId, aiLogDays: 0 })).status).toBe(422);
+    expect((await call(subs.GET!, "GET", admin.cookie, undefined, {}, "?koboId=abc")).status).toBe(422);
+    expect(await (await call(subs.GET!, "GET", admin.cookie, undefined, {}, "?koboId=424242")).json()).toEqual({ items: [] });
+    expect((await call(subs.POST!, "POST", admin.cookie, { koboId: 424242, reason: "Request REF-9" })).status).toBe(404);
   });
 });
 

@@ -12,6 +12,10 @@ export interface ProjectContextValue {
   projects: ProjectSummary[];
   projectsLoading: boolean;
   projectsError: boolean;
+  /** Failure behind projectsError (time limit, lost connection, server error). */
+  projectsFailure: unknown;
+  /** Loads the project list again ("Réessayer" after a failure, after creating a project). */
+  refetchProjects: () => void;
   project: ProjectSummary | null;
   projectId: string | null;
   rounds: RoundSummary[];
@@ -101,11 +105,16 @@ export function ProjectContextProvider({ children }: { children: ReactNode }) {
     [user.id, project?.id],
   );
 
+  const { refetch } = projectsQuery;
+  const refetchProjects = useCallback(() => void refetch(), [refetch]);
+
   const value = useMemo<ProjectContextValue>(
     () => ({
       projects,
       projectsLoading: projectsQuery.isPending || !hydrated,
       projectsError: projectsQuery.isError,
+      projectsFailure: projectsQuery.error,
+      refetchProjects,
       project,
       projectId: project?.id ?? null,
       rounds,
@@ -114,7 +123,7 @@ export function ProjectContextProvider({ children }: { children: ReactNode }) {
       setProjectId,
       setRoundId,
     }),
-    [projects, projectsQuery.isPending, projectsQuery.isError, hydrated, project, rounds, roundsQuery.isPending, roundId, setProjectId, setRoundId],
+    [projects, projectsQuery.isPending, projectsQuery.isError, projectsQuery.error, refetchProjects, hydrated, project, rounds, roundsQuery.isPending, roundId, setProjectId, setRoundId],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

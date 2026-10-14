@@ -30,16 +30,20 @@ DashboardPage
 ├─ KpiGrid (6 × KpiCard)               (WidgetFrame)
 ├─ MainGrid (carte + colonne 360 px)
 │  ├─ MapCard
-│  │  ├─ MapToolbar : titre, aide, zoom +/-, réinitialiser la vue, plein écran, export PNG, niveau (région/district/commune)
-│  │  ├─ MapCanvas (MapLibre GL)
-│  │  │   ├─ Fond PMTiles auto-hébergé
-│  │  │   ├─ ChoroplethLayer           districts (R-MP-2)
-│  │  │   ├─ AlertOverlay              districts en dépassement de seuil (R-MP-4)
-│  │  │   ├─ ProportionalSymbolLayer   cercles aux sites (R-MP-3)
-│  │  │   ├─ MapTooltip
-│  │  │   └─ MiniMapInset              encart du site / zone
-│  │  ├─ MapLegend (rampe chiffrée + échelle des cercles + état provisoire)
-│  │  └─ TimeSlider                    (R-MP-6)
+│  │  ├─ En-tête : titre, aide, couches thématiques (R-MP-7), « Vue nationale »
+│  │  ├─ Barre de réglages visible : indicateur, niveau, « validées uniquement », particules, tableau
+│  │  ├─ SvgMapCanvas (rendu par défaut) | MapCanvas (MapLibre GL, PMTiles)
+│  │  │   ├─ Sélecteur de lecture sur la carte : Origines · Destinations · Entrées-Sorties · Alertes · Points actifs
+│  │  │   ├─ Contexte géographique     terres voisines, 6 villes principales (fichier statique)
+│  │  │   ├─ Choroplèthe               régions / districts (R-MP-2), rampe --map-ramp-1..5
+│  │  │   ├─ Arcs origine-destination  GET /map/flows, flèches, échelle fixe, particules (R-MP-3)
+│  │  │   ├─ Points d'entrée           forme par type, aire ∝ volume, hub regroupé (R-MP-3)
+│  │  │   ├─ Alertes                   halo + contour épais + badge (R-MP-4)
+│  │  │   ├─ MapTooltip                carte de survol riche
+│  │  │   ├─ Contrôles                 zoom +/-, réinitialiser, plein écran, export PNG
+│  │  │   └─ HubInset                  zoom réel sur les points du hub, cliquable
+│  │  ├─ MapLegend (bornes de classes, épaisseurs de flux, formes, alerte, hachure « pas de donnée »)
+│  │  └─ TimeSlider                    (R-MP-6) : pas et vitesse visibles, histogramme entrées / sorties, marqueurs d'alerte
 │  └─ SideColumn
 │     ├─ DetailPanel                   (R-MP-5) : national | district | site
 │     └─ DataQualityCard
@@ -63,10 +67,11 @@ Les noms d'API sont des propositions à figer par `backend-analytics` (contrat d
 | KPI Sorties | `exits`, `exitsShareOfMovements` | idem |
 | KPI Points de suivi actifs | `activeSites`, `siteScopeLabel` | `GET /api/geo/sites?status=active` |
 | KPI Alertes ouvertes | `openAlerts`, `criticalAlerts` | `GET /api/analytics/alerts?status=open` |
-| Choroplèthe | `unitCode`, `value`, `class`, `thresholdBreached`, `state` | `GET /api/analytics/map/choropleth?indicator=&level=&day=` + géométries en PMTiles |
-| Cercles proportionnels | `siteId`, `lon`, `lat`, `value`, `unit`, `provisionalShare` | `GET /api/analytics/map/symbols?indicator=&day=` |
+| Choroplèthe | `unitCode`, `value`, `previousValue`, `class`, `thresholdBreached`, `state` | `GET /api/analytics/map/choropleth?indicator=&level=&day=` + géométries GeoJSON (démo) ou PMTiles |
+| Points d'entrée | `siteId`, `lon`, `lat`, `value`, `symbol`, `provisionalShare`, alertes | `GET /api/analytics/map/symbols?indicator=&day=` |
+| Arcs origine-destination | `originCode`/`destCode`, `siteId`, `value`, `previousValue`, `suppressed`, `abroad`, `scaleMax` | `GET /api/analytics/map/flows?direction=in\|out&level=&day=&step=` (indicateurs entrées / sorties de `settings.analytics.sitePages`) |
 | Légende | bornes de classes, unité, libellé d'indicateur | `choropleth.legend` |
-| Curseur | `periods[]` (début, fin, pas), `valueByPeriod` | `GET /api/analytics/map/timeline` |
+| Curseur | `periods[]` (début, fin, pas), `valueByPeriod`, `alerts[]` (histogramme et marqueurs) | `GET /api/analytics/map/timeline` (indicateur affiché, indicateurs entrées et sorties) |
 | Panneau latéral (district / site) | tendance, dernières observations, nombre d'enregistrements, répartition par état, dernière mise à jour | `GET /api/analytics/unit/{code}` / `/site/{id}` |
 | Qualité des données | complétude, promptitude < 24 h, doublons détectés, lieux non résolus | `GET /api/analytics/data-quality` (voir écart 9) |
 | Série temporelle | `date`, `entries`, `exits` | `GET /api/analytics/series?indicators=entries,exits` |
@@ -79,9 +84,10 @@ Chaque réponse porte `asOf` (horodatage de calcul) et `stateBreakdown` (effecti
 
 | État | Comportement |
 |---|---|
-| Chargement | Squelettes KPI à la hauteur définitive ; carte : fond de mer + indicateur de chargement des tuiles après 300 ms ; les widgets se chargent indépendamment. Objectif R-NF-6 : < 3 s à 4 Mbit/s, jusqu'à 100 000 soumissions. |
+| Chargement | Squelettes KPI à la hauteur définitive, dessinés après 200 ms seulement (pas de clignotement sur une réponse rapide) ; après 8 s, mention « Toujours en cours… la connexion semble lente. » ; carte : fond de mer + indicateur de chargement des tuiles après 300 ms ; les widgets se chargent indépendamment. Une requête de lecture s'arrête au bout de 20 s (erreur « délai dépassé » avec « Réessayer »). Objectif R-NF-6 : < 3 s à 4 Mbit/s, jusqu'à 100 000 soumissions. |
+| Hors connexion | Bandeau discret « Hors connexion. Les données affichées peuvent être anciennes… » en tête de page ; les données déjà affichées restent ; actualisation automatique au retour du réseau. |
 | Vide (aucune donnée sur la période) | KPI à « - » ; carte affichée sans remplissage ; message « Aucune donnée collectée sur cette période » dans la légende ; curseur désactivé. |
-| Vide (pas de projet autorisé) | Écran de remplacement : « Aucun projet ne vous est attribué. Contactez un administrateur. » |
+| Vide (pas de projet autorisé) | Écran de remplacement selon le rôle (`shell.empty`) : administrateur d'une instance vide → « Aucun projet n'existe encore… » et bouton « Créer un projet » (ouvre la création dans l'administration) ; autre utilisateur → « Aucun projet ne vous est encore attribué : les données s'afficheront ici dès qu'un administrateur vous aura ajouté à un projet. » |
 | Erreur partielle | Chaque widget a sa propre erreur avec « Réessayer ». Une panne des agrégats de carte ne masque pas les KPI. |
 | Erreur de tuiles | Carte sans fond mais avec choroplèthe (les géométries de districts sont aussi servies en GeoJSON simplifié de secours) ; avertissement discret. |
 | Provisoire | Bandeau en tête, tag d'état dans l'en-tête du panneau latéral, pied « x % provisoires » par widget. Les districts à 100 % provisoire ont un contour `--warn-ink` pointillé fin. Une couche « Validé uniquement » (bascule) permet de voir uniquement les données validées. |
@@ -102,6 +108,23 @@ Chaque réponse porte `asOf` (horodatage de calcul) et `stateBreakdown` (effecti
 - **Encart** (`inset`, 150 px) : mini-carte du secteur de Mahajanga (4 sites) dans la maquette, cliquable vers Points de suivi. À conserver comme **vue détaillée du site sélectionné** (zoom auto) plutôt que comme dessin statique.
 - **Curseur temporel (R-MP-6)** : sous la carte, `input[type=range]` + bouton lecture. Pas configurable : jour, semaine ou mois (liste « Pas »), vitesse de lecture 1×, 2×, 4×. Lecture : de la première période à la dernière à 70 ms par pas dans la maquette ; vitesse réglable. Pause, reprise. Pendant la lecture la carte, les KPI cumulés, le graphique (marqueur) et le panneau se mettent à jour ; la sélection est conservée. Le curseur s'oriente sur la date d'une alerte lorsqu'on clique une alerte dans la cloche (positionnement + toast « Positionné au … »). Clavier : flèches ±1 pas, Pg préc./suiv. ±7 pas, Début/Fin. `aria-valuetext` = date longue (« lundi 16 mars 2026 »). Sous `prefers-reduced-motion`, pas de lecture automatique.
 - **Couches thématiques (R-MP-7)** : le sélecteur de couches sert à changer d'**indicateur / thème** (Mpox, VIH, déplacements…) sans quitter l'écran, limité aux projets de l'utilisateur. La maquette utilise à la place des couches de **direction de flux** (« Origine des flux », « Destinations », « Points seuls »). Ces trois options deviennent des indicateurs/vues de la couche, pas le sélecteur de thème (voir écarts 1 et 5).
+
+#### 5.1 bis Carte des flux livrée (oct. 2026)
+
+Implémentation de référence (`apps/web/features/map`, rendu SVG par défaut, sans dépendance lourde ; MapLibre reste disponible). Ce qui précède reste l'intention ; en cas d'écart, ce paragraphe décrit l'existant.
+
+- **Couleurs** : uniquement les jetons `--map-*` de `tokens.css` (clair, sombre explicite, sombre automatique). Rampe séquentielle mono-teinte à 5 classes `--map-ramp-1..5` (L* 86 → 29 en clair, 32 → 87 en sombre, écart ≥ 13 points), sûre pour les daltonismes ; terre, mer, côte, terres voisines, hachure « pas de donnée », flux entrants / sortants, points d'entrée, halo d'alerte, encre et halo des libellés. Les contrastes sont vérifiés par `lib/lib.test.ts` à partir du fichier de jetons.
+- **Une seule classification** (quantiles, 5 classes, ou les bornes calculées par le serveur sur toutes les périodes) colore les unités **et** imprime la légende : bornes numériques sous chaque case. Un compte sans enregistrement est « aucun flux » (terre nue) ; une valeur manquante d'un taux, ou une période sans donnée, est hachurée.
+- **Sélecteur de lecture sur la carte** (groupe de boutons « Lecture de la carte », `aria-pressed`) : *Origines* (arcs entrants vers les points, indicateur `flow: "in"`), *Destinations* (arcs sortants, indicateur `flow: "out"`), *Entrées-Sorties* (les deux ensemble), *Alertes* (remplissage neutre, seules les unités et points en alerte ressortent), *Points actifs* (points seuls). Le choix est gardé dans l'URL (`?mode=`) par la page ; l'en-tête de page ne double plus ce sélecteur. Sous 600 px il passe au-dessus de la carte.
+- **Arcs origine-destination réels** (`GET /map/flows`) : courbes quadratiques, épaisseur sur une **échelle fixe** sur toute la période (`scaleMax`), opacité selon le volume, pointe de flèche à la destination ; entrées en trait plein `--map-flow-in`, sorties en tirets `--map-flow-out` (lisible sans la couleur) ; entrées et sorties d'un même lieu se courbent de part et d'autre. « Autres pays » part d'un point configuré (`settings.analytics.map.abroadUnits`). Les paires sous le seuil de cellule (R-NF-13) ne sont jamais dessinées. Chaque arc est focalisable (Tab), a un nom accessible et une infobulle « Boeny → Mahajanga : 1 234 (12 %) · ▲ +8 % vs semaine précédente » (signe et flèche, jamais la couleur seule) ; Entrée sélectionne l'unité. Particules animées le long des arcs (vitesse ∝ volume), désactivables, coupées sous `prefers-reduced-motion`.
+- **Survol d'une région** : ses arcs ressortent, les autres s'estompent ; carte de survol avec la valeur et sa variation, les entrées vers le hub et les sorties depuis le hub avec leur part du total et leur variation, les alertes.
+- **Points d'entrée** : forme selon `sitePages.sites[code].symbol` (aéroport triangle, port losange, gare routière carré, autre cercle), aire ∝ volume, regroupés en un symbole de hub (« Mahajanga · 4 points ») tant qu'ils se recouvrent ; activer le hub (clic, Entrée) zoome et sépare les quatre points. L'encart est un vrai zoom calculé depuis les coordonnées et les fichiers de limites (aucune géométrie dessinée à la main) : son titre zoome la carte, chaque point ouvre son détail.
+- **Alertes** : halo `--map-alert-halo` + contour épais `--danger` sur les régions et les points en alerte, badge « ! n » conservé.
+- **Gestes** : molette (zoom ancré sous le curseur), glisser, double-clic (Maj + double-clic : dézoom), pincement tactile, bouton « Réinitialiser la vue » ; animations de vue coupées sous `prefers-reduced-motion`. Clavier inchangé (un arrêt de tabulation pour la carte, puis les arcs et les points).
+- **Contexte** : côte du Mozambique, Comores, Mayotte, La Réunion et les 6 villes principales, depuis `public/geo/demo-context.geojson` (contours simplifiés indicatifs, à remplacer par Natural Earth : `docs/runbooks/carte-contexte.md`) ; dézoomer sous l'échelle 1 les révèle.
+- **Curseur** : lecture à 150 ms par période (1×), vitesses 1×/2×/4× et pas jour/semaine/mois en boutons visibles, histogramme des entrées (au-dessus) et sorties (au-dessous) par période dans la piste, triangles aux périodes d'alerte, chiffres de la barre animés (sauf réduction des animations).
+- **Panneau d'un point** : sparkline des 30 derniers jours, dernière soumission, statut actif / silencieux (délai `sitePages.silentAfterHours`), le mot portant l'information.
+- **Tableau** : vue « Zones et points » (avec colonnes entrées / sorties) et vue « Flux » (origine, destination, sens, valeur, variation), triables.
 
 ### 5.2 Panneau latéral (R-MP-5)
 
@@ -217,7 +240,7 @@ Espace `dash`. Valeurs métier (noms de district, indicateur, projet) viennent d
 | `dash.profile.age30` | Femmes et hommes parmi les 30 ans et plus | Women and men among those aged 30 and over |
 | `dash.profile.age15` | Femmes et hommes parmi les 15 à 30 ans | Women and men among those aged 15 to 30 |
 | `dash.alert.positioned` | Positionné au {date} | Moved to {date} |
-| `dash.empty.noProject` | Aucun projet ne vous est attribué. Contactez un administrateur. | No project is assigned to you. Contact an administrator. |
+| `shell.empty.noProjectMember` | Aucun projet ne vous est encore attribué : les données s'afficheront ici dès qu'un administrateur vous aura ajouté à un projet. | No project is assigned to you yet: the data will show here as soon as an administrator adds you to a project. |
 | `dash.empty.noData` | Aucune donnée collectée sur cette période | No data collected for this period |
 | `dash.error.map` | La carte n'a pas pu être chargée. | The map could not be loaded. |
 | `dash.stale` | Synchronisation KoBo en retard : dernière réception il y a {hours} h | KoBo sync delayed: last submission {hours} h ago |

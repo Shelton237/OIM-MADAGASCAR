@@ -1,21 +1,18 @@
-import { ServiceError } from "@mdp/db";
+import { assertOutboundUrl as assertUrl, createGuardedFetch } from "@mdp/db";
 
 /**
- * Outbound endpoints are configured by administrators. They must use HTTPS; plain HTTP is accepted only for
- * loopback hosts or when INTEGRATIONS_ALLOW_HTTP=true (private networks, test instances).
+ * Outbound endpoints are configured by administrators. The rules (HTTPS only unless ALLOW_INSECURE_OUTBOUND=true, no
+ * private or reserved address unless listed in OUTBOUND_ALLOWED_PRIVATE_HOSTS, no redirect) live in @mdp/db
+ * (`outbound.ts`), shared with the KoBo client (ADR-0022).
  */
 export function assertOutboundUrl(raw: string, label = "URL"): URL {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new ServiceError("validation_failed", `${label} is not a valid URL`);
-  }
-  if (url.username || url.password) throw new ServiceError("validation_failed", `${label} must not embed credentials`);
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol === "https:") return url;
-  if (url.protocol === "http:" && (loopback || process.env.INTEGRATIONS_ALLOW_HTTP === "true")) return url;
-  throw new ServiceError("validation_failed", `${label} must use https`);
+  return assertUrl(raw, label);
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Default fetch of the AI and DHIS2 connectors: DNS check of the host, redirects refused. */
+export function guardedFetchFor(label: string): FetchLike {
+  const f = createGuardedFetch({ label });
+  return (input, init) => f(input, init);
+}

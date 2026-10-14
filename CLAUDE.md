@@ -2,7 +2,7 @@
 
 Ce fichier est lu au début de chaque session de développement. Il suffit, avec les documents qu'il cite, pour reprendre le projet **sans poser de question**, même après des mois ou des années. S'il devient faux, le corriger fait partie de la tâche en cours.
 
-Version courante : voir `CHANGELOG.md` (1.2.0 au 13 oct. 2026). Langue des documents : français. Langue du code et des commentaires : anglais.
+Version courante : voir `CHANGELOG.md` (1.3.0 au 14 oct. 2026). Langue des documents : français. Langue du code et des commentaires : anglais.
 
 ## 1. Le produit en bref
 
@@ -59,6 +59,7 @@ Architecture détaillée : `docs/architecture.md`.
 - Ne pas affirmer qu'un test est passé si on n'a pas pu l'exécuter : dire que seule la CI de la PR fait foi.
 - Ne pas modifier le périmètre d'un autre agent sans le dire (voir §7).
 - Ne pas renuméroter une migration existante ; ne jamais modifier une migration déjà appliquée en production : en écrire une nouvelle.
+- **Migrations « expand / contract »** : les migrations s'exécutent pendant que l'ancienne version de `web` et `worker` tourne encore (`deploy.sh`), et un retour arrière redémarre l'ancien code sur le nouveau schéma. Une migration ne fait donc qu'**ajouter** (colonne nullable ou avec défaut, table, index, vue compatible) ; renommer, supprimer, rendre `NOT NULL` ou changer un type se fait en deux versions : (1) ajouter et écrire des deux côtés, (2) une version plus tard, quand plus aucun code déployé ne lit l'ancien élément, le retirer. Chaque transaction de migration a `lock_timeout` 5 s et `statement_timeout` 15 min (`MIGRATION_LOCK_TIMEOUT`, `MIGRATION_STATEMENT_TIMEOUT`) : une réécriture de grosse table (`ALTER ... TYPE`, colonne générée stockée) se signale dans la PR et le CHANGELOG (créneau calme).
 - Ne pas mentionner d'outil d'IA dans le code ou les commentaires (les fichiers de consignes `CLAUDE.md` et `.claude/agents/` sont l'exception, ADR-0013).
 
 ## 6. Façon de travailler (chaque tâche)

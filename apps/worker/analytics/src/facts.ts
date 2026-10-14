@@ -81,9 +81,19 @@ interface RawRow {
 const CACHE_TTL_MS = 60_000;
 const CACHE_MAX = 300;
 const cache = new Map<string, { at: number; result: FactResult }>();
+/**
+ * Single flight: identical field-filtered computations that arrive while one is running share its promise instead of
+ * each scanning the observations (several users opening the same filtered view at once). Failures are not cached.
+ */
+const inflight = new Map<string, Promise<FactResult>>();
 
 export function clearFactCache(): void {
   cache.clear();
+}
+
+/** Number of distinct field-filtered computations currently running (tests, diagnostics). */
+export function inflightFactQueries(): number {
+  return inflight.size;
 }
 
 function isAdHoc(q: FactQuery): boolean {
@@ -99,13 +109,19 @@ export async function queryFacts(db: Executor, q: FactQuery): Promise<FactResult
       .digest("hex");
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.result;
+    const running = inflight.get(key);
+    if (running) return running;
+    const pending = run(db, q, adHoc)
+      .then((result) => {
+        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        cache.set(key, { at: Date.now(), result });
+        return result;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, pending);
+    return pending;
   }
-  const result = await run(db, q, adHoc);
-  if (adHoc) {
-    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
-    cache.set(key, { at: Date.now(), result });
-  }
-  return result;
+  return run(db, q, adHoc);
 }
 
 /** The SQL of a fact query (exported so that execution plans can be inspected, docs/api/analytics-performance.md). */

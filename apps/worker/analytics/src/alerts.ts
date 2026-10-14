@@ -175,6 +175,16 @@ export async function activeAlertCounts(
   return new Map(r.map((x) => [x.id, { total: x.total, critical: x.critical }]));
 }
 
+/** Active alerts of an indicator by the last day of their window (markers of the map time slider). */
+export async function activeAlertDays(db: Executor, projectId: string, indicatorId: string): Promise<{ date: string; count: number; critical: number }[]> {
+  return rows<{ date: string; count: number; critical: number }>(
+    db,
+    sql`SELECT window_end::text AS date, count(*)::int AS count, count(*) FILTER (WHERE severity = 'critical')::int AS critical
+        FROM alerts WHERE project_id = ${projectId}::uuid AND indicator_id = ${indicatorId}::uuid AND status IN ('open', 'acknowledged')
+        GROUP BY window_end ORDER BY window_end`,
+  );
+}
+
 export async function activeAlertsForTarget(
   db: Executor,
   projectId: string,

@@ -14,6 +14,7 @@ import { rebuildProject } from "../src/compute";
 import {
   contractQuerySchema,
   filtersOf,
+  mapFlows,
   mapSymbols,
   mapTimeline,
   runQuery,
@@ -48,7 +49,7 @@ async function freshSchema(url: string): Promise<void> {
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 61) || n === 73) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
+      if (n >= 1) cpSync(join(MIGRATIONS_DIR, f), join(dir, f));
     }
     await migrateUp(url, dir);
   } finally {
@@ -166,6 +167,24 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     const observed = await ind("observed");
     const sym = await mapSymbols(c, observed, { ...f, from: null, to: null }, "2026-04-15", "month");
     expect(sym.items.length).toBe(4);
+    expect(Object.fromEntries(sym.items.map((s) => [s.siteCode, s.symbol]))).toEqual({
+      "DEMO-MGJ-AEROPORT": "airport",
+      "DEMO-MGJ-ARANTA": "bus",
+      "DEMO-MGJ-PORTBE": "port",
+      "DEMO-MGJ-QUAIORANGE": "port",
+    });
+
+    // Origin-destination pairs: entries by region of origin and monitoring point, "Autres pays" apart (settings.analytics.map).
+    const inbound = await mapFlows(c, seed.projectId, filtersOf(q(), "2026-06-02"), { direction: "in", level: "region", step: "day" });
+    expect(inbound.total).toBe(24006);
+    expect(inbound.abroad).toEqual([expect.objectContaining({ key: "MG-AUTRES-PAYS", label: "Autres pays", anchor: [43.4, -12.9], value: 480, suppressed: false })]);
+    expect(inbound.items.filter((i) => i.originCode === "MG-BOENY").reduce((a, i) => a + (i.value ?? 0), 0)).toBe(13203);
+    expect(new Set(inbound.items.filter((i) => i.originCode === "MG-BOENY").map((i) => i.siteId)).size).toBe(4);
+    expect(inbound.items.every((i) => i.originCode?.startsWith("MG-") && i.originCode !== "MG-AUTRES-PAYS" && i.destCode === null)).toBe(true);
+    expect(inbound.scaleMax).toBeGreaterThan(0);
+    const lastDay = await mapFlows(c, seed.projectId, filtersOf(q(), "2026-06-02"), { direction: "out", level: "region", day: "2026-06-02", step: "day" });
+    expect(lastDay.total).toBe(141);
+    expect(lastDay.items.every((i) => i.destCode !== null && i.originCode === null)).toBe(true);
     const whole = await readChoropleth(c, observed, f, { level: "region", countryId: cid });
     expect(whole.data.items.reduce((a, i) => a + (i.value ?? 0), 0)).toBe(34546);
 

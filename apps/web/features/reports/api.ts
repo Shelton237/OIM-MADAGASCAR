@@ -1,5 +1,5 @@
 import type { DatasetState, ReportFormat } from "@mdp/shared";
-import { apiFetch, apiUrl } from "@/features/shell/lib/api";
+import { ApiError, apiFetch, apiUrl } from "@/features/shell/lib/api";
 
 /**
  * Reports client (integrations zone). Parameters follow the zod schemas of `@mdp/shared` (integrations.ts).
@@ -85,6 +85,8 @@ export interface SectionPreview {
 }
 
 export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+/** Word, Excel, or the PDF copy made by the conversion service. */
+export type FileFormat = ReportFormat | "pdf";
 
 export interface ReportRun {
   id: string;
@@ -94,8 +96,85 @@ export interface ReportRun {
   author: string | null;
   parameters: ReportParametersBody & { templateName?: string };
   provisionalShare: number | null;
-  files: { format: ReportFormat; name: string }[];
+  files: { format: FileFormat; name: string }[];
   error: string | null;
+}
+
+/** What the platform can do with reports: PDF copies (conversion service) and e-mail distribution (SMTP). */
+export interface ReportCapabilities {
+  pdf: boolean;
+  mail: boolean;
+}
+
+export interface DeliverySchedule {
+  frequency: "daily" | "weekly" | "monthly";
+  hour: number;
+  minute: number;
+  weekday?: number;
+  dayOfMonth?: number;
+  periodType: "weekly" | "monthly" | "quarterly" | "yearly";
+}
+
+export interface DistributionBody {
+  enabled: boolean;
+  schedule: DeliverySchedule | null;
+  onPublish: boolean;
+  recipients: string[];
+  /** Platform users who receive the report (their address is read at send time). */
+  recipientUserIds?: string[];
+  /** Distribute even though the report includes provisional data (explicit choice, the e-mail carries a warning). */
+  allowProvisional?: boolean;
+  formats: FileFormat[];
+  annexTemplateId: string | null;
+}
+
+/** Contract: docs/api/integrations.md, "Scheduled reports and distribution". */
+export interface DistributionView {
+  reportId: string;
+  templateFormat: ReportFormat;
+  distribution: (DistributionBody & { configuredBy: string | null; updatedAt: string }) | null;
+  nextRunAt: string | null;
+  /** The report states allow distribution without the explicit provisional choice (validated and published only). */
+  eligible: boolean;
+  /** The report includes provisional states: distribution needs `allowProvisional`. */
+  provisional?: boolean;
+  capabilities: ReportCapabilities;
+}
+
+export type DeliveryStatus = "queued" | "generating" | "retry_wait" | "sent" | "blocked" | "failed";
+export type DeliveryTrigger = "manual" | "scheduled" | "on_publish";
+
+export interface Delivery {
+  id: string;
+  reportId: string;
+  trigger: DeliveryTrigger;
+  period: { start: string; end: string; label: string };
+  recipients: string[];
+  formats: FileFormat[];
+  status: DeliveryStatus;
+  reason: string | null;
+  error: string | null;
+  attempts: number;
+  files: { name: string; format: FileFormat; sha256: string; size: number }[];
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export type CatalogGroupKey = "meta" | "indicators" | "comparison" | "loops" | "charts" | "alerts" | "sections" | "ai";
+
+export interface Catalog {
+  locale: "fr" | "en";
+  indicatorsKnown: boolean;
+  groups: { key: CatalogGroupKey; items: { tag: string; snippet: string; label: string }[] }[];
+}
+
+export type TemplateIssueReason = "unknown_syntax" | "unknown_indicator" | "invalid_chart" | "not_breakdown";
+
+export interface TemplateCheck {
+  format: ReportFormat;
+  placeholders: { name: string; kind: string }[];
+  issues: { name: string; reason: TemplateIssueReason; detail?: string }[];
+  ok: boolean;
 }
 
 export interface AiSettings {
@@ -128,7 +207,7 @@ export function createReport(body: { projectId: string; templateId: string; titl
   return apiFetch<ReportRecord>("/reports", { zone: "integrations", method: "POST", body });
 }
 
-export function generateRun(reportId: string, body: { parameters?: ReportParametersBody; includePendingDrafts?: boolean }) {
+export function generateRun(reportId: string, body: { parameters?: ReportParametersBody; includePendingDrafts?: boolean; pdf?: boolean }) {
   return apiFetch<ReportRun>(`/reports/${reportId}/runs`, { zone: "integrations", method: "POST", body });
 }
 
@@ -176,6 +255,51 @@ export function reviewAiDraft(reportId: string, section: string, body: DraftRevi
 }
 
 /** Plain link: the browser downloads the file with its session cookie. */
-export function downloadUrl(runId: string, format: ReportFormat): string {
+export function downloadUrl(runId: string, format: FileFormat): string {
   return apiUrl(`/report-runs/${runId}/download`, { format }, "integrations");
+}
+
+/** PDF and e-mail capabilities of the platform (the screen hides what is not configured). */
+export function fetchReportSettings(projectId: string, signal?: AbortSignal) {
+  return apiFetch<{ capabilities?: ReportCapabilities }>("/report-settings", { zone: "integrations", query: { projectId }, signal });
+}
+
+export function fetchDistribution(reportId: string, signal?: AbortSignal) {
+  return apiFetch<DistributionView>(`/reports/${reportId}/distribution`, { zone: "integrations", signal });
+}
+
+export function saveDistribution(reportId: string, body: DistributionBody) {
+  return apiFetch<DistributionView>(`/reports/${reportId}/distribution`, { zone: "integrations", method: "PUT", body });
+}
+
+export function fetchDeliveries(reportId: string, signal?: AbortSignal) {
+  return apiFetch<{ items: Delivery[] }>(`/reports/${reportId}/deliveries`, { zone: "integrations", signal });
+}
+
+/** "Send now": the report period, the saved recipients and formats; the worker generates and sends. */
+export function sendDelivery(reportId: string) {
+  return apiFetch<Delivery>(`/reports/${reportId}/deliveries`, { zone: "integrations", method: "POST", body: {} });
+}
+
+export function fetchCatalog(projectId: string, locale: "fr" | "en", signal?: AbortSignal) {
+  return apiFetch<Catalog>("/report-catalog", { zone: "integrations", query: { projectId, locale }, signal });
+}
+
+/** Plain link to the sample template (.docx) holding every field of the project. */
+export function sampleTemplateUrl(projectId: string, locale: "fr" | "en"): string {
+  return apiUrl("/report-catalog/sample", { projectId, locale }, "integrations");
+}
+
+/** Dry run of a template file: fields found and fields the project cannot fill. Nothing is stored. */
+export async function validateTemplate(projectId: string, file: File, locale: "fr" | "en"): Promise<TemplateCheck> {
+  const form = new FormData();
+  form.append("projectId", projectId);
+  form.append("locale", locale);
+  form.append("file", file);
+  // Absolute URL: the same request then works in the browser and under Node (tests), which rejects relative URLs.
+  const url = new URL(apiUrl("/report-templates/validate", undefined, "integrations"), typeof window !== "undefined" ? window.location.origin : "http://localhost");
+  const res = await fetch(url, { method: "POST", body: form, credentials: "same-origin", cache: "no-store" });
+  const payload = (await res.json().catch(() => null)) as (TemplateCheck & { error?: { code?: string; message?: string } }) | null;
+  if (!res.ok) throw new ApiError(res.status, payload?.error?.code ?? "http_error", payload?.error?.message ?? res.statusText);
+  return payload as TemplateCheck;
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OutboundRefusedError } from "@mdp/db";
 import { assertOutboundUrl } from "../../urls";
 import type { ExportConnector, SendContext, SendResult } from "./types";
 
@@ -35,6 +36,11 @@ function authHeader(c: Dhis2Config, secret: string | null): Record<string, strin
   if (!secret) return {};
   if (c.authType === "token") return { authorization: `ApiToken ${secret}` };
   return { authorization: `Basic ${Buffer.from(`${c.username ?? ""}:${secret}`).toString("base64")}` };
+}
+
+/** Redirects are never followed with the credentials (ADR-0022): the final URL must be configured. */
+function redirectError(status: number): string {
+  return `DHIS2 answered with a redirect (HTTP ${status}): configure the final URL of the instance`;
 }
 
 const endpoint = (c: Dhis2Config, path: string) => `${assertOutboundUrl(c.baseUrl, "DHIS2 URL").toString().replace(/\/+$/, "")}${path}`;
@@ -89,9 +95,15 @@ export const dhis2Connector: ExportConnector<Dhis2Config> = {
         headers: { "content-type": "application/json", accept: "application/json", ...authHeader(c, ctx.secret) },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(c.timeoutSeconds * 1000),
+        redirect: "manual",
       });
     } catch (err) {
+      if (err instanceof OutboundRefusedError) return { ok: false, retryable: false, summary: null, error: err.message };
       return { ok: false, retryable: true, summary: null, error: `Network error: ${(err as Error).name}` };
+    }
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => undefined);
+      return { ok: false, retryable: false, summary: { httpStatus: res.status }, error: redirectError(res.status) };
     }
     let body: unknown = null;
     try {
@@ -126,11 +138,17 @@ export const dhis2Connector: ExportConnector<Dhis2Config> = {
       const res = await ctx.fetch(endpoint(ctx.config, "/api/system/info"), {
         headers: { accept: "application/json", ...authHeader(ctx.config, ctx.secret) },
         signal: AbortSignal.timeout(ctx.config.timeoutSeconds * 1000),
+        redirect: "manual",
       });
+      if (res.status >= 300 && res.status < 400) {
+        await res.body?.cancel().catch(() => undefined);
+        return { ok: false, detail: redirectError(res.status) };
+      }
       if (!res.ok) return { ok: false, detail: `HTTP ${res.status}` };
       const info = (await res.json()) as { version?: string };
       return { ok: true, detail: `DHIS2 ${info.version ?? "(unknown version)"}` };
     } catch (err) {
+      if (err instanceof OutboundRefusedError) return { ok: false, detail: err.message };
       return { ok: false, detail: `Network error: ${(err as Error).name}` };
     }
   },

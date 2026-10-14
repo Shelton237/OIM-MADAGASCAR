@@ -5,13 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { isDataState, STATE_LABEL_KEY } from "@/features/shell/lib/states";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { fetchHistory, type HistoryEvent } from "./api";
-import { batchingDetails, historyActionKey } from "./labels";
+import { batchingDetails, historyActionKey, shortHash, trustDetails } from "./labels";
 
 /** Audit timeline of a batch (R-AC-3): who moved it from which state to which, when, and why. */
 export function HistoryPanel({ datasetId }: { datasetId: string }) {
   const t = useTranslations("val.history");
   const ts = useTranslations("state");
   const tb = useTranslations("val.batching");
+  const tq = useTranslations("valTrust");
   const format = useFormatter();
   const history = useQuery({ queryKey: ["workflow", "history", datasetId], queryFn: ({ signal }) => fetchHistory(datasetId, signal) });
 
@@ -22,7 +23,21 @@ export function HistoryPanel({ datasetId }: { datasetId: string }) {
 
   const label = (value: string | null) => (isDataState(value) ? ts(STATE_LABEL_KEY[value]) : (value ?? "-"));
   const actorOf = (e: HistoryEvent) => e.actor ?? t("system");
+  const kindText = (e: HistoryEvent) => {
+    const kind = trustDetails(e.details).kind;
+    return kind ? tq(`kind.${kind}`) : tq("kind.unknown");
+  };
+  /** A batch reopened by a KoBo change after validation (ADR-0019): the reason is shown in the interface language. */
+  const fromSource = (e: HistoryEvent) => trustDetails(e.details).trigger === "source_change";
   const describe = (e: HistoryEvent): string => {
+    // Data trust (ADR-0019): frozen composition, change after validation, change of a batch still under work.
+    if (e.action === "dataset.snapshot") {
+      const d = trustDetails(e.details);
+      return tq("history.snapshot", { state: label(e.to), count: d.count, hash: shortHash(d.sha256) });
+    }
+    if (e.action === "dataset.reopened") return tq("history.reopened", { kind: kindText(e), count: trustDetails(e.details).count });
+    if (e.action === "dataset.source_changed") return tq("history.sourceChanged", { kind: kindText(e), count: trustDetails(e.details).count });
+    if (e.action === "dataset.transition" && fromSource(e)) return tq("history.sourceTransition", { actor: actorOf(e), from: label(e.from), to: label(e.to) });
     // A state rebuilt from the batch itself: its earlier transitions were not journaled.
     if (e.derived) return t("derived", { to: label(e.to) });
     // Automatic batching (docs/api/workflow.md "Automatic batching"): the scheduled job has no actor.
@@ -52,7 +67,11 @@ export function HistoryPanel({ datasetId }: { datasetId: string }) {
             {format.dateTime(new Date(e.at), { dateStyle: "medium", timeStyle: "short" })}
           </time>
           <p title={e.action}>{describe(e)}</p>
-          {e.reason ? <p className="small">{t("reason", { reason: e.reason })}</p> : null}
+          {fromSource(e) ? (
+            e.action === "dataset.transition" ? <p className="small">{tq("history.sourceReason")}</p> : null
+          ) : e.reason ? (
+            <p className="small">{t("reason", { reason: e.reason })}</p>
+          ) : null}
         </li>
       ))}
     </ol>

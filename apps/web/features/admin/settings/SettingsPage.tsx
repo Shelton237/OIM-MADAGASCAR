@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { Banner } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
 import { adminErrorMessage } from "../errors";
+import { RetentionSettings } from "../privacy/RetentionSettings";
 import { AiSettings } from "./AiSettings";
 
 /** Mirrors the authentication policy of docs/api/users.md (GET and PUT /settings/auth). */
@@ -191,6 +192,7 @@ export function SettingsPage() {
       <Disclaimer />
       <AuthPolicy />
       <AiSettings />
+      <RetentionSettings />
     </section>
   );
 }

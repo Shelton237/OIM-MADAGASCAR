@@ -64,7 +64,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - name: Test deployment safeguards
-        run: node --test .github/scripts/deploy.test.mjs
+        run: node --test .github/scripts/deploy.test.mjs .github/scripts/backup.test.mjs
       - run: pnpm lint
       - run: pnpm turbo run typecheck
       - name: Apply migrations
@@ -89,6 +89,20 @@ jobs:
         run: pnpm --recursive licenses list --prod --json > licenses-raw.json
       - name: Check for GPL / AGPL / SSPL
         run: node .github/scripts/check-licenses.mjs licenses-raw.json license-report
+      # Report only for now (does not block the merge): known high/critical advisories of production dependencies,
+      # summarised on the run page. Make it blocking once the backlog is clean (docs/runbooks/supervision.md).
+      - name: Audit production dependencies (report only)
+        continue-on-error: true
+        run: |
+          status=0
+          pnpm audit --prod --audit-level=high > audit.txt 2>&1 || status=$?
+          {
+            echo "### pnpm audit --prod --audit-level=high (exit code $status)"
+            echo '```'
+            tail -n 80 audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - name: Upload license report
         if: always()
         uses: actions/upload-artifact@v4

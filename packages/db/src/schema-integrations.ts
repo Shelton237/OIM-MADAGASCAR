@@ -14,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { countries, projects, users } from "./schema";
 
-/** Typed mirror of migrations 0060, 0061 and 0073 (integrations area, owner workflow-reports). */
+/** Typed mirror of migrations 0060, 0061, 0073 and 0076 (integrations area, owner workflow-reports). */
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -80,6 +80,12 @@ export const reports = pgTable(
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
+    /** Schedule, trigger on publication, recipients and formats (0076); null = not distributed. */
+    distribution: jsonb("distribution"),
+    nextRunAt: ts("next_run_at"),
+    lastScheduledAt: ts("last_scheduled_at"),
+    /** Last batch publication taken into account by the on-publish trigger (0076). */
+    publishWatermark: ts("publish_watermark"),
   },
   (t) => [index("reports_project_idx").on(t.projectId, t.createdAt)],
 );
@@ -107,8 +113,44 @@ export const reportRuns = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
     startedAt: ts("started_at"),
     finishedAt: ts("finished_at"),
+    /** Optional PDF copy (0076). */
+    pdfRequested: boolean("pdf_requested").notNull().default(false),
+    pdfFile: bytea("pdf_file"),
+    pdfFileName: text("pdf_file_name"),
+    pdfSha256: text("pdf_sha256"),
+    /** Delivery the version was generated for (0076); the foreign key is declared in SQL. */
+    deliveryId: uuid("delivery_id"),
   },
   (t) => [uniqueIndex("report_runs_version_uq").on(t.reportId, t.versionNo)],
+);
+
+export const reportDeliveries = pgTable(
+  "report_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    countryId: uuid("country_id").notNull().references(() => countries.id),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    reportId: uuid("report_id").notNull().references(() => reports.id, { onDelete: "cascade" }),
+    /** manual | scheduled | on_publish */
+    trigger: text("trigger").notNull(),
+    period: jsonb("period").notNull(),
+    periodKey: text("period_key").notNull(),
+    recipients: jsonb("recipients").$type<string[]>().notNull().default([]),
+    formats: text("formats").array().notNull(),
+    runIds: uuid("run_ids").array().notNull().default([]),
+    /** queued | generating | retry_wait | sent | blocked | failed */
+    status: text("status").notNull().default("queued"),
+    reason: text("reason"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: ts("next_attempt_at").notNull().defaultNow(),
+    files: jsonb("files").$type<{ name: string; format: string; sha256: string; size: number }[]>().notNull().default([]),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    startedAt: ts("started_at"),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [index("report_deliveries_report_idx").on(t.reportId, t.createdAt)],
 );
 
 export const aiPayloadLogs = pgTable("ai_payload_logs", {
@@ -248,6 +290,7 @@ export const exportLedger = pgTable(
 export type ReportTemplateRow = typeof reportTemplates.$inferSelect;
 export type ReportRow = typeof reports.$inferSelect;
 export type ReportRunRow = typeof reportRuns.$inferSelect;
+export type ReportDeliveryRow = typeof reportDeliveries.$inferSelect;
 export type ReportAiDraftRow = typeof reportAiDrafts.$inferSelect;
 export type AiPayloadLogRow = typeof aiPayloadLogs.$inferSelect;
 export type AiProviderRow = typeof aiProviders.$inferSelect;

@@ -1,10 +1,10 @@
-import { json, parseQuery, route } from "@mdp/db/http";
+import { json, parseQuery, readBodyLimited, route } from "@mdp/db/http";
 import { requireProject } from "@mdp/db";
 import { z } from "zod";
 import { authed, idParam, requireAdminAction } from "../_lib";
 
 export const dynamic = "force-dynamic";
-import { clientTemplateView, listTemplates, uploadTemplate } from "@mdp/integrations";
+import { checkPlaceholders, clientTemplateView, listTemplates, uploadTemplate, type Placeholder } from "@mdp/integrations";
 import { ServiceError } from "@mdp/db";
 
 
@@ -26,13 +26,14 @@ export const GET = route(async (args) => {
 export const POST = route(async (args) => {
   const { user, ctx } = await authed(args);
   requireAdminAction(user, "settings:manage");
-  const declared = Number(args.req.headers.get("content-length") ?? 0);
-  if (declared > MAX + 1024 * 64) throw new ServiceError("validation_failed", "File too large");
-  const form = await args.req.formData();
+  // The body is read with a byte cap before multipart parsing: a missing or false Content-Length cannot make the
+  // server buffer more than the limit (plus room for the multipart envelope and the name field).
+  const form = await (await readBodyLimited(args.req, MAX + 1024 * 64)).formData();
   const file = form.get("file");
   if (!(file instanceof File)) throw new ServiceError("validation_failed", "Field \"file\" is required");
   if (file.size > MAX) throw new ServiceError("validation_failed", "File too large");
   const name = z.string().trim().min(1).max(200).parse(form.get("name") || file.name.replace(/\.[^.]+$/, ""));
   const created = await uploadTemplate(args.db, ctx, { name, fileName: file.name, content: Buffer.from(await file.arrayBuffer()) });
-  return json(created, { status: 201 });
+  // Static check of the fields (grammar, charts); the check against a project's indicators is POST /report-templates/validate.
+  return json({ ...created, issues: checkPlaceholders(created.placeholders as Placeholder[], null) }, { status: 201 });
 });

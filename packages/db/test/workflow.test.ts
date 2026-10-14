@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { NotificationMessage, NotificationSender } from "@mdp/shared";
 import {
   applyCorrectionRule,
   attachSubmissions,
@@ -9,14 +8,16 @@ import {
   createDataset,
   datasetHistory,
   datasetSummary,
-  dispatchNotifications,
   getDataset,
   getNotificationPreferences,
   listDatasets,
   listExportableSubmissionIds,
   listThreads,
   recordCorrection,
+  runNotificationDispatch,
   setNotificationPreferences,
+  type ChannelAdapter,
+  type OutboundMessage,
   setThreadResolved,
   transitionDataset,
   updateWorkflowConfig,
@@ -417,32 +418,41 @@ describeDb("validation workflow", () => {
       reviewer = await reload(db, reviewer);
     });
 
-    it("dispatches through a sender, retries failures with backoff and never loses a message", async () => {
+    it("dispatches through the gateway's e-mail adapter, retries failures with backoff and never loses a message", async () => {
       const { d } = await newDataset();
       await toState(d.id, "under_review");
       const mine = (await outboxFor(d.id)).map((b) => b.id);
-      const sent: NotificationMessage[] = [];
+      const sent: OutboundMessage[] = [];
       let fail = true;
-      const sender: NotificationSender = {
+      const email: ChannelAdapter = {
         channel: "email",
+        providers: ["smtp"],
         async send(m) {
-          if (!mine.includes(m.outboxId)) return; // rows of other tests are handled too, ignore content
+          if (!m.outboxIds.some((id) => mine.includes(id))) return {}; // rows of other tests are handled too, ignore content
           if (fail) throw new Error("smtp down");
           sent.push(m);
+          return {};
         },
       };
-      const first = await dispatchNotifications(db, [sender], { batchSize: 500 });
+      const first = await runNotificationDispatch(db, [email], { batchSize: 500 });
       expect(first.retrying).toBeGreaterThan(0);
       let rows = await outboxFor(d.id);
       expect(rows.every((r) => r.status === "pending" && r.attempts === 1 && r.lastError === "smtp down")).toBe(true);
       expect(rows[0]!.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
       fail = false;
       const later = new Date(Date.now() + 10 * 60_000);
-      const second = await dispatchNotifications(db, [sender], { batchSize: 500, now: later });
+      const second = await runNotificationDispatch(db, [email], { batchSize: 500, now: later });
       expect(second.sent).toBeGreaterThan(0);
       rows = await outboxFor(d.id);
-      expect(rows.every((r) => r.status === "sent")).toBe(true);
-      expect(sent[0]).toMatchObject({ event: "dataset_awaiting_review", recipient: { email: expect.any(String) }, payload: { datasetCode: d.code } });
+      expect(rows.every((r) => r.status === "sent" && r.source === "workflow" && r.leaseUntil === null)).toBe(true);
+      expect(sent[0]).toMatchObject({ event: "dataset_awaiting_review", channel: "email", recipient: { email: expect.any(String) }, payload: { datasetCode: d.code }, ackLink: null });
+    });
+
+    it("leaves e-mail rows queued while no e-mail channel is configured", async () => {
+      const { d } = await newDataset();
+      await toState(d.id, "under_review");
+      await runNotificationDispatch(db, [], { batchSize: 500 });
+      expect((await outboxFor(d.id)).every((r) => r.status === "pending" && r.attempts === 0)).toBe(true);
     });
   });
 });

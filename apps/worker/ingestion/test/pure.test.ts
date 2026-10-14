@@ -211,6 +211,26 @@ describe("KoBo client against the simulated server (R-KB-1, R-KB-8)", () => {
       await kobo.close();
     }
   });
+  it("never follows a redirect and never calls a private address (ADR-0022)", async () => {
+    const inits: RequestInit[] = [];
+    const redirecting = (async (_u: unknown, init?: RequestInit) => {
+      inits.push(init ?? {});
+      return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } });
+    }) as typeof fetch;
+    const c = new KoboClient({ baseUrl: "https://kobo.example.test", token: "secret-token", fetch: redirecting });
+    const err = await c.testConnection().catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "refused", retriable: false });
+    expect((err as Error).message).not.toContain("secret-token");
+    expect(inits[0]?.redirect).toBe("manual");
+    expect(isConnectorKoboError(err)).toBe(true);
+    let called = false;
+    const internal = new KoboClient({ baseUrl: "https://10.20.30.40", token: "secret-token", fetch: (async () => {
+      called = true;
+      return Response.json({});
+    }) as typeof fetch });
+    await expect(internal.testConnection()).rejects.toMatchObject({ code: "refused" });
+    expect(called).toBe(false);
+  });
   it("tells a refused token (401) from a form the token may not read (403)", async () => {
     const stub = (status: number, detail = "You do not have permission to perform this action.") =>
       (async () => new Response(JSON.stringify({ detail }), { status })) as unknown as typeof fetch;

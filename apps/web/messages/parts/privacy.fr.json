@@ -1,0 +1,56 @@
+{
+  "privacy": {
+    "outbound": {
+      "tokenRequired": "L'adresse du serveur a changé : saisissez à nouveau le jeton d'API dans la même modification. L'ancien jeton n'est jamais envoyé à un autre serveur.",
+      "secretRequired": "L'adresse de la cible a changé : saisissez à nouveau le secret (ou retirez-le) dans la même modification. L'ancien secret n'est jamais envoyé à un autre serveur.",
+      "refused": "Adresse refusée : HTTPS obligatoire, sans identifiants dans l'URL, ni adresse privée, locale ou réservée, ni redirection. Un serveur interne doit être autorisé par l'exploitation (OUTBOUND_ALLOWED_PRIVATE_HOSTS)."
+    },
+    "retention": {
+      "title": "Conservation des données personnelles",
+      "intro": "Durées de conservation par projet (loi 2014-038, R-NF-14). La purge s'exécute chaque nuit ; les agrégats, les champs normalisés et le journal d'audit sont conservés.",
+      "warning": "Une durée raccourcie efface définitivement des données à la purge suivante. Aucune restauration n'est possible depuis la plateforme.",
+      "project": "Projet",
+      "defaults": "Valeurs par défaut",
+      "customised": "Réglage propre au projet",
+      "noProject": "Aucun projet.",
+      "supersededPayloadDays": "Réponses brutes remplacées ou supprimées dans KoBo (jours)",
+      "supersededPayloadDaysHelp": "Contenu brut des révisions remplacées et des soumissions supprimées dans KoBo, effacé après ce délai. Par défaut : 180 jours.",
+      "aiLogDays": "Journal des envois à l'IA (jours)",
+      "aiLogDaysHelp": "Contenus envoyés au fournisseur d'IA. L'empreinte de chaque envoi reste dans le journal d'audit. Par défaut : 365 jours.",
+      "notificationDays": "Notifications envoyées ou abandonnées (jours)",
+      "notificationDaysHelp": "Courriels de workflow et d'alerte déjà traités. Par défaut : 90 jours.",
+      "minimise": "Minimiser les réponses brutes anciennes",
+      "rawPayloadMonths": "Âge des réponses à minimiser (mois)",
+      "rawPayloadMonthsHelp": "Ne garde que les identifiants KoBo et les questions lues par les indicateurs et la normalisation ; les autres questions, le nom de l'enquêteur compris, sont effacées.",
+      "range": "Valeur entre {min} et {max}.",
+      "confirmTitle": "Minimiser les réponses anciennes ?",
+      "confirmMinimise": "Projet {project} : à la prochaine purge, les réponses de plus de {months} mois perdront définitivement toutes les questions non utilisées par les indicateurs. Les filtres ponctuels sur ces questions ne fonctionneront plus pour ces réponses."
+    },
+    "erase": {
+      "title": "Demande d'accès ou d'effacement",
+      "intro": "Retrouvez une soumission par son identifiant KoBo pour répondre à la demande d'une personne. Le contenu n'est jamais affiché ici : consultez-le dans KoBo.",
+      "ref": "Identifiant KoBo (_uuid ou _id)",
+      "refHelp": "Valeur de la colonne _uuid (format UUID) ou _id (nombre) dans KoBo.",
+      "refInvalid": "Saisissez un _uuid (UUID) ou un _id (nombre).",
+      "search": "Rechercher",
+      "none": "Aucune soumission enregistrée ne correspond.",
+      "tableCaption": "Révisions enregistrées de la soumission",
+      "form": "Formulaire",
+      "submitted": "Soumise le",
+      "revision": "Révision",
+      "payload": "Contenu brut",
+      "live": "En vigueur",
+      "replaced": "Remplacée ou supprimée dans KoBo",
+      "kept": "Conservé",
+      "minimised": "Minimisé",
+      "erased": "Effacé",
+      "reason": "Motif (référence de la demande)",
+      "reasonHelp": "Conservé dans le journal d'audit. N'y écrivez aucune donnée personnelle.",
+      "erase": "Effacer le contenu",
+      "confirmTitle": "Effacer définitivement ?",
+      "confirm": "Révisions concernées : {count}. Le contenu brut, le nom de l'enquêteur, les coordonnées GPS et les pièces jointes seront effacés ; le lieu, la date et les effectifs normalisés restent dans les agrégats. Supprimez aussi la soumission dans KoBo.",
+      "done": "Contenu effacé : {count} révision(s).",
+      "koboToo": "Supprimez aussi la soumission dans KoBo, sinon elle reste consultable à la source."
+    }
+  }
+}

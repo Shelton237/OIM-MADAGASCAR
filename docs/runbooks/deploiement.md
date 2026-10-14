@@ -21,7 +21,7 @@ Conséquences pour la revue :
 ## 2. Pendant
 
 GitHub › Actions : suivre **CI** puis **Deploy production** sur le commit fusionné. En cas d'échec :
-- échec de sauvegarde ou de migration : rien n'est mis à jour côté application ; lire les journaux du job et du conteneur `migrate` ;
+- échec de sauvegarde ou de migration : rien n'est mis à jour côté application ; lire les journaux du job et du conteneur `migrate`. `canceling statement due to lock timeout` : la migration n'a pas obtenu son verrou en 5 s (`MIGRATION_LOCK_TIMEOUT`) parce qu'une longue transaction tenait la table (recalcul nocturne, export) ; rien n'a changé, relancer le déploiement (§4) un peu plus tard ;
 - échec des sondes de santé : des conteneurs peuvent déjà être remplacés ; voir §5.
 
 ## 3. Après

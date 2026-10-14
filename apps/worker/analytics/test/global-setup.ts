@@ -6,9 +6,9 @@ import { MIGRATIONS_DIR, migrateDown, migrateUp } from "../../../../packages/db/
 
 /**
  * Prepares the integration database once per run: resets the public schema, applies the migrations, reverts the
- * analytics range and re-applies it (proves the down migrations). By default only the migrations this module
- * depends on are applied (core 0001-0005, geography / forms / submissions 0020-0022, analytics 0040-0059), so that a
- * migration of another team in progress cannot break these tests. Set ANALYTICS_TEST_ALL_MIGRATIONS=1 to apply all.
+ * analytics range and re-applies it (proves the down migrations). All migrations are applied: since 1.3.0 the alert
+ * evaluation enqueues gateway notifications (0077) and reads the observation view of 0079, which depends on the data
+ * quality columns of 0075. ANALYTICS_TEST_ALL_MIGRATIONS is kept for compatibility and changes nothing.
  * Skipped when DATABASE_URL_TEST is not provided.
  */
 export default async function setup(): Promise<void> {
@@ -35,7 +35,7 @@ export default async function setup(): Promise<void> {
     mkdirSync(tmp, { recursive: true });
     for (const f of readdirSync(MIGRATIONS_DIR)) {
       const n = Number(f.slice(0, 4));
-      if ((n >= 1 && n <= 23) || (n >= 40 && n <= 59)) cpSync(join(MIGRATIONS_DIR, f), join(tmp, f));
+      if (n >= 1) cpSync(join(MIGRATIONS_DIR, f), join(tmp, f));
     }
     dir = tmp;
   }

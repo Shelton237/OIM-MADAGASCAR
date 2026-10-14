@@ -261,6 +261,9 @@ describe("Forms", () => {
         place: { regionField: "lieu/region" },
         subject: { kind: "individual", attributes: { sex: "sexe" } },
         excludeFields: ["nom"],
+        // Data-quality settings of the form (none in this fixture), sent with the mapping.
+        duplicateKey: [],
+        rules: [],
       },
     });
   });

@@ -1,6 +1,7 @@
 import type { DatasetState, PeriodType, ReportPeriod, Transform } from "@mdp/shared";
 import { sha256 } from "../crypto";
 import type { ExportableRow } from "../providers";
+import { suppressSmallCells } from "../suppression";
 import { formatPeriodId } from "./periods";
 
 /** Generic export pipeline (R-IO-1): selection, mapping, transformation. Pure and deterministic. */
@@ -27,7 +28,7 @@ export interface ExportPoint {
   valueHash: string;
 }
 
-export type ExcludeReason = "state_not_exportable" | "no_mapping" | "unit_not_mapped" | "no_value" | "period_mismatch";
+export type ExcludeReason = "state_not_exportable" | "no_mapping" | "unit_not_mapped" | "no_value" | "period_mismatch" | "suppressed";
 export interface Excluded {
   indicatorCode: string;
   unitCode: string;
@@ -52,6 +53,11 @@ export interface BuildInput {
   period: ReportPeriod;
   periodType?: PeriodType;
   exportableStates: readonly DatasetState[];
+  /**
+   * Minimum cell size of the project (R-NF-15). Rows flagged `suppressed` by the provider, rows whose base is below it
+   * and the secondary cell of each indicator are never transmitted (reason "suppressed").
+   */
+  minCellSize?: number;
 }
 
 export function buildPoints(input: BuildInput): { points: ExportPoint[]; excluded: Excluded[] } {
@@ -61,8 +67,14 @@ export function buildPoints(input: BuildInput): { points: ExportPoint[]; exclude
   const excluded: Excluded[] = [];
   const byKey = new Map<string, ExportPoint>();
 
-  for (const r of input.rows) {
+  // Defence in depth: the provider already suppresses; applied again here per indicator (same rule, idempotent).
+  const rows = suppressSmallCells(input.rows, input.minCellSize ?? 0, (r) => r.indicatorCode);
+  for (const r of rows) {
     const ex = (reason: ExcludeReason) => excluded.push({ indicatorCode: r.indicatorCode, unitCode: r.unitCode, reason });
+    if (r.suppressed) {
+      ex("suppressed");
+      continue;
+    }
     // R-VW-4: enforced here again, whatever the provider returned.
     if (!states.has(r.dataState)) {
       ex("state_not_exportable");

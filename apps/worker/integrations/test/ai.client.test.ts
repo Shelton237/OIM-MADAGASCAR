@@ -252,6 +252,15 @@ describe("transport and answers", () => {
     expect(f.sent).toHaveLength(0);
   });
 
+  it("never follows a redirect with the key and never retries it", async () => {
+    const f = fakeFetch([new Response(null, { status: 308, headers: { location: "https://elsewhere.example/v1" } }), chatOk("{}")]);
+    const err = await createAiClient("openai_chat", f.deps).complete(request()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiProviderError);
+    expect((err as AiProviderError).message).toContain("redirect");
+    expect((err as AiProviderError).message).not.toContain(KEY);
+    expect(f.sent).toHaveLength(1);
+  });
+
   it("reads structured answers strictly", () => {
     expect(parseStructuredDrafts('{"a":" x ","b":""}', ["a", "b"])).toEqual({ a: "x" });
     expect(() => parseStructuredDrafts('{"a":"x"}', ["a", "b"])).toThrow(AiProviderError);
@@ -334,6 +343,16 @@ describe("payload: small cells and section instructions", () => {
     ]);
     expect(p.smallCellThreshold).toBe(5);
     expect(JSON.stringify(p)).not.toMatch(/"value":3\b/);
+  });
+
+  it("honours the suppression flag of the provider, including secondary cells with a large base", () => {
+    const flagged = { ...result, values: [v("arrivals", "*", 1234), { ...v("arrivals", "MG-A", null, 40), suppressed: true }, v("arrivals", "MG-B", 50, 60)] };
+    const p = buildAiPayload({ parameters: params, result: flagged, sectionKeys: ["summary"], minCellSize: 5 });
+    expect(p.indicators.find((i) => i.code === "arrivals")!.values).toEqual([
+      { geography: "TOTAL", value: 1234 },
+      { geography: "MG-A", value: null, suppressed: true },
+      { geography: "MG-B", value: 50 },
+    ]);
   });
 
   it("uses the layout instruction of a section, else a domain-neutral default", () => {

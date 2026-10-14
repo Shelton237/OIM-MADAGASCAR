@@ -14,8 +14,12 @@ import { renderAlertEmail } from "../src/notify";
 import { addDays, diffDays, enumeratePeriods, periodEnd, periodStart, resolveRange, todayInZone } from "../src/periods";
 import { evaluateRule } from "../src/rules";
 import { safeCell, toCsv } from "../src/export";
-import { leastAdvancedState } from "../src/providers";
+import { leastAdvancedState, suppressValues } from "../src/providers";
 import { parseFieldsParam } from "../src/contract";
+import type { Executor } from "@mdp/db";
+import { clearFactCache, inflightFactQueries, queryFacts, type FactQuery } from "../src/facts";
+import type { IndicatorRecord } from "../src/indicators";
+import { FEED_SOURCE } from "../src/source";
 
 const dialect = new PgDialect();
 
@@ -134,6 +138,13 @@ describe("contract schemas", () => {
     expect(created).toMatchObject({ severity: "warning", minRepeatMinutes: 1440, enabled: true, recipients: [], targetIds: null });
     expect(created.rule).toMatchObject({ operator: "gt", windowDays: 1 });
     expect(createThresholdSchema.safeParse({ ...created, recipients: [{ channel: "sms", address: "x" }] }).success).toBe(false);
+    // Gateway recipients (ADR-0021) next to the historical e-mail entries, which stay unchanged.
+    const mixed = createThresholdSchema.parse({
+      ...created,
+      recipients: [{ channel: "email", address: "ops@example.test" }, { kind: "user", userId: "6f1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4d" }, { kind: "role", role: "project_manager" }],
+    });
+    expect(mixed.recipients).toEqual([{ channel: "email", address: "ops@example.test" }, { kind: "user", userId: "6f1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4d" }, { kind: "role", role: "project_manager" }]);
+    expect(createThresholdSchema.safeParse({ ...created, recipients: [{ kind: "role", role: "administrator" }] }).success).toBe(false);
   });
 });
 
@@ -150,10 +161,7 @@ describe("exports and notifications", () => {
   });
   it("renders a bilingual e-mail with aggregates only", () => {
     const m = renderAlertEmail({
-      alertId: "a",
-      projectId: "p",
       kind: "repeated",
-      address: "x@example.test",
       payload: {
         thresholdName: "Hausse",
         indicatorName: { fr: "Cas suspects", en: "Suspected cases" },
@@ -175,10 +183,110 @@ describe("exports and notifications", () => {
     expect(m.text).toContain("Suspected cases");
     expect(m.text).toContain("+100 %");
     expect(m.text).toContain("https://mdp.example.test/?alert=a");
+    expect(m.text).not.toContain("Acknowledge");
+    const esc = renderAlertEmail({ kind: "escalated", ackLink: "https://mdp.example.test/a/tok", payload: { thresholdName: "Hausse", indicatorName: { fr: "Cas" }, unit: null, targetName: null, targetLevel: "country", ruleType: "absolute", value: 3, baseline: null, changePct: null, windowStart: "2026-03-18", windowEnd: "2026-03-20", severity: "critical", link: "/?alert=a", escalatedAfterMinutes: 30 } });
+    expect(esc.subject).toContain("Escalade / Escalation");
+    expect(esc.text).toContain("30 min");
+    expect(esc.text).toContain("Acknowledge: https://mdp.example.test/a/tok");
   });
   it("labels a figure with the least advanced state it contains", () => {
     expect(leastAdvancedState(["validated", "provisional"])).toBe("provisional");
     expect(leastAdvancedState(["published", "validated"])).toBe("validated");
     expect(leastAdvancedState(["published"])).toBe("published");
+  });
+});
+
+describe("field-filtered fact queries (single flight)", () => {
+  const indicator = {
+    id: "00000000-0000-0000-0000-0000000000a1",
+    project_id: "00000000-0000-0000-0000-0000000000b1",
+    form_key: null,
+    kind: "count",
+    definition: { kind: "count" },
+    version: 1,
+    computed_at: null,
+  } as unknown as IndicatorRecord;
+  const query: FactQuery = { src: FEED_SOURCE, indicator, grain: "day", level: "country", fields: { op: "eq", field: "sex", value: "f" } };
+
+  function fakeDb(fail = false) {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const state = { calls: 0, release: () => release() };
+    const db = {
+      execute: async () => {
+        state.calls++;
+        await gate;
+        if (fail) throw new Error("boom");
+        return { rows: [{ state: "ingested", value: 2, denominator: null, n: 1, nb: 1 }] };
+      },
+    } as unknown as Executor;
+    return { db, state };
+  }
+
+  it("runs one computation for identical concurrent queries, then serves the cache", async () => {
+    clearFactCache();
+    const { db, state } = fakeDb();
+    const a = queryFacts(db, query);
+    const b = queryFacts(db, { ...query });
+    expect(inflightFactQueries()).toBe(1);
+    state.release();
+    const [ra, rb] = await Promise.all([a, b]);
+    expect(state.calls).toBe(1);
+    expect(rb).toBe(ra);
+    expect(ra.nRecords).toBe(1);
+    expect(inflightFactQueries()).toBe(0);
+    await queryFacts(db, query);
+    expect(state.calls).toBe(1);
+  });
+
+  it("does not keep a failed computation", async () => {
+    clearFactCache();
+    const failing = fakeDb(true);
+    const a = queryFacts(failing.db, query);
+    const b = queryFacts(failing.db, query);
+    failing.state.release();
+    await expect(a).rejects.toThrow("boom");
+    await expect(b).rejects.toThrow("boom");
+    expect(failing.state.calls).toBe(1);
+    expect(inflightFactQueries()).toBe(0);
+    const ok = fakeDb();
+    const c = queryFacts(ok.db, query);
+    ok.state.release();
+    expect((await c).nRecords).toBe(1);
+    expect(ok.state.calls).toBe(1);
+  });
+});
+
+describe("server-side small cells of report values (R-NF-15)", () => {
+  const v = (geographyCode: string, value: number, base: number, extra: { level?: "district" | "region"; geographyKind?: "site" | "category" } = {}) => ({
+    indicatorCode: "ind", geographyCode, geographyName: geographyCode, periodStart: "2026-03-01", periodEnd: "2026-03-31", value, base, dataState: "validated" as const, ...extra,
+  });
+  it("never hides the national total, hides small units with one secondary cell per level, and keeps sites apart", () => {
+    const out = suppressValues(
+      [
+        v("*", 100, 100),
+        v("D1", 3, 3, { level: "district" }),
+        v("D2", 60, 60, { level: "district" }),
+        v("D3", 37, 37, { level: "district" }),
+        v("R1", 100, 100, { level: "region" }),
+        v("S1", 4, 4, { geographyKind: "site" }),
+        v("S2", 2, 2, { geographyKind: "site" }),
+      ],
+      5,
+    );
+    const byCode = Object.fromEntries(out.map((x) => [x.geographyCode, x]));
+    expect(byCode["*"]).toMatchObject({ value: 100 });
+    expect(byCode.D1).toMatchObject({ value: null, suppressed: true });
+    expect(byCode.D3).toMatchObject({ value: null, suppressed: true });
+    expect(byCode.D2).toMatchObject({ value: 60 });
+    expect(byCode.R1).toMatchObject({ value: 100 });
+    expect([byCode.S1!.value, byCode.S2!.value]).toEqual([null, null]);
+    expect(out.some((x) => "level" in x)).toBe(false);
+  });
+  it("hides every category of a breakdown whose base is below the threshold, as the screens do", () => {
+    const small = suppressValues([v("*", 4, 4), v("bus", 3, 3, { geographyKind: "category" }), v("air", 1, 1, { geographyKind: "category" })], 5);
+    expect(small.filter((x) => x.geographyKind === "category").every((x) => x.suppressed && x.value === null)).toBe(true);
+    const large = suppressValues([v("*", 40, 40), v("bus", 38, 38, { geographyKind: "category" }), v("air", 2, 2, { geographyKind: "category" })], 5);
+    expect(large.map((x) => x.value)).toEqual([40, 38, 2]);
   });
 });

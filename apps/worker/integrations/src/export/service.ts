@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import {
   auditActor,
+  compositionsForScope,
   exportJobs,
   exportLedger,
   exportMappings,
@@ -30,8 +31,9 @@ import {
 import type { z } from "zod";
 import { decryptSecret, encryptSecret, secretHint, sha256, stableStringify } from "../crypto";
 import { fail, notFound } from "../errors";
+import { minCellSizeOf } from "../ai/service";
 import { getProviders } from "../providers";
-import type { FetchLike } from "../urls";
+import { assertOutboundUrl, guardedFetchFor, type FetchLike } from "../urls";
 import { getConnector } from "./connectors/registry";
 import { lastCompletePeriod, nextRunAfter } from "./periods";
 import { buildPoints, type MappingConfig } from "./points";
@@ -40,7 +42,8 @@ export interface ExportDeps {
   fetch: FetchLike;
   now: () => Date;
 }
-export const defaultExportDeps: ExportDeps = { fetch: (u, i) => fetch(u, i), now: () => new Date() };
+/** The default fetch checks the target host (no private address) and never follows a redirect (ADR-0022). */
+export const defaultExportDeps: ExportDeps = { fetch: guardedFetchFor("Export target URL"), now: () => new Date() };
 
 type TargetInput = z.input<typeof createExportTargetSchema>;
 type TargetUpdate = z.infer<typeof updateExportTargetSchema>;
@@ -102,7 +105,26 @@ function validateTargetConfig(kind: string, config: unknown) {
     throw fail("invalid_config", "validation_failed", "Invalid connector configuration", parsed.error.issues.map((i) => ({ path: i.path, message: i.message })));
   }
   const url = (parsed.data as { baseUrl?: string }).baseUrl;
+  // Checked when saved (scheme, embedded credentials, literal private address); the host is resolved before each call.
+  if (url) assertOutboundUrl(url, "Target URL");
   return { data: parsed.data as Record<string, unknown>, url };
+}
+
+/** Scheme, host and port of a target URL, null when the connector has none (flat file). */
+export function targetOrigin(config: unknown): string | null {
+  const url = (config as { baseUrl?: unknown } | null)?.baseUrl;
+  if (typeof url !== "string") return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+async function assertProjectOfCountry(db: Db, countryId: string, projectId: string | null | undefined): Promise<void> {
+  if (!projectId) return;
+  const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.countryId, countryId)));
+  if (!p) throw notFound("Project");
 }
 
 export async function loadTarget(db: Db, id: string, countryId: string): Promise<ExportTargetRow> {
@@ -133,10 +155,7 @@ export async function createTarget(db: Db, ctx: RequestContext, raw: TargetInput
   const input = createExportTargetSchema.parse(raw);
   const { data: config } = validateTargetConfig(input.kind, input.config);
   checkTrigger(input.trigger, input.schedule);
-  if (input.projectId) {
-    const [p] = await db.select().from(projects).where(and(eq(projects.id, input.projectId), eq(projects.countryId, ctx.actor.countryId)));
-    if (!p) throw notFound("Project");
-  }
+  await assertProjectOfCountry(db, ctx.actor.countryId, input.projectId);
   try {
     return await db.transaction(async (tx) => {
       const [row] = await tx
@@ -179,12 +198,31 @@ export async function createTarget(db: Db, ctx: RequestContext, raw: TargetInput
   }
 }
 
+/**
+ * Security: the stored secret is bound to the origin (scheme, host, port) of the target URL. When a change of
+ * configuration moves the target to another origin while a secret is stored, the same request must carry a new secret
+ * (or null to remove it), otherwise 422 `credentials_required`: an old secret is never sent to a new host. The project,
+ * as at creation, must belong to the administrator's country.
+ */
 export async function updateTarget(db: Db, ctx: RequestContext, id: string, input: TargetUpdate, deps: ExportDeps = defaultExportDeps) {
   const current = await loadTarget(db, id, ctx.actor.countryId);
   const patch: Partial<typeof exportTargets.$inferInsert> = { updatedAt: deps.now() };
   if (input.name !== undefined) patch.name = input.name;
-  if (input.projectId !== undefined) patch.projectId = input.projectId;
-  if (input.config !== undefined) patch.config = validateTargetConfig(current.kind, input.config).data;
+  if (input.projectId !== undefined) {
+    await assertProjectOfCountry(db, ctx.actor.countryId, input.projectId);
+    patch.projectId = input.projectId;
+  }
+  if (input.config !== undefined) {
+    patch.config = validateTargetConfig(current.kind, input.config).data;
+    const before = targetOrigin(current.config);
+    const after = targetOrigin(patch.config);
+    if (current.secretEncrypted && input.secret === undefined && before !== after) {
+      throw fail("credentials_required", "validation_failed", "The target URL moved to another origin: enter the secret again (or remove it) in the same request", {
+        previousOrigin: before,
+        origin: after,
+      });
+    }
+  }
   if (input.secret !== undefined) {
     patch.secretEncrypted = input.secret ? encryptSecret(input.secret) : null;
     patch.secretHint = input.secret ? secretHint(input.secret) : null;
@@ -487,6 +525,8 @@ interface Outcome {
   summary?: unknown;
   artifact?: { name: string; type: string; data: Buffer };
   retryWait?: boolean;
+  /** Batches whose records feed the exported values, with their composition sha256 (traceability, ADR-0019). */
+  datasets?: { id: string; code: string; state: string; sha256: string }[];
 }
 
 async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, ledger: { key: string; hash: string }[] = []) {
@@ -502,7 +542,7 @@ async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, l
         ...(o.payloadSha256 ? { payloadSha256: o.payloadSha256 } : {}),
         ...(o.rowCount !== undefined ? { rowCount: o.rowCount } : {}),
         ...(o.excludedCount !== undefined ? { excludedCount: o.excludedCount } : {}),
-        ...(o.summary !== undefined ? { summary: o.summary } : {}),
+        ...(o.summary !== undefined ? { summary: o.datasets && o.summary && typeof o.summary === "object" ? { ...(o.summary as object), datasets: o.datasets } : o.summary } : {}),
         ...(o.artifact ? { artifact: o.artifact.data, artifactName: o.artifact.name, artifactType: o.artifact.type } : {}),
         ...(o.retryWait ? { nextAttemptAt: new Date(now.getTime() + wait * 1000), finishedAt: null } : { finishedAt: now }),
       })
@@ -529,6 +569,7 @@ async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, l
         payloadSha256: o.payloadSha256 ?? job.payloadSha256,
         rowCount: o.rowCount ?? null,
         error: o.error ?? null,
+        ...(o.datasets ? { datasets: o.datasets.map((d) => ({ id: d.id, code: d.code, sha256: d.sha256 })) } : {}),
       },
     });
   });
@@ -567,10 +608,25 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
     indicatorCodes: mappings.filter((m) => m.enabled).map((m) => m.indicatorCode),
     states,
   });
-  const { points, excluded } = buildPoints({ rows, mappings, unitMap, period: scope.period, periodType: connector.periodType(config), exportableStates: states });
+  const { points, excluded } = buildPoints({
+    rows,
+    mappings,
+    unitMap,
+    period: scope.period,
+    periodType: connector.periodType(config),
+    exportableStates: states,
+    // Small cells never leave the platform (R-NF-15): same threshold as the dashboards.
+    minCellSize: await minCellSizeOf(db, job.projectId),
+  });
   const payload = connector.buildPayload(points, config);
   const payloadSha256 = sha256(stableStringify(payload));
-  const base = { payload, payloadSha256, rowCount: points.length, excludedCount: excluded.length };
+  const datasets = (await compositionsForScope(db, { projectId: job.projectId, states, from: scope.period.start, to: scope.period.end })).map((d) => ({
+    id: d.datasetId,
+    code: d.code,
+    state: d.state,
+    sha256: d.sha256,
+  }));
+  const base = { payload, payloadSha256, rowCount: points.length, excludedCount: excluded.length, datasets };
   const excludedSummary = excluded.reduce<Record<string, number>>((acc, e) => ((acc[e.reason] = (acc[e.reason] ?? 0) + 1), acc), {});
 
   if (job.mode === "dry_run") {

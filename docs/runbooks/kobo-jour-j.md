@@ -6,6 +6,7 @@ Procédure suivie par un administrateur de la plateforme, dans la console (Admin
 
 - Un compte KoBo **de service** (pas un compte personnel) avec lequel les projets à suivre sont partagés, au moins en lecture des soumissions (« View submissions »). Un formulaire non partagé apparaîtra en erreur « le jeton n'a pas accès à ce formulaire » (HTTP 403), sans bloquer les autres.
 - Le serveur KoBo du compte : `https://kf.kobotoolbox.org` (serveur mondial) ou `https://eu.kobotoolbox.org` (serveur européen), ou l'adresse d'une instance propre à l'OIM.
+  Une instance interne (adresse privée, réseau de l'OIM) doit être autorisée par Saturin : nom d'hôte dans `OUTBOUND_ALLOWED_PRIVATE_HOSTS` (`deploy/.env`), sinon la plateforme refuse l'adresse (« Adresse refusée », ADR-0022). HTTPS obligatoire ; les redirections ne sont pas suivies : saisir l'adresse finale.
 - Le jeton API de ce compte : dans KoBo, *Paramètres du compte > Sécurité > Clé API*. Il se transmet de la main à la main, jamais par courriel en clair ni dans un ticket.
 - En production, `APP_BASE_URL` doit être l'adresse publique HTTPS de la plateforme : elle sert à construire l'URL du webhook affichée dans la console.
 - Si `KOBO_WEBHOOK_SECRET` vaut `not-configured` (valeur de modèle), c'est normal : cette valeur est toujours refusée. Le secret sera généré dans la console (étape 3).
@@ -14,7 +15,7 @@ Procédure suivie par un administrateur de la plateforme, dans la console (Admin
 
 *Administration > Connecteur KoBo > Configurer le connecteur.*
 
-1. Saisir l'URL du serveur (sans chemin, par exemple `https://kf.kobotoolbox.org`) et coller le jeton.
+1. Saisir l'URL du serveur (sans chemin, par exemple `https://kf.kobotoolbox.org`) et coller le jeton. Changer de serveur (autre schéma, hôte ou port) demande de recoller le jeton dans la même modification : l'ancien jeton n'est jamais envoyé au nouveau serveur.
 2. Laisser l'intervalle de rattrapage à 15 minutes, saisir les destinataires des alertes (équipe IM de l'OIM).
 3. Enregistrer. L'état passe à **À tester** : rien n'est encore appelé.
 

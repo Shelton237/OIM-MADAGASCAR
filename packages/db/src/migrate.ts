@@ -33,6 +33,36 @@ export function loadMigrations(dir: string = MIGRATIONS_DIR): Migration[] {
 
 const LOCK_ID = 727_001;
 
+const DURATION = /^\d+\s*(ms|s|min|h)?$/;
+
+export interface MigrationTimeouts {
+  /** Longest wait for a table lock: a migration that cannot get its lock fails fast instead of queueing every query behind it. */
+  lockTimeout: string;
+  /** Longest single statement of a migration. */
+  statementTimeout: string;
+}
+
+/**
+ * Timeouts applied to each migration transaction (SET LOCAL). Defaults: lock 5 s, statement 15 min; overridden by
+ * MIGRATION_LOCK_TIMEOUT / MIGRATION_STATEMENT_TIMEOUT (PostgreSQL durations such as 10s, 30min; 0 disables).
+ * A lock timeout during a deployment stops it before the application is updated: run it again at a quieter moment
+ * (docs/runbooks/deploiement.md).
+ */
+export function migrationTimeouts(env: Record<string, string | undefined> = process.env): MigrationTimeouts {
+  const pick = (name: string, fallback: string): string => {
+    const v = env[name]?.trim();
+    if (!v) return fallback;
+    if (!DURATION.test(v)) throw new Error(`${name} must be a duration such as 5s, 15min or 0 (got "${v}")`);
+    return v;
+  };
+  return { lockTimeout: pick("MIGRATION_LOCK_TIMEOUT", "5s"), statementTimeout: pick("MIGRATION_STATEMENT_TIMEOUT", "15min") };
+}
+
+async function begin(client: pg.Client, t: MigrationTimeouts): Promise<void> {
+  await client.query("BEGIN");
+  await client.query("SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)", [t.lockTimeout, t.statementTimeout]);
+}
+
 async function withClient<T>(url: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
@@ -56,13 +86,14 @@ async function applied(client: pg.Client): Promise<string[]> {
 /** Applies every pending migration, each in its own transaction. Returns the applied versions. */
 export async function migrateUp(url: string, dir?: string): Promise<string[]> {
   const migrations = loadMigrations(dir);
+  const timeouts = migrationTimeouts();
   return withClient(url, async (client) => {
     const done = new Set(await applied(client));
     const ran: string[] = [];
     for (const m of migrations) {
       if (done.has(m.version)) continue;
       try {
-        await client.query("BEGIN");
+        await begin(client, timeouts);
         await client.query(m.up);
         await client.query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", [m.version, m.name]);
         await client.query("COMMIT");
@@ -79,6 +110,7 @@ export async function migrateUp(url: string, dir?: string): Promise<string[]> {
 /** Reverts the `steps` most recent migrations (default 1). Returns the reverted versions. */
 export async function migrateDown(url: string, steps = 1, dir?: string): Promise<string[]> {
   const migrations = loadMigrations(dir);
+  const timeouts = migrationTimeouts();
   return withClient(url, async (client) => {
     const done = await applied(client);
     const toRevert = done.slice(-steps).reverse();
@@ -87,7 +119,7 @@ export async function migrateDown(url: string, steps = 1, dir?: string): Promise
       const m = migrations.find((x) => x.version === version);
       if (!m) throw new Error(`Applied migration ${version} has no file on disk`);
       try {
-        await client.query("BEGIN");
+        await begin(client, timeouts);
         await client.query(m.down);
         await client.query("DELETE FROM schema_migrations WHERE version = $1", [version]);
         await client.query("COMMIT");

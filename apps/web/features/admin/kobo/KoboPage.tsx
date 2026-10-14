@@ -13,6 +13,7 @@ import { Banner, StatusTag } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
 import { useDateTime } from "../common";
 import { adminErrorMessage } from "../errors";
+import { originOfUrl, outboundErrorMessage } from "../privacy/outbound";
 import {
   canTestConnector,
   CONNECTOR_TONE,
@@ -37,6 +38,7 @@ function ConnectorDialog({ state, onClose }: { state: ConnectorState; onClose: (
   const t = useTranslations("adm.kobo");
   const te = useTranslations("adm.errors");
   const tc = useTranslations("common");
+  const to = useTranslations("privacy.outbound");
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const [baseUrl, setBaseUrl] = useState(state.baseUrl ?? "");
@@ -54,10 +56,13 @@ function ConnectorDialog({ state, onClose }: { state: ConnectorState; onClose: (
       await queryClient.invalidateQueries({ queryKey: ["admin", "kobo"] });
       onClose();
     },
-    onError: (e) => setError(adminErrorMessage(te, e)),
+    onError: (e) => setError(outboundErrorMessage(to, e, "token") ?? adminErrorMessage(te, e)),
   });
 
   const urlInvalid = baseUrl !== "" && !/^https?:\/\/\S+$/i.test(baseUrl);
+  // The saved token is bound to the server origin (scheme, host, port): moving to another origin needs a new token.
+  const storedOrigin = originOfUrl(state.baseUrl);
+  const tokenRequired = Boolean(state.tokenLast4) && storedOrigin !== null && baseUrl !== (state.baseUrl ?? "") && originOfUrl(baseUrl) !== storedOrigin && token === "";
   const dirty = baseUrl !== (state.baseUrl ?? "") || token !== "" || interval !== String(state.catchUpIntervalMin) || failures !== String(state.alertAfterFailures) || recipients !== state.alertRecipients.join(", ");
 
   function submit() {
@@ -81,6 +86,8 @@ function ConnectorDialog({ state, onClose }: { state: ConnectorState; onClose: (
         value={token}
         placeholder={state.tokenLast4 ? t("tokenSaved", { last4: state.tokenLast4 }) : ""}
         help={t("tokenHelp")}
+        error={tokenRequired ? to("tokenRequired") : null}
+        required={tokenRequired}
         onChange={(e) => setToken(e.target.value)}
       />
       <TextField label={t("catchUpField")} type="number" min={1} max={1440} value={interval} onChange={(e) => setIntervalMin(e.target.value)} />
@@ -90,7 +97,7 @@ function ConnectorDialog({ state, onClose }: { state: ConnectorState; onClose: (
         <Button onClick={onClose} disabled={save.isPending}>
           {tc("cancel")}
         </Button>
-        <Button variant="primary" disabled={!dirty || urlInvalid || save.isPending} onClick={submit}>
+        <Button variant="primary" disabled={!dirty || urlInvalid || tokenRequired || save.isPending} onClick={submit}>
           {tc("save")}
         </Button>
       </div>

@@ -11,9 +11,25 @@ export interface TableRow {
   state?: DataState;
   alert: 0 | 1 | 2;
   provisionalShare: number;
+  /** Entries from the unit (or at the site) and exits to it, when the flows are known; null when suppressed. */
+  entries?: number | null;
+  exits?: number | null;
 }
 
-export type SortKey = "name" | "value" | "class" | "state" | "alert" | "provisional";
+/** One origin-destination pair of the "flows" view of the table. */
+export interface FlowTableRow {
+  id: string;
+  direction: "in" | "out";
+  origin: string;
+  destination: string;
+  /** null when below the minimal cell size (printed "< n"). */
+  value: number | null;
+  previous: number | null;
+  /** Unit to select when the row is activated. */
+  unitCode: string | null;
+}
+
+export type SortKey = "name" | "value" | "class" | "state" | "alert" | "provisional" | "entries" | "exits";
 export type SortDir = "asc" | "desc";
 
 function compareNullable(a: number | null, b: number | null, dir: SortDir): number {
@@ -40,13 +56,37 @@ export function sortRows(rows: readonly TableRow[], key: SortKey, dir: SortDir, 
         return sign * (a.provisionalShare - b.provisionalShare);
       case "state":
         return sign * (a.state ?? "").localeCompare(b.state ?? "");
+      case "entries":
+        return compareNullable(a.entries ?? null, b.entries ?? null, dir);
+      case "exits":
+        return compareNullable(a.exits ?? null, b.exits ?? null, dir);
     }
   });
   return sorted;
 }
 
+export type FlowSortKey = "origin" | "destination" | "value" | "change";
+
+/** Flows sorted by a column; suppressed values and unknown changes always go last. */
+export function sortFlowRows(rows: readonly FlowTableRow[], key: FlowSortKey, dir: SortDir, locale = "en"): FlowTableRow[] {
+  const sign = dir === "asc" ? 1 : -1;
+  const change = (r: FlowTableRow) => (r.value !== null && r.previous ? (r.value - r.previous) / Math.abs(r.previous) : null);
+  return [...rows].sort((a, b) => {
+    switch (key) {
+      case "origin":
+        return sign * a.origin.localeCompare(b.origin, locale, { numeric: true });
+      case "destination":
+        return sign * a.destination.localeCompare(b.destination, locale, { numeric: true });
+      case "value":
+        return compareNullable(a.value, b.value, dir);
+      case "change":
+        return compareNullable(change(a), change(b), dir);
+    }
+  });
+}
+
 /** aria-sort value for a column header. */
-export function ariaSort(column: SortKey, sortKey: SortKey, dir: SortDir): "ascending" | "descending" | "none" {
+export function ariaSort<K extends string>(column: K, sortKey: K, dir: SortDir): "ascending" | "descending" | "none" {
   if (column !== sortKey) return "none";
   return dir === "asc" ? "ascending" : "descending";
 }

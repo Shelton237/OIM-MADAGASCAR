@@ -18,7 +18,110 @@
       "history": "Alert history"
     },
     "demoBadge": "Demo environment",
-    "demoBadgeHint": "Synthetic data, for demonstration only."
+    "demoBadgeHint": "Synthetic data, for demonstration only.",
+    "notif": {
+      "menuLink": "My notifications",
+      "title": "My notifications",
+      "intro": "Choose how you are notified: e-mail, SMS or WhatsApp. Messages never contain individual data, only a short text and a link to the platform.",
+      "channels": {
+        "email": "E-mail",
+        "sms": "SMS",
+        "whatsapp": "WhatsApp"
+      },
+      "status": {
+        "verified": "Number verified",
+        "unverified": "To be verified",
+        "revoked": "Consent withdrawn",
+        "none": "No number"
+      },
+      "numberHint": "Saved number: {hint}",
+      "consentLine": "Consent given on {date}",
+      "codeLabel": "Code received (6 digits)",
+      "codeHelp": "Valid 10 minutes, 5 attempts at most.",
+      "verify": "Verify",
+      "resend": "Send a new code",
+      "phoneLabel": "Phone number",
+      "phoneHelp": "International format, for example +261 32 00 000 00.",
+      "consent": {
+        "sms": "I agree to receive notifications from the MDP platform by SMS at this number. I can withdraw this consent at any time.",
+        "whatsapp": "I agree to receive notifications from the MDP platform by WhatsApp at this number. I can withdraw this consent at any time."
+      },
+      "addNumber": "Save and receive a code",
+      "revoke": "Withdraw my consent",
+      "delete": "Delete the number",
+      "deleteHistory": "Erase the consent history",
+      "codeSent": "Code sent",
+      "verifiedToast": "Number verified",
+      "revokedToast": "Consent withdrawn, number erased",
+      "deletedToast": "Number deleted",
+      "savedToast": "Preferences saved",
+      "errors": {
+        "invalid_phone": "Invalid number: use the international format (+261…).",
+        "invalid_code": "Wrong code.",
+        "invalidCodeRemaining": "Wrong code: {remaining} attempt(s) left.",
+        "code_expired": "Code expired: ask for a new one.",
+        "too_many_attempts": "Too many attempts: ask for a new code.",
+        "code_required": "Ask for a code first.",
+        "already_verified": "This number is already verified.",
+        "rateLimited": "Too many requests: try again later.",
+        "generic": "The operation failed. Try again."
+      },
+      "prefsTitle": "Channels per event",
+      "prefsHelp": "Tick the channels to use for each event. SMS and WhatsApp need a verified number. Digests group non-critical messages.",
+      "event": "Event",
+      "digest": "Delivery",
+      "toggleLabel": "{event} by {channel}",
+      "digestLabel": "Delivery mode for {event}",
+      "criticalNote": "Critical alerts are always sent at once, even at night, and fall back to e-mail when another channel fails.",
+      "events": {
+        "dataset_awaiting_review": "Dataset awaiting review",
+        "comment_added": "New comment",
+        "dataset_validated": "Dataset validated",
+        "dataset_rejected": "Dataset rejected",
+        "dataset_changed_after_validation": "Dataset changed after validation",
+        "alert_raised": "Alert raised",
+        "alert_repeated": "Alert reminder",
+        "alert_escalated": "Alert escalated",
+        "ingestion_failure": "KoBo ingestion failure",
+        "report_ready": "Report available"
+      },
+      "digestModes": {
+        "immediate": "Immediate",
+        "hourly": "Hourly digest",
+        "daily": "Daily digest"
+      },
+      "ack": {
+        "title": "Acknowledge an alert",
+        "question": "Do you confirm that you take charge of this alert?",
+        "note": "Note (optional)",
+        "confirm": "Confirm",
+        "done": "Alert acknowledged.",
+        "alreadyHandled": "This alert is no longer open: it was already acknowledged or resolved.",
+        "openAlert": "Open the alert",
+        "home": "Back to home",
+        "errors": {
+          "invalid_link": "This link is not valid.",
+          "link_expired": "This link has expired: open the alert from the platform.",
+          "link_used": "This link was already used.",
+          "other_user": "This link was sent to someone else.",
+          "generic": "This link cannot be used."
+        }
+      }
+    },
+    "net": {
+      "timeout": "The server is taking too long to answer. The connection may be slow: try again in a moment.",
+      "offline": "You are offline. The data will come back with the network.",
+      "unreachable": "The server cannot be reached. Check your connection and try again.",
+      "slow": "Still loading… the connection seems slow.",
+      "offlineTitle": "Offline.",
+      "offlineText": "The data on screen may be out of date; it will refresh when the connection returns.",
+      "reconnected": "Back online: refreshing the data."
+    },
+    "empty": {
+      "noProjectAdmin": "No project exists yet. Create the first project, then follow the getting-started list of the administration.",
+      "noProjectMember": "No project is assigned to you yet: the data will show here as soon as an administrator adds you to a project.",
+      "createProject": "Create a project"
+    }
   },
   "state": {
     "banner": {

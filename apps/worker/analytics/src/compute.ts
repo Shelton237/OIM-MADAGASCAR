@@ -138,11 +138,7 @@ async function refreshInTx(tx: Executor, projectId: string, opts: Required<Refre
       result.rowsWritten += await rebuildOne(tx, opts.src, ind);
       result.rebuilt.push(ind.id);
       changed = true;
-      await tx.execute(sql`UPDATE indicators SET rebuild_pending = false WHERE id = ${ind.id}::uuid AND version = ${ind.version}`);
-      await tx.execute(sql`
-        INSERT INTO indicator_runs (indicator_id, project_id, computed_at, changed_at, last_full_rebuild_at, definition_version)
-        VALUES (${ind.id}::uuid, ${projectId}::uuid, now(), now(), now(), ${ind.version})
-        ON CONFLICT (indicator_id) DO UPDATE SET computed_at = now(), changed_at = now(), last_full_rebuild_at = now(), definition_version = ${ind.version}`);
+      await recordFullRebuild(tx, ind);
       continue;
     }
     const days = [...new Set(dirty.filter((d) => !ind.form_key || d.form_key === ind.form_key).map((d) => d.day))].sort();
@@ -175,10 +171,57 @@ export async function refreshProject(db: Db, projectId: string, options: Refresh
   return db.transaction((tx) => refreshInTx(tx, projectId, opts));
 }
 
-/** Full recomputation of every indicator of the project (nightly reconcile, repair after a bulk correction). */
+async function recordFullRebuild(tx: Executor, ind: IndicatorRow): Promise<void> {
+  await tx.execute(sql`UPDATE indicators SET rebuild_pending = false WHERE id = ${ind.id}::uuid AND version = ${ind.version}`);
+  await tx.execute(sql`
+    INSERT INTO indicator_runs (indicator_id, project_id, computed_at, changed_at, last_full_rebuild_at, definition_version)
+    VALUES (${ind.id}::uuid, ${ind.project_id}::uuid, now(), now(), now(), ${ind.version})
+    ON CONFLICT (indicator_id) DO UPDATE SET computed_at = now(), changed_at = now(), last_full_rebuild_at = now(), definition_version = ${ind.version}`);
+}
+
+/**
+ * Full recomputation of every indicator of the project (nightly reconcile, repair after a bulk correction).
+ *
+ * One transaction per indicator, not one for the whole project: locks, dead rows and the size of the transaction stay
+ * bounded by the largest indicator, and the screens keep reading the other indicators while one is rebuilt. Each
+ * transaction waits for the project lock (the one-minute refresh holds it briefly) instead of skipping. The
+ * watermark is not moved: changes committed while the rebuild runs are picked up by the next incremental refresh
+ * (recomputing a day twice is harmless). A project that never had a watermark gets the start time of the rebuild.
+ */
 export async function rebuildProject(db: Db, projectId: string, options: RefreshOptions = {}): Promise<RefreshResult> {
-  await db.execute(sql`UPDATE indicators SET rebuild_pending = true WHERE project_id = ${projectId}::uuid AND status = 'active'`);
-  return refreshProject(db, projectId, options);
+  const src = options.src ?? PRODUCTION_SOURCE;
+  const result: RefreshResult = { projectId, skipped: null, indicators: 0, rebuilt: [], incremental: [], daysRecomputed: 0, rowsWritten: 0, watermark: null };
+  const [{ started } = { started: "" }] = await rows<{ started: string }>(db, sql`SELECT clock_timestamp()::text AS started`);
+  const ids = await rows<{ id: string }>(
+    db,
+    sql`SELECT id FROM indicators WHERE project_id = ${projectId}::uuid AND status = 'active' ORDER BY id`,
+  );
+  result.indicators = ids.length;
+  if (ids.length === 0) return { ...result, skipped: "no_indicators" };
+
+  for (const { id } of ids) {
+    const written = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"analytics:" + projectId}))`);
+      // Read again under the lock: the indicator may have been archived or redefined since the list was taken.
+      const [ind] = await rows<IndicatorRow>(
+        tx,
+        sql`SELECT id, project_id, form_key, definition, version, rebuild_pending FROM indicators WHERE id = ${id}::uuid AND status = 'active'`,
+      );
+      if (!ind) return null;
+      const n = await rebuildOne(tx, src, ind);
+      await recordFullRebuild(tx, ind);
+      return n;
+    });
+    if (written === null) continue;
+    result.rowsWritten += written;
+    result.rebuilt.push(id);
+  }
+
+  const wm = await db.execute(sql`
+    INSERT INTO analytics_state (project_id, key, value, updated_at) VALUES (${projectId}::uuid, ${WATERMARK_KEY}, ${JSON.stringify({ at: started })}::jsonb, now())
+    ON CONFLICT (project_id, key) DO NOTHING`);
+  if ((wm.rowCount ?? 0) > 0) result.watermark = started;
+  return result;
 }
 
 /** Projects that have at least one active indicator. */

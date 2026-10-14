@@ -326,3 +326,33 @@
   max-width: none;
   max-height: 320px;
 }
+
+/* Getting-started checklist (AdminOverview) */
+.adm-start-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-3);
+}
+.adm-start-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line-2);
+}
+.adm-start-step:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.adm-start-text {
+  display: grid;
+  gap: var(--sp-1);
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.adm-start-step .adm-card-link {
+  align-self: center;
+}

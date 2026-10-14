@@ -140,6 +140,41 @@ export async function parseOptionalBody<T>(req: Request, schema: ZodType<T>): Pr
   return schema.parse(raw);
 }
 
+/**
+ * Reads the body as a stream and stops as soon as more than `maxBytes` arrived (a missing or false Content-Length
+ * cannot make the server buffer more). Returns a Request with the same URL, method and headers whose body is the bytes
+ * read, so that `formData()` / `json()` can be called on it. Too large: 422 `validation_failed` "File too large".
+ */
+export async function readBodyLimited(req: Request, maxBytes: number): Promise<Request> {
+  const tooLarge = () => new ServiceError("validation_failed", "File too large", { maxBytes });
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (req.body) {
+    const reader = req.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    body.set(c, offset);
+    offset += c.byteLength;
+  }
+  const headers = new Headers(req.headers);
+  headers.delete("content-length");
+  return new Request(req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body });
+}
+
 export function parseQuery<T>(req: Request, schema: ZodType<T>): T {
   return schema.parse(Object.fromEntries(new URL(req.url).searchParams));
 }

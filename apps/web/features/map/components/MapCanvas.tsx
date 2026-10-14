@@ -7,17 +7,21 @@ import type { GeoJSONSource, Map as MlMap, Marker, StyleSpecification } from "ma
 import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { GeoSourceSpec, Selection, UnitInfo } from "../api/types";
+import type { AbroadAnchor, FlowDatum } from "../lib/flows";
 import { createHatchImage, createRingImage } from "../lib/images";
 import { actionForKey, type MapKeyAction } from "../lib/keynav";
 import { mergeBbox } from "../lib/geo";
-import type { MapTheme } from "../lib/palette";
+import { FALLBACK_MAP_COLORS, readMapColors, type MapTheme } from "../lib/palette";
 import type { UnitState } from "../lib/prepare";
+import { MapTooltip, type MapCard } from "./MapTooltip";
 import { buildMapStyle, clusterRadiusExpression, INTERACTIVE_SITE_LAYERS, LAYER, SRC_ADMIN, SRC_SITES } from "../lib/style";
 
 export interface MapCanvasHandle {
   zoomIn(): void;
   zoomOut(): void;
   resetView(): void;
+  /** Shows the box [west, south, east, north] (degrees), for example the monitoring points of a hub. */
+  zoomToBounds(bbox: [number, number, number, number]): void;
   /** Light-theme snapshot of the current view (the theme is switched temporarily when needed). */
   capture(): Promise<HTMLCanvasElement | null>;
 }
@@ -44,17 +48,14 @@ export interface MapCanvasProps {
   unitLabels?: boolean;
   /** Label of a group of sites that overlap at the current zoom (for example "Mahajanga · 4 points"); single sites show their name. */
   clusterLabel?: (count: number) => string;
-  /** Flow values per unit for the flow-map renderer (arcs towards the hub and fill). Ignored by the MapLibre canvas. */
-  flows?: {
-    mode: "origin" | "destination" | "points";
-    values: Record<string, number>;
-    /** Flow from or to other countries, drawn from the top left corner of the map. */
-    abroad?: number;
-    abroadLabel?: string;
-    abroadAt?: [number, number];
-    /** Largest total of the hub over the timeline (scale of its circle). */
-    hubScale?: number;
-  };
+  /** Geographic context (neighbouring land, main cities) drawn in muted colours. Ignored by the MapLibre canvas. */
+  context?: GeoJSON.FeatureCollection | null;
+  /** Origin-destination arcs of the flow-map renderer. Ignored by the MapLibre canvas. */
+  flowLayer?: FlowLayer | null;
+  /** Name of the hub where several monitoring points are grouped (arc names, inset). */
+  hubName?: string;
+  /** Moves of the view are immediate and particles are off when true (prefers-reduced-motion). */
+  reducedMotion?: boolean;
   units: readonly UnitInfo[];
   states: Readonly<Record<string, UnitState>>;
   sites: GeoJSON.FeatureCollection<GeoJSON.Point>;
@@ -62,8 +63,14 @@ export interface MapCanvasProps {
   selection: Selection;
   focusCode: string | null;
   badges: readonly AlertBadge[];
-  /** Hover text, same content as the side panel (never more). */
-  tooltipFor: (target: { kind: "unit" | "site"; id: string }) => string | null;
+  /** Hover card, same content as the side panel (never more). */
+  tooltipFor: (target: { kind: "unit" | "site"; id: string }) => MapCard | null;
+  /** Hover card of a group of monitoring points (hub). */
+  clusterCard?: (siteIds: string[]) => MapCard | null;
+  /** Accessible name of a site symbol or hub (name, number of points, alert level 0 to 2). */
+  siteLabel?: (site: { name: string; count: number; alert: number }) => string;
+  /** Accessible name of the list of flow arcs. */
+  flowsLabel?: string;
   onSelect: (selection: Selection) => void;
   onBadge: (badge: AlertBadge) => void;
   onAction: (action: MapKeyAction) => void;
@@ -71,6 +78,16 @@ export interface MapCanvasProps {
   ariaLabel: string;
   helpId: string;
   handleRef: MutableRefObject<MapCanvasHandle | null>;
+}
+
+/** Arcs of the flow map. Widths use the fixed `scaleMax` of GET /map/flows; `describe` gives the tooltip and accessible name. */
+export interface FlowLayer {
+  data: readonly FlowDatum[];
+  scaleMax: number;
+  abroad: readonly AbroadAnchor[];
+  /** Animated particles along the arcs (off under reduced motion). */
+  particles: boolean;
+  describe: (arc: { direction: "in" | "out"; fromName: string; toName: string; value: number; previous: number | null }) => string;
 }
 
 let protocolRegistered = false;
@@ -96,7 +113,7 @@ export default function MapCanvas(props: MapCanvasProps) {
   const siteLabelMarkers = useRef<Marker[]>([]);
   const siteSignature = useRef("");
   const appliedSelection = useRef<{ unit?: string; site?: string; focus?: string }>({});
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; card: MapCard } | null>(null);
 
   const bounds = (): [number, number, number, number] | null => mergeBbox(propsRef.current.units.map((u) => u.bbox));
   const sourceLayer = (): string | undefined => {
@@ -106,6 +123,8 @@ export default function MapCanvas(props: MapCanvasProps) {
   const makeStyle = (theme: MapTheme): StyleSpecification =>
     buildMapStyle({
       theme,
+      // The tokens of the theme in effect; the light values for the light snapshot of the export.
+      colors: theme === propsRef.current.theme ? readMapColors() : FALLBACK_MAP_COLORS,
       boundaries: propsRef.current.source,
       basemapUrl: propsRef.current.basemapUrl,
       land: propsRef.current.land,
@@ -121,7 +140,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     if (!map || !styleReady.current) return;
     const layer = sourceLayer();
     for (const [code, s] of Object.entries(p.states)) {
-      map.setFeatureState({ source: SRC_ADMIN, id: code, ...(layer ? { sourceLayer: layer } : {}) }, { slot: s.slot, alert: s.alert, provisional: s.provisional });
+      map.setFeatureState({ source: SRC_ADMIN, id: code, ...(layer ? { sourceLayer: layer } : {}) }, { slot: s.slot, nodata: s.nodata, alert: s.alert, provisional: s.provisional });
     }
     (map.getSource(SRC_SITES) as GeoJSONSource | undefined)?.setData(p.sites);
     if (map.getLayer(LAYER.clusters)) map.setPaintProperty(LAYER.clusters, "circle-radius", clusterRadiusExpression(p.maxSiteValue));
@@ -215,7 +234,8 @@ export default function MapCanvas(props: MapCanvasProps) {
 
     map.on("styleimagemissing", (e) => {
       const theme = e.id.endsWith("-dark") ? "dark" : "light";
-      const image = e.id.startsWith("hatch") ? createHatchImage(theme) : e.id.startsWith("ring") ? createRingImage(theme) : null;
+      const colors = theme === propsRef.current.theme ? readMapColors() : FALLBACK_MAP_COLORS;
+      const image = e.id.startsWith("hatch") ? createHatchImage(colors) : e.id.startsWith("ring") ? createRingImage(colors) : null;
       if (image && !map.hasImage(e.id)) map.addImage(e.id, image, { pixelRatio: 1 });
     });
     map.on("style.load", () => {
@@ -251,8 +271,8 @@ export default function MapCanvas(props: MapCanvasProps) {
       map.getCanvas().style.cursor = hit ? "pointer" : "";
       if (!hit || hit.feature.properties?.cluster) return setTooltip(null);
       const p2 = hit.feature.properties ?? {};
-      const text = propsRef.current.tooltipFor(hit.kind === "site" ? { kind: "site", id: String(p2.siteId) } : { kind: "unit", id: String(p2.code) });
-      setTooltip(text ? { x: e.point.x, y: e.point.y, text } : null);
+      const card = propsRef.current.tooltipFor(hit.kind === "site" ? { kind: "site", id: String(p2.siteId) } : { kind: "unit", id: String(p2.code) });
+      setTooltip(card ? { x: e.point.x, y: e.point.y, card } : null);
     });
     map.on("mouseout", () => setTooltip(null));
 
@@ -267,6 +287,7 @@ export default function MapCanvas(props: MapCanvasProps) {
         if (box) map.fitBounds(box, { padding: 24, duration: prefersReducedMotion() ? 0 : 500 });
         else map.easeTo({ center: [46.7, -19.4], zoom: 4 });
       },
+      zoomToBounds: (bbox) => map.fitBounds(bbox, { padding: 48, maxZoom: 13, duration: prefersReducedMotion() ? 0 : 500 }),
       capture: async () => {
         const wasDark = propsRef.current.theme === "dark";
         const settle = () =>
@@ -383,11 +404,7 @@ export default function MapCanvas(props: MapCanvasProps) {
         aria-describedby={props.helpId}
         onKeyDown={onKeyDown}
       />
-      {tooltip ? (
-        <div className="map-tooltip" style={{ left: tooltip.x + 12, top: tooltip.y + 12 }} role="presentation">
-          {tooltip.text}
-        </div>
-      ) : null}
+      {tooltip ? <MapTooltip card={tooltip.card} x={tooltip.x} y={tooltip.y} boxWidth={containerRef.current?.clientWidth} /> : null}
     </div>
   );
 }

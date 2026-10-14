@@ -260,6 +260,8 @@ export interface SiteSpec {
     supervisors: number;
     /** Declared average of individuals observed per day (reference of the monitoring protocol). */
     dailyAverageObserved: number;
+    /** Map symbol of the point (airport, port, bus station). */
+    symbol: "airport" | "port" | "bus";
   };
   spikes: [number, number][];
   seed: number;
@@ -293,6 +295,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 1,
       supervisors: 1,
       dailyAverageObserved: 124,
+      symbol: "airport",
     },
     spikes: [[14, 2.4], [20, 1.2], [30, 1.6], [44, 1.3]],
     seed: 1000,
@@ -322,6 +325,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 3,
       supervisors: 0,
       dailyAverageObserved: 218,
+      symbol: "bus",
     },
     spikes: [[14, 1.6], [49, 1.5], [70, 1.8], [77, 1.6]],
     seed: 1077,
@@ -351,6 +355,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 2,
       supervisors: 0,
       dailyAverageObserved: 197,
+      symbol: "port",
     },
     spikes: [[9, 3.2], [42, 1.6], [63, 1.4]],
     seed: 1154,
@@ -380,6 +385,7 @@ export const SITE_SPECS: SiteSpec[] = [
       enumerators: 0,
       supervisors: 0,
       dailyAverageObserved: 38,
+      symbol: "port",
     },
     spikes: [[24, 1.9], [56, 2.3]],
     seed: 1231,
@@ -447,6 +453,10 @@ export interface DemoRecord {
   payload: Record<string, unknown>;
   flags: string[];
   delayHours: number;
+  /** Share of required answers (0..1), stored in submissions.completeness (ADR-0019). */
+  completeness?: number;
+  /** Record a suspected duplicate repeats, stored in submissions.duplicate_of. */
+  duplicateOfSeq?: number | null;
 }
 
 export const UNRESOLVED_LABELS: { label: string; count: number }[] = [
@@ -749,6 +759,13 @@ export function buildDemoData(): DemoData {
     r.payload.delay_hours = r.delayHours;
     r.payload.data_complete = incomplete.has(i) ? "no" : "yes";
     r.payload.duplicate_suspected = duplicates.has(i) ? "yes" : "no";
+    // The same figures in the quality columns (ADR-0019), which the indicators read: 4 of 5 required answers for an
+    // incomplete record; for a suspected duplicate, the interview listed just before it is the "original".
+    r.completeness = incomplete.has(i) ? 0.8 : 1;
+    if (duplicates.has(i)) {
+      const k = fmsIdx.indexOf(i);
+      r.duplicateOfSeq = fmsIdx[k > 0 ? k - 1 : k + 1] ?? null;
+    }
     r.payload.location_unresolved = unresolvedSet.has(i) ? "yes" : "no";
     if (duplicates.has(i)) r.flags.push("duplicate_suspected");
     if (unresolvedSet.has(i)) r.flags.push("location_unresolved");

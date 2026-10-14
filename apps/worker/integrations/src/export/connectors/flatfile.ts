@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 import { z } from "zod";
 import { normalizeZip } from "../../reports/zip";
@@ -36,6 +37,45 @@ export function toCsv(rows: FlatRow[], delimiter: string): string {
   return lines.join("\r\n") + "\r\n";
 }
 
+/** Data rows an Excel sheet can hold (1,048,576 rows minus the header). */
+export const XLSX_MAX_DATA_ROWS = 1_048_575;
+export const DEFAULT_EXPORT_MAX_ROWS = 200_000;
+
+/**
+ * Largest file the connector produces (env EXPORT_MAX_ROWS, default 200,000 rows): the file is built in the worker's
+ * memory and stored on the job, so an unbounded export could exhaust WORKER_MEM_LIMIT. Never above the Excel limit.
+ */
+export function exportMaxRows(format: FlatFileConfig["format"], env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.EXPORT_MAX_ROWS?.trim();
+  const n = raw ? Number(raw) : NaN;
+  const cap = Number.isInteger(n) && n > 0 ? n : DEFAULT_EXPORT_MAX_ROWS;
+  return format === "xlsx" ? Math.min(cap, XLSX_MAX_DATA_ROWS) : cap;
+}
+
+/**
+ * Excel file written with the streaming writer: rows are serialised as they are added instead of building the whole
+ * workbook model in memory (inline strings, no shared string table, no styles). The archive is then normalised so
+ * that two generations stay byte-identical.
+ */
+export async function toXlsx(rows: readonly FlatRow[]): Promise<Buffer> {
+  const sink = new PassThrough();
+  const chunks: Buffer[] = [];
+  sink.on("data", (c: Buffer) => chunks.push(c));
+  const ended = new Promise<void>((resolve, reject) => {
+    sink.on("end", resolve);
+    sink.on("error", reject);
+  });
+  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: sink, useStyles: false, useSharedStrings: false });
+  wb.created = wb.modified = new Date(Date.UTC(2000, 0, 1));
+  const ws = wb.addWorksheet("export");
+  ws.addRow([...HEADER]).commit();
+  for (const r of rows) ws.addRow(HEADER.map((h) => r[h])).commit();
+  ws.commit();
+  await wb.commit();
+  await ended;
+  return normalizeZip(Buffer.concat(chunks));
+}
+
 export const flatFileConnector: ExportConnector<FlatFileConfig> = {
   kind: "flatfile",
   configSchema: flatFileConfigSchema,
@@ -56,6 +96,15 @@ export const flatFileConnector: ExportConnector<FlatFileConfig> = {
   async send(payload, ctx) {
     const { rows } = payload as { rows: FlatRow[] };
     const c = ctx.config;
+    const maxRows = exportMaxRows(c.format);
+    if (rows.length > maxRows) {
+      return {
+        ok: false,
+        retryable: false,
+        summary: { rows: rows.length, maxRows, format: c.format },
+        error: `File too large: ${rows.length} rows, limit ${maxRows} (EXPORT_MAX_ROWS). Narrow the period, units or indicators.`,
+      };
+    }
     if (c.format === "csv") {
       // UTF-8 with BOM so that Excel opens accents correctly.
       const data = Buffer.from("﻿" + toCsv(rows, c.delimiter), "utf8");
@@ -67,12 +116,7 @@ export const flatFileConnector: ExportConnector<FlatFileConfig> = {
         artifact: { name: `${c.fileNamePrefix}.csv`, type: "text/csv; charset=utf-8", data },
       };
     }
-    const wb = new ExcelJS.Workbook();
-    wb.created = wb.modified = new Date(Date.UTC(2000, 0, 1));
-    const ws = wb.addWorksheet("export");
-    ws.addRow([...HEADER]);
-    for (const r of rows) ws.addRow(HEADER.map((h) => r[h]));
-    const data = normalizeZip(Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer));
+    const data = await toXlsx(rows);
     return {
       ok: true,
       retryable: false,

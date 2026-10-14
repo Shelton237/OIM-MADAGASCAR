@@ -19,22 +19,26 @@ import { provisionalShare } from "@/features/workflow/PipelineCard";
 import {
   createReport,
   downloadUrl,
+  fetchReportSettings,
   fetchReports,
   fetchRuns,
   fetchSections,
   fetchTemplates,
   generateRun,
+  type FileFormat,
   type ReportParametersBody,
   type ReportRun,
   type ReportSection,
   type ReportTemplate,
 } from "./api";
 import { AiCard } from "./AiCard";
+import { CatalogDialog } from "./CatalogDialog";
+import { DistributionDialog } from "./DistributionDialog";
 import { ReportPreview } from "./ReportPreview";
 import "./reports.css";
 
 /** A version of any report (Word or Excel) sharing the current period and data states, with the format of its template. */
-type HistoryRun = ReportRun & { format: ReportFormat | null };
+type HistoryRun = ReportRun & { format: FileFormat | null };
 
 /** Export started from this screen: the version is polled until the worker has generated (or failed to generate) its file. */
 interface ExportJob {
@@ -113,6 +117,7 @@ export function ReportsPage() {
   const queryClient = useQueryClient();
   const { projectId, projectsLoading, rounds, roundId, setRoundId, roundsLoading } = useProjectContext();
   const canDraft = useProjectCan("report:draft", projectId);
+  const canPublish = useProjectCan("report:publish", projectId);
 
   const [includeProvisional, setIncludeProvisional] = useState(false);
   // Reports created during this visit, by template and parameters; avoids a second POST while the list is refreshing.
@@ -120,10 +125,15 @@ export function ReportsPage() {
   const [job, setJob] = useState<ExportJob | null>(null);
   const [section, setSection] = useState<string | null>(null);
   const [history, setHistory] = useState(false);
+  const [distribution, setDistribution] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settled = useRef<Set<string>>(new Set());
 
   const templates = useQuery({ queryKey: ["reports", "templates", projectId], queryFn: ({ signal }) => fetchTemplates(projectId, signal), enabled: Boolean(projectId) });
+  // PDF copies need the conversion service: without it the PDF button keeps printing the preview from the browser.
+  const settings = useQuery({ queryKey: ["reports", "settings", projectId], queryFn: ({ signal }) => fetchReportSettings(projectId as string, signal), enabled: Boolean(projectId), retry: false });
+  const serverPdf = Boolean(settings.data?.capabilities?.pdf);
   const list = useMemo(() => (templates.data?.items ?? []).filter((x) => x.active), [templates.data]);
   // The narrative template (Word) drives the section list; Excel uses its own template at export time.
   const template: ReportTemplate | undefined = list.find((x) => x.format === "docx") ?? list[0];
@@ -232,12 +242,13 @@ export function ReportsPage() {
   const previewReady = Boolean(previewReport && currentSection);
 
   const exportMutation = useMutation({
-    mutationFn: async (format: ReportFormat) => {
+    mutationFn: async (format: FileFormat) => {
       if (!projectId || !parameters) throw new Error("incomplete");
-      const chosen = list.find((x) => x.format === format);
+      // The PDF is a copy of the Word file made by the conversion service.
+      const chosen = list.find((x) => x.format === (format === "pdf" ? "docx" : format));
       if (!chosen) throw new Error("no-template");
       const reportId = await ensureReport(chosen, parameters);
-      const run = await generateRun(reportId, { parameters });
+      const run = await generateRun(reportId, { parameters, ...(format === "pdf" ? { pdf: true } : {}) });
       return { reportId, runId: run.id };
     },
     onMutate: () => {
@@ -276,9 +287,20 @@ export function ReportsPage() {
           <Button disabled={Boolean(whyNot) || !hasFormat("docx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("docx")}>
             {t("export.docx")}
           </Button>
-          <Button disabled={!previewReady} aria-describedby="rep-why" onClick={() => window.print()}>
-            {t("export.pdf")}
-          </Button>
+          {serverPdf ? (
+            <Button disabled={Boolean(whyNot) || !hasFormat("docx")} aria-describedby="rep-why rep-job rep-pdf-note" onClick={() => exportMutation.mutate("pdf")}>
+              {t("export.pdf")}
+            </Button>
+          ) : (
+            <Button disabled={!previewReady} aria-describedby="rep-why" onClick={() => window.print()}>
+              {t("export.pdf")}
+            </Button>
+          )}
+          {serverPdf ? (
+            <span id="rep-pdf-note" className="sr-only">
+              {t("export.pdfServer")}
+            </span>
+          ) : null}
         </div>
       </div>
       <p id="rep-why" className="small rep-why" role="status">
@@ -348,6 +370,17 @@ export function ReportsPage() {
                 <Button size="sm" disabled={!projectId || !parameters} onClick={() => setHistory(true)}>
                   {t("versions.open")}
                 </Button>
+                <Button size="sm" disabled={!previewReport} aria-describedby={previewReport ? undefined : "rep-dist-why"} onClick={() => setDistribution(true)}>
+                  {t("dist.open")}
+                </Button>
+                <Button size="sm" onClick={() => setCatalogOpen(true)}>
+                  {t("catalog.open")}
+                </Button>
+                {!previewReport ? (
+                  <span id="rep-dist-why" className="tiny">
+                    {t("dist.needReport")}
+                  </span>
+                ) : null}
               </div>
             </section>
 
@@ -392,6 +425,10 @@ export function ReportsPage() {
         </div>
       )}
 
+      {distribution && previewReport ? (
+        <DistributionDialog reportId={previewReport} templates={list} canPublish={canPublish} onClose={() => setDistribution(false)} />
+      ) : null}
+      {catalogOpen && projectId ? <CatalogDialog projectId={projectId} onClose={() => setCatalogOpen(false)} /> : null}
       {history ? (
         <VersionHistory
           runs={versions.data ?? []}

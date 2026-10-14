@@ -9,8 +9,10 @@ export type MapRenderer = (props: {
   widget: WidgetConfig;
   projectId: string;
   filters: FilterSet;
-  /** Reading of the map chosen with the tabs of the page. */
+  /** Reading of the map (layer switcher on the map), kept in the URL by the page. */
   mode: MapMode;
+  /** Called when the user picks another reading on the map. */
+  onModeChange?: (mode: MapMode) => void;
   /** Name of the hub where the monitoring points are grouped (from the project zone), when known. */
   hubName?: string;
   /** Entries and exits of the last day with the indicators behind them, so the map can follow its own time slider. */
@@ -19,8 +21,9 @@ export type MapRenderer = (props: {
   aside?: ReactNode;
 }) => ReactElement | null;
 
-export type MapMode = "origin" | "destination" | "points";
-export const MAP_MODES: readonly MapMode[] = ["origin", "destination", "points"];
+/** Readings of the map: same values as `MapMode` of features/map (origins, destinations, both, alerts, points). */
+export type MapMode = "origin" | "destination" | "both" | "alerts" | "points";
+export const MAP_MODES: readonly MapMode[] = ["origin", "destination", "both", "alerts", "points"];
 export interface MapSummary {
   entries: number;
   exits: number;
@@ -31,6 +34,7 @@ export interface MapSummary {
 /** What the page tells the map about the dashboard around it. */
 export interface MapContext {
   mode: MapMode;
+  onModeChange?: (mode: MapMode) => void;
   hubName?: string;
   summary: MapSummary | null;
 }

@@ -3,6 +3,9 @@
     "title": "Tableau de bord",
     "empty": {
       "noProject": "Aucun projet ne vous est attribué. Contactez un administrateur."
+    },
+    "start": {
+      "addWidgets": "Ajouter des widgets"
     }
   },
   "dsb": {
