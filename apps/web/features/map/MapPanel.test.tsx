@@ -82,7 +82,8 @@ describe("MapPanel", { timeout: 20000 }, () => {
   it("keeps the indicator, level and validated-only settings visible, not in a menu", async () => {
     setup();
     const toolbar = await screen.findByRole("toolbar", { name: "Réglages de la carte" });
-    expect(within(toolbar).getByLabelText("Indicateur")).toBeVisible();
+    // The indicator picker appears only when the layer offers several indicators (the default Mpox layer has one).
+    expect(within(toolbar).queryByLabelText("Indicateur")).toBeNull();
     expect(within(toolbar).getByLabelText("Niveau")).toBeVisible();
     expect(within(toolbar).getByLabelText("Données validées uniquement")).toBeVisible();
     expect(document.querySelector(".map-toolbar")?.closest("details")).toBeNull();
@@ -372,6 +373,8 @@ describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
 
 describe("MapPanel, play bar figures", { timeout: 20000 }, () => {
   it("recomputes entries and exits for the day shown by the slider and labels them with its date", async () => {
+    // Reduced motion: the figures change at once instead of counting up (useAnimatedNumber).
+    media(true);
     server.use(...mapHandlers);
     const daily: Record<string, Record<string, number>> = { obs: { "2026-09-29": 50, "2026-09-30": 410 }, in: { "2026-09-29": 30, "2026-09-30": 269 } };
     server.use(

@@ -296,7 +296,9 @@ export async function validateTemplate(projectId: string, file: File, locale: "f
   form.append("projectId", projectId);
   form.append("locale", locale);
   form.append("file", file);
-  const res = await fetch(apiUrl("/report-templates/validate", undefined, "integrations"), { method: "POST", body: form, credentials: "same-origin", cache: "no-store" });
+  // Absolute URL: the same request then works in the browser and under Node (tests), which rejects relative URLs.
+  const url = new URL(apiUrl("/report-templates/validate", undefined, "integrations"), typeof window !== "undefined" ? window.location.origin : "http://localhost");
+  const res = await fetch(url, { method: "POST", body: form, credentials: "same-origin", cache: "no-store" });
   const payload = (await res.json().catch(() => null)) as (TemplateCheck & { error?: { code?: string; message?: string } }) | null;
   if (!res.ok) throw new ApiError(res.status, payload?.error?.code ?? "http_error", payload?.error?.message ?? res.statusText);
   return payload as TemplateCheck;

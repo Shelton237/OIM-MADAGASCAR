@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type * as GeoJSON from "geojson";
 import { describe, expect, it, vi } from "vitest";
 import type { MapCanvasHandle, MapCanvasProps } from "./MapCanvas";
@@ -168,7 +168,7 @@ describe("SvgMapCanvas", () => {
     const home = viewBoxOf(container);
     expect(p.handleRef.current).not.toBeNull();
     fireEvent.click(document.body);
-    p.handleRef.current!.zoomToBounds([46.31, -15.74, 46.32, -15.72]);
+    act(() => p.handleRef.current!.zoomToBounds([46.31, -15.74, 46.32, -15.72]));
     expect(viewBoxOf(container)[2]!).toBeLessThan(home[2]!);
   });
 });

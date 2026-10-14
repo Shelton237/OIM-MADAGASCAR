@@ -43,7 +43,8 @@ describe("ErrorState", () => {
 describe("LoadingState", () => {
   it("announces loading at once but draws the skeleton only after the delay", async () => {
     renderWithProviders(<LoadingState delayMs={60} />);
-    const status = screen.getByRole("status");
+    // The toast region of the providers is a status too: pick the busy one.
+    const status = screen.getAllByRole("status").find((el) => el.getAttribute("aria-busy") === "true") as HTMLElement;
     expect(status).toHaveTextContent("Chargement…");
     expect(status).toHaveAttribute("data-skeleton", "pending");
     await waitFor(() => expect(status).toHaveAttribute("data-skeleton", "shown"));
