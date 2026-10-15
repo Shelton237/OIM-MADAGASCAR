@@ -181,7 +181,7 @@ export const createSiteSchema = z.object({
   iomCode: optionalCode,
   dhis2OrgUnitId: optionalCode,
   /** Other codes or names under which forms refer to this site (one KoBo list per form may use a different code). */
-  aliases: z.array(text()).max(50).default([]),
+  aliases: z.array(text()).max(50).optional(),
 });
 export type CreateSiteInput = z.infer<typeof createSiteSchema>;
 

@@ -59,7 +59,7 @@ export function cellText(value: ExcelJS.CellValue | undefined): string {
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (typeof value === "object") {
-    const v = value as Record<string, unknown>;
+    const v = value as unknown as Record<string, unknown>;
     if (Array.isArray(v.richText)) return (v.richText as { text?: string }[]).map((r) => r.text ?? "").join("").trim();
     if ("result" in v) return cellText(v.result as ExcelJS.CellValue);
     if (typeof v.text === "string") return v.text.trim();
@@ -157,7 +157,8 @@ export function externalListSource(appearance: string | undefined): string | nul
 export async function parseXlsform(file: Buffer | Uint8Array): Promise<ParsedXlsform> {
   const workbook = new ExcelJS.Workbook();
   try {
-    await workbook.xlsx.load(file as Buffer);
+    // exceljs types its input with its own Buffer alias; the bytes are the same.
+    await workbook.xlsx.load(file as unknown as Parameters<typeof workbook.xlsx.load>[0]);
   } catch {
     throw new XlsformError("invalid_file", "The file is not a readable .xlsx workbook");
   }
