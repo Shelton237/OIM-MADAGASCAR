@@ -82,7 +82,10 @@ export function FormPanel({ form }: { form: FormRecord }) {
         <h3 id={`form-${form.id}-actions`}>{t("actions")}</h3>
         <dl className="adm-kv">
           <dt>{t("koboStatus")}</dt>
-          <dd>{form.koboStatus ?? "-"}</dd>
+          <dd>
+            {form.offline ? <StatusTag tone="info">{t("offline")}</StatusTag> : (form.koboStatus ?? "-")}
+            {form.offline && form.xlsformIdString ? <span className="small">{t("offlineHelp", { idString: form.xlsformIdString })}</span> : null}
+          </dd>
           <dt>{t("lastSubmission")}</dt>
           <dd>{dt(form.lastSubmissionAt)}</dd>
           <dt>{t("lastCatchUp")}</dt>
@@ -110,11 +113,17 @@ export function FormPanel({ form }: { form: FormRecord }) {
 
       <section aria-labelledby={`form-${form.id}-rest`}>
         <h3 id={`form-${form.id}-rest`}>{t("restService")}</h3>
-        <p className="small">{t("restServiceHelp")}</p>
-        <p className="kobo-copy">
-          <code>{endpoint}</code>
-          <CopyButton value={endpoint} label={t("copyEndpoint", { form: form.name })} />
-        </p>
+        {form.offline ? (
+          <p className="small">{t("restServiceOffline")}</p>
+        ) : (
+          <>
+            <p className="small">{t("restServiceHelp")}</p>
+            <p className="kobo-copy">
+              <code>{endpoint}</code>
+              <CopyButton value={endpoint} label={t("copyEndpoint", { form: form.name })} />
+            </p>
+          </>
+        )}
       </section>
 
       <section aria-labelledby={`form-${form.id}-mapping`}>

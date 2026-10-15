@@ -83,3 +83,23 @@
 .kobo-muted {
   color: var(--ink-3);
 }
+
+/* XLSForm import outcome (Formulaires KoBo): identifier, version, recognised preset, lists to complete from KoBo. */
+.kobo-import {
+  display: grid;
+  gap: 8px;
+}
+.kobo-import-title {
+  margin: 0;
+  font-size: 16px;
+}
+.kobo-import-sub {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.kobo-import-lists {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}

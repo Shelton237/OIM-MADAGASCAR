@@ -26,6 +26,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0022](0022-retention-et-minimisation.md) | Conservation, minimisation et sorties sûres des données (SSRF, secrets liés à l'origine, petits effectifs, audit) | proposé |
 | [0021](0021-passerelle-de-notifications.md) | Passerelle de notifications unique : e-mail, Teams/webhook, SMS, WhatsApp | proposé |
 | [0020](0020-rapports-graphiques-pdf-diffusion.md) | Rapports automatisés : graphiques Word natifs, PDF par un service séparé (Gotenberg), diffusion programmée par e-mail | proposé |
+| [0023](0023-import-xlsform-hors-ligne.md) | Import des XLSForm hors ligne (FMR, FMS), préréglages de normalisation, rattachement différé aux projets KoBo | proposé |
 
 ## Modèle
 
