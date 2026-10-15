@@ -169,7 +169,8 @@ describe("synthetic DTM submissions and the proposed configuration, end to end w
     expect(subject.breakdowns).toEqual({
       sex: { male: men + boys, female: women + girls },
       ageGroup: { adult: men + women, child: boys + girls },
-      direction: { in: men + women + boys + girls, out: 0 },
+      // The leave counters are skipped (relevant) on an entry record: the category is absent rather than 0.
+      direction: { in: men + women + boys + girls },
     });
     expect(subjectJson(subject)._breakdowns).toEqual(subject.breakdowns);
     const time = normaliseTime(r, cfg.time, new Date(), new Date("2026-04-15T00:00:00Z"));

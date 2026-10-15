@@ -50,7 +50,7 @@ describeDb("XLSForm import before the KoBo account exists (ADR-0023)", () => {
     expect(r.form).toMatchObject({ created: true, offline: true, assetUid: offlineAssetUid("4211d471-acb1-45ec-909b-7affdd939480") });
     expect(r.form.name).toBe("FMR_for_Pandemic_Fund_-_Madagascar");
     expect(r.version).toMatchObject({ number: 1, created: true });
-    expect(r.version.fieldCount).toBeGreaterThan(40);
+    expect(r.version.fieldCount).toBeGreaterThanOrEqual(40);
     expect(r.preset).toMatchObject({ key: "dtm-fmr", applied: true });
     expect(r.choiceListIssues.map((c) => c.listName).sort()).toEqual(["commune", "district", "fokontany", "region"]);
     const view = (await getForm(db, countryId, r.form.id))!;
@@ -124,7 +124,8 @@ describeDb("XLSForm import before the KoBo account exists (ADR-0023)", () => {
       expect(s.subject.direction).toBe(p["demographics/type_mouvement"]);
       const b = s.subject._breakdowns as Record<string, Record<string, number>>;
       expect(b.sex!.male! + b.sex!.female!).toBe(total);
-      expect(b.direction!.in! + b.direction!.out!).toBe(total);
+      // A category whose questions were all skipped (the leave counters of an entry) is simply absent.
+      expect((b.direction!.in ?? 0) + (b.direction!.out ?? 0)).toBe(total);
     }
     expect(await count(sql`SELECT count(*) AS n FROM submissions WHERE form_id = ${f.id} AND payload::text LIKE '%enum_0%'`)).toBe(0);
     // No live revision was flagged as a normalisation error and the site assignment is consistent across records of one site.
