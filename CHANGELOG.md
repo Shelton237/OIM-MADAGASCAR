@@ -6,7 +6,17 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
-_Rien pour l'instant._
+### Ajouté
+- **Rapports PowerPoint** (ADR-0024) : un modèle `.pptx` se dépose comme un modèle Word ou Excel (mêmes contrôles de taille et d'archive), avec les mêmes balises dans les zones de texte et les tableaux des diapositives (`{ind.CODE}`, `{period.*}`, `{#site_table}`, `{#alerts}`, `{ai.KEY}`, `{chart.*}` ; balises coupées en plusieurs runs recollées, lignes de tableau répétées). Une forme qui ne porte qu'une balise `{chart.*}` devient un graphique natif modifiable de même position et taille. Génération déterministe (dates fixes, archive canonique), données validées seulement par défaut, lots gelés et empreintes, PDF par le convertisseur optionnel ; quand les chiffres incluent du provisoire, chaque diapositive porte un tampon « BROUILLON - données provisoires, non validées » en plus de `{data.notice}`.
+- Écran Rapports : « Exporter en PowerPoint » ; « Champs disponibles » propose un **modèle d'exemple PowerPoint** (A4 portrait aux couleurs du projet, sans logo : couverture, chiffres clés, une forme par graphique, tableaux à ligne répétée), accepte un `.pptx` à vérifier, et les administrateurs y **déposent un modèle** (Word, Excel ou PowerPoint). Diffusion : PowerPoint parmi les pièces jointes (un seul format bureautique en plus de celui du rapport).
+- Nouveaux champs pour tous les formats : `{ind.CODE.n}` (effectif de référence), `{n}` et `{share_n}` (part avec son dénominateur) dans les boucles et le tableau des points, `{ind.CODE.perObservedDay}` / `{ind.CODE.observedDays}` (moyenne par jour effectivement observé), `{ind.CODE.perDay}` / `{period.days}`, `{fig}` et `{tab}` (numérotation automatique des figures et tableaux), `{chart.bar.A+B}` (barres empilées, une série par indicateur) et `{chart.pie.A+B+C}` (une part par indicateur à partir de son total).
+
+### Modifié
+- `packages/shared` : `REPORT_FORMATS` compte `pptx` (`ReportFormat`), périmètre `data-core` informé.
+- Un graphique `{chart.pie.A+B}` n'est plus une erreur « un seul indicateur » ; les doublons et le trop grand nombre de séries restent refusés.
+
+### Exploitation
+- Migration **0081** (`report_templates.format` et `report_deliveries.formats` acceptent `pptx`) : élargissement de contraintes `CHECK`, sans réécriture de table. Le retour arrière remet les anciennes contraintes en `NOT VALID` sans supprimer de donnée. Aucune variable nouvelle.
 
 ## [1.3.0] - 2026-10-14
 

@@ -6,6 +6,7 @@
     "export": {
       "docx": "Exporter en Word",
       "xlsx": "Exporter en Excel",
+      "pptx": "Exporter en PowerPoint",
       "running": "Génération du fichier en cours…",
       "done": "Fichier prêt : {name}",
       "error": "La génération a échoué : {reason}",
@@ -27,7 +28,7 @@
       "params": "Paramètres : {template} · {period} · {states}",
       "provisional": "{percent} de données provisoires",
       "download": "Télécharger {name}",
-      "format": "{format, select, docx {Word} xlsx {Excel} other {-}}",
+      "format": "{format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}",
       "error": "Impossible de charger l'historique des versions."
     },
     "params": {
@@ -145,6 +146,7 @@
       "formats": "Pièces jointes",
       "formatDocx": "Word",
       "formatXlsx": "Excel",
+      "formatPptx": "PowerPoint",
       "formatPdf": "PDF",
       "pdfOff": "PDF indisponible : le service de conversion n'est pas configuré.",
       "annex": "Modèle utilisé pour ce format",
@@ -199,6 +201,8 @@
       "error": "Impossible de charger les champs disponibles.",
       "sample": "Télécharger un modèle d'exemple",
       "sampleHelp": "Document Word contenant tous les champs de ce projet, à mettre en forme puis à déposer.",
+      "samplePptx": "Modèle d'exemple PowerPoint",
+      "samplePptxHelp": "Présentation A4 portrait (une diapositive par type de contenu) aux couleurs du projet, sans logo, contenant tous les champs ; une forme qui ne porte qu'un champ de graphique devient un graphique natif.",
       "noIndicators": "La liste des indicateurs n'est pas disponible : seuls les champs généraux sont affichés.",
       "copy": "Copier",
       "copyLabel": "Copier {tag}",
@@ -217,7 +221,7 @@
       "check": {
         "title": "Vérifier un modèle",
         "help": "Le fichier est analysé sans être enregistré ; le dépôt reste réservé aux administrateurs.",
-        "file": "Fichier Word ou Excel (.docx, .xlsx)",
+        "file": "Fichier Word, Excel ou PowerPoint (.docx, .xlsx, .pptx)",
         "running": "Analyse en cours…",
         "ok": "Tous les champs sont reconnus ({count, plural, one {# champ} other {# champs}}).",
         "issues": "{count, plural, one {# champ à corriger} other {# champs à corriger}} :",
@@ -228,6 +232,16 @@
           "invalid_chart": "graphique mal écrit",
           "not_breakdown": "l'indicateur n'a pas de catégories"
         }
+      },
+      "upload": {
+        "title": "Déposer un modèle",
+        "help": "Réservé aux administrateurs. Un dépôt sous un nom existant crée la version suivante ; les anciennes versions restent utilisables.",
+        "name": "Nom du modèle (par défaut : nom du fichier)",
+        "file": "Fichier à déposer (.docx, .xlsx, .pptx)",
+        "submit": "Déposer",
+        "running": "Dépôt en cours…",
+        "done": "Modèle « {name} » déposé (version {version}, {format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}, {issues, plural, one {# champ à corriger} other {# champs à corriger}}).",
+        "failed": "Dépôt impossible : {reason}"
       }
     }
   }

@@ -1,8 +1,9 @@
 import { DEFAULT_EXPORTABLE_STATES, type ReportParameters, type ReportPeriod } from "@mdp/shared";
 import { sha256, stableStringify } from "../crypto";
-import type { IndicatorValue, ReportAlert, ValuesResult } from "../providers";
+import type { IndicatorCatalogEntry, IndicatorValue, ReportAlert, ValuesResult } from "../providers";
 import type { ChartSpec } from "./charts";
-import { INTL_LOCALE, reportMessages } from "./i18n";
+import { INTL_LOCALE, reportMessages, type ReportLocale } from "./i18n";
+import { FIG_MARKER, TAB_MARKER } from "./template";
 
 /** Geography code used by providers for "the whole selected scope" (project or filter total). */
 export const TOTAL_GEOGRAPHY = "*";
@@ -39,6 +40,16 @@ export interface RenderInput {
   previous?: { period: ReportPeriod; result: ValuesResult } | null;
   /** Alerts of the period, when the template has an {#alerts} loop or {alerts.count}. */
   alerts?: ReportAlert[] | null;
+  /**
+   * Kind of each indicator (report provider catalogue). A count is its own reference population, so {ind.CODE.n}
+   * falls back to the value of a count when the provider gives no `base`.
+   */
+  indicatorKinds?: Record<string, IndicatorCatalogEntry["kind"]>;
+  /**
+   * Daily series of the indicators whose {ind.CODE.perObservedDay} or {ind.CODE.observedDays} the template uses:
+   * a day counts as observed when the series has a value for it.
+   */
+  dailySeries?: Record<string, { x: string; y: number | null }[]>;
 }
 
 export interface RenderModel {
@@ -60,6 +71,8 @@ export interface RenderModel {
   knownTags: Set<string>;
   /** Charts referenced by markers in `data` (see charts.ts); filled after the model is built. */
   charts: ChartSpec[];
+  /** Language of the texts the platform writes in the file. */
+  locale: ReportLocale;
 }
 
 export function formatNumber(value: number | null | undefined, locale: "fr" | "en"): string {
@@ -86,6 +99,15 @@ export function formatSignedPercent(value: number | null | undefined, locale: "f
 }
 
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Calendar days of a period, both ends included (ISO dates); 0 when the dates are unusable. */
+export function periodDays(period: { start: string; end: string }): number {
+  const a = Date.parse(`${period.start}T00:00:00Z`);
+  const b = Date.parse(`${period.end}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return 0;
+  return Math.round((b - a) / 86_400_000) + 1;
+}
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -130,14 +152,30 @@ export function buildRenderModel(input: RenderInput): RenderModel {
     }
     const kindOf = (v: IndicatorValue) => v.geographyKind ?? "unit";
     const totalRaw = total?.value ?? null;
-    const rowOf = (v: IndicatorValue) => ({
-      geo_code: v.geographyCode,
-      geo_name: v.geographyName,
-      value: formatNumber(v.value, p.locale),
-      value_raw: v.value ?? "",
-      state: v.dataState,
-      share: formatShare(v.value, totalRaw, p.locale),
-    });
+    // Reference population of a figure: the provider's base (ratios, shares), else the value itself for a count.
+    const baseOf = (v: IndicatorValue): number | null =>
+      typeof v.base === "number" && Number.isFinite(v.base) ? v.base : input.indicatorKinds?.[code] === "count" ? (v.value ?? null) : null;
+    if (total) {
+      const n = baseOf(total);
+      data[`ind.${code}.n`] = formatNumber(n, p.locale);
+      data[`ind.${code}.n.raw`] = n ?? "";
+    }
+    const rowOf = (v: IndicatorValue) => {
+      const share = formatShare(v.value, totalRaw, p.locale);
+      const n = baseOf(v);
+      return {
+        geo_code: v.geographyCode,
+        geo_name: v.geographyName,
+        value: formatNumber(v.value, p.locale),
+        value_raw: v.value ?? "",
+        state: v.dataState,
+        share,
+        // The share with its denominator ("38,2 % (sur 1 234)"): a percentage never travels alone.
+        share_n: share === L.none || totalRaw === null ? share : L.shareOf(share, formatNumber(totalRaw, p.locale)),
+        n: formatNumber(n, p.locale),
+        n_raw: n ?? "",
+      };
+    };
     const rowsOf = (kind: "unit" | "site" | "category") => latest.filter((v) => v.geographyCode !== TOTAL_GEOGRAPHY && kindOf(v) === kind);
     data[`by_geo.${code}`] = rowsOf("unit").map(rowOf);
     data[`by_site.${code}`] = rowsOf("site").map(rowOf);
@@ -149,6 +187,7 @@ export function buildRenderModel(input: RenderInput): RenderModel {
       const row = siteRows.get(v.geographyCode) ?? { geo_code: v.geographyCode, geo_name: v.geographyName };
       row[`ind.${code}`] = formatNumber(v.value, p.locale);
       row[`ind.${code}.raw`] = v.value ?? "";
+      row[`ind.${code}.n`] = formatNumber(baseOf(v), p.locale);
       siteRows.set(v.geographyCode, row);
     }
     data[`series.${code}`] = list
@@ -160,6 +199,22 @@ export function buildRenderModel(input: RenderInput): RenderModel {
   for (const m of result.indicators) {
     data[`ind.${m.code}.label`] ??= m.label;
     data[`ind.${m.code}.unit`] ??= m.unit ?? "";
+  }
+
+  // Daily averages: over the calendar days of the period, and over the days actually observed (days with a value in
+  // the daily series), which is what a mission compares between points with different collection schedules.
+  const days = periodDays(p.period);
+  data["period.days"] = String(days);
+  for (const [code, points] of Object.entries(input.dailySeries ?? {}).sort((a, b) => cmp(a[0], b[0]))) {
+    const observed = points.filter((pt) => pt.y !== null && Number.isFinite(pt.y)).length;
+    const raw = typeof data[`ind.${code}.raw`] === "number" ? (data[`ind.${code}.raw`] as number) : null;
+    data[`ind.${code}.observedDays`] = String(observed);
+    const perObserved = raw !== null && observed > 0 ? round1(raw / observed) : null;
+    data[`ind.${code}.perObservedDay`] = formatNumber(perObserved, p.locale);
+    data[`ind.${code}.perObservedDay.raw`] = perObserved ?? "";
+    const perDay = raw !== null && days > 0 ? round1(raw / days) : null;
+    data[`ind.${code}.perDay`] = formatNumber(perDay, p.locale);
+    data[`ind.${code}.perDay.raw`] = perDay ?? "";
   }
 
   // Previous period (N-1): same states, same scope; the whole-scope value of each indicator.
@@ -216,6 +271,9 @@ export function buildRenderModel(input: RenderInput): RenderModel {
   data["data.states"] = [...p.states].sort(cmp).join(", ");
   data["data.as_of"] = result.dataAsOf;
   data["data.notice"] = provisional ? L.notice : "";
+  // Automatic numbering of figures and tables: markers replaced by 1, 2, 3... once the file is assembled (render.ts).
+  data.fig = FIG_MARKER;
+  data.tab = TAB_MARKER;
 
   // AI drafts: rejected never; pending only on explicit request; always carrying a draft mark (R-RP-4, R-RP-5).
   const usedDraftIds: string[] = [];
@@ -235,6 +293,7 @@ export function buildRenderModel(input: RenderInput): RenderModel {
     knownTags: new Set(Object.keys(data)),
     usedDraftIds,
     charts: [],
+    locale: p.locale,
     dataState: {
       states: [...p.states].sort(cmp),
       provisional,

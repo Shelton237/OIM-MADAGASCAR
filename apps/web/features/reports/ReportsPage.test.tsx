@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { mockContext, PROJECT } from "@/test-utils/fixtures";
-import { ANALYST, renderWithProviders } from "@/test-utils/render";
+import { ADMIN, ANALYST, renderWithProviders } from "@/test-utils/render";
 import { server } from "@/test-utils/server";
 import type { ClientUser } from "@/features/shell/types";
 import { ReportsPage } from "./ReportsPage";
@@ -485,6 +485,9 @@ describe("ReportsPage", () => {
       expect(within(dialog).getByRole("heading", { name: "Graphiques" })).toBeInTheDocument();
       expect(within(dialog).queryByRole("heading", { name: "Alertes" })).not.toBeInTheDocument();
       expect(within(dialog).getByRole("link", { name: "Télécharger un modèle d'exemple" })).toHaveAttribute("href", expect.stringContaining("/report-catalog/sample?projectId="));
+      expect(within(dialog).getByRole("link", { name: "Modèle d'exemple PowerPoint" })).toHaveAttribute("href", expect.stringContaining("format=pptx"));
+      // Uploading stays an administrator task: an analyst only checks files.
+      expect(within(dialog).queryByRole("heading", { name: "Déposer un modèle" })).not.toBeInTheDocument();
       // user-event provides the clipboard of the test page.
       const user = userEvent.setup();
       await user.click(within(dialog).getByRole("button", { name: "Copier ind.arrivals" }));
@@ -517,10 +520,35 @@ describe("ReportsPage", () => {
       renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
       await userEvent.click(await screen.findByRole("button", { name: "Champs disponibles" }));
       const dialog = await screen.findByRole("dialog");
-      await userEvent.upload(within(dialog).getByLabelText("Fichier Word ou Excel (.docx, .xlsx)"), new File(["PK"], "modele.docx"));
+      await userEvent.upload(within(dialog).getByLabelText("Fichier Word, Excel ou PowerPoint (.docx, .xlsx, .pptx)"), new File(["PK"], "modele.docx"));
       expect(await within(dialog).findByText("1 champ à corriger :")).toBeInTheDocument();
       expect(within(dialog).getByText(/indicateur absent de ce projet/)).toBeInTheDocument();
       expect(posted).toHaveLength(1);
+    });
+
+    it("lets an administrator upload a PowerPoint template and reports its version", async () => {
+      mockReports();
+      server.use(http.get("*/api/integrations/report-catalog", () => HttpResponse.json(CATALOG)));
+      const created = { id: "tpl9", name: "Tableau de bord", format: "pptx", version: 3, active: true, placeholders: [], issues: [] };
+      const realFetch = globalThis.fetch;
+      const posted: { url: string; name: string | null; file: string | null }[] = [];
+      const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (!url.includes("/api/integrations/report-templates") || init?.method !== "POST") return realFetch(input, init);
+        const form = init.body as FormData;
+        posted.push({ url, name: String(form.get("name")), file: (form.get("file") as File | null)?.name ?? null });
+        return new Response(JSON.stringify(created), { status: 201, headers: { "content-type": "application/json" } });
+      });
+      onTestFinished(() => spy.mockRestore());
+      renderWithProviders(<ReportsPage />, { user: ADMIN, withContext: true });
+      await userEvent.click(await screen.findByRole("button", { name: "Champs disponibles" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByRole("heading", { name: "Déposer un modèle" })).toBeInTheDocument();
+      await userEvent.type(within(dialog).getByLabelText("Nom du modèle (par défaut : nom du fichier)"), "Tableau de bord");
+      await userEvent.upload(within(dialog).getByLabelText("Fichier à déposer (.docx, .xlsx, .pptx)"), new File(["PK"], "dashboard.pptx"));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Déposer" }));
+      expect(await within(dialog).findByText(/Modèle « Tableau de bord » déposé \(version 3, PowerPoint, 0 champs à corriger\)\./)).toBeInTheDocument();
+      expect(posted).toEqual([{ url: expect.stringContaining("/api/integrations/report-templates"), name: "Tableau de bord", file: "dashboard.pptx" }]);
     });
   });
 });

@@ -4,10 +4,11 @@ import PizZip from "pizzip";
 import type { ReportFormat } from "@mdp/shared";
 import { fail } from "../errors";
 import { embedCharts } from "./chart-docx";
+import { embedChartsPptx, numberFiguresAndTables, slideOrder, stampDraftPptx } from "./chart-pptx";
 import { CHART_MARKER_RE, type ChartSpec } from "./charts";
 import type { RenderModel } from "./data";
 import { reportMessages } from "./i18n";
-import { cellText, flatParser, normaliseXlsxTag, TAG_RE } from "./template";
+import { cellText, FIG_MARKER, flatParser, normaliseXlsxTag, TAB_MARKER, TAG_RE } from "./template";
 import { FIXED_ZIP_DATE, normalizeZip } from "./zip";
 
 /**
@@ -24,10 +25,13 @@ export interface RenderOutput {
 }
 
 export async function renderDocument(format: ReportFormat, template: Buffer, model: RenderModel): Promise<RenderOutput> {
-  return format === "docx" ? renderDocx(template, model) : renderXlsx(template, model);
+  if (format === "docx") return renderDocx(template, model);
+  if (format === "pptx") return renderPptx(template, model);
+  return renderXlsx(template, model);
 }
 
-export function renderDocx(template: Buffer, model: RenderModel): RenderOutput {
+/** Fills the text of a Word or PowerPoint package with docxtemplater; the caller then adds the charts. */
+function fillWithDocxtemplater(template: Buffer, model: RenderModel): { zip: PizZip; missing: Set<string> } {
   const missing = new Set<string>();
   let doc: Docxtemplater;
   try {
@@ -44,18 +48,43 @@ export function renderDocx(template: Buffer, model: RenderModel): RenderOutput {
   } catch (err) {
     throw fail("render_failed", "validation_failed", "The template could not be filled", (err as Error).message);
   }
-  const zip = doc.getZip() as unknown as PizZip;
+  return { zip: doc.getZip() as unknown as PizZip, missing };
+}
+
+/** Fixed core properties date so no generation time leaks into the file. */
+function fixCoreProperties(zip: PizZip): void {
+  const core = zip.file("docProps/core.xml");
+  if (!core) return;
+  const fixed = FIXED_ZIP_DATE.toISOString().replace(/\.\d{3}Z$/, "Z");
+  zip.file("docProps/core.xml", core.asText().replace(/(<dcterms:(?:created|modified)[^>]*>)[^<]*(<\/dcterms:(?:created|modified)>)/g, `$1${fixed}$2`));
+}
+
+export function renderDocx(template: Buffer, model: RenderModel): RenderOutput {
+  const { zip, missing } = fillWithDocxtemplater(template, model);
   // Native Word charts: the markers written by the {chart.*} tags become DrawingML chart parts (chart-docx.ts).
   if (model.charts?.length) embedCharts(zip, model.charts);
-  // Fixed core properties date so no generation time leaks into the file.
-  const core = zip.file("docProps/core.xml");
-  if (core) {
-    const fixed = FIXED_ZIP_DATE.toISOString().replace(/\.\d{3}Z$/, "Z");
-    zip.file(
-      "docProps/core.xml",
-      core.asText().replace(/(<dcterms:(?:created|modified)[^>]*>)[^<]*(<\/dcterms:(?:created|modified)>)/g, `$1${fixed}$2`),
-    );
+  // {fig} and {tab}: consecutive numbers in reading order of the body.
+  numberFiguresAndTables(zip, ["word/document.xml"]);
+  fixCoreProperties(zip);
+  const out = zip.generate({ type: "nodebuffer", compression: "DEFLATE" });
+  return { file: normalizeZip(out), missing: [...missing].sort() };
+}
+
+/**
+ * PowerPoint (ADR-0024): same tags in the text boxes and tables of the slides, the same charts as native chart
+ * frames in place of the shapes that carry a chart tag, figures and tables numbered in slide order, and a draft
+ * stamp on every slide when the figures include provisional data.
+ */
+export function renderPptx(template: Buffer, model: RenderModel): RenderOutput {
+  const { zip, missing } = fillWithDocxtemplater(template, model);
+  // Chart frames in place of the shapes carrying a marker; stray markers are removed even without any chart.
+  embedChartsPptx(zip, model.charts ?? []);
+  numberFiguresAndTables(zip, slideOrder(zip));
+  if (model.dataState.provisional) {
+    const locale = model.locale ?? "fr";
+    stampDraftPptx(zip, reportMessages(locale).draftStamp, locale === "en" ? "en-GB" : "fr-FR");
   }
+  fixCoreProperties(zip);
   const out = zip.generate({ type: "nodebuffer", compression: "DEFLATE" });
   return { file: normalizeZip(out), missing: [...missing].sort() };
 }
@@ -82,8 +111,15 @@ export async function renderXlsx(template: Buffer, model: RenderModel): Promise<
     }
     return reportMessages(spec.locale).chartSheetNote(name);
   };
+  // {fig} and {tab}: numbered in the order the cells are visited (sheet, row, column).
+  const counters = { fig: 0, tab: 0 };
+  const numbered = (value: unknown): unknown => {
+    if (value === FIG_MARKER) return ++counters.fig;
+    if (value === TAB_MARKER) return ++counters.tab;
+    return value;
+  };
   const scalar = (tag: string): unknown => {
-    if (tag in model.data && !Array.isArray(model.data[tag])) return chartNote(model.data[tag]);
+    if (tag in model.data && !Array.isArray(model.data[tag])) return numbered(chartNote(model.data[tag]));
     missing.add(tag);
     return "";
   };

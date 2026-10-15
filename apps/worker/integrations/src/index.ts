@@ -16,6 +16,8 @@ export * from "./reports/i18n";
 export * from "./reports/charts";
 export * from "./reports/chart-xml";
 export * from "./reports/chart-docx";
+export * from "./reports/chart-pptx";
+export * from "./reports/pptx-package";
 export * from "./reports/compare";
 export * from "./reports/pdf";
 export * from "./reports/catalog";

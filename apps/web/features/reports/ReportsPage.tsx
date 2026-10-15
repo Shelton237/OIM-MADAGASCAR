@@ -37,7 +37,7 @@ import { DistributionDialog } from "./DistributionDialog";
 import { ReportPreview } from "./ReportPreview";
 import "./reports.css";
 
-/** A version of any report (Word or Excel) sharing the current period and data states, with the format of its template. */
+/** A version of any report (Word, Excel or PowerPoint) sharing the current period and data states, with the format of its template. */
 type HistoryRun = ReportRun & { format: FileFormat | null };
 
 /** Export started from this screen: the version is polled until the worker has generated (or failed to generate) its file. */
@@ -366,6 +366,9 @@ export function ReportsPage() {
               <div className="rep-more">
                 <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("xlsx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("xlsx")}>
                   {t("export.xlsx")}
+                </Button>
+                <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("pptx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("pptx")}>
+                  {t("export.pptx")}
                 </Button>
                 <Button size="sm" disabled={!projectId || !parameters} onClick={() => setHistory(true)}>
                   {t("versions.open")}

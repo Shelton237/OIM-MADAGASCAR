@@ -5,7 +5,7 @@
 
 ## 1. Ce que fait la plateforme
 
-- Elle génère le rapport (le modèle Word du projet, et si demandé un second modèle Excel et une copie PDF) pour **la dernière période complète** (semaine, mois, trimestre ou année précédents) selon un calendrier, et/ou **pour la période d'un lot dès qu'il est publié**.
+- Elle génère le rapport (le modèle du projet, Word ou PowerPoint, et si demandé un second modèle d'un autre format bureautique et une copie PDF) pour **la dernière période complète** (semaine, mois, trimestre ou année précédents) selon un calendrier, et/ou **pour la période d'un lot dès qu'il est publié**.
 - Elle l'envoie par e-mail en pièces jointes, destinataires en **copie cachée**, avec la base des chiffres (« lots validés et publiés (N soumissions) ») et la date d'arrêt des données. Si les fichiers dépassent `REPORT_MAIL_ATTACH_MAX_MB` (8 Mo par défaut), l'e-mail contient à la place des **liens de téléchargement signés**, valables `REPORT_LINK_TTL_HOURS` heures (7 jours par défaut).
 - Destinataires : des adresses e-mail et/ou des utilisateurs de la plateforme (ces derniers reçoivent le rapport tant qu'ils sont actifs et ont accès au projet).
 - Elle **n'envoie jamais** : des chiffres qui incluent des états provisoires, sauf si la diffusion l'autorise explicitement (case « Autoriser la diffusion de données provisoires », journalisée ; l'e-mail porte alors un avertissement et le fichier la mention « Données provisoires ») ; une période dont un brouillon IA attend sa relecture ; un envoi automatique dont l'auteur n'a plus le droit de diffuser. L'envoi est alors « Retenu » avec son motif, et n'est pas renvoyé tout seul.
@@ -30,7 +30,7 @@ Procédure complète : [configurer-pdf.md](configurer-pdf.md). En bref : profil 
    - **« Selon un calendrier »** : fréquence (jour, semaine, mois), jour, heure d'envoi **en UTC** (Madagascar = UTC+3 : 06:00 UTC = 09:00 à Antananarivo), période couverte (semaine, mois, trimestre ou année précédents) ;
    - et/ou **« À chaque publication d'un lot »** : la période envoyée est celle du lot ; les lots publiés avant l'activation ne sont pas envoyés ; deux lots de la même période donnent un seul e-mail.
 4. **Destinataires** : une adresse par ligne (ou séparées par des virgules), 50 au maximum. Adresses simples uniquement (`nom@domaine.org`). Des utilisateurs de la plateforme peuvent aussi être désignés par l'API (`recipientUserIds`) ; l'écran les compte et les conserve.
-5. **Pièces jointes** : Word, Excel (choisir le modèle Excel à utiliser), PDF (si le service est actif).
+5. **Pièces jointes** : Word, Excel, PowerPoint (un seul format en plus de celui du rapport, avec le modèle de ce format à utiliser), PDF (si le service est actif ; une présentation est convertie comme un document).
 6. **Enregistrer**. Le prochain envoi programmé s'affiche.
 7. **« Envoyer maintenant »** envoie la période affichée aux destinataires enregistrés (utile pour un premier test vers sa propre adresse).
 
@@ -52,4 +52,4 @@ Les graphiques des fichiers (courbes, barres, secteurs) utilisent la palette du 
 
 ## 7. Modèles sans développeur
 
-Dans l'écran Rapports, **« Champs disponibles »** liste tous les champs du projet avec un bouton « Copier », propose **« Télécharger un modèle d'exemple »** (document Word contenant tous les champs, à mettre en forme puis à faire déposer par un administrateur) et **« Vérifier un modèle »** : le fichier est analysé sans être enregistré et les champs inconnus, graphiques mal écrits ou indicateurs absents du projet sont listés.
+Dans l'écran Rapports, **« Champs disponibles »** liste tous les champs du projet avec un bouton « Copier », propose **« Télécharger un modèle d'exemple »** (document Word contenant tous les champs) et **« Modèle d'exemple PowerPoint »** (présentation A4 portrait aux couleurs du projet, sans logo : couverture, chiffres clés, une forme par graphique, tableaux des points de suivi et des alertes), à mettre en forme puis à déposer (section « Déposer un modèle », administrateurs) et **« Vérifier un modèle »** : le fichier est analysé sans être enregistré et les champs inconnus, graphiques mal écrits ou indicateurs absents du projet sont listés.

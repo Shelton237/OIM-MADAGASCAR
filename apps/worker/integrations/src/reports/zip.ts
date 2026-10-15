@@ -31,3 +31,19 @@ export function isOoxml(buf: Buffer): boolean {
     return false;
   }
 }
+
+const MAIN_PART: Record<"docx" | "xlsx" | "pptx", RegExp> = {
+  docx: /^word\/document\.xml$/,
+  xlsx: /^xl\/workbook\.xml$/,
+  pptx: /^ppt\/presentation\.xml$/,
+};
+
+/** True when the package holds the main part of the given format (a .pptx renamed .docx is refused early). */
+export function isOoxmlOf(buf: Buffer, format: "docx" | "xlsx" | "pptx"): boolean {
+  try {
+    const zip = new PizZip(buf);
+    return zip.file("[Content_Types].xml") !== null && Object.keys(zip.files).some((n) => MAIN_PART[format].test(n));
+  } catch {
+    return false;
+  }
+}

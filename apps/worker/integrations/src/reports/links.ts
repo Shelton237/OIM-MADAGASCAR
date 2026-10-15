@@ -8,7 +8,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
  * to the recipients chosen for the distribution, the download is audited, and rotating SECRET_KEY revokes every link.
  */
 
-export const LINK_FORMATS = ["docx", "xlsx", "pdf"] as const;
+export const LINK_FORMATS = ["docx", "xlsx", "pptx", "pdf"] as const;
 export type LinkFormat = (typeof LINK_FORMATS)[number];
 export const DEFAULT_LINK_TTL_HOURS = 168;
 

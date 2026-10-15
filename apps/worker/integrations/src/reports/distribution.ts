@@ -26,7 +26,7 @@ import { reportMessages } from "./i18n";
 import { linkTtlHours, reportLinkUrl, type LinkFormat } from "./links";
 import { PDF_MIME, pdfServiceUrl } from "./pdf";
 import { countBasisSubmissions, samePeriod } from "./preview";
-import { insertRun, MIME } from "./service";
+import { formatOfFileName, insertRun, MIME } from "./service";
 
 /**
  * Scheduled reports and distribution by e-mail ("bulletins"). A report may be sent on a schedule (last complete period,
@@ -46,7 +46,7 @@ import { insertRun, MIME } from "./service";
  * the notification channels); when notifications are unified this becomes one more channel of that service.
  */
 
-export const REPORT_DELIVERY_FORMATS = ["docx", "xlsx", "pdf"] as const;
+export const REPORT_DELIVERY_FORMATS = ["docx", "xlsx", "pptx", "pdf"] as const;
 export type DeliveryFormat = (typeof REPORT_DELIVERY_FORMATS)[number];
 export const MAX_RECIPIENTS = 50;
 const MAX_ATTEMPTS = 3;
@@ -76,8 +76,8 @@ export const distributionInputSchema = z
      * Explicit choice, audited; the e-mail carries a warning.
      */
     allowProvisional: z.boolean().default(false),
-    formats: z.array(z.enum(REPORT_DELIVERY_FORMATS)).min(1).max(3),
-    /** Template of the other office format (for instance the Excel annex of a Word report). */
+    formats: z.array(z.enum(REPORT_DELIVERY_FORMATS)).min(1).max(REPORT_DELIVERY_FORMATS.length),
+    /** Template of one other office format (for instance the Excel annex of a Word or PowerPoint report). */
     annexTemplateId: z.uuid().nullable().default(null),
   })
   .strict();
@@ -179,6 +179,7 @@ export async function putDistribution(
   if (!tpl) throw notFound("Template");
   const otherFormats = formats.filter((f) => f !== "pdf" && f !== tpl.format);
   let annexTemplateId: string | null = null;
+  if (otherFormats.length > 1) throw fail("annex_single_format", "validation_failed", "A distribution carries the report's format and at most one other office format", { formats: otherFormats });
   if (otherFormats.length) {
     if (!input.annexTemplateId) throw fail("annex_template_required", "validation_failed", `A ${otherFormats[0]} template is needed for this format`, { format: otherFormats[0] });
     const [annex] = await db
@@ -623,7 +624,7 @@ async function deliver(db: Db, d: ReportDeliveryRow, deps: DeliveryDeps, now: Da
   const files: ReportDeliveryRow["files"] = [];
   const linkTargets: { runId: string; format: LinkFormat; name: string }[] = [];
   for (const r of runs) {
-    const format = (r.fileName ?? "").toLowerCase().endsWith(".xlsx") ? "xlsx" : "docx";
+    const format = formatOfFileName(r.fileName);
     if (formats.includes(format) && r.file && r.fileName) {
       attachments.push({ filename: r.fileName, content: r.file, contentType: MIME[format] });
       linkTargets.push({ runId: r.id, format, name: r.fileName });

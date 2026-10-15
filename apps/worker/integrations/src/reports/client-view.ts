@@ -1,8 +1,9 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { reportAiDrafts, users, type Db, type ReportRow } from "@mdp/db";
+import { REPORT_FORMATS, type ReportFormat } from "@mdp/shared";
 import { fail } from "../errors";
 import { listLayoutSections, readLayoutOfProject } from "./preview";
-import { getTemplate, runView, templateView } from "./service";
+import { formatOfFileName, getTemplate, runView, templateView } from "./service";
 import type { Placeholder } from "./template";
 
 /**
@@ -50,7 +51,7 @@ export async function authorNames(db: Db, ids: (string | null)[]): Promise<Map<s
 
 export function clientRunView(run: RunView, templateName: string | null, authors: Map<string, string>) {
   const parameters = (run.parameters ?? {}) as Record<string, unknown>;
-  const format = (run.fileName ?? "").toLowerCase().endsWith(".xlsx") ? "xlsx" : "docx";
+  const format = formatOfFileName(run.fileName);
   return {
     id: run.id,
     reportId: run.reportId,
@@ -64,17 +65,20 @@ export function clientRunView(run: RunView, templateName: string | null, authors
     files: [
       ...(run.status === "succeeded" && run.fileName ? [{ format, name: run.fileName }] : []),
       ...(run.status === "succeeded" && run.pdfFileName ? [{ format: "pdf" as const, name: run.pdfFileName }] : []),
-    ] as { format: "docx" | "xlsx" | "pdf"; name: string }[],
+    ] as { format: FileFormat; name: string }[],
     pdfRequested: run.pdfRequested,
     deliveryId: run.deliveryId,
     error: run.error,
   };
 }
 
-export function requireFormat(value: string | null): "docx" | "xlsx" | "pdf" | null {
+/** A file of a version: one of the office formats, or its PDF copy. */
+export type FileFormat = ReportFormat | "pdf";
+
+export function requireFormat(value: string | null): FileFormat | null {
   if (value === null || value === "") return null;
-  if (value === "docx" || value === "xlsx" || value === "pdf") return value;
-  throw fail("unsupported_format", "validation_failed", "format must be docx, xlsx or pdf");
+  if (value === "pdf" || (REPORT_FORMATS as readonly string[]).includes(value)) return value as FileFormat;
+  throw fail("unsupported_format", "validation_failed", "format must be docx, xlsx, pptx or pdf");
 }
 
 /** Sections of a report for the screen: the fields of its template, with the review state of any AI draft. */

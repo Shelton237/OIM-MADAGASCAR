@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import PizZip from "pizzip";
 import type { DatasetState } from "@mdp/shared";
+import { pptxPackage, pptxTable, pptxTextBox, SLIDE_A4_PORTRAIT, type PptxParagraph } from "../src/reports/pptx-package";
 import type {
   BreakdownResult,
   ExportableBatchProvider,
@@ -34,6 +35,52 @@ export function makeDocx(paragraphs: string[]): Buffer {
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
   );
   return zip.generate({ type: "nodebuffer" });
+}
+
+/**
+ * Small synthetic deck shaped like a flow monitoring dashboard (ADR-0024), without any logo or third-party asset:
+ * a cover ({period.label}, {report.title}), a key-figures slide ({ind.arrivals} / {ind.departures}, with a tag split
+ * over three runs), one shape per chart (pie, bar, line), a site table with a repeated row and an alerts table.
+ */
+export function makePptx(opts: { extraSlides?: string[][]; cover?: PptxParagraph[] } = {}): Buffer {
+  const W = SLIDE_A4_PORTRAIT.cx;
+  const M = 400_000;
+  const inner = W - 2 * M;
+  const cover = [
+    pptxTextBox({ id: 2, name: "Title", x: M, y: 1_500_000, cx: inner, cy: 900_000, paragraphs: opts.cover ?? [[{ text: "{report.title}", bold: true, size: 2400 }], "{project.name}"] }),
+    pptxTextBox({ id: 3, name: "Period", x: M, y: 2_500_000, cx: inner, cy: 400_000, paragraphs: ["{period.label} ({period.start} - {period.end})"] }),
+    pptxTextBox({ id: 4, name: "Notice", x: M, y: 3_000_000, cx: inner, cy: 400_000, paragraphs: ["{data.notice}"] }),
+  ];
+  const figures = [
+    // A tag split over three runs, as PowerPoint does after an edit: docxtemplater must put it back together.
+    pptxTextBox({ id: 2, name: "Arrivals", x: M, y: 1_000_000, cx: 3_000_000, cy: 800_000, paragraphs: [[{ text: "{ind.arr", bold: true }, { text: "ivals" }, { text: "}" }], "{ind.arrivals.label} (n = {ind.arrivals.n})"] }),
+    pptxTextBox({ id: 3, name: "Departures", x: 3_800_000, y: 1_000_000, cx: 3_000_000, cy: 800_000, paragraphs: ["{ind.departures}", "{ind.departures.label}"] }),
+    pptxTextBox({ id: 4, name: "Figure pie caption", x: M, y: 2_000_000, cx: 3_000_000, cy: 300_000, paragraphs: ["Figure {fig} - {ind.arrivals.label}"] }),
+    pptxTextBox({ id: 5, name: "Pie", x: M, y: 2_300_000, cx: 3_000_000, cy: 2_000_000, paragraphs: ["{chart.pie.arrivals+departures}"] }),
+    pptxTextBox({ id: 6, name: "Figure bar caption", x: 3_800_000, y: 2_000_000, cx: 3_000_000, cy: 300_000, paragraphs: ["Figure {fig} - origin"] }),
+    pptxTextBox({ id: 7, name: "Bar", x: 3_800_000, y: 2_300_000, cx: 3_000_000, cy: 2_000_000, paragraphs: ["{chart.bar.arrivals}"] }),
+    pptxTextBox({ id: 8, name: "Figure line caption", x: M, y: 4_500_000, cx: inner, cy: 300_000, paragraphs: ["Figure {fig} - daily flows"] }),
+    pptxTextBox({ id: 9, name: "Line", x: M, y: 4_800_000, cx: inner, cy: 2_200_000, paragraphs: ["{chart.line.arrivals+departures}"] }),
+    pptxTextBox({ id: 10, name: "Daily", x: M, y: 7_200_000, cx: inner, cy: 400_000, paragraphs: ["{ind.arrivals.perObservedDay} per observed day ({ind.arrivals.observedDays} days)"] }),
+  ];
+  const tables = [
+    pptxTextBox({ id: 2, name: "Table caption", x: M, y: 1_000_000, cx: inner, cy: 300_000, paragraphs: ["Table {tab} - sites"] }),
+    pptxTable({ id: 3, name: "Sites", x: M, y: 1_300_000, cx: inner, cy: 600_000, rows: [["Site", "Arrivals", "n"], ["{#site_table}{geo_name}", "{ind.arrivals}", "{ind.arrivals.n}{/site_table}"]] }),
+    pptxTextBox({ id: 4, name: "Alerts caption", x: M, y: 2_200_000, cx: inner, cy: 300_000, paragraphs: ["Table {tab} - alerts ({alerts.count})"] }),
+    pptxTable({ id: 5, name: "Alerts", x: M, y: 2_500_000, cx: inner, cy: 600_000, rows: [["Indicator", "Target", "Severity"], ["{#alerts}{alert_indicator}", "{alert_target}", "{alert_severity}{/alerts}"]] }),
+    pptxTextBox({ id: 6, name: "Narrative", x: M, y: 3_400_000, cx: inner, cy: 800_000, paragraphs: ["{ai.summary}", "{ind.unknown}"] }),
+  ];
+  return pptxPackage([cover, figures, tables, ...(opts.extraSlides ?? [])], { locale: "fr", size: SLIDE_A4_PORTRAIT, title: "fixture" });
+}
+
+/** Text of every a:t of the slides, in slide order. */
+export function pptxText(buf: Buffer): string {
+  const zip = new PizZip(buf);
+  return Object.keys(zip.files)
+    .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+    .sort((a, b) => Number(/slide(\d+)/.exec(a)![1]) - Number(/slide(\d+)/.exec(b)![1]))
+    .map((n) => [...zip.file(n)!.asText().matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join("\n"))
+    .join("\n");
 }
 
 export async function makeXlsx(rows: (string | number)[][]): Promise<Buffer> {
@@ -74,6 +121,32 @@ export function sampleValues(state: DatasetState = "validated"): IndicatorValue[
   ];
 }
 
+/** Values with a second count (departures), monitoring sites and a ratio with its base, for the deck fixtures. */
+export function dashboardValues(state: DatasetState = "validated"): IndicatorValue[] {
+  const v = (indicatorCode: string, geographyCode: string, geographyName: string, value: number | null, extra: Partial<IndicatorValue> = {}): IndicatorValue => ({
+    indicatorCode,
+    geographyCode,
+    geographyName,
+    periodStart: PERIOD.start,
+    periodEnd: PERIOD.end,
+    value,
+    dataState: state,
+    batchId: "batch-1",
+    ...extra,
+  });
+  return [
+    v("arrivals", "*", "Total", 1200),
+    v("arrivals", "SITE-A", "Port A", 700, { geographyKind: "site" }),
+    v("arrivals", "SITE-B", "Port B", 500, { geographyKind: "site" }),
+    v("departures", "*", "Total", 800),
+    v("departures", "SITE-A", "Port A", 300, { geographyKind: "site" }),
+    v("departures", "SITE-B", "Port B", 500, { geographyKind: "site" }),
+    v("share_women", "*", "Total", 51.25, { base: 2000 }),
+    // Small cell hidden by the provider: never a figure in the file.
+    v("share_women", "SITE-B", "Port B", null, { geographyKind: "site", base: 4, suppressed: true }),
+  ];
+}
+
 export class FakeIndicatorProvider implements IndicatorValueProvider {
   calls = 0;
   /** Values of other periods, by period start (previous period of the N-1 placeholders). */
@@ -85,6 +158,7 @@ export class FakeIndicatorProvider implements IndicatorValueProvider {
     return {
       indicators: [
         { code: "arrivals", label: "Arrivals", unit: "persons" },
+        { code: "departures", label: "Departures", unit: "persons" },
         { code: "share_women", label: "Share of women", unit: "%" },
       ],
       values: values.filter((v) => q.states.includes(v.dataState) && (!q.indicatorCodes || q.indicatorCodes.includes(v.indicatorCode))),
@@ -127,6 +201,7 @@ export class FakeReportProvider implements ReportDataProvider {
   async listIndicators(): Promise<IndicatorCatalogEntry[]> {
     return [
       { code: "arrivals", label: "Arrivals", unit: "persons", kind: "count" },
+      { code: "departures", label: "Departures", unit: "persons", kind: "count" },
       { code: "share_women", label: "Share of women", unit: "%", kind: "ratio" },
       { code: "origin", label: "Origin", unit: null, kind: "breakdown" },
     ];

@@ -22,7 +22,7 @@ export const GET = route(async (args) => {
   return json({ items: q.projectId ? await Promise.all(all.map((t) => clientTemplateView(args.db, q.projectId as string, t))) : all });
 });
 
-/** multipart/form-data: file (docx or xlsx), name (optional, defaults to the file name). Administrator only. */
+/** multipart/form-data: file (docx, xlsx or pptx), name (optional, defaults to the file name). Administrator only. */
 export const POST = route(async (args) => {
   const { user, ctx } = await authed(args);
   requireAdminAction(user, "settings:manage");

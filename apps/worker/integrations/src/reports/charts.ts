@@ -13,7 +13,10 @@ import { INTL_LOCALE, reportMessages, type ReportLocale } from "./i18n";
  *   {chart.bar.CODE}                  horizontal bars: categories of a breakdown indicator, else one bar per monitoring
  *                                     site, else one bar per administrative unit
  *   {chart.bar.by_geo.CODE}           explicit source: by_geo (units), by_site (sites) or by_cat (categories)
+ *   {chart.bar.CODE1+CODE2}           stacked bars, one series per indicator over the same categories (women and men
+ *                                     by age group); without categories, one bar per indicator (its total)
  *   {chart.pie.CODE} {chart.donut.CODE}   shares (same sources as bars; the eight largest, the rest grouped)
+ *   {chart.pie.CODE1+CODE2+CODE3}     one slice per indicator (entries, exits, in transit), from their totals
  *
  * The tag is replaced in Word by a DrawingML chart part (chart-docx.ts) with its data embedded as a small workbook, so
  * the chart stays editable in Word ("Edit data"); in Excel by a note pointing to a data sheet (exceljs cannot write
@@ -32,6 +35,8 @@ export interface ChartRef {
   site?: string;
 }
 
+const MAX_BARS = 15;
+const MAX_SLICES = 8;
 const CHART_RE = /^chart\.(line|bar|pie|donut)\.(?:(by_geo|by_site|by_cat)\.)?([a-z][a-z0-9_]*(?:\+[a-z][a-z0-9_]*)*)(?:@([A-Za-z0-9_.:-]+))?$/;
 export const MAX_LINE_SERIES = 6;
 
@@ -49,8 +54,9 @@ export function parseChartTag(name: string): { ok: true; ref: ChartRef } | { ok:
     if (new Set(codes).size !== codes.length) return { ok: false, reason: "duplicate_series" };
     return { ok: true, ref: { tag: name, kind, source: "auto", codes, ...(site ? { site } : {}) } };
   }
-  if (codes.length !== 1) return { ok: false, reason: "one_indicator" };
   if (site) return { ok: false, reason: "site_not_supported" };
+  if (codes.length > (kind === "bar" ? MAX_LINE_SERIES : MAX_SLICES)) return { ok: false, reason: "too_many_series" };
+  if (new Set(codes).size !== codes.length) return { ok: false, reason: "duplicate_series" };
   return { ok: true, ref: { tag: name, kind, source, codes } };
 }
 
@@ -205,9 +211,6 @@ export function lineSpec(
   };
 }
 
-const MAX_BARS = 15;
-const MAX_SLICES = 8;
-
 /** Bar, pie or doughnut chart from labelled values; null when nothing is left to draw. */
 export function categorySpec(
   kind: Exclude<ChartKind, "line">,
@@ -241,6 +244,46 @@ export function categorySpec(
     locale: opts.locale,
     style: opts.style,
   };
+}
+
+/**
+ * Several indicators on one chart. Bars whose indicators all have rows (categories, sites or units): stacked bars,
+ * one series per indicator over the union of the categories, in the order of the first indicator. Otherwise (plain
+ * counts such as entries, exits and transit): one bar or one slice per indicator from its whole-scope total.
+ */
+export function multiIndicatorSpec(
+  kind: Exclude<ChartKind, "line">,
+  codes: string[],
+  source: ChartSource,
+  data: Record<string, unknown>,
+  titleOf: (code: string) => string,
+  opts: { locale: ReportLocale; style: ChartStyle },
+): ChartSpec | null {
+  const L = reportMessages(opts.locale);
+  const rowsByCode = codes.map((c) => sourceRows(data, source, c));
+  if (kind === "bar" && rowsByCode.every((r) => r.length > 0)) {
+    const categories: string[] = [];
+    for (const rows of rowsByCode) for (const r of rows) if (!categories.includes(r.label)) categories.push(r.label);
+    const series = codes.map((c, i) => ({
+      name: titleOf(c),
+      values: categories.map((cat) => rowsByCode[i]!.find((r) => r.label === cat)?.value ?? null),
+    }));
+    return {
+      kind,
+      title: null,
+      alt: altOf(null, categories, series, opts.locale),
+      categoryLabel: L.chartCategory,
+      categories,
+      series,
+      numberFormat: countFormat(series.flatMap((s) => s.values), opts.locale),
+      locale: opts.locale,
+      style: opts.style,
+    };
+  }
+  const items = codes
+    .map((c) => ({ label: titleOf(c), value: data[`ind.${c}.raw`] }))
+    .filter((x): x is { label: string; value: number } => typeof x.value === "number" && Number.isFinite(x.value));
+  return categorySpec(kind, items, { title: null, seriesName: L.chartTotals, locale: opts.locale, style: opts.style, keepOrder: true });
 }
 
 type LoopRow = { geo_name?: unknown; value_raw?: unknown; geo_code?: unknown };
@@ -293,6 +336,8 @@ export async function resolveTemplateCharts(input: TemplateChartInput): Promise<
           ordered.map((s) => ({ label: s.label || titleOf(s.code), points: s.points })),
           { title: ordered.length === 1 ? titleOf(ref.codes[0] as string) : null, locale, style: input.style },
         );
+      } else if (ref.codes.length > 1) {
+        spec = multiIndicatorSpec(ref.kind, ref.codes, ref.source, input.data, titleOf, { locale, style: input.style });
       } else {
         const code = ref.codes[0] as string;
         spec = categorySpec(ref.kind, sourceRows(input.data, ref.source, code), { title: titleOf(code), seriesName: titleOf(code), locale, style: input.style });
@@ -324,6 +369,12 @@ export function chartFallbackText(data: Record<string, unknown>, ref: { kind: st
       for (const r of rows) {
         if (typeof r.value_raw === "number") lines.push(L.labelValue(`${label} ${String(r.period_start ?? "")}`.trim(), formatNumber(r.value_raw, locale)));
       }
+    }
+  } else if (ref.codes.length > 1) {
+    for (const code of ref.codes) {
+      const label = typeof data[`ind.${code}.label`] === "string" ? (data[`ind.${code}.label`] as string) : code;
+      const raw = data[`ind.${code}.raw`];
+      if (typeof raw === "number") lines.push(L.labelValue(label, formatNumber(raw, locale)));
     }
   } else {
     const code = ref.codes[0] as string;

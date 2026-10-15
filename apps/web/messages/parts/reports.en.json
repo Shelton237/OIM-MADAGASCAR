@@ -6,6 +6,7 @@
     "export": {
       "docx": "Export to Word",
       "xlsx": "Export to Excel",
+      "pptx": "Export to PowerPoint",
       "running": "Generating file…",
       "done": "File ready: {name}",
       "error": "Generation failed: {reason}",
@@ -27,7 +28,7 @@
       "params": "Parameters: {template} · {period} · {states}",
       "provisional": "{percent} provisional data",
       "download": "Download {name}",
-      "format": "{format, select, docx {Word} xlsx {Excel} other {-}}",
+      "format": "{format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}",
       "error": "Unable to load the version history."
     },
     "params": {
@@ -145,6 +146,7 @@
       "formats": "Attachments",
       "formatDocx": "Word",
       "formatXlsx": "Excel",
+      "formatPptx": "PowerPoint",
       "formatPdf": "PDF",
       "pdfOff": "PDF unavailable: the conversion service is not configured.",
       "annex": "Template used for this format",
@@ -199,6 +201,8 @@
       "error": "Could not load the available fields.",
       "sample": "Download a sample template",
       "sampleHelp": "Word document holding every field of this project, to format and then upload.",
+      "samplePptx": "Sample PowerPoint template",
+      "samplePptxHelp": "A4 portrait deck (one slide per kind of content) in the project colours, without any logo, holding every field; a shape carrying only a chart field becomes a native chart.",
       "noIndicators": "The list of indicators is not available: only the general fields are shown.",
       "copy": "Copy",
       "copyLabel": "Copy {tag}",
@@ -217,7 +221,7 @@
       "check": {
         "title": "Check a template",
         "help": "The file is analysed without being stored; uploading stays an administrator task.",
-        "file": "Word or Excel file (.docx, .xlsx)",
+        "file": "Word, Excel or PowerPoint file (.docx, .xlsx, .pptx)",
         "running": "Analysing…",
         "ok": "Every field is recognised ({count, plural, one {# field} other {# fields}}).",
         "issues": "{count, plural, one {# field to fix} other {# fields to fix}}:",
@@ -228,6 +232,16 @@
           "invalid_chart": "malformed chart",
           "not_breakdown": "the indicator has no categories"
         }
+      },
+      "upload": {
+        "title": "Upload a template",
+        "help": "Administrators only. An upload under an existing name creates the next version; older versions stay usable.",
+        "name": "Template name (default: file name)",
+        "file": "File to upload (.docx, .xlsx, .pptx)",
+        "submit": "Upload",
+        "running": "Uploading…",
+        "done": "Template \"{name}\" uploaded (version {version}, {format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}, {issues, plural, one {# field to fix} other {# fields to fix}}).",
+        "failed": "Upload failed: {reason}"
       }
     }
   }

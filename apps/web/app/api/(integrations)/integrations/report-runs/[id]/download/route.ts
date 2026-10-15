@@ -3,7 +3,7 @@ import { requireProject } from "@mdp/db";
 import { authed, idParam, download, auditDownload } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
-import { getReport, getRunById, MIME, PDF_MIME, requireFormat } from "@mdp/integrations";
+import { formatOfFileName, getReport, getRunById, MIME, PDF_MIME, requireFormat } from "@mdp/integrations";
 
 /** Download link of the Reports screen: the version id alone (and an optional `format` that must match the file). */
 export const GET = route<{ id: string }>(async (args) => {
@@ -12,7 +12,7 @@ export const GET = route<{ id: string }>(async (args) => {
   const report = await getReport(args.db, user.countryId, run.reportId);
   await requireProject(args.db, user, report.projectId, "data:read");
   if (run.status !== "succeeded" || !run.file) return json({ error: { code: "not_ready", message: "This version has no file yet" } }, { status: 409 });
-  const format = (run.fileName ?? "").endsWith(".xlsx") ? "xlsx" : "docx";
+  const format = formatOfFileName(run.fileName);
   const wanted = requireFormat(new URL(args.req.url).searchParams.get("format"));
   if (wanted === "pdf") {
     // PDF copy produced by the conversion service (optional, ADR-0020).

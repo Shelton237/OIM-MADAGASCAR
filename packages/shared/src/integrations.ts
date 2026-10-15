@@ -22,7 +22,8 @@ export type ReportPeriod = z.infer<typeof reportPeriodSchema>;
 
 // ---------------------------------------------------------------- reports
 
-export const REPORT_FORMATS = ["docx", "xlsx"] as const;
+/** Office formats a template can have: Word, Excel and PowerPoint (ADR-0024); PDF is a copy of one of them. */
+export const REPORT_FORMATS = ["docx", "xlsx", "pptx"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 export const reportParametersSchema = z.object({
