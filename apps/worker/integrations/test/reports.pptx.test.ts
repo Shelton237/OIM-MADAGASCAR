@@ -28,7 +28,7 @@ import { dashboardValues, docxText, FakeIndicatorProvider, FakeReportProvider, m
  */
 
 const params = reportParametersSchema.parse({ period: PERIOD });
-const spaces = (s: unknown) => String(s).replace(/[  ]/g, " ");
+const spaces = (s: unknown) => String(s).replace(/[\u202f\u00a0]/g, " ");
 
 async function deckModel(opts: { states?: ("validated" | "published" | "provisional")[]; locale?: "fr" | "en" } = {}): Promise<RenderModel> {
   const states = opts.states ?? params.states;
