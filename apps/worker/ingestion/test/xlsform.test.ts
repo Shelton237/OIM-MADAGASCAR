@@ -142,7 +142,7 @@ describe("normalisation presets (ADR-0004: a correspondence table, no hard-coded
   it("proposes nothing for an unknown questionnaire and leaves unresolved names visible", () => {
     const other = deriveSchema({ survey: [{ type: "text", name: "foo" }], choices: [] });
     expect(proposeNormalisation(other)).toBeNull();
-    const byName = new Map([["a", ["g/a"]], ["b", ["g/b"]], ["dup", ["x/dup", "y/dup"]]]);
+    const byName = new Map([["a", ["g/a"]], ["g/a", ["g/a"]], ["b", ["g/b"]], ["g/b", ["g/b"]], ["dup", ["x/dup", "y/dup"]]]);
     expect(resolveExpression(byName, "sum(a, b)")).toBe("sum(g/a, g/b)");
     expect(resolveExpression(byName, "sum(a, zzz)")).toBeNull();
     expect(resolveExpression(byName, "dup")).toBeNull();

@@ -373,7 +373,7 @@ export const normalisationConfigSchema = z.object({
        * Question holding the number of persons; 1 when absent. `sum(a, b, ...)` adds the numeric answers of several
        * questions (for a register that counts men, women, boys and girls in separate questions).
        */
-      countField: z.string().max(300).optional(),
+      countField: z.string().max(1000).optional(),
       /** Attribute name -> question path (e.g. sex, ageGroup, nationality). Aggregated values only. */
       attributes: z.record(z.string().max(60), z.string().max(300)).default({}),
       /**
@@ -381,7 +381,7 @@ export const normalisationConfigSchema = z.object({
        * `sum(...)`), e.g. `{ sex: { male: "sum(men_enter, men_leave)", female: "..." } }`. Stored with the subject as
        * `_breakdowns`; numeric values only, never per-person data.
        */
-      breakdowns: z.record(z.string().max(60), z.record(z.string().max(60), z.string().max(300))).default({}),
+      breakdowns: z.record(z.string().max(60), z.record(z.string().max(60), z.string().max(1000))).default({}),
     })
     .default({ kind: "individual", attributes: {}, breakdowns: {} }),
   /**

@@ -187,7 +187,7 @@ export async function parseXlsform(file: Buffer | Uint8Array): Promise<ParsedXls
   for (const h of [...survey.header, ...choices.header]) {
     const { base, language } = splitHeader(h);
     if (!TRANSLATED.has(base)) continue;
-    if (language === null) plainLabel = true;
+    if (language === null) plainLabel = plainLabel || base === "label";
     else if (!found.includes(language)) found.push(language);
   }
   const languages = defaultLanguage && found.includes(defaultLanguage) ? [defaultLanguage, ...found.filter((l) => l !== defaultLanguage)] : found;
