@@ -547,7 +547,7 @@ describe("ReportsPage", () => {
       await userEvent.type(within(dialog).getByLabelText("Nom du modèle (par défaut : nom du fichier)"), "Tableau de bord");
       await userEvent.upload(within(dialog).getByLabelText("Fichier à déposer (.docx, .xlsx, .pptx)"), new File(["PK"], "dashboard.pptx"));
       await userEvent.click(within(dialog).getByRole("button", { name: "Déposer" }));
-      expect(await within(dialog).findByText(/Modèle « Tableau de bord » déposé \(version 3, PowerPoint, 0 champs à corriger\)\./)).toBeInTheDocument();
+      expect(await within(dialog).findByText(/Modèle « Tableau de bord » déposé \(version 3, PowerPoint, 0 champ à corriger\)\./)).toBeInTheDocument();
       expect(posted).toEqual([{ url: expect.stringContaining("/api/integrations/report-templates"), name: "Tableau de bord", file: "dashboard.pptx" }]);
     });
   });
