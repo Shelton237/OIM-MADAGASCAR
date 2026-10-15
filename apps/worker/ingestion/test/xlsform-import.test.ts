@@ -127,7 +127,7 @@ describeDb("XLSForm import before the KoBo account exists (ADR-0023)", () => {
       // A category whose questions were all skipped (the leave counters of an entry) is simply absent.
       expect((b.direction!.in ?? 0) + (b.direction!.out ?? 0)).toBe(total);
     }
-    expect(await count(sql`SELECT count(*) AS n FROM submissions WHERE form_id = ${f.id} AND payload::text LIKE '%enum_0%'`)).toBe(0);
+    expect(await count(sql`SELECT count(*) AS n FROM submissions WHERE form_id = ${f.id} AND payload ? 'metadata/nom_enumerateur'`)).toBe(0);
     // No live revision was flagged as a normalisation error and the site assignment is consistent across records of one site.
     const bySite = await db.execute<{ site_id: string; codes: string[] }>(sql`SELECT site_id, array_agg(DISTINCT payload->>'metadata/m0641_fmr_fmp_code') AS codes
       FROM submissions WHERE form_id = ${f.id} GROUP BY site_id`);

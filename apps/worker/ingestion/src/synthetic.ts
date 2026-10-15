@@ -96,7 +96,8 @@ function envelope(opts: SyntheticOptions, b: Base, body: Record<string, unknown>
     _xform_id_string: opts.assetUid,
     __version__: opts.version,
     _submission_time: t,
-    _submitted_by: b.enumerator,
+    // The KoBo account that sent the record (a shared collection account), not the enumerator question.
+    _submitted_by: "dtm_collect",
     _status: "submitted_via_web",
     _validation_status: {},
     _geolocation: [Number((lat + jitter()).toFixed(5)), Number((lon + jitter()).toFixed(5))],
