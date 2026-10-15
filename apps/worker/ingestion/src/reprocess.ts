@@ -8,7 +8,7 @@ import { logIngestion } from "./failures";
 import { normalisePayload, numericOrNull } from "./ingest";
 import { findDuplicate } from "./quality";
 import { invalidateGeoIndex } from "./geo-resolve";
-import { excludedFieldsOf, NORMALISATION_VERSION, stripExcludedFields, type Payload } from "./normalise";
+import { excludedFieldsOf, geopointFieldsOf, geopointPrecisionOf, NORMALISATION_VERSION, roundGeopoints, stripExcludedFields, subjectJson, type Payload } from "./normalise";
 import { recordQuarantine } from "./quarantine";
 import { sha256, truncate } from "./text";
 
@@ -29,6 +29,8 @@ export async function reprocessForm(db: Db, job: ReprocessJob, batchSize = 500):
   let errors = 0;
   let purged = 0;
   const excluded = excludedFieldsOf(form.normalisation);
+  const precision = geopointPrecisionOf(form.normalisation);
+  const geopointFields = geopointFieldsOf(form.normalisation);
   let cursor: { at: Date; id: string } | null = null;
   const now = new Date();
   for (;;) {
@@ -43,7 +45,8 @@ export async function reprocessForm(db: Db, job: ReprocessJob, batchSize = 500):
     if (!rows.rows.length) break;
     for (const r of rows.rows) {
       const schema = await loadSchemaIndex(db, r.form_version_id);
-      const payload = stripExcludedFields(r.payload, excluded);
+      // Minimisation applied to stored rows too: newly excluded questions and coarsened coordinates (R-NF-15).
+      const payload = roundGeopoints(stripExcludedFields(r.payload, excluded), precision, geopointFields);
       if (payload !== r.payload && JSON.stringify(payload) !== JSON.stringify(r.payload)) {
         await db.execute(sql`UPDATE submissions SET payload = ${JSON.stringify(payload)}::jsonb, payload_sha256 = ${sha256(JSON.stringify(payload))}
           WHERE id = ${r.id} AND submitted_at = ${r.submitted_at}`);
@@ -72,7 +75,7 @@ export async function reprocessForm(db: Db, job: ReprocessJob, batchSize = 500):
             delay_hours = ${numericOrNull(q?.delayHours)}::numeric, completeness = ${numericOrNull(q?.completeness)}::numeric, duplicate_of = ${duplicateOf}::uuid,
             location_status = ${res.status}, location_key = ${n.place.key}, location_label = ${n.place.label},
             unit_id = ${res.status === "resolved" ? res.unitId : null}, unit_level = ${res.status === "resolved" ? res.level : null}, site_id = ${res.siteId},
-            subject_kind = ${n.subject.kind}, subject_count = ${n.subject.count}, subject = ${JSON.stringify(n.subject.attributes)}::jsonb,
+            subject_kind = ${n.subject.kind}, subject_count = ${n.subject.count}, subject = ${JSON.stringify(subjectJson(n.subject))}::jsonb,
             project_id = ${form.projectId}, normalised_at = now()
             WHERE id = ${r.id} AND submitted_at = ${r.submitted_at}`);
           if (res.status === "quarantined" && r.live) {

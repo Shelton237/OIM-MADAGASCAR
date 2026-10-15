@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
 import type { Db } from "@mdp/db";
-import { INGESTION_QUEUES, type CatchUpJob, type IngestionAlertJob, type IngestSubmissionJob, type IngestSubmissionRefJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
+import { INGESTION_QUEUES, isOfflineAssetUid, type CatchUpJob, type IngestionAlertJob, type IngestSubmissionJob, type IngestSubmissionRefJob, type ReconcileJob, type ReprocessJob, type SchemaSyncJob } from "@mdp/shared";
 import { dueCatchUps, dueReconciliations, runCatchUp, runReconcile } from "./catchup";
 import { getKoboClient } from "./connector";
 import { logIngestion, type AlertSink } from "./failures";
@@ -128,6 +128,8 @@ export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Pro
         ? await db.select().from(forms).where(and(eq(forms.id, data.formId), eq(forms.countryId, data.countryId)))
         : await db.select().from(forms).where(and(eq(forms.countryId, data.countryId), isNotNull(forms.projectId)));
       for (const f of targets) {
+        // An offline form was given its chance by the discovery above; without a matching asset there is nothing to sync.
+        if (isOfflineAssetUid(f.assetUid) && !data.formId) continue;
         try {
           const r = await syncFormSchema(db, kobo, f);
           await logIngestion(db, { countryId: data.countryId, formId: f.id, source: "schema_sync", result: "success", details: { versionNumber: r.versionNumber, created: r.created, changes: r.changes } });
