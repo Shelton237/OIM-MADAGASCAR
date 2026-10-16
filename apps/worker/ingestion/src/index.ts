@@ -16,3 +16,6 @@ export * from "./webhook";
 export * from "./queue";
 export * from "./jobs";
 export * from "./inbox";
+export * from "./xlsform";
+export * from "./presets";
+export * from "./synthetic";

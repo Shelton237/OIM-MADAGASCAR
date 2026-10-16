@@ -1,5 +1,5 @@
 import type { NormalisationConfig } from "@mdp/shared";
-import { ApiError, apiFetch } from "@/features/shell/lib/api";
+import { ApiError, apiFetch, apiUrl } from "@/features/shell/lib/api";
 import type { Tone } from "@/features/shell/ui/Tags";
 
 /**
@@ -165,6 +165,12 @@ export interface FormRecord {
   lastCatchupAt?: string | null;
   consecutiveFailures?: number;
   lastError?: string | null;
+  /** `kobo`: discovered through the API; `xlsform`: imported from a file before the KoBo account existed (ADR-0023). */
+  source?: "kobo" | "xlsform";
+  /** Imported from an XLSForm and not yet attached to a KoBo project: schema from the file, no webhook nor catch-up. */
+  offline?: boolean;
+  xlsformIdString?: string | null;
+  attachedAt?: string | null;
 }
 
 export function fetchForms(signal?: AbortSignal) {
@@ -173,6 +179,37 @@ export function fetchForms(signal?: AbortSignal) {
 
 export function refreshForms() {
   return apiFetch<{ total: number; created: number; updated: number }>("/forms/discover", { zone: "ingestion", method: "POST", body: {} });
+}
+
+/** One choice list the file does not carry in full (filled from an attached file or kept elsewhere in KoBo). */
+export interface ChoiceListIssue {
+  listName: string;
+  reason: "placeholder" | "external" | "missing";
+  source?: string;
+  questions: string[];
+}
+
+/** Outcome of `POST /forms/import-xlsform` (docs/api/ingestion.md, "XLSForm import"). */
+export interface XlsformImportResult {
+  form: { id: string; assetUid: string; name: string; created: boolean; offline: boolean };
+  idString: string;
+  version: { id: string; number: number; koboVersionId: string; created: boolean; fieldCount: number };
+  languages: string[];
+  choiceListIssues: ChoiceListIssue[];
+  warnings: string[];
+  preset: { key: string; label: { fr: string; en: string }; applied: boolean; unresolved: string[] } | null;
+}
+
+/** Uploads an XLSForm (.xlsx): creates an offline form, or adds a version to the form bearing the same id_string. */
+export async function importXlsform(file: File): Promise<XlsformImportResult> {
+  const body = new FormData();
+  body.append("file", file);
+  // Absolute URL: the same request then works in the browser and under Node (tests), which rejects relative URLs.
+  const url = new URL(apiUrl("/forms/import-xlsform", undefined, "ingestion"), typeof window !== "undefined" ? window.location.origin : "http://localhost");
+  const res = await fetch(url, { method: "POST", body, credentials: "same-origin", cache: "no-store" });
+  const payload = (await res.json().catch(() => null)) as (XlsformImportResult & { error?: { code?: string; message?: string; details?: unknown } }) | null;
+  if (!res.ok) throw new ApiError(res.status, payload?.error?.code ?? "http_error", payload?.error?.message ?? res.statusText, payload?.error?.details);
+  return payload as XlsformImportResult;
 }
 
 export interface FormUpdate {

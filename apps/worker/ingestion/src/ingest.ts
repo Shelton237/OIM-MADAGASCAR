@@ -9,7 +9,8 @@ import { KoboClient } from "./kobo";
 import { getGeoIndexFor } from "./geo-index";
 import { resolvePlace, type PlaceResolution } from "./geo-resolve";
 import {
-  displayLabel, excludedFieldsOf, extractPlace, locationKey, normaliseSubject, normaliseTime, NORMALISATION_VERSION, stripExcludedFields, type Payload,
+  displayLabel, excludedFieldsOf, extractPlace, geopointFieldsOf, geopointPrecisionOf, locationKey, normaliseSubject, normaliseTime, NORMALISATION_VERSION,
+  roundGeopoints, stripExcludedFields, subjectJson, type Payload,
 } from "./normalise";
 import { assessQuality, findDuplicate, loadOutlierStats, type QualityAssessment } from "./quality";
 import { recordQuarantine } from "./quarantine";
@@ -244,7 +245,11 @@ export async function ingestSubmission(
     // Identity and KoBo metadata come from the payload as received; everything stored or normalised uses the copy
     // without the excluded questions (R-NF-15).
     const identity = submissionIdentity(received, koboUuid);
-    const payload = stripExcludedFields(received, excludedFieldsOf(form.normalisation));
+    const payload = roundGeopoints(
+      stripExcludedFields(received, excludedFieldsOf(form.normalisation)),
+      geopointPrecisionOf(form.normalisation),
+      geopointFieldsOf(form.normalisation),
+    );
     const koboVersion = typeof received.__version__ === "string" ? received.__version__ : null;
     const kobo = opts.koboClient !== undefined ? opts.koboClient : await (deps.kobo ?? (() => getKoboClient(db, job.countryId)))();
     const now = (deps.now ?? (() => new Date()))();
@@ -309,7 +314,7 @@ export async function ingestSubmission(
         unitLevel: place?.resolution.status === "resolved" ? place.resolution.level : null,
         siteId: place?.resolution.siteId ?? null,
         latitude: place?.input.point?.latitude ?? null, longitude: place?.input.point?.longitude ?? null,
-        subjectKind: norm?.subject.kind ?? null, subjectCount: norm?.subject.count ?? null, subject: norm?.subject.attributes ?? null,
+        subjectKind: norm?.subject.kind ?? null, subjectCount: norm?.subject.count ?? null, subject: norm ? subjectJson(norm.subject) : null,
         normalisedAt: norm ? now : null,
       });
       const revision = await applySupersession(tx, { formId: form!.id, rootUuid: identity.rootUuid, koboId: identity.koboId });

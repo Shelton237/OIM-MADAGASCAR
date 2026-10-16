@@ -188,7 +188,10 @@
         "restService": "REST Service of this form",
         "restServiceHelp": "URL to enter in the KoBo REST Service of this form (JSON type, with the shared secret header described on the KoboToolbox connector page).",
         "copyEndpoint": "Copy the REST Service URL of {form}",
-        "mapping": "Field mapping"
+        "mapping": "Field mapping",
+        "offline": "Offline (imported from an XLSForm)",
+        "offlineHelp": "Waiting for the KoBo project bearing the identifier {idString}.",
+        "restServiceOffline": "Available once the form is attached to its KoBo project: the URL will then carry the real project identifier."
       },
       "mapping": {
         "intro": "Choose which question of the form holds each common piece of information. Labels are those of the questionnaire in the interface language. Without a choice, the platform tries the usual question names.",
@@ -248,6 +251,33 @@
         "saved": "Mapping saved and logged",
         "reset": "Discard changes",
         "save": "Save the mapping"
+      },
+      "offline": "Offline",
+      "import": {
+        "button": "Import an XLSForm",
+        "file": "XLSForm file (.xlsx)",
+        "created": "Form \"{form}\" created from the XLSForm file",
+        "versioned": "New version v{version} recorded for \"{form}\"",
+        "unchanged": "The file is identical to the version already recorded for \"{form}\"",
+        "resultTitle": "XLSForm import: {form}",
+        "dismiss": "Hide",
+        "idString": "Questionnaire identifier",
+        "version": "Version",
+        "versionValue": "v{version} · {fields, plural, one {# field} other {# fields}}",
+        "preset": "Recognised questionnaire",
+        "presetApplied": "field mapping proposed and applied (editable in the form panel)",
+        "presetProposed": "field mapping proposed but not applied: the form already existed",
+        "presetNone": "No preset matches: fill in the field mapping by hand",
+        "listsTitle": "Choice lists to complete from KoBo",
+        "listsHelp": "These lists are not complete in the file: KoBo loads them from an attached file or an external list. Received values will be labels to match against the geographic reference; they are completed at the schema synchronisation once the KoBo account is connected.",
+        "listReason": {
+          "placeholder": "a single placeholder value in the file",
+          "external": "read from the attached file \"{source}\" on KoBo",
+          "missing": "missing from the choices sheet"
+        },
+        "listQuestions": "{count, plural, one {# question} other {# questions}}",
+        "offlineHelp": "The form is offline: it will be attached automatically to the KoBo project bearing the same identifier on \"Refresh from KoBo\" or a schema synchronisation, keeping its configuration.",
+        "attachedHelp": "The form is already attached to KoBo: this file version is recorded; the version deployed in KoBo stays the reference at the next synchronisation."
       }
     },
     "geo": {

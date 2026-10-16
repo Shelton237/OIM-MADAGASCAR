@@ -21,7 +21,15 @@ export type Payload = Record<string, unknown>;
 export function getValue(payload: Payload, path: string | undefined): unknown {
   if (!path) return undefined;
   const fn = REPEAT_FN_RE.exec(path.trim());
-  if (fn) return readRepeat(payload, fn[1] as RepeatFn, (fn[2] as string).trim());
+  if (fn) {
+    const args = (fn[2] as string).split(",").map((a) => a.trim()).filter(Boolean);
+    // `sum(a, b, ...)`: the numeric answers of several questions (top-level or inside repeats) added together.
+    if (fn[1] === "sum" && args.length > 1) {
+      const numbers = args.map((a) => toNumber(readRepeat(payload, "sum", a))).filter((n): n is number => n !== null);
+      return numbers.length ? numbers.reduce((a, b) => a + b, 0) : undefined;
+    }
+    return readRepeat(payload, fn[1] as RepeatFn, args[0] ?? "");
+  }
   if (path in payload) return payload[path];
   const suffix = `/${path.split("/").at(-1)}`;
   const keys = Object.keys(payload).filter((k) => k === path.split("/").at(-1) || k.endsWith(suffix));
@@ -113,6 +121,68 @@ export function stripExcludedFields(payload: Payload, excluded: readonly string[
 export function excludedFieldsOf(normalisation: unknown): string[] {
   const raw = isRecord(normalisation) ? normalisation.excludeFields : undefined;
   return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : [];
+}
+
+/** `geopointPrecision` of a form configuration (decimals kept on coordinates), read leniently; null when not set. */
+export function geopointPrecisionOf(normalisation: unknown): number | null {
+  const raw = isRecord(normalisation) ? normalisation.geopointPrecision : undefined;
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw <= 6 ? raw : null;
+}
+
+// ---- Coordinate coarsening (R-NF-15) -------------------------------------------------------------------------------
+
+/** KoBo geopoint answer: "lat lon [alt [accuracy]]" with decimal coordinates. */
+const GEOPOINT_TEXT_RE = /^\s*-?\d{1,2}(?:\.\d+)?\s+-?\d{1,3}(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){0,2}\s*$/;
+
+function roundTo(n: number, decimals: number): number {
+  const f = 10 ** decimals;
+  return Math.round(n * f) / f;
+}
+
+function roundGeopointValue(value: unknown, decimals: number): unknown {
+  if (typeof value === "string" && GEOPOINT_TEXT_RE.test(value)) {
+    const parts = value.trim().split(/\s+/);
+    const lat = Number(parts[0]);
+    const lon = Number(parts[1]);
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return value;
+    // Altitude and accuracy are kept as they are: they do not locate anyone.
+    return [roundTo(lat, decimals), roundTo(lon, decimals), ...parts.slice(2)].join(" ");
+  }
+  if (Array.isArray(value) && value.length >= 2 && value.slice(0, 2).every((v) => typeof v === "number" && Number.isFinite(v))) {
+    const [lat, lon] = value as number[];
+    if (Math.abs(lat!) > 90 || Math.abs(lon!) > 180) return value;
+    return [roundTo(lat!, decimals), roundTo(lon!, decimals), ...value.slice(2)];
+  }
+  return value;
+}
+
+function coarsenValue(value: unknown, decimals: number, geopointKeys: readonly string[]): unknown {
+  if (Array.isArray(value)) return value.map((v) => coarsenValue(v, decimals, geopointKeys));
+  if (!isRecord(value)) return value;
+  const out: Payload = {};
+  for (const [k, v] of Object.entries(value)) {
+    const named = geopointKeys.some((g) => k === g || k.endsWith(`/${g}`)) || k === "_geolocation";
+    out[k] = named ? roundGeopointValue(v, decimals) : coarsenValue(v, decimals, geopointKeys);
+  }
+  return out;
+}
+
+/**
+ * Copy of a payload whose coordinates are rounded to `decimals` (3 = about 100 m): the configured geopoint question
+ * (full path or bare name, at any depth including repeat items) and KoBo's `_geolocation`. Values that do not look like
+ * coordinates are left untouched. Returns the payload itself when `decimals` is null.
+ */
+export function roundGeopoints(payload: Payload, decimals: number | null, geopointFields: readonly string[]): Payload {
+  if (decimals === null) return payload;
+  const keys = geopointFields.map((f) => f.trim()).filter(Boolean);
+  return coarsenValue(payload, decimals, keys) as Payload;
+}
+
+/** Geopoint questions of a form configuration: the configured field, plus the conventional names tried by extractPlace. */
+export function geopointFieldsOf(normalisation: unknown): string[] {
+  const place = isRecord(normalisation) && isRecord(normalisation.place) ? normalisation.place : {};
+  const configured = typeof place.geopointField === "string" ? [place.geopointField] : [];
+  return [...configured, ...GEOPOINT_NAMES];
 }
 
 function findByNames(payload: Payload, names: string[]): string | undefined {
@@ -274,8 +344,11 @@ export function extractPlace(payload: Payload, cfg: NormalisationConfig["place"]
   return { parts, point, site: placeText(payload, siteKey, labeller) ?? null };
 }
 
+/** Conventional names of a GPS question, tried when no geopoint field is configured. */
+export const GEOPOINT_NAMES: readonly string[] = ["gps", "geopoint", "location", "coordinates"];
+
 function findGeopointKey(payload: Payload): string | undefined {
-  return findByNames(payload, ["gps", "geopoint", "location", "coordinates"]);
+  return findByNames(payload, [...GEOPOINT_NAMES]);
 }
 
 /**
@@ -305,11 +378,25 @@ export interface NormalisedSubject {
   kind: string;
   count: number | null;
   attributes: Record<string, string>;
+  /** Head counts per dimension and category (configured `subject.breakdowns`); empty when none is configured. */
+  breakdowns: Record<string, Record<string, number>>;
   flags: string[];
 }
 
+/** Key under which the breakdowns are stored next to the attributes in `submissions.subject`. */
+export const SUBJECT_BREAKDOWNS_KEY = "_breakdowns";
+
+/** `submissions.subject` JSON: the attributes, plus `_breakdowns` when any breakdown was computed. */
+export function subjectJson(subject: Pick<NormalisedSubject, "attributes" | "breakdowns">): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...subject.attributes };
+  if (Object.keys(subject.breakdowns).length) out[SUBJECT_BREAKDOWNS_KEY] = subject.breakdowns;
+  return out;
+}
+
+type SubjectConfig = Partial<NormalisationConfig["subject"]>;
+
 /** Aggregate description of who was interviewed or counted: a kind, a head count and a few categorical attributes. */
-export function normaliseSubject(payload: Payload, cfg: NormalisationConfig["subject"] | undefined): NormalisedSubject {
+export function normaliseSubject(payload: Payload, cfg: SubjectConfig | undefined): NormalisedSubject {
   const kind = cfg?.kind ?? "individual";
   const flags: string[] = [];
   let count: number | null = kind === "individual" ? 1 : null;
@@ -327,5 +414,14 @@ export function normaliseSubject(payload: Payload, cfg: NormalisationConfig["sub
     const v = asText(getValue(payload, path));
     if (v) attributes[attr] = v.slice(0, 100);
   }
-  return { kind, count, attributes, flags };
+  const breakdowns: Record<string, Record<string, number>> = {};
+  for (const [dimension, categories] of Object.entries(cfg?.breakdowns ?? {})) {
+    const values: Record<string, number> = {};
+    for (const [category, path] of Object.entries(categories)) {
+      const n = toNumber(getValue(payload, path));
+      if (n !== null && n >= 0 && n <= 10_000_000) values[category] = n;
+    }
+    if (Object.keys(values).length) breakdowns[dimension] = values;
+  }
+  return { kind, count, attributes, breakdowns, flags };
 }

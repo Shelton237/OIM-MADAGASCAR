@@ -5,9 +5,11 @@ import type {
   CreateSiteInput,
   CreateUnitInput,
   ImportBoundariesInput,
+  ImportSitesInput,
   ImportUnitsInput,
 } from "@mdp/shared";
 import { bboxOf, invalidateGeoIndex, loadGeoIndex, locatePoint, LEVEL_DEPTH } from "./geo-resolve";
+import { SITE_PRESETS, type SitePreset } from "./presets/sites";
 import { normaliseKey, pgArray, similarity } from "./text";
 
 /** Reference administration: units, name variants, boundaries, sites (R-GEO-1, R-GEO-2, R-GEO-4). Every write is audited. */
@@ -454,17 +456,34 @@ export async function listBoundarySets(db: Executor, countryId: string) {
 export interface SiteView {
   id: string; code: string; name: string; type: string; latitude: number; longitude: number;
   unitId: string | null; unitName: string | null; unitAssignment: string; iomCode: string | null; dhis2OrgUnitId: string | null; active: boolean;
+  /** Other codes or names forms use for this site (`location_aliases.site_id`); `place.siteField` resolves through them. */
+  aliases: string[];
 }
 type SiteSqlRow = {
   id: string; code: string; name: string; type: string; latitude: number; longitude: number; unit_id: string | null; unit_name: string | null;
-  unit_assignment: string; iom_code: string | null; dhis2_org_unit_id: string | null; active: boolean;
+  unit_assignment: string; iom_code: string | null; dhis2_org_unit_id: string | null; active: boolean; aliases: string[] | null;
 };
 const toSiteView = (r: SiteSqlRow): SiteView => ({
   id: r.id, code: r.code, name: r.name, type: r.type, latitude: r.latitude, longitude: r.longitude, unitId: r.unit_id, unitName: r.unit_name,
-  unitAssignment: r.unit_assignment, iomCode: r.iom_code, dhis2OrgUnitId: r.dhis2_org_unit_id, active: r.active,
+  unitAssignment: r.unit_assignment, iomCode: r.iom_code, dhis2OrgUnitId: r.dhis2_org_unit_id, active: r.active, aliases: r.aliases ?? [],
 });
 const SITE_SELECT = sql`SELECT s.id, s.code, s.name, s.type, s.latitude, s.longitude, s.unit_id, u.name AS unit_name, s.unit_assignment,
-  s.iom_code, s.dhis2_org_unit_id, s.active FROM sites s LEFT JOIN admin_units u ON u.id = s.unit_id`;
+  s.iom_code, s.dhis2_org_unit_id, s.active,
+  (SELECT array_agg(a.alias ORDER BY a.alias) FROM location_aliases a WHERE a.site_id = s.id) AS aliases
+  FROM sites s LEFT JOIN admin_units u ON u.id = s.unit_id`;
+
+/** Records name variants of a site; duplicates are ignored. Returns how many were added. */
+async function addSiteAliases(tx: Executor, countryId: string, siteId: string, aliases: readonly string[], createdBy: string | null): Promise<number> {
+  let added = 0;
+  for (const alias of new Set(aliases.map((a) => a.trim()).filter(Boolean))) {
+    const key = normaliseKey(alias);
+    if (!key) continue;
+    const r = await tx.execute(sql`INSERT INTO location_aliases (country_id, site_id, alias, alias_key, source, created_by)
+      VALUES (${countryId}, ${siteId}, ${alias}, ${key}, 'manual', ${createdBy}) ON CONFLICT DO NOTHING RETURNING id`);
+    added += r.rows.length;
+  }
+  return added;
+}
 
 export async function getSite(db: Executor, countryId: string, id: string): Promise<SiteView | null> {
   const r = await db.execute<SiteSqlRow>(sql`${SITE_SELECT} WHERE s.country_id = ${countryId} AND s.id = ${id}`);
@@ -506,6 +525,7 @@ export async function createSite(db: Db, ctx: RequestContext, input: CreateSiteI
       const r = await tx.execute<{ id: string }>(sql`INSERT INTO sites (country_id, code, name, name_key, type, latitude, longitude, unit_id, unit_assignment, iom_code, dhis2_org_unit_id)
         VALUES (${countryId}, ${input.code}, ${input.name}, ${normaliseKey(input.name)}, ${input.type ?? "other"}, ${input.latitude}, ${input.longitude},
                 ${unitId}, ${assignment}, ${input.iomCode ?? null}, ${input.dhis2OrgUnitId ?? null}) RETURNING id`);
+      await addSiteAliases(tx, countryId, r.rows[0]!.id, input.aliases ?? [], ctx.actor.id);
       await recordAudit(tx, { ...ctxAudit(ctx), action: "geo.site.create", entityType: "site", entityId: r.rows[0]!.id, next: { ...input, unitId, assignment } });
       return r.rows[0]!.id;
     });
@@ -557,6 +577,81 @@ export async function updateSite(
     if (err instanceof ServiceError) throw err;
     return dbError(err);
   }
+}
+
+export interface ImportSitesResult {
+  created: number;
+  updated: number;
+  aliasesAdded: number;
+  preset: string | null;
+}
+
+/** Site sets bundled with the platform, for the console and `POST /sites/import { preset }`. */
+export function listSitePresets(): { key: string; label: SitePreset["label"]; sites: number }[] {
+  return SITE_PRESETS.map((p) => ({ key: p.key, label: p.label, sites: p.sites.length }));
+}
+
+/**
+ * Creates or updates monitoring sites in bulk (R-GEO-2), from explicit rows or from a bundled preset. Rows are matched
+ * on `code`: an existing site gets the new name, type, position and codes (its manual unit attachment is kept, an
+ * automatic one is recomputed when the position changed) and its aliases are completed. One audit event per site.
+ */
+export async function importSites(db: Db, ctx: RequestContext, input: ImportSitesInput): Promise<ImportSitesResult> {
+  const countryId = ctx.actor.countryId;
+  let rows: CreateSiteInput[];
+  if (input.preset) {
+    const preset = SITE_PRESETS.find((p) => p.key === input.preset);
+    if (!preset) throw new ServiceError("not_found", `Unknown site preset '${input.preset}'`);
+    rows = preset.sites;
+  } else rows = input.rows ?? [];
+  const result: ImportSitesResult = { created: 0, updated: 0, aliasesAdded: 0, preset: input.preset ?? null };
+  try {
+    await db.transaction(async (tx) => {
+      for (const row of rows) {
+        const existing = await tx.execute<{ id: string; latitude: number; longitude: number; unit_id: string | null; unit_assignment: string }>(
+          sql`SELECT id, latitude, longitude, unit_id, unit_assignment FROM sites WHERE country_id = ${countryId} AND code = ${row.code}`,
+        );
+        const before = existing.rows[0];
+        if (!before) {
+          let unitId = row.unitId ?? null;
+          let assignment: "auto" | "manual" | "none" = unitId ? "manual" : "none";
+          if (!unitId) {
+            unitId = await containingUnit(tx, countryId, row.latitude, row.longitude);
+            assignment = unitId ? "auto" : "none";
+          }
+          const r = await tx.execute<{ id: string }>(sql`INSERT INTO sites (country_id, code, name, name_key, type, latitude, longitude, unit_id, unit_assignment, iom_code, dhis2_org_unit_id)
+            VALUES (${countryId}, ${row.code}, ${row.name}, ${normaliseKey(row.name)}, ${row.type ?? "other"}, ${row.latitude}, ${row.longitude},
+                    ${unitId}, ${assignment}, ${row.iomCode ?? null}, ${row.dhis2OrgUnitId ?? null}) RETURNING id`);
+          result.aliasesAdded += await addSiteAliases(tx, countryId, r.rows[0]!.id, row.aliases ?? [], ctx.actor.id);
+          await recordAudit(tx, { ...ctxAudit(ctx), action: "geo.site.create", entityType: "site", entityId: r.rows[0]!.id, next: { ...row, unitId, assignment, source: input.preset ?? "import" } });
+          result.created++;
+          continue;
+        }
+        const moved = before.latitude !== row.latitude || before.longitude !== row.longitude;
+        let unitId = before.unit_id;
+        let assignment = before.unit_assignment;
+        if (row.unitId) {
+          unitId = row.unitId;
+          assignment = "manual";
+        } else if (assignment !== "manual" && (moved || !unitId)) {
+          unitId = await containingUnit(tx, countryId, row.latitude, row.longitude);
+          assignment = unitId ? "auto" : "none";
+        }
+        await tx.execute(sql`UPDATE sites SET name = ${row.name}, name_key = ${normaliseKey(row.name)}, type = ${row.type ?? "other"},
+          latitude = ${row.latitude}, longitude = ${row.longitude}, unit_id = ${unitId}, unit_assignment = ${assignment},
+          iom_code = COALESCE(${row.iomCode ?? null}, iom_code), dhis2_org_unit_id = COALESCE(${row.dhis2OrgUnitId ?? null}, dhis2_org_unit_id),
+          updated_at = now() WHERE id = ${before.id}`);
+        result.aliasesAdded += await addSiteAliases(tx, countryId, before.id, row.aliases ?? [], ctx.actor.id);
+        await recordAudit(tx, { ...ctxAudit(ctx), action: "geo.site.update", entityType: "site", entityId: before.id, previous: before, next: { ...row, unitId, assignment, source: input.preset ?? "import" } });
+        result.updated++;
+      }
+    });
+  } catch (err) {
+    if (err instanceof ServiceError) throw err;
+    return dbError(err);
+  }
+  invalidateGeoIndex(countryId);
+  return result;
 }
 
 /** Re-runs point in polygon for every site that was not attached by hand (after a new boundary release). */

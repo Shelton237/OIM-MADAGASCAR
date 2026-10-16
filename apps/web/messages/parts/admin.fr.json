@@ -188,7 +188,10 @@
         "restService": "REST Service de ce formulaire",
         "restServiceHelp": "URL à saisir dans le REST Service KoBo de ce formulaire (type JSON, avec l'en-tête du secret partagé décrit sur la page Connecteur KoboToolbox).",
         "copyEndpoint": "Copier l'URL du REST Service de {form}",
-        "mapping": "Correspondance des champs"
+        "mapping": "Correspondance des champs",
+        "offline": "Hors ligne (importé depuis un XLSForm)",
+        "offlineHelp": "En attente du projet KoBo portant l'identifiant {idString}.",
+        "restServiceOffline": "Disponible une fois le formulaire rattaché à son projet KoBo : l'URL contiendra alors l'identifiant réel du projet."
       },
       "mapping": {
         "intro": "Indiquez quelle question du formulaire porte chaque information commune. Les libellés sont ceux du questionnaire dans la langue de l'interface. Sans choix, la plateforme essaie les noms de questions usuels.",
@@ -248,6 +251,33 @@
         "saved": "Correspondance enregistrée et journalisée",
         "reset": "Annuler les modifications",
         "save": "Enregistrer la correspondance"
+      },
+      "offline": "Hors ligne",
+      "import": {
+        "button": "Importer un XLSForm",
+        "file": "Fichier XLSForm (.xlsx)",
+        "created": "Formulaire « {form} » créé depuis le fichier XLSForm",
+        "versioned": "Nouvelle version v{version} enregistrée pour « {form} »",
+        "unchanged": "Le fichier est identique à la version déjà enregistrée de « {form} »",
+        "resultTitle": "Import XLSForm : {form}",
+        "dismiss": "Masquer",
+        "idString": "Identifiant du questionnaire",
+        "version": "Version",
+        "versionValue": "v{version} · {fields, plural, one {# champ} other {# champs}}",
+        "preset": "Questionnaire reconnu",
+        "presetApplied": "correspondance des champs proposée et appliquée (modifiable dans le panneau du formulaire)",
+        "presetProposed": "correspondance proposée mais non appliquée : le formulaire existait déjà",
+        "presetNone": "Aucun préréglage ne correspond : renseigner la correspondance des champs à la main",
+        "listsTitle": "Listes de choix à compléter depuis KoBo",
+        "listsHelp": "Ces listes ne sont pas complètes dans le fichier : KoBo les charge depuis un fichier joint ou une liste externe. Les valeurs reçues seront des libellés à rapprocher du référentiel géographique ; elles seront complétées à la synchronisation du schéma une fois le compte KoBo raccordé.",
+        "listReason": {
+          "placeholder": "une seule valeur fictive dans le fichier",
+          "external": "lue dans le fichier joint « {source} » sur KoBo",
+          "missing": "absente de la feuille des choix"
+        },
+        "listQuestions": "{count, plural, one {# question} other {# questions}}",
+        "offlineHelp": "Le formulaire est hors ligne : il sera rattaché automatiquement au projet KoBo portant le même identifiant lors de « Actualiser depuis KoBo » ou d'une synchronisation du schéma, en conservant sa configuration.",
+        "attachedHelp": "Le formulaire est déjà rattaché à KoBo : cette version du fichier est enregistrée ; la version déployée dans KoBo reste la référence à la prochaine synchronisation."
       }
     },
     "geo": {

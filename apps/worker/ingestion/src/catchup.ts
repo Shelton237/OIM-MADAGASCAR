@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, sql, type SQL } from "drizzle-orm";
 import { forms, noteSourceChange, recordAuditMany, type Db, type Executor, type FormRow } from "@mdp/db";
-import type { CatchUpJob, ReconcileJob } from "@mdp/shared";
+import { isOfflineAssetUid, type CatchUpJob, type ReconcileJob } from "@mdp/shared";
 import { getConnectorRow, getKoboClient, loadKoboCredentials } from "./connector";
 import { discoverForms, syncFormSchema } from "./forms";
 import { logIngestion, recordFailure, recordSuccess } from "./failures";
@@ -132,7 +132,8 @@ export interface FormCatchUpResult extends PullCounts {
   pages?: number;
   /** false when the run stopped on its time budget; the next run resumes from the saved cursor. */
   complete?: boolean;
-  skipped?: "backoff" | "time_budget";
+  /** `offline`: form imported from an XLSForm and not attached to a KoBo asset yet (ADR-0023): nothing to read. */
+  skipped?: "backoff" | "time_budget" | "offline";
   error?: string;
 }
 export interface CatchUpResult {
@@ -277,6 +278,10 @@ export async function runCatchUp(deps: IngestDeps, job: CatchUpJob): Promise<Cat
         result.forms.push({ ...emptyFormResult(form), skipped: "time_budget" });
         continue;
       }
+      if (isOfflineAssetUid(form.assetUid)) {
+        result.forms.push({ ...emptyFormResult(form), skipped: "offline" });
+        continue;
+      }
       if (!job.requestedBy && inFormBackoff(form, now)) {
         result.forms.push({ ...emptyFormResult(form), skipped: "backoff" });
         continue;
@@ -369,7 +374,7 @@ export interface FormReconcileResult extends PullCounts {
   validationUpdated: number;
   /** Revisions KoBo holds that were not stored (edits, losses older than the cursor); up to RECONCILE_FETCH_LIMIT are fetched per run. */
   missing: number;
-  skipped?: "backoff" | "time_budget" | "not_caught_up";
+  skipped?: "backoff" | "time_budget" | "not_caught_up" | "offline";
   error?: string;
 }
 export interface ReconcileResult {
@@ -556,6 +561,10 @@ export async function runReconcile(deps: IngestDeps, job: ReconcileJob): Promise
       ? await db.select().from(forms).where(and(eq(forms.id, job.formId), eq(forms.countryId, job.countryId)))
       : (await db.select().from(forms).where(and(eq(forms.countryId, job.countryId), isNotNull(forms.projectId)))).filter((f) => isReconcileDue(f, interval, now));
     for (const form of leastRecentlyServed(targets, (f) => f.lastReconciledAt)) {
+      if (isOfflineAssetUid(form.assetUid)) {
+        result.forms.push({ ...emptyReconcile(form), skipped: "offline" });
+        continue;
+      }
       if (!form.catchUpCursor || form.catchUpBackfillCursor) {
         // Before the first full pass is complete, every stored submission would look "missing".
         result.forms.push({ ...emptyReconcile(form), skipped: "not_caught_up" });

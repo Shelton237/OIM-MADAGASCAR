@@ -180,8 +180,23 @@ export const createSiteSchema = z.object({
   unitId: z.uuid().nullish(),
   iomCode: optionalCode,
   dhis2OrgUnitId: optionalCode,
+  /** Other codes or names under which forms refer to this site (one KoBo list per form may use a different code). */
+  aliases: z.array(text()).max(50).optional(),
 });
 export type CreateSiteInput = z.infer<typeof createSiteSchema>;
+
+/**
+ * Bulk import of monitoring sites (R-GEO-2): rows matched on `code`; existing sites are updated (name, type, position,
+ * codes) and their aliases completed. `preset` names a set bundled with the platform (`GET /sites/presets`) used
+ * instead of `rows`.
+ */
+export const importSitesSchema = z
+  .object({
+    rows: z.array(createSiteSchema).min(1).max(1000).optional(),
+    preset: z.string().trim().min(1).max(60).optional(),
+  })
+  .refine((v) => !!v.rows !== !!v.preset, "Either rows or preset");
+export type ImportSitesInput = z.infer<typeof importSitesSchema>;
 
 export const updateSiteSchema = z
   .object({
@@ -257,6 +272,19 @@ export const updateConnectorSchema = z
 export type UpdateConnectorInput = z.infer<typeof updateConnectorSchema>;
 
 export const ATTACHMENT_POLICIES = ["reference", "copy"] as const;
+
+/** Origin of a form definition: discovered through the KoBo API, or imported from an XLSForm file (ADR-0023). */
+export const FORM_SOURCES = ["kobo", "xlsform"] as const;
+export type FormSource = (typeof FORM_SOURCES)[number];
+/** `kobo_status` of a form imported from an XLSForm and not yet attached to a KoBo asset. */
+export const KOBO_STATUS_OFFLINE = "offline";
+/** Provisional `asset_uid` of an offline form: this prefix followed by the XLSForm `id_string` (letters, digits, `_`, `-`). */
+export const OFFLINE_ASSET_PREFIX = "xlsform-";
+export function isOfflineAssetUid(assetUid: string): boolean {
+  return assetUid.startsWith(OFFLINE_ASSET_PREFIX);
+}
+/** Largest XLSForm file accepted by `POST /forms/import-xlsform` (bytes). */
+export const XLSFORM_MAX_BYTES = 5 * 1024 * 1024;
 
 // ---- Data quality (ADR-0019) ----------------------------------------------------------------------------------
 
@@ -341,12 +369,27 @@ export const normalisationConfigSchema = z.object({
   subject: z
     .object({
       kind: z.enum(["individual", "household", "group", "aggregate"]).default("individual"),
-      /** Question holding the number of persons; 1 when absent. */
-      countField: z.string().max(300).optional(),
+      /**
+       * Question holding the number of persons; 1 when absent. `sum(a, b, ...)` adds the numeric answers of several
+       * questions (for a register that counts men, women, boys and girls in separate questions).
+       */
+      countField: z.string().max(1000).optional(),
       /** Attribute name -> question path (e.g. sex, ageGroup, nationality). Aggregated values only. */
       attributes: z.record(z.string().max(60), z.string().max(300)).default({}),
+      /**
+       * Head count per category for a group or aggregate record: dimension -> category -> question path (or
+       * `sum(...)`), e.g. `{ sex: { male: "sum(men_enter, men_leave)", female: "..." } }`. Stored with the subject as
+       * `_breakdowns`; numeric values only, never per-person data.
+       */
+      breakdowns: z.record(z.string().max(60), z.record(z.string().max(60), z.string().max(1000))).default({}),
     })
-    .default({ kind: "individual", attributes: {} }),
+    .default({ kind: "individual", attributes: {}, breakdowns: {} }),
+  /**
+   * Decimals kept on every GPS answer (the configured `place.geopointField`, any geopoint-looking answer and KoBo's
+   * `_geolocation`) before storage: 3 decimals is about 100 m, enough for point-in-polygon and for the map, not
+   * enough to point at a house (R-NF-15). Absent: coordinates are stored as received.
+   */
+  geopointPrecision: z.number().int().min(0).max(6).optional(),
   /**
    * Personal data never stored (R-NF-15): question paths ("group/question") or bare question names, removed from the
    * payload before it is stored, at any depth (groups, repeat items). A bare name or a partial path matches every
