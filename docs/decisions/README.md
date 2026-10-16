@@ -23,11 +23,11 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0017](0017-livraison-continue.md) | Livraison continue : images GHCR, déploiement automatique de `main` | accepté |
 | [0018](0018-fournisseurs-ia.md) | Fournisseurs d'IA (compatible OpenAI, Azure OpenAI, Claude) et contrôles de la rédaction assistée | proposé |
 | [0019](0019-gel-des-lots-valides.md) | Gel des lots validés (photographie, réouverture sur changement KoBo) et indicateurs de qualité réels | proposé |
-| [0022](0022-retention-et-minimisation.md) | Conservation, minimisation et sorties sûres des données (SSRF, secrets liés à l'origine, petits effectifs, audit) | proposé |
-| [0024](0024-rapports-powerpoint.md) | Rapports PowerPoint : le tableau de bord de la mission comme troisième format du moteur de rapports (graphiques natifs, numérotation, effectifs, moyennes par jour observé) | proposé |
-| [0021](0021-passerelle-de-notifications.md) | Passerelle de notifications unique : e-mail, Teams/webhook, SMS, WhatsApp | proposé |
 | [0020](0020-rapports-graphiques-pdf-diffusion.md) | Rapports automatisés : graphiques Word natifs, PDF par un service séparé (Gotenberg), diffusion programmée par e-mail | proposé |
+| [0021](0021-passerelle-de-notifications.md) | Passerelle de notifications unique : e-mail, Teams/webhook, SMS, WhatsApp | proposé |
+| [0022](0022-retention-et-minimisation.md) | Conservation, minimisation et sorties sûres des données (SSRF, secrets liés à l'origine, petits effectifs, audit) | proposé |
 | [0023](0023-import-xlsform-hors-ligne.md) | Import des XLSForm hors ligne (FMR, FMS), préréglages de normalisation, rattachement différé aux projets KoBo | proposé |
+| [0024](0024-rapports-powerpoint.md) | Rapports PowerPoint : le tableau de bord de la mission comme troisième format du moteur de rapports (graphiques natifs, numérotation, effectifs, moyennes par jour observé) | proposé |
 
 ## Modèle
 
