@@ -52,6 +52,12 @@ export function HistoryPanel({ datasetId }: { datasetId: string }) {
       const d = batchingDetails(e.details);
       return t("autoFollowup", { count: d.attached, code: d.followUpCode ?? "-" });
     }
+    // External regional decision (ADR-0025): the reference in the regional tool is part of the trace.
+    if (e.action === "dataset.regional_decision") {
+      const ref = (e.details as { externalReference?: unknown } | null)?.externalReference;
+      const main = t("actionEvent", { actor: actorOf(e), action: t("action.regionalDecision") });
+      return typeof ref === "string" && ref ? `${main} · ${t("regionalRef", { reference: ref })}` : main;
+    }
     if (e.from && e.to) return t("event", { actor: actorOf(e), from: label(e.from), to: label(e.to) });
     const key = historyActionKey(e.action);
     if (key) return t("actionEvent", { actor: actorOf(e), action: t(`action.${key}`) });

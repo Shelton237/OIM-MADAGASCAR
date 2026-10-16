@@ -13,6 +13,9 @@ function reasonOf(error: ApiError): string | undefined {
 export function workflowErrorMessage(t: Translate, error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "conflict" && reasonOf(error) === "unresolved_threads") return t("open_threads");
+    // Four-eyes rule (ADR-0025): the submitter of the batch may not perform its next transition.
+    if (error.code === "forbidden" && reasonOf(error) === "four_eyes") return t("four_eyes");
+    if (error.code === "forbidden" && reasonOf(error) === "regional_mode") return t("regional_mode");
     if (error.code === "validation_failed" && /reason/i.test(error.message)) return t("reason_required");
     if ((KNOWN as readonly string[]).includes(error.code)) return t(error.code);
     return t("generic");

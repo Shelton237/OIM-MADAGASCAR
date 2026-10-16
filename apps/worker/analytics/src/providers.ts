@@ -27,7 +27,7 @@ import { PRODUCTION_SOURCE, rows, textArray, type SourceRelations } from "./sour
  * the dashboards, so a report and a screen always agree. Rows only carry aggregates (R-NF-13, R-RP-7).
  */
 
-const STATE_ORDER: DatasetState[] = ["ingested", "provisional", "under_review", "rejected", "validated", "published"];
+const STATE_ORDER: DatasetState[] = ["ingested", "provisional", "under_review", "regional_review", "rejected", "validated", "published"];
 
 /** The least advanced state present, so that a figure containing provisional records is never labelled validated. */
 export function leastAdvancedState(states: readonly DatasetState[]): DatasetState {
