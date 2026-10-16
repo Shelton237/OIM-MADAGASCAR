@@ -16,7 +16,7 @@ Same envelope as core; the `code` is specific, the HTTP status comes from the co
 | 422 | `invalid_template`, `unsupported_format`, `render_failed`, `invalid_config`, `duplicate_mapping`, `schedule_required`, `unknown_connector`, `unknown_section`, `no_narrative_section`, `payload_not_aggregate`, `wrong_project` | Invalid input |
 | 409 | `ai_disabled`, `ai_not_configured` | AI not enabled for the project / no provider configured |
 | 409 | `pdf_unavailable`, `mail_not_configured`, `distribution_not_configured` | No PDF conversion service (`PDF_CONVERTER_URL`), no SMTP (`SMTP_HOST`), no saved recipients for a manual send |
-| 422 | `provisional_not_allowed`, `trigger_required`, `recipients_required`, `unknown_recipient`, `annex_template_required`, `annex_template_invalid` | Distribution settings refused: report states other than validated/published without `allowProvisional`, no schedule nor publication trigger, no recipient, a user recipient unknown in the country, no (valid) template for the other office format |
+| 422 | `provisional_not_allowed`, `trigger_required`, `recipients_required`, `unknown_recipient`, `annex_template_required`, `annex_template_invalid`, `annex_single_format` | Distribution settings refused: report states other than validated/published without `allowProvisional`, no schedule nor publication trigger, no recipient, a user recipient unknown in the country, no (valid) template for the other office format, two other office formats at once |
 | 404 / 410 | `not_found` / `link_expired` | Signed download link of a distribution e-mail invalid (or unknown version) / expired |
 | 422 | `credentials_required` | `PUT /ai/provider` moves the endpoint to another origin (scheme, host or port) without a new `apiKey` (or `apiKey: null`): the stored key is never sent to a new origin (`details.previousOrigin`, `details.origin`) |
 | 500 | `ai_provider_error` | Provider did not answer or answered nothing usable (`details.reason`: `unauthorized`, `not_found`, `bad_request`, `rate_limited`, `provider_unavailable`, `timeout`, `network`, `provider_refused`, `max_tokens`, `empty_answer`, `invalid_answer`); the report is untouched and can be generated without narration. (The core error union has no 502.) |
@@ -38,33 +38,39 @@ Every write goes through `recordAudit` in the same transaction. Actions: `report
 
 ## Reports (R-RP-1 to R-RP-8)
 
-Placeholders are single-brace flat names, identical in DOCX and XLSX templates:
+Placeholders are single-brace flat names, identical in DOCX, PPTX (text boxes and tables of the slides, ADR-0024) and XLSX templates:
 
 | Placeholder | Meaning |
 |---|---|
 | `{ind.CODE}` / `{ind.CODE.raw}` | Formatted value / raw number of indicator CODE for the whole scope (geography `*` of the provider) |
 | `{ind.CODE@GEO}`, `{ind.CODE.label}`, `{ind.CODE.unit}` | Value for one geography, label, unit |
+| `{ind.CODE.n}` (`.n.raw`) | Reference population of the figure: the provider's `base` (ratios, shares), else the value itself for a `count` indicator, else `-`. Every figure of a dashboard can quote its n |
+| `{ind.CODE.perObservedDay}`, `{ind.CODE.observedDays}`, `{ind.CODE.perDay}`, `{period.days}` (each number also `.raw`) | Daily average over the days actually observed (days of the period for which the daily series of the indicator has a value), their number, the average over the calendar days of the period, and that number of days. Rounded to one decimal; `-` when nothing was observed. Label the figure as such in the template ("per observed day") |
 | `{#by_geo.CODE}...{/by_geo.CODE}` | Loop over geographies; inside `{geo_code} {geo_name} {value} {value_raw} {state}` |
-| `{#by_site.CODE}...{/by_site.CODE}`, `{#by_cat.CODE}...{/by_cat.CODE}` | Same loop over monitoring sites, or over the categories of a breakdown indicator (largest first). Inside: `{geo_code} {geo_name} {value} {value_raw} {state} {share}` (`share`: percentage of the base `*`, one decimal) |
-| `{#site_table}...{/site_table}` | One row per monitoring site holding every indicator: inside `{geo_code} {geo_name} {ind.CODE} {ind.CODE.raw}` |
+| `{#by_site.CODE}...{/by_site.CODE}`, `{#by_cat.CODE}...{/by_cat.CODE}` | Same loop over monitoring sites, or over the categories of a breakdown indicator (largest first). Inside: `{geo_code} {geo_name} {value} {value_raw} {state} {share} {share_n} {n} {n_raw}` (`share`: percentage of the base `*`, one decimal; `share_n`: the same with its denominator, "38,2 % (sur 1 234)" / "38.2 % (of 1,234)"; `n`: reference population of the row) |
+| `{#site_table}...{/site_table}` | One row per monitoring site holding every indicator: inside `{geo_code} {geo_name} {ind.CODE} {ind.CODE.raw} {ind.CODE.n}` |
 | `{#series.CODE}...{/series.CODE}` | Loop over period slices; inside `{period_start} {period_end} {value} {value_raw}` |
 | `{project.name} {project.code} {period.label} {period.start} {period.end} {geography.label} {report.title} {report.version} {data.states} {data.as_of} {data.notice}` | Metadata. `data.notice` is non-empty when non-exportable states are included |
 | `{ai.KEY}` | AI draft for section KEY, always prefixed with a draft mark |
+| `{fig}`, `{tab}` | Automatic numbering of figures and tables: each occurrence becomes the next number (1, 2, 3...) in reading order of the body (Word), of the slides in presentation order (PowerPoint) or of the cells (Excel). Write "Figure {fig} - ..." in the caption |
 | `{ind.CODE.prev}`, `{ind.CODE.delta}`, `{ind.CODE.deltaPct}` (alias `{ind.CODE.delta_pct}`; each also `.raw`), `{period.prev.label}`, `{period.prev.start}`, `{period.prev.end}` | Previous period (N-1): value, absolute change (signed) and relative change in % (one decimal), same states and scope. Whole calendar months give the same number of months just before (month, quarter, year); anything else the same number of days just before (a week gives the ISO week label). `-` when a value is missing |
 | `{#alerts}...{/alerts}`, `{alerts.count}` | Threshold alerts whose window overlaps the period (critical first). Inside: `{alert_indicator} {alert_code} {alert_target} {alert_severity} {alert_status} {alert_value} {alert_value_raw} {alert_baseline} {alert_change} {alert_window} {alert_raised}`; severity and status in the report language |
 | `{chart.line.CODE}`, `{chart.line.CODE1+CODE2}`, `{chart.line.CODE@SITE}` | Native Word line chart of the daily series of the period (up to 6 indicators; whole scope or one monitoring site by code) |
 | `{chart.bar.CODE}`, `{chart.pie.CODE}`, `{chart.donut.CODE}` (or `chart.KIND.by_geo|by_site|by_cat.CODE`) | Horizontal bars (15 largest), pie or doughnut (8 slices, the rest grouped): categories of a breakdown indicator, else one value per monitoring site, else per administrative unit, or the source named |
+| `{chart.bar.CODE1+CODE2}` (up to 6), `{chart.pie.CODE1+CODE2+CODE3}`, `{chart.donut...}` (up to 8) | Several indicators on one chart. Bars when every indicator has rows (categories, sites or units): stacked bars, one series per indicator over the union of the categories (women and men by age group). Otherwise one bar, or one slice, per indicator from its whole-scope total (entries, exits, in transit) |
+
+PPTX: the tags live in the text boxes and the table cells of the slides; a tag that PowerPoint split over several runs is put back together; a `{#loop}` opened in a cell and closed in another cell of the same row repeats the row (`{#site_table}`, `{#alerts}`); a shape (text box, rectangle) whose text is only a `{chart.*}` tag is replaced by a native chart of the same position and size (see "Charts in generated documents"); when the figures include provisional data, every slide also receives a draft stamp ("BROUILLON - données provisoires, non validées" / "DRAFT - provisional data, not validated") besides `{data.notice}`. Notes, layouts and masters are not filled.
 
 XLSX: a row containing `{by_geo.CODE[].field}` (or `by_site`, `by_cat`, `series`, `alerts`, `site_table[].ind.CODE.raw`) is repeated once per element; a cell holding only a `.raw`/`value_raw` tag receives a number.
 
 Language (R-RP-1): the texts the platform writes itself (provisional notice, draft marks, "section to be written", staff counts, numbers in words, chart labels, alert severities) and the number and date formats follow `parameters.locale` (`apps/worker/integrations/src/reports/i18n.ts`). Labels coming from the configuration (sections, captions, indicator names) are written as configured.
 
-Generation is done by the application only (docxtemplater core, MIT; exceljs). Archives are rewritten canonically (sorted entries, fixed dates, no clock), so two generations with the same template, parameters and data are byte-identical (tested). Only the version number and `data.as_of` come from stored state. A language model never writes the file.
+Generation is done by the application only (docxtemplater core, MIT, for Word and PowerPoint; exceljs). Archives are rewritten canonically (sorted entries, fixed dates, no clock), so two generations with the same template, parameters and data are byte-identical (tested). Only the version number and `data.as_of` come from stored state. A language model never writes the file.
 
 | Method and path | Result |
 |---|---|
 | `GET /report-templates?projectId=` | `{ items: Template[] }` (active only with `projectId`; admin without it sees all, `includeInactive`) |
-| `POST /report-templates` multipart `file` (.docx/.xlsx, 10 MB max), `name?` | `201 Template`. Same name = next version, older versions stay usable. Malformed placeholders: 422 `invalid_template`. The body is read with a byte cap before parsing (`422 "File too large"`, Content-Length or not); the archive is checked before any parser: more than 1000 entries or more than 50 MB once inflated, `422 archive_too_large`; ZIP64, encrypted or non-deflate archives, `422 invalid_template` |
+| `POST /report-templates` multipart `file` (.docx/.xlsx/.pptx, 10 MB max), `name?` | `201 Template`. Same name = next version, older versions stay usable. Malformed placeholders: 422 `invalid_template`. The body is read with a byte cap before parsing (`422 "File too large"`, Content-Length or not); the archive is checked before any parser: more than 1000 entries or more than 50 MB once inflated, `422 archive_too_large`; ZIP64, encrypted or non-deflate archives, `422 invalid_template` |
 | `GET|PATCH /report-templates/:id`, `GET /report-templates/:id/file` | Template `{ id, name, format, version, sha256, sizeBytes, placeholders: [{ name, kind }], active, createdAt }`; PATCH `{ name?, active? }`; file download (admin) |
 | `GET /report-settings?projectId=` | `{ templates, ai: { provider: { endpoint, model, credentialsSet } \| null, enabledForProject } }` |
 | `GET /reports?projectId=`, `POST /reports` | `POST { projectId, templateId, title, parameters }` -> `201 Report` |
@@ -74,7 +80,7 @@ Generation is done by the application only (docxtemplater core, MIT; exceljs). A
 | `POST /reports/:id/versions` `{ parameters?, includePendingDrafts? }` | `202` version `queued`; the worker generates it. Poll `GET /reports/:id/versions` |
 | `GET /reports/:id/versions` | `{ items: Version[] }`: `{ id, versionNo, status, parameters, dataState: { states, provisional, dataAsOf, batchIds, valueCount, valuesSha256 }, templateId, templateSha256, fileName, fileSha256, fileSize, warnings, aiDraftIds, requestedBy, createdAt, finishedAt, error }` (R-RP-8) |
 | `GET /reports/:id/versions/:versionId/file` | DOCX/XLSX download, audited |
-| `POST|GET /reports/:id/runs` | Aliases of `versions` in the shape of the Reports screen: `{ id, reportId, versionNo, status, createdAt, author, parameters (+ templateName), provisionalShare (null), dataState, files: [{ format: docx\|xlsx\|pdf, name }], pdfRequested, deliveryId, error }`. `POST` body also accepts `pdf: true` (409 `pdf_unavailable` without conversion service) |
+| `POST|GET /reports/:id/runs` | Aliases of `versions` in the shape of the Reports screen: `{ id, reportId, versionNo, status, createdAt, author, parameters (+ templateName), provisionalShare (null), dataState, files: [{ format: docx\|xlsx\|pptx\|pdf, name }], pdfRequested, deliveryId, error }`. `POST` body also accepts `pdf: true` (409 `pdf_unavailable` without conversion service) |
 | `GET /report-runs/:versionId/download?format=` | Same file, found by the version id alone; `format` must match the file (404 otherwise), `pdf` returns the PDF copy; audited |
 
 `parameters`: `{ period: { start, end, label, type }, geographyCodes?, indicatorCodes?, states (default validated, published), locale (fr|en) }`. Any state outside validated/published marks the version provisional.
@@ -136,10 +142,12 @@ Word export of a project with a layout: a template that contains the loop `{#rep
 
 No paid module: the chart tags (`{chart.*}`, `{figure_chart}`) are filled with a marker during the docxtemplater pass, then `embedCharts` (`src/reports/chart-docx.ts`) replaces each marker of the document body by an inline DrawingML chart: part `word/charts/chartN.xml` with cached values (`chart-xml.ts`), its relationships, an embedded workbook `word/embeddings/mdp-chart-N.xlsx` holding the same data (Word "Edit data" works), the content types and the relationship of the document. Everything is generated without clock or randomness, so generations stay byte-identical (R-RP-3).
 
+PowerPoint (`embedChartsPptx`, `src/reports/chart-pptx.ts`, ADR-0024): the same chart parts under `ppt/charts/chartN.xml`, `ppt/charts/_rels/`, `ppt/embeddings/mdp-chart-N.xlsx`, the relationship added to `ppt/slides/_rels/slideN.xml.rels` and the content types. The shape (`p:sp`) carrying the marker is replaced by a `p:graphicFrame` with the shape's `a:off`/`a:ext`, so the template author sizes the chart by sizing the shape; the chart space has no fill (the slide design shows through). A marker in a table cell, in the notes or in a layout is removed.
+
 | Kind | Drawing | Labels |
 |---|---|---|
 | `line` | Lines without markers, category axis = days of the period (`02/03` French, `2 Mar` English), value axis from 0, legend at the bottom when several series | - |
-| `bar` | Horizontal bars, largest first (layout bars keep their order), value axis hidden | Value at the end of each bar |
+| `bar` | Horizontal bars, largest first (layout bars keep their order), value axis hidden; several indicators: stacked bars (`grouping=stacked`, overlap 100), legend at the bottom | Value at the end of each bar, inside the segments when stacked |
 | `pie`, `donut` | Slices separated by the background colour, legend on the right | Percentage of each slice (outside for a pie, in a box on a doughnut) |
 
 Number formats carry the language of the report (`[$-40C]#,##0` French: "13 203", `[$-809]#,##0` English: "13,203"; shares `0\ %` / `0%`; layout percentages `0" %"` / `0"%"`). A chart without data writes "(Aucune donnée pour ce graphique.)" / "(No data for this chart.)". The drawing carries a text alternative (`descr`): title and values.
@@ -150,7 +158,7 @@ Excel: exceljs cannot write charts. A chart tag in an Excel template writes "Gra
 
 ## PDF copies (ADR-0020)
 
-Optional. `PDF_CONVERTER_URL` (web and worker) points to a Gotenberg-compatible service (Compose service `gotenberg`, profile `pdf`, internal network only; procedure `docs/runbooks/configurer-pdf.md`). The code depends on the `PdfConverter` interface (`reports/pdf.ts`); `GotenbergPdfConverter` is its only implementation, built by `pdfConverterFromEnv`. The URL is checked before use: https always, plain http only towards loopback, a single-label host (Docker service name), a private IPv4 address or with `INTEGRATIONS_ALLOW_HTTP=true`; no credentials, query or fragment; otherwise PDF is considered not configured. Redirects are refused; `PDF_CONVERTER_TIMEOUT_SECONDS` (5 to 600, default 120) bounds each conversion. A version requested with `pdf: true` (screen: "Exporter en PDF" when the service exists; distribution with the PDF format) is generated as usual, then its file is sent as multipart field `files` to `POST {PDF_CONVERTER_URL}/forms/libreoffice/convert`; the answer must start with `%PDF-` and stay under 50 MB. The PDF is stored on the version (`pdfFileName`, `pdfSha256`) and listed in `files`. A conversion failure leaves the Word/Excel file usable and adds the warning `pdf_failed` (or `pdf_unavailable` when the service is not configured). The PDF is not byte-deterministic (LibreOffice); the reference hash of a version stays the one of its Word/Excel file. `PDF_CONVERTER_URL` empty: the screen keeps the browser print of the preview and hides the PDF format of the distribution.
+Optional. `PDF_CONVERTER_URL` (web and worker) points to a Gotenberg-compatible service (Compose service `gotenberg`, profile `pdf`, internal network only; procedure `docs/runbooks/configurer-pdf.md`). The code depends on the `PdfConverter` interface (`reports/pdf.ts`); `GotenbergPdfConverter` is its only implementation, built by `pdfConverterFromEnv`. The URL is checked before use: https always, plain http only towards loopback, a single-label host (Docker service name), a private IPv4 address or with `INTEGRATIONS_ALLOW_HTTP=true`; no credentials, query or fragment; otherwise PDF is considered not configured. Redirects are refused; `PDF_CONVERTER_TIMEOUT_SECONDS` (5 to 600, default 120) bounds each conversion. A version requested with `pdf: true` (screen: "Exporter en PDF" when the service exists; distribution with the PDF format) is generated as usual, then its file is sent as multipart field `files` to `POST {PDF_CONVERTER_URL}/forms/libreoffice/convert`; the answer must start with `%PDF-` and stay under 50 MB. The PDF is stored on the version (`pdfFileName`, `pdfSha256`) and listed in `files`. A PowerPoint version is converted the same way (LibreOffice Impress, native charts rendered). A conversion failure leaves the Word/Excel/PowerPoint file usable and adds the warning `pdf_failed` (or `pdf_unavailable` when the service is not configured). The PDF is not byte-deterministic (LibreOffice); the reference hash of a version stays the one of its Word/Excel file. `PDF_CONVERTER_URL` empty: the screen keeps the browser print of the preview and hides the PDF format of the distribution.
 
 ## Scheduled reports and distribution (bulletins)
 
@@ -161,7 +169,7 @@ A report (the entity of a template, a period and states) may be distributed by e
   onPublish, recipients: [email] (50 max, plain addresses, lower-cased, blind copies),
   recipientUserIds: [uuid] (50 max, users of the country; address read at send time, only while active and reader of the project),
   allowProvisional (default false: explicit permission to distribute a report whose states include provisional data),
-  formats: [docx|xlsx|pdf] (1 to 3), annexTemplateId (template of the other office format, required when that format is chosen) }
+  formats: [docx|xlsx|pptx|pdf] (1 to 4), annexTemplateId (template of one other office format, required when that format is chosen; two other office formats answer 422 `annex_single_format`) }
 ```
 
 | Method and path | Result |
@@ -189,7 +197,7 @@ Blocked and failed deliveries are never sent later on their own: fix the cause, 
 | Method and path | Result |
 |---|---|
 | `GET /report-catalog?projectId=&locale=fr\|en` | `{ locale, indicatorsKnown, indicators, groups: [{ key: meta\|indicators\|comparison\|loops\|charts\|alerts\|sections\|ai, items: [{ tag, snippet, label }] }] }`: every field the project can fill, with the text to paste (loops with their closing tag and usual inner fields) and a description in the language asked. Indicators come from `ReportDataProvider.listIndicators` |
-| `GET /report-catalog/sample?projectId=&locale=` | `.docx` holding every field of the catalogue with its description, a valid template (deterministic) |
+| `GET /report-catalog/sample?projectId=&locale=&format=docx\|pptx` | `.docx` (default) holding every field of the catalogue with its description, or `.pptx`: an A4 portrait deck (cover, key figures with n and daily averages, one shape per chart with a numbered caption, site and alert tables with a repeated row, the other fields as text) coloured with the first colour of the project palette and its text colour (`settings.reports.charts`), without any image or logo. Both are valid templates (deterministic) |
 | `POST /report-templates/validate` multipart `file`, `projectId`, `locale?` | `{ format, placeholders, issues: [{ name, reason: unknown_syntax\|unknown_indicator\|invalid_chart\|not_breakdown, detail? }], ok }`. Nothing stored; malformed placeholders: 422 `invalid_template` |
 | `POST /report-templates` (upload) | Also returns `issues` (grammar and charts only, without project) |
 

@@ -5,6 +5,7 @@ import { parseChartTag } from "./charts";
 import { xmlEscape } from "./chart-xml";
 import type { ReportLocale } from "./i18n";
 import { readLayoutOfProject } from "./preview";
+import { pptxPackage, pptxTable, pptxTextBox, SLIDE_A4_PORTRAIT, type PptxParagraph } from "./pptx-package";
 import { classifyTag, LOOP_FIELDS, type Placeholder } from "./template";
 import { FIXED_ZIP_DATE, normalizeZip } from "./zip";
 
@@ -55,6 +56,15 @@ const T = {
     states: "États des données inclus",
     asOf: "Date d'arrêt des données",
     notice: "Mention « Données provisoires » (vide si tout est validé)",
+    periodDays: "Nombre de jours de la période",
+    fig: "Numéro de figure automatique (1, 2, 3…)",
+    tab: "Numéro de tableau automatique",
+    n: (l: string) => `${l} : effectif de référence (n)`,
+    perObservedDay: (l: string) => `${l} : moyenne par jour d'observation effectif`,
+    observedDays: (l: string) => `${l} : nombre de jours d'observation`,
+    perDay: (l: string) => `${l} : moyenne par jour calendaire`,
+    stacked: (l: string) => `${l} : barres empilées (une série par indicateur)`,
+    pieTotals: (l: string) => `${l} : secteurs des totaux (une part par indicateur)`,
     value: (l: string) => `${l} : valeur`,
     labelOf: (l: string) => `${l} : libellé`,
     unitOf: (l: string) => `${l} : unité`,
@@ -64,7 +74,7 @@ const T = {
     deltaPct: (l: string) => `${l} : écart en %`,
     byGeo: (l: string) => `${l} : une ligne par zone`,
     bySite: (l: string) => `${l} : une ligne par point de suivi`,
-    byCat: (l: string) => `${l} : une ligne par catégorie, avec la part`,
+    byCat: (l: string) => `${l} : une ligne par catégorie, avec la part et son dénominateur`,
     series: (l: string) => `${l} : une ligne par tranche de période`,
     siteTable: "Tableau : une ligne par point de suivi, tous les indicateurs",
     line: (l: string) => `${l} : courbe journalière`,
@@ -80,6 +90,10 @@ const T = {
     sampleTitle: "Modèle d'exemple - tous les champs disponibles",
     sampleIntro:
       "Ce document liste chaque champ que la plateforme sait remplir pour ce projet. Gardez ceux dont vous avez besoin, mettez-les en forme comme vous le souhaitez (police, tableaux, couleurs), supprimez les autres, puis déposez le fichier comme modèle. Un champ s'écrit entre accolades, sans espace ni retour à la ligne à l'intérieur.",
+    sampleSlideIntro: "Chaque zone de texte ou tableau peut porter des champs ; une forme qui ne contient qu'un champ de graphique devient un graphique natif de la même taille.",
+    sampleCover: "Modèle d'exemple PowerPoint",
+    sampleKeyFigures: "Chiffres clés",
+    sampleTableHeader: ["Point de suivi", "Valeur", "Effectif (n)"],
     sampleGroups: {
       meta: "Informations générales",
       indicators: "Indicateurs",
@@ -106,6 +120,15 @@ const T = {
     states: "Data states included",
     asOf: "Data cut-off date",
     notice: "\"Provisional data\" notice (empty when everything is validated)",
+    periodDays: "Number of days in the period",
+    fig: "Automatic figure number (1, 2, 3...)",
+    tab: "Automatic table number",
+    n: (l: string) => `${l}: reference population (n)`,
+    perObservedDay: (l: string) => `${l}: average per observed day`,
+    observedDays: (l: string) => `${l}: number of observed days`,
+    perDay: (l: string) => `${l}: average per calendar day`,
+    stacked: (l: string) => `${l}: stacked bars (one series per indicator)`,
+    pieTotals: (l: string) => `${l}: pie of the totals (one slice per indicator)`,
     value: (l: string) => `${l}: value`,
     labelOf: (l: string) => `${l}: label`,
     unitOf: (l: string) => `${l}: unit`,
@@ -115,7 +138,7 @@ const T = {
     deltaPct: (l: string) => `${l}: change in %`,
     byGeo: (l: string) => `${l}: one row per area`,
     bySite: (l: string) => `${l}: one row per monitoring site`,
-    byCat: (l: string) => `${l}: one row per category, with its share`,
+    byCat: (l: string) => `${l}: one row per category, with its share and denominator`,
     series: (l: string) => `${l}: one row per period slice`,
     siteTable: "Table: one row per monitoring site, every indicator",
     line: (l: string) => `${l}: daily line`,
@@ -131,6 +154,10 @@ const T = {
     sampleTitle: "Sample template - every field available",
     sampleIntro:
       "This document lists every field the platform can fill for this project. Keep the ones you need, format them as you wish (font, tables, colours), delete the others, then upload the file as a template. A field is written between braces, without spaces or line breaks inside.",
+    sampleSlideIntro: "Any text box or table can carry fields; a shape holding only a chart field becomes a native chart of the same size.",
+    sampleCover: "Sample PowerPoint template",
+    sampleKeyFigures: "Key figures",
+    sampleTableHeader: ["Monitoring site", "Value", "Population (n)"],
     sampleGroups: {
       meta: "General information",
       indicators: "Indicators",
@@ -166,6 +193,9 @@ export async function buildCatalog(db: Db, projectId: string, locale: ReportLoca
     item("data.states", t.states),
     item("data.as_of", t.asOf),
     item("data.notice", t.notice),
+    item("period.days", t.periodDays),
+    item("fig", t.fig),
+    item("tab", t.tab),
   ];
   const values: CatalogItem[] = [];
   const comparison: CatalogItem[] = [item("period.prev.label", t.prevLabel), item("period.prev.start", t.prevStart), item("period.prev.end", t.prevEnd)];
@@ -175,10 +205,13 @@ export async function buildCatalog(db: Db, projectId: string, locale: ReportLoca
   for (const ind of indicators) {
     const c = ind.code;
     const l = ind.label;
-    values.push(item(`ind.${c}`, t.value(l)), item(`ind.${c}.label`, t.labelOf(l)), item(`ind.${c}.unit`, t.unitOf(l)), item(`ind.${c}.raw`, t.raw(l)));
+    values.push(item(`ind.${c}`, t.value(l)), item(`ind.${c}.label`, t.labelOf(l)), item(`ind.${c}.unit`, t.unitOf(l)), item(`ind.${c}.raw`, t.raw(l)), item(`ind.${c}.n`, t.n(l)));
+    if (ind.kind === "count" || ind.kind === "sum") {
+      values.push(item(`ind.${c}.perObservedDay`, t.perObservedDay(l)), item(`ind.${c}.observedDays`, t.observedDays(l)), item(`ind.${c}.perDay`, t.perDay(l)));
+    }
     comparison.push(item(`ind.${c}.prev`, t.prev(l)), item(`ind.${c}.delta`, t.delta(l)), item(`ind.${c}.deltaPct`, t.deltaPct(l)));
     if (ind.kind === "breakdown") {
-      loops.push(item(`by_cat.${c}`, t.byCat(l), `{#by_cat.${c}}{geo_name} : {value} ({share}); {/by_cat.${c}}`));
+      loops.push(item(`by_cat.${c}`, t.byCat(l), `{#by_cat.${c}}{geo_name} : {value} ({share_n}); {/by_cat.${c}}`));
       charts.push(item(`chart.bar.${c}`, t.bar(l)), item(`chart.pie.${c}`, t.pie(l)), item(`chart.donut.${c}`, t.donut(l)));
     } else {
       loops.push(
@@ -191,12 +224,18 @@ export async function buildCatalog(db: Db, projectId: string, locale: ReportLoca
   }
   if (counts.length >= 2) {
     const pair = counts.slice(0, 2);
-    charts.push(item(`chart.line.${pair[0]!.code}+${pair[1]!.code}`, t.lines(pair.map((p) => p.label).join(", "))));
+    const pairLabel = pair.map((p) => p.label).join(", ");
+    charts.push(item(`chart.line.${pair[0]!.code}+${pair[1]!.code}`, t.lines(pairLabel)), item(`chart.pie.${pair[0]!.code}+${pair[1]!.code}`, t.pieTotals(pairLabel)));
+  }
+  const breakdowns = indicators.filter((i) => i.kind === "breakdown");
+  if (breakdowns.length >= 2) {
+    const pair = breakdowns.slice(0, 2);
+    charts.push(item(`chart.bar.${pair[0]!.code}+${pair[1]!.code}`, t.stacked(pair.map((p) => p.label).join(", "))));
   }
   if (counts.length) charts.push(item(`chart.line.${counts[0]!.code}@SITE`, t.lineSite(counts[0]!.label)));
   if (counts.length) {
     const cols = counts.slice(0, 3).map((i) => `{ind.${i.code}}`).join(" | ");
-    loops.push(item("site_table", t.siteTable, `{#site_table}{geo_name} | ${cols}; {/site_table}`));
+    loops.push(item("site_table", t.siteTable, `{#site_table}{geo_name} | ${cols} | {ind.${counts[0]!.code}.n}; {/site_table}`));
   }
   const groups: CatalogGroup[] = [
     { key: "meta", items: meta },
@@ -344,4 +383,163 @@ export function sampleTemplateDocx(catalog: Catalog): Buffer {
   add("word/document.xml", document);
   add("word/styles.xml", styles);
   return normalizeZip(zip.generate({ type: "nodebuffer", compression: "DEFLATE" }));
+}
+
+// ------------------------------------------------------------------------------------------------ sample deck
+
+/** Colours of the sample deck: the project palette (accent, text) with neutral defaults; never a logo. */
+export interface SampleDeckStyle {
+  accent: string;
+  text: string;
+}
+export const DEFAULT_SAMPLE_DECK_STYLE: SampleDeckStyle = { accent: "0033A0", text: "404040" };
+
+/** "Figure" is the same word in both languages; tables are not. */
+const tableWord = (locale: ReportLocale) => (locale === "fr" ? "Tableau" : "Table");
+
+/**
+ * A .pptx (A4 portrait, like the mission's dashboards) holding every field of the catalogue: a cover, a key-figures
+ * slide, one chart per shape, the site and alert tables with a repeated row, then the remaining fields as text.
+ * Each field sits in one run. Neutral design: colours come from `style`, no image. Deterministic.
+ */
+export function sampleTemplatePptx(catalog: Catalog, style: SampleDeckStyle = DEFAULT_SAMPLE_DECK_STYLE): Buffer {
+  const t = T[catalog.locale];
+  const locale = catalog.locale;
+  const { cx: W, cy: H } = SLIDE_A4_PORTRAIT;
+  const M = 400_000;
+  const inner = W - 2 * M;
+  const slides: string[][] = [];
+  let id = 2;
+  const box = (x: number, y: number, cx: number, cy: number, paragraphs: PptxParagraph[], o: { size?: number; fill?: string; anchor?: "t" | "ctr" | "b" } = {}) =>
+    pptxTextBox({ id: id++, name: `Text ${id}`, x: Math.round(x), y: Math.round(y), cx: Math.round(cx), cy: Math.round(cy), paragraphs, locale, ...o });
+  const heading = (text: string): PptxParagraph => [{ text: plainText(text), bold: true, size: 1600, color: style.accent }];
+  const caption = (text: string): PptxParagraph => [{ text: plainText(text), bold: true, size: 900, color: style.text }];
+  const pageHead = (title: string) => box(M, M, inner, 520_000, [heading(title), [{ text: "{project.name} - {period.label}", size: 900, color: style.text }]]);
+  const footer = () => box(M, H - M - 250_000, inner, 250_000, [[{ text: "{report.title} - v{report.version} - {data.states} - {data.as_of}", size: 700, color: style.text }]]);
+
+  const groups = new Map(catalog.groups.map((g) => [g.key, g.items]));
+  const indicators = catalog.indicators;
+  const counts = indicators.filter((i) => i.kind === "count" || i.kind === "sum");
+
+  // 1. Cover.
+  id = 2;
+  slides.push([
+    box(0, 0, W, 220_000, [[{ text: " " }]], { fill: style.accent }),
+    box(M, H * 0.18, inner, 1_600_000, [[{ text: "{report.title}", bold: true, size: 2800, color: style.accent }], [{ text: "{project.name}", size: 1600, color: style.text }]], { anchor: "b" }),
+    box(M, H * 0.18 + 1_700_000, inner, 600_000, [[{ text: "{period.label} ({period.start} - {period.end})", size: 1200, color: style.text }]]),
+    box(M, H * 0.18 + 2_400_000, inner, 500_000, [[{ text: "{data.notice}", bold: true, size: 1100, color: "C00000" }]]),
+    box(M, H * 0.55, inner, 2_600_000, [
+      [{ text: plainText(t.sampleCover), bold: true, size: 1200, color: style.text }],
+      [{ text: plainText(t.sampleIntro), size: 900, color: style.text }],
+      [{ text: plainText(t.sampleSlideIntro), size: 900, color: style.text }],
+    ]),
+    footer(),
+  ]);
+
+  // 2. Key figures: up to six tiles, each with the value, its label, the reference population and the daily average.
+  id = 2;
+  const tiles: string[] = [pageHead(t.sampleKeyFigures)];
+  const tileW = Math.floor((inner - 200_000) / 2);
+  counts.slice(0, 6).forEach((ind, i) => {
+    const x = M + (i % 2) * (tileW + 200_000);
+    const y = M + 700_000 + Math.floor(i / 2) * 1_500_000;
+    tiles.push(
+      box(
+        x,
+        y,
+        tileW,
+        1_350_000,
+        [
+          [{ text: `{ind.${ind.code}}`, bold: true, size: 2400, color: style.accent }],
+          [{ text: `{ind.${ind.code}.label}`, size: 1000, color: style.text }],
+          [{ text: `n = {ind.${ind.code}.n} - {ind.${ind.code}.perObservedDay} / ${locale === "fr" ? "jour" : "day"} ({ind.${ind.code}.observedDays})`, size: 800, color: style.text }],
+          [{ text: `N-1 : {ind.${ind.code}.prev} ({ind.${ind.code}.deltaPct})`, size: 800, color: style.text }],
+        ],
+        { fill: "F2F2F2" },
+      ),
+    );
+  });
+  const ratioLines: PptxParagraph[] = indicators
+    .filter((i) => i.kind === "ratio")
+    .slice(0, 8)
+    .map((i) => [{ text: `{ind.${i.code}.label} : {ind.${i.code}} (n = {ind.${i.code}.n})`, size: 900, color: style.text }]);
+  if (ratioLines.length) tiles.push(box(M, M + 700_000 + Math.ceil(Math.min(counts.length, 6) / 2) * 1_500_000, inner, 1_600_000, ratioLines));
+  tiles.push(footer());
+  slides.push(tiles);
+
+  // 3. Charts: one shape per chart (the shape becomes the chart), with a numbered caption above it.
+  const chartItems = (groups.get("charts") ?? []).filter((it) => !it.tag.endsWith("@SITE"));
+  for (let start = 0; start < chartItems.length; start += 4) {
+    id = 2;
+    const shapes: string[] = [pageHead(t.sampleGroups.charts)];
+    const colW = Math.floor((inner - 200_000) / 2);
+    const rowH = 4_200_000;
+    chartItems.slice(start, start + 4).forEach((it, i) => {
+      const x = M + (i % 2) * (colW + 200_000);
+      const y = M + 700_000 + Math.floor(i / 2) * (rowH + 300_000);
+      shapes.push(box(x, y, colW, 300_000, [[{ text: `Figure {fig} - ${plainText(it.label)}`, bold: true, size: 900, color: style.text }]]));
+      shapes.push(box(x, y + 320_000, colW, rowH - 320_000, [[{ text: it.snippet, size: 900, color: style.text }]], { fill: "F7F7F7" }));
+    });
+    shapes.push(footer());
+    slides.push(shapes);
+  }
+
+  // 4. Tables: one row per monitoring site (repeated row) and the alerts of the period.
+  id = 2;
+  const tableSlide: string[] = [pageHead(t.sampleGroups.loops)];
+  if (counts.length) {
+    const c = counts[0]!;
+    tableSlide.push(box(M, M + 700_000, inner, 300_000, [[{ text: `${tableWord(locale)} {tab} - ${plainText(t.siteTable)}`, bold: true, size: 900, color: style.text }]]));
+    tableSlide.push(
+      pptxTable({
+        id: id++,
+        name: "Site table",
+        x: M,
+        y: M + 1_050_000,
+        cx: inner,
+        cy: 700_000,
+        locale,
+        headerFill: style.accent,
+        rows: [[...t.sampleTableHeader], ["{#site_table}{geo_name}", `{ind.${c.code}}`, `{ind.${c.code}.n}{/site_table}`]],
+      }),
+    );
+  }
+  tableSlide.push(box(M, M + 2_100_000, inner, 300_000, [[{ text: `${tableWord(locale)} {tab} - ${plainText(t.alerts)} ({alerts.count})`, bold: true, size: 900, color: style.text }]]));
+  tableSlide.push(
+    pptxTable({
+      id: id++,
+      name: "Alerts",
+      x: M,
+      y: M + 2_450_000,
+      cx: inner,
+      cy: 700_000,
+      locale,
+      headerFill: style.accent,
+      rows: [
+        locale === "fr" ? ["Indicateur", "Cible", "Gravité", "Valeur", "Écart"] : ["Indicator", "Target", "Severity", "Value", "Change"],
+        ["{#alerts}{alert_indicator}", "{alert_target}", "{alert_severity}", "{alert_value}", "{alert_change}{/alerts}"],
+      ],
+    }),
+  );
+  const loopLines: PptxParagraph[] = (groups.get("loops") ?? [])
+    .filter((it) => it.tag !== "site_table")
+    .map((it) => [{ text: `${plainText(it.label)} : `, size: 800, color: style.text }, { text: it.snippet, size: 800, mono: true }]);
+  if (loopLines.length) tableSlide.push(box(M, M + 3_400_000, inner, H - 2 * M - 3_900_000, loopLines.slice(0, 24)));
+  tableSlide.push(footer());
+  slides.push(tableSlide);
+
+  // 5. Every other field, as "label : {field}" lines, split over as many slides as needed.
+  const rest: PptxParagraph[] = [];
+  for (const key of ["meta", "indicators", "comparison", "alerts", "sections", "ai"] as const) {
+    const items = (groups.get(key) ?? []).filter((it) => it.tag !== "report_sections" && !it.tag.startsWith("alerts"));
+    if (!items.length) continue;
+    rest.push(caption(t.sampleGroups[key]));
+    for (const it of items) rest.push([{ text: `${plainText(it.label)} : `, size: 800, color: style.text }, { text: it.snippet, size: 800, mono: true }]);
+  }
+  const perSlide = 30;
+  for (let start = 0; start < rest.length; start += perSlide) {
+    id = 2;
+    slides.push([pageHead(t.sampleTitle), box(M, M + 700_000, inner, H - 2 * M - 1_000_000, rest.slice(start, start + perSlide)), footer()]);
+  }
+  return pptxPackage(slides, { locale, size: SLIDE_A4_PORTRAIT, title: t.sampleTitle });
 }

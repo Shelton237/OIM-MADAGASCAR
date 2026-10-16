@@ -1,6 +1,6 @@
 import { json, route } from "@mdp/db/http";
 import { recordAudit, reports } from "@mdp/db";
-import { getRunById, MIME, PDF_MIME, verifyReportLink } from "@mdp/integrations";
+import { getRunById, MIME, PDF_MIME, verifyReportLink, type LinkFormat } from "@mdp/integrations";
 import { eq } from "drizzle-orm";
 import { download, idParam } from "../../../_lib";
 
@@ -22,7 +22,7 @@ export const GET = route<{ runId: string; format: string }>(async (args) => {
       : json({ error: { code: "not_found", message: "Unknown download link" } }, { status: 404 });
   }
   const run = await getRunById(args.db, parsedId.data as string).catch(() => null);
-  const format = args.params.format as "docx" | "xlsx" | "pdf";
+  const format = args.params.format as LinkFormat;
   const file = format === "pdf" ? run?.pdfFile : run?.file;
   const name = format === "pdf" ? run?.pdfFileName : run?.fileName;
   const matches = format === "pdf" || (run?.fileName ?? "").toLowerCase().endsWith(`.${format}`);

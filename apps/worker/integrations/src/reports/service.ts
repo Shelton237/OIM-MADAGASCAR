@@ -17,6 +17,7 @@ import {
   type RequestContext,
 } from "@mdp/db";
 import {
+  REPORT_FORMATS,
   reportParametersSchema,
   type ReportFormat,
   type ReportParameters,
@@ -32,14 +33,21 @@ import { buildRenderModel } from "./data";
 import { GotenbergPdfConverter, pdfConverterFromEnv, pdfServiceUrl, type PdfConverter } from "./pdf";
 import { docSections, previewAll, samePeriod } from "./preview";
 import { renderDocument } from "./render";
-import { indicatorCodesOf, inspectTemplate, previousPeriodCodesOf, type Placeholder } from "./template";
+import { indicatorCodesOf, inspectTemplate, observedDayCodesOf, previousPeriodCodesOf, type Placeholder } from "./template";
 
 export const MAX_TEMPLATE_BYTES = 10 * 1024 * 1024;
 
 export const MIME: Record<ReportFormat, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
+
+/** Office format of a generated file from its name (`report-v3.pptx`); Word when the name says nothing. */
+export function formatOfFileName(fileName: string | null | undefined): ReportFormat {
+  const ext = (fileName ?? "").toLowerCase().split(".").pop();
+  return (REPORT_FORMATS as readonly string[]).includes(ext ?? "") ? (ext as ReportFormat) : "docx";
+}
 
 export function templateView(t: Omit<ReportTemplateRow, "content">) {
   return {
@@ -72,8 +80,8 @@ const templateColumns = {
 
 export function formatFromFileName(fileName: string): ReportFormat {
   const ext = fileName.toLowerCase().split(".").pop();
-  if (ext === "docx" || ext === "xlsx") return ext;
-  throw fail("unsupported_format", "validation_failed", "Only .docx and .xlsx templates are accepted (macro-enabled files are refused)");
+  if (ext && (REPORT_FORMATS as readonly string[]).includes(ext)) return ext as ReportFormat;
+  throw fail("unsupported_format", "validation_failed", "Only .docx, .xlsx and .pptx templates are accepted (macro-enabled files are refused)");
 }
 
 /** Administrator upload (R-RP-1). A new upload under an existing name creates the next version; older versions stay usable. */
@@ -446,6 +454,17 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date, deps: Report
       text: d.text,
       status: d.status as "pending" | "accepted" | "edited" | "rejected",
     }));
+  // Kinds of the indicators (a count is its own reference population for {ind.CODE.n} and {n}); optional provider method.
+  const kinds: Record<string, "count" | "sum" | "ratio" | "breakdown"> = {};
+  for (const ind of (await getProviders().report.listIndicators?.({ projectId: project.id, locale: parameters.locale })) ?? []) kinds[ind.code] = ind.kind;
+  // Daily series of the indicators whose average per observed day the template shows.
+  const dailySeries: Record<string, { x: string; y: number | null }[]> = {};
+  const observedCodes = observedDayCodesOf(placeholders);
+  if (observedCodes.length) {
+    const r = await getProviders().report.getSeries({ projectId: project.id, period: parameters.period, indicatorCodes: observedCodes, states: parameters.states });
+    for (const sr of r.series) dailySeries[sr.code] = sr.points;
+    for (const code of observedCodes) dailySeries[code] ??= [];
+  }
   // Traceability (ADR-0019): which batches, in which composition, feed the figures of this version.
   const datasets = await compositionsForScope(db, { projectId: project.id, states: parameters.states, from: parameters.period.start, to: parameters.period.end });
   const model = buildRenderModel({
@@ -459,6 +478,8 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date, deps: Report
     datasets,
     previous,
     alerts,
+    indicatorKinds: kinds,
+    dailySeries,
   });
 
   // Native charts ({chart.*} tags and the figures of the layout), coloured with the project palette.
@@ -498,7 +519,7 @@ async function generate(db: Db, run: ReportRunRow, now: () => Date, deps: Report
     else {
       try {
         const file = await converter.convert({ fileName, content: out.file, contentType: MIME[format] });
-        pdf = { file, name: fileName.replace(/\.(docx|xlsx)$/, ".pdf"), sha256: sha256(file) };
+        pdf = { file, name: fileName.replace(/\.(docx|xlsx|pptx)$/, ".pdf"), sha256: sha256(file) };
       } catch (err) {
         warnings.push({ code: "pdf_failed", message: (err as Error).message.slice(0, 300) });
       }

@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { REPORT_FORMATS } from "@mdp/shared";
 import { isApiError } from "@/features/shell/lib/api";
 import { Button } from "@/features/shell/ui/Button";
 import { Dialog } from "@/features/shell/ui/Dialog";
@@ -35,7 +36,8 @@ const STATUS: Record<Delivery["status"], { key: string; tone: Tone }> = {
   failed: { key: "statusFailed", tone: "danger" },
 };
 const TRIGGER: Record<Delivery["trigger"], string> = { manual: "triggerManual", scheduled: "triggerScheduled", on_publish: "triggerOnPublish" };
-const FORMAT_KEY: Record<FileFormat, string> = { docx: "formatDocx", xlsx: "formatXlsx", pdf: "formatPdf" };
+const FORMAT_KEY: Record<FileFormat, string> = { docx: "formatDocx", xlsx: "formatXlsx", pptx: "formatPptx", pdf: "formatPdf" };
+const ALL_FORMATS: FileFormat[] = [...REPORT_FORMATS, "pdf"];
 const DEFAULT_SCHEDULE: DeliverySchedule = { frequency: "weekly", hour: 6, minute: 0, weekday: 1, periodType: "weekly" };
 
 export function parseRecipients(text: string): { valid: string[]; invalid: string[] } {
@@ -104,10 +106,12 @@ export function DistributionDialog({
     setAllowProvisional(Boolean(d?.allowProvisional));
   }, [loaded]);
 
-  const otherFormat: FileFormat | null = loaded ? (loaded.templateFormat === "docx" ? "xlsx" : "docx") : null;
+  // Office formats other than the report's own: at most one of them, produced from an annex template of that format.
+  const otherFormats: FileFormat[] = loaded ? REPORT_FORMATS.filter((f) => f !== loaded.templateFormat) : [];
+  const otherFormat: FileFormat | null = formats.find((f) => otherFormats.includes(f)) ?? null;
   const annexChoices = useMemo(() => templates.filter((x) => x.active && x.format === otherFormat), [templates, otherFormat]);
   const recipients = parseRecipients(recipientsText);
-  const wantsAnnex = Boolean(otherFormat && formats.includes(otherFormat));
+  const wantsAnnex = otherFormat !== null;
   const pdfOn = Boolean(loaded?.capabilities.pdf);
   // Users chosen as recipients through the API are kept as they are (no picker on this screen yet).
   const userRecipients = loaded?.distribution?.recipientUserIds ?? [];
@@ -129,7 +133,7 @@ export function DistributionDialog({
     recipients: recipients.valid,
     recipientUserIds: userRecipients,
     allowProvisional: provisionalReport && allowProvisional,
-    formats: (["docx", "xlsx", "pdf"] as FileFormat[]).filter((f) => formats.includes(f)),
+    formats: ALL_FORMATS.filter((f) => formats.includes(f)),
     annexTemplateId: wantsAnnex ? annexTemplateId : null,
   });
 
@@ -153,7 +157,9 @@ export function DistributionDialog({
     onError: (err) => setError(t("sendFailed", { reason: reason(err) })),
   });
 
-  const toggleFormat = (f: FileFormat, on: boolean) => setFormats((cur) => (on ? [...new Set([...cur, f])] : cur.filter((x) => x !== f)));
+  // Turning on a second "other" office format replaces the first: a distribution has one annex at most.
+  const toggleFormat = (f: FileFormat, on: boolean) =>
+    setFormats((cur) => (on ? [...new Set([...cur.filter((x) => !(otherFormats.includes(f) && otherFormats.includes(x))), f])] : cur.filter((x) => x !== f)));
   const weekdays = useMemo(
     () => [1, 2, 3, 4, 5, 6, 7].map((d) => ({ d, label: new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, d))) })),
     [locale],
@@ -252,7 +258,7 @@ export function DistributionDialog({
           <fieldset className="rep-dist-group" disabled={locked}>
             <legend className="rep-lbl">{t("formats")}</legend>
             <div className="rep-dist-formats">
-              {(["docx", "xlsx", "pdf"] as FileFormat[]).map((f) =>
+              {ALL_FORMATS.map((f) =>
                 f === "pdf" && !pdfOn ? null : (
                   <CheckField key={f} label={t(FORMAT_KEY[f])} checked={formats.includes(f)} onChange={(e) => toggleFormat(f, e.target.checked)} />
                 ),

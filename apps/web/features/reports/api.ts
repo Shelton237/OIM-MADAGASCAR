@@ -170,10 +170,16 @@ export interface Catalog {
 
 export type TemplateIssueReason = "unknown_syntax" | "unknown_indicator" | "invalid_chart" | "not_breakdown";
 
+export interface TemplateIssue {
+  name: string;
+  reason: TemplateIssueReason;
+  detail?: string;
+}
+
 export interface TemplateCheck {
   format: ReportFormat;
   placeholders: { name: string; kind: string }[];
-  issues: { name: string; reason: TemplateIssueReason; detail?: string }[];
+  issues: TemplateIssue[];
   ok: boolean;
 }
 
@@ -285,9 +291,21 @@ export function fetchCatalog(projectId: string, locale: "fr" | "en", signal?: Ab
   return apiFetch<Catalog>("/report-catalog", { zone: "integrations", query: { projectId, locale }, signal });
 }
 
-/** Plain link to the sample template (.docx) holding every field of the project. */
-export function sampleTemplateUrl(projectId: string, locale: "fr" | "en"): string {
-  return apiUrl("/report-catalog/sample", { projectId, locale }, "integrations");
+/** Plain link to the sample template (.docx, or the .pptx deck) holding every field of the project. */
+export function sampleTemplateUrl(projectId: string, locale: "fr" | "en", format: "docx" | "pptx" = "docx"): string {
+  return apiUrl("/report-catalog/sample", { projectId, locale, format }, "integrations");
+}
+
+/** Administrator upload of a template file (.docx, .xlsx, .pptx); a new upload under an existing name is its next version. */
+export async function uploadTemplate(file: File, name: string): Promise<ReportTemplate & { issues: TemplateIssue[] }> {
+  const form = new FormData();
+  form.append("name", name);
+  form.append("file", file);
+  const url = new URL(apiUrl("/report-templates", undefined, "integrations"), typeof window !== "undefined" ? window.location.origin : "http://localhost");
+  const res = await fetch(url, { method: "POST", body: form, credentials: "same-origin", cache: "no-store" });
+  const payload = (await res.json().catch(() => null)) as ((ReportTemplate & { issues: TemplateIssue[] }) & { error?: { code?: string; message?: string } }) | null;
+  if (!res.ok) throw new ApiError(res.status, payload?.error?.code ?? "http_error", payload?.error?.message ?? res.statusText);
+  return payload as ReportTemplate & { issues: TemplateIssue[] };
 }
 
 /** Dry run of a template file: fields found and fields the project cannot fill. Nothing is stored. */

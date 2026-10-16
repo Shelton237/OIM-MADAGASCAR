@@ -227,14 +227,14 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
       const check = (cookie: string) => {
         const form = new FormData();
         form.append("projectId", w.projectId);
-        form.append("file", new Blob([new Uint8Array(makeDocx(["{ind.arrivals} {chart.pie.a+b} {mystery}"]))]), "check.docx");
+        form.append("file", new Blob([new Uint8Array(makeDocx(["{ind.arrivals} {chart.pie.a+a} {mystery}"]))]), "check.docx");
         return validate.POST!(new Request(`${ORIGIN}/api/integrations/x`, { method: "POST", headers: { cookie, origin: ORIGIN }, body: form }));
       };
       expect((await check(reviewer.cookie)).status).toBe(403);
       const checked = await (await check(analyst.cookie)).json();
       expect(checked).toMatchObject({ format: "docx", ok: false });
       expect(checked.issues).toEqual([
-        { name: "chart.pie.a+b", reason: "invalid_chart", detail: "one_indicator" },
+        { name: "chart.pie.a+a", reason: "invalid_chart", detail: "duplicate_series" },
         { name: "mystery", reason: "unknown_syntax" },
       ]);
     } finally {

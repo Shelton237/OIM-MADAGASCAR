@@ -133,14 +133,21 @@ function lineChart(spec: ChartSpec): string {
 }
 
 function barChart(spec: ChartSpec): string {
-  const d = serData(spec, 0);
-  // Horizontal bars, first category on top, value labels at the end of the bars (no value axis needed).
-  const ser =
-    `<c:ser><c:idx val="0"/><c:order val="0"/>${d.tx}<c:spPr>${solid(color(spec, 0))}</c:spPr><c:invertIfNegative val="0"/>` +
-    `${dLbls(spec, { value: true, pos: "outEnd" })}${d.cat}${d.val}</c:ser>`;
+  // Horizontal bars, first category on top. One series: value labels at the end of the bars (no value axis needed).
+  // Several series (for instance women and men by age group): stacked bars, labels inside the segments, legend.
+  const stacked = spec.series.length > 1;
+  const sers = spec.series
+    .map((_, i) => {
+      const d = serData(spec, i);
+      return (
+        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${d.tx}<c:spPr>${solid(color(spec, i))}</c:spPr><c:invertIfNegative val="0"/>` +
+        `${dLbls(spec, stacked ? { value: true, pos: "ctr" } : { value: true, pos: "outEnd" })}${d.cat}${d.val}</c:ser>`
+      );
+    })
+    .join("");
   return (
-    `<c:barChart><c:barDir val="bar"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="60"/>` +
-    `<c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:barChart>` +
+    `<c:barChart><c:barDir val="bar"/><c:grouping val="${stacked ? "stacked" : "clustered"}"/><c:varyColors val="0"/>${sers}<c:gapWidth val="60"/>` +
+    `${stacked ? '<c:overlap val="100"/>' : ""}<c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:barChart>` +
     catAx(spec, { pos: "l", reverse: true, skip: 1 }) +
     valAx(spec, { pos: "b", hidden: true })
   );
@@ -168,19 +175,27 @@ function title(spec: ChartSpec): string {
   );
 }
 
-/** The chartSpace part (word/charts/chartN.xml). `externalRelId`: relationship of the embedded workbook, if any. */
-export function chartSpaceXml(spec: ChartSpec, externalRelId: string | null = "rId1"): string {
+export interface ChartSpaceOptions {
+  /** Relationship id of the embedded workbook, null for none. */
+  externalRelId?: string | null;
+  /** No background fill: the chart shows what lies behind it (slides with their own background). */
+  transparent?: boolean;
+}
+
+/** The chartSpace part (word/charts/chartN.xml, ppt/charts/chartN.xml). */
+export function chartSpaceXml(spec: ChartSpec, options: string | null | ChartSpaceOptions = "rId1"): string {
+  const o: ChartSpaceOptions = typeof options === "string" || options === null ? { externalRelId: options } : options;
+  const externalRelId = o.externalRelId === undefined ? "rId1" : o.externalRelId;
   const plot = spec.kind === "line" ? lineChart(spec) : spec.kind === "bar" ? barChart(spec) : pieChart(spec);
-  // A legend is useful when several series (lines) or several slices (pie) share the chart.
-  const legend =
-    spec.kind === "line" ? (spec.series.length > 1 ? "b" : null) : spec.kind === "bar" ? null : "r";
+  // A legend is useful when several series (lines, stacked bars) or several slices (pie) share the chart.
+  const legend = spec.kind === "line" || spec.kind === "bar" ? (spec.series.length > 1 ? "b" : null) : "r";
   return (
     `${XML_DECL}<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}">` +
     `<c:date1904 val="0"/><c:lang val="${LANG[spec.locale]}"/><c:roundedCorners val="0"/>` +
     `<c:chart>${title(spec)}<c:plotArea><c:layout/>${plot}<c:spPr><a:noFill/>${NO_LINE}</c:spPr></c:plotArea>` +
     `${legend ? `<c:legend><c:legendPos val="${legend}"/><c:overlay val="0"/>${txPr(spec, 800)}</c:legend>` : ""}` +
     `<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` +
-    `<c:spPr>${solid(spec.style.background)}${NO_LINE}</c:spPr>${txPr(spec, 900)}` +
+    `<c:spPr>${o.transparent ? "<a:noFill/>" : solid(spec.style.background)}${NO_LINE}</c:spPr>${txPr(spec, 900)}` +
     `${externalRelId ? `<c:externalData r:id="${externalRelId}"><c:autoUpdate val="0"/></c:externalData>` : ""}</c:chartSpace>`
   );
 }

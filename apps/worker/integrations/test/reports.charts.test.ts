@@ -63,7 +63,9 @@ describe("chart placeholders", () => {
       ref: { tag: "chart.line.entries+exits@DEMO-SITE", kind: "line", source: "auto", codes: ["entries", "exits"], site: "DEMO-SITE" },
     });
     expect(parseChartTag("chart.donut.by_cat.origin")).toMatchObject({ ok: true, ref: { kind: "donut", source: "by_cat", codes: ["origin"] } });
-    expect(parseChartTag("chart.pie.a+b")).toEqual({ ok: false, reason: "one_indicator" });
+    expect(parseChartTag("chart.pie.a+b")).toMatchObject({ ok: true, ref: { kind: "pie", codes: ["a", "b"] } });
+    expect(parseChartTag("chart.pie.a+a")).toEqual({ ok: false, reason: "duplicate_series" });
+    expect(parseChartTag("chart.bar.a+b+c+d+e+f+g")).toEqual({ ok: false, reason: "too_many_series" });
     expect(parseChartTag("chart.line.by_geo.a")).toEqual({ ok: false, reason: "line_source" });
     expect(parseChartTag("chart.bar.a@SITE")).toEqual({ ok: false, reason: "site_not_supported" });
     expect(parseChartTag("chart.line.a+b+c+d+e+f+g")).toEqual({ ok: false, reason: "too_many_series" });
@@ -287,7 +289,7 @@ describe("template authoring without a developer", () => {
     expect(issues).toEqual([
       { name: "ind.nope", reason: "unknown_indicator", detail: "nope" },
       { name: "by_cat.arrivals", reason: "not_breakdown", detail: "arrivals" },
-      { name: "chart.pie.a+b", reason: "invalid_chart", detail: "one_indicator" },
+      { name: "chart.pie.a+b", reason: "unknown_indicator", detail: "a" },
       { name: "chart.bar.by_cat.arrivals", reason: "not_breakdown", detail: "arrivals" },
       { name: "chart.line.ghost", reason: "unknown_indicator", detail: "ghost" },
       { name: "titre_libre", reason: "unknown_syntax" },

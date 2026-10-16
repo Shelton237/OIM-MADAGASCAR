@@ -25,6 +25,12 @@ export interface ReportMessages {
   labelValue(label: string, value: string): string;
   chartNoData: string;
   chartOther: string;
+  /** Series name of a chart made of the totals of several indicators. */
+  chartTotals: string;
+  /** "38,2 % (sur 1 234)": a share followed by its denominator (R-RP-6, figures with their base). */
+  shareOf(share: string, base: string): string;
+  /** Watermark written on every slide of a presentation that includes provisional data. */
+  draftStamp: string;
   chartCategory: string;
   chartDate: string;
   chartSheet(n: number): string;
@@ -63,6 +69,9 @@ const FR: ReportMessages = {
   labelValue: (label, value) => `${label} : ${value}`,
   chartNoData: "(Aucune donnée pour ce graphique.)",
   chartOther: "Autres",
+  chartTotals: "Total",
+  shareOf: (share, base) => `${share} (sur ${base})`,
+  draftStamp: "BROUILLON - données provisoires, non validées",
   chartCategory: "Catégorie",
   chartDate: "Date",
   chartSheet: (n) => `Graphique ${n}`,
@@ -97,6 +106,9 @@ const EN: ReportMessages = {
   labelValue: (label, value) => `${label}: ${value}`,
   chartNoData: "(No data for this chart.)",
   chartOther: "Other",
+  chartTotals: "Total",
+  shareOf: (share, base) => `${share} (of ${base})`,
+  draftStamp: "DRAFT - provisional data, not validated",
   chartCategory: "Category",
   chartDate: "Date",
   chartSheet: (n) => `Chart ${n}`,
