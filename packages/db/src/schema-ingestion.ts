@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { bigint, boolean, date, doublePrecision, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /**
- * Typed mirror of migrations 0020-0023, 0070, 0075 and 0079 (backend-ingestion). The SQL files are the source of truth (triggers,
+ * Typed mirror of migrations 0020-0023, 0070, 0075, 0079 and 0080 (backend-ingestion). The SQL files are the source of truth (triggers,
  * partial indexes, partitioning); foreign keys are deliberately not repeated here.
  */
 
@@ -112,6 +112,12 @@ export const forms = pgTable("forms", {
   consecutiveFailures: integer("consecutive_failures").notNull().default(0),
   alertedAt: timestamp("alerted_at", { withTimezone: true }),
   lastError: text("last_error"),
+  /** 'kobo' (discovered through the API) or 'xlsform' (imported file before the KoBo account existed, 0080). */
+  source: text("source").notNull().default("kobo"),
+  /** `settings.id_string` of the imported XLSForm: the key matching the KoBo asset later (0080). */
+  xlsformIdString: text("xlsform_id_string"),
+  /** When an imported form was attached to its real KoBo asset; NULL while offline (0080). */
+  attachedAt: timestamp("attached_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

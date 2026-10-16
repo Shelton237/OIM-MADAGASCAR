@@ -259,7 +259,8 @@ describe("Forms", () => {
       normalisation: {
         time: { timezone: "Indian/Antananarivo", field: "date_arrivee" },
         place: { regionField: "lieu/region" },
-        subject: { kind: "individual", attributes: { sex: "sexe" } },
+        // `breakdowns` (ADR-0023) comes from the shared schema default: the console sends it back untouched.
+        subject: { kind: "individual", attributes: { sex: "sexe" }, breakdowns: {} },
         excludeFields: ["nom"],
         // Data-quality settings of the form (none in this fixture), sent with the mapping.
         duplicateKey: [],

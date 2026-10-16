@@ -11,6 +11,19 @@ Procédure suivie par un administrateur de la plateforme, dans la console (Admin
 - En production, `APP_BASE_URL` doit être l'adresse publique HTTPS de la plateforme : elle sert à construire l'URL du webhook affichée dans la console.
 - Si `KOBO_WEBHOOK_SECRET` vaut `not-configured` (valeur de modèle), c'est normal : cette valeur est toujours refusée. Le secret sera généré dans la console (étape 3).
 
+## 0. Avant le jeton : importer les XLSForm et préparer les sites
+
+À faire dès que l'OIM a transmis les fichiers XLSForm des questionnaires (FMR, FMS), même si le compte de service n'existe pas encore (ADR-0023). Tout ce qui est préparé ici est conservé au raccordement.
+
+1. *Administration > Formulaires KoBo > Importer un XLSForm* : choisir le fichier `.xlsx` de chaque questionnaire. Le formulaire apparaît avec l'étiquette **Hors ligne**, sa version v1 et, s'il est reconnu (registre FMR, enquête FMS), une **correspondance des champs proposée et appliquée** : date de l'évaluation, site de suivi, région/district/commune, coordonnées GPS arrondies, effectifs ou individu, attributs agrégés, et les **champs personnels exclus** par défaut (nom et téléphone de l'enquêteur, remarques libres ; pour FMS les réponses santé sensibles : test VIH et sa date, antécédents de santé).
+2. Lire l'encadré de résultat : les **listes de choix à compléter depuis KoBo** (région, district, commune, fokontany : KoBo les lit dans un fichier joint `fktliste`) sont normales ; les valeurs reçues seront des noms de lieux rapprochés du référentiel géographique.
+3. Ouvrir **Configurer** et relire la correspondance des champs et les exclusions avec l'OIM (champs personnels : décision de l'OIM, CLAUDE.md §8). Enregistrer. Les ventilations (`breakdowns`) et la précision GPS proposées ne sont pas encore éditables à l'écran : elles se corrigent par l'API `PATCH /forms/:id` si besoin.
+4. *Administration > Référentiel géographique > Sites de suivi* : charger le jeu de points de suivi DTM (Mahajanga, Toliara) — `POST /api/ingestion/sites/import { "preset": "dtm-fmp-madagascar" }` tant que le bouton n'existe pas dans l'écran — puis corriger noms, types et coordonnées avec la liste de l'OIM. Les codes des deux formulaires (`port_intl` / `port_be`, `aeroport_mjn` / `mjn_aeroport`…) sont déjà des alias du même site.
+5. Charger le référentiel géographique (régions, districts, communes, frontières COD-AB : `docs/runbooks/import-referentiel-geo.md`) : sans lui, les noms de lieux des soumissions iront en quarantaine.
+6. Réimporter un fichier corrigé par l'OIM ajoute une version au même formulaire (même `id_string`) sans toucher à la configuration.
+
+Un formulaire hors ligne ne déclenche ni rattrapage ni alerte, et n'a pas encore d'URL de REST Service.
+
 ## 1. Configurer le connecteur
 
 *Administration > Connecteur KoBo > Configurer le connecteur.*
@@ -43,7 +56,7 @@ Sur la même page, carte **Notifications en temps réel (REST Service KoBo)** : 
 
 *Administration > Formulaires KoBo > Actualiser depuis KoBo.*
 
-1. Les projets visibles par le compte de service apparaissent, non associés.
+1. Les projets visibles par le compte de service apparaissent, non associés. Un projet KoBo dont l'identifiant de questionnaire (`id_string` des paramètres du XLSForm) est celui d'un formulaire **hors ligne** importé à l'étape 0 **le rattache** : l'étiquette « Hors ligne » disparaît, l'identifiant KoBo réel remplace l'identifiant provisoire, la configuration, le projet associé et les données sont conservés (journal d'audit `form.attach`). Si le rattachement n'a pas lieu, l'OIM a changé l'`id_string` dans KoBo : le projet est découvert comme un formulaire ordinaire, à configurer à la main (la correspondance de l'ancien formulaire sert de modèle).
 2. Pour chaque formulaire suivi, choisir le **Projet** de la plateforme.
 3. Pièces jointes : laisser **Référencer seulement** (la copie dans la plateforme n'est pas encore disponible).
 
@@ -51,7 +64,7 @@ Sur la même page, carte **Notifications en temps réel (REST Service KoBo)** : 
 
 Bouton **Configurer** sur la ligne du formulaire.
 
-1. **Synchroniser le schéma** : lit le questionnaire dans KoBo (questions, libellés, versions).
+1. **Synchroniser le schéma** : lit le questionnaire dans KoBo (questions, libellés, versions). Pour un formulaire importé à l'étape 0, la version déployée dans KoBo s'ajoute à la version issue du fichier ; les listes « à compléter » (région, district…) restent des libellés tant que KoBo ne les expose pas dans le questionnaire.
 2. **Correspondance des champs** : pour chaque rôle (date de l'événement, région, district, commune, lieu, site, coordonnées GPS, effectif), choisir la question correspondante ; la recherche porte sur le libellé et le nom de la question. Ajouter les **attributs agrégés** utilisés par les indicateurs (par exemple `sex`, `ageGroup`, `nationality`).
 3. **Champs personnels exclus** : cocher les questions nominatives (nom, téléphone, numéro de pièce d'identité…). Elles sont supprimées avant tout stockage (R-NF-15). Le faire **avant** le premier rattrapage : une exclusion ne vaut que pour les données reçues après son enregistrement.
 4. **Enregistrer la correspondance.** Une valeur refusée par le serveur est signalée à côté du champ.

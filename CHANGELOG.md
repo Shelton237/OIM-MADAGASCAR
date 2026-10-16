@@ -6,7 +6,17 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
-_Rien pour l'instant._
+### Ajouté
+- **Import des XLSForm hors ligne** (ADR-0023) : `POST /api/ingestion/forms/import-xlsform` et bouton *Importer un XLSForm* (Administration › Formulaires KoBo). Le fichier `.xlsx` (feuilles `survey`, `choices`, `settings`) est converti vers la forme de l'API KoBo puis versionné comme un formulaire découvert ; le formulaire est marqué **Hors ligne** (identifiant provisoire `xlsform-<id_string>`, statut `offline`, exclu du rattrapage, de la réconciliation et de la synchronisation planifiée) jusqu'à ce qu'un projet KoBo portant le même `id_string` le **rattache automatiquement** à la découverte ou à une synchronisation du schéma, en conservant configuration, projet associé, versions et données (audit `form.attach`). Les listes de choix réduites à une valeur fictive ou lues dans un fichier joint KoBo sont signalées « à compléter depuis KoBo ».
+- **Préréglages de normalisation** FMR (registre de flux : groupe, effectif `sum()` des huit compteurs, ventilations sexe / groupe d'âge / direction) et FMS (enquête individuelle : sexe, groupe d'âge, nationalité, taille de la famille via `count()`), reconnus par les noms de questions (table déclarative, ADR-0004), appliqués à la création du formulaire avec les **champs personnels exclus** par défaut (enquêteur, remarques ; pour FMS test VIH et sa date, antécédents de santé) et une précision GPS de 3 décimales.
+- Modèle de normalisation : `sum(a, b, …)` sur plusieurs questions, `subject.breakdowns` (effectifs par catégorie, stockés dans `submissions.subject._breakdowns`), `geopointPrecision` (coordonnées arrondies avant stockage, appliqué au webhook, au rattrapage et au retraitement).
+- **Sites** : alias par site (`POST /sites` accepte `aliases`, `Site.aliases`), import en masse `POST /api/ingestion/sites/import` (lignes ou préréglage), `GET /api/ingestion/sites/presets` ; jeu `dtm-fmp-madagascar` des 8 points de suivi DTM (Mahajanga, Toliara) avec les codes et libellés des deux formulaires comme alias, coordonnées publiques approximatives.
+- Fixtures synthétiques : deux XLSForm de test à la structure exacte des questionnaires de l'OIM (enquêteurs fictifs) et un générateur de soumissions KoBo FMR / FMS (`@mdp/ingestion`, `synthetic.ts`) pour les tests et la démonstration.
+- Procédure : étape « 0. Avant le jeton » dans `docs/runbooks/kobo-jour-j.md`.
+
+### Exploitation
+- Migration **0080** (`forms.source`, `forms.xlsform_id_string`, `forms.attached_at`, index unique partiel) : additive, réversible.
+- Aucune variable d'environnement nouvelle. `exceljs` (MIT, déjà présent dans le dépôt) devient une dépendance du worker d'ingestion.
 
 ## [1.3.0] - 2026-10-14
 

@@ -1,8 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
-import { forms, formVersions, type Db, type Executor, type FormRow, type FormVersionRow } from "@mdp/db";
+import { auditActor, forms, formVersions, recordAudit, ServiceError, type Db, type Executor, type FormRow, type FormVersionRow, type RequestContext } from "@mdp/db";
+import { isOfflineAssetUid, KOBO_STATUS_OFFLINE, normalisationConfigSchema, OFFLINE_ASSET_PREFIX, type NormalisationConfig } from "@mdp/shared";
 import { deriveSchema, diffSchemas, type DerivedSchema } from "./derive";
 import { KoboClient, KoboError, type KoboAsset, type KoboContent } from "./kobo";
+import { proposeNormalisation, type PresetProposal } from "./presets";
 import { sha256, stableStringify } from "./text";
+import { parseXlsform, XlsformError, type ChoiceListIssue, type ParsedXlsform } from "./xlsform";
 
 /**
  * Form discovery (R-KB-1), dynamic schema (R-KB-2) and versioning (R-KB-4).
@@ -20,11 +23,18 @@ export interface DiscoveryResult {
   total: number;
   created: number;
   updated: number;
+  /** Offline forms (XLSForm import) recognised among the assets and attached to them (ADR-0023). */
+  attached: { formId: string; assetUid: string; idString: string }[];
 }
 
-/** Upserts the forms visible to the token. Mapping to a project is a separate, human decision. */
+/**
+ * Upserts the forms visible to the token. Mapping to a project is a separate, human decision. An asset whose
+ * `content.settings.id_string` is the `id_string` of a form imported from an XLSForm takes that form over (its
+ * configuration, versions and data are kept) instead of creating a second one.
+ */
 export async function discoverForms(db: Db, kobo: KoboClient, countryId: string): Promise<DiscoveryResult> {
   const assets = await kobo.listAssets();
+  const attached = await attachOfflineForms(db, kobo, countryId, assets);
   let created = 0;
   let updated = 0;
   for (const a of assets) {
@@ -37,7 +47,163 @@ export async function discoverForms(db: Db, kobo: KoboClient, countryId: string)
     if (r.rows[0]?.inserted) created++;
     else updated++;
   }
-  return { total: assets.length, created, updated };
+  return { total: assets.length, created, updated, attached };
+}
+
+// ---- Offline forms: XLSForm import and attachment to the KoBo asset (ADR-0023) ------------------------------------
+
+/** Provisional asset uid of a form imported from an XLSForm, before the KoBo asset is known. */
+export function offlineAssetUid(idString: string): string {
+  return `${OFFLINE_ASSET_PREFIX}${idString}`.slice(0, 64);
+}
+
+/** `settings.id_string` of an asset content (KoBo stores `settings` as an object, older exports as a one-row array). */
+export function idStringOf(content: KoboContent | null | undefined): string | null {
+  const settings = content?.settings;
+  const obj = Array.isArray(settings) ? settings[0] : settings;
+  const v = obj && typeof obj === "object" ? (obj as Record<string, unknown>).id_string : undefined;
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+/**
+ * Attaches offline forms to the KoBo assets bearing their `id_string`. The asset list does not carry the content, so
+ * the detail of each asset not yet known is read only while offline forms are waiting; an asset that cannot be read
+ * (403, 404) is skipped and stays an ordinary discovered form. The offline form keeps its id, configuration, versions
+ * and data: only `asset_uid` (and the KoBo status) change, so the REST Service URL of the form becomes valid.
+ */
+export async function attachOfflineForms(db: Db, kobo: KoboClient, countryId: string, assets?: KoboAsset[]): Promise<DiscoveryResult["attached"]> {
+  const waiting = await db.execute<{ id: string; xlsform_id_string: string }>(
+    sql`SELECT id, xlsform_id_string FROM forms WHERE country_id = ${countryId} AND source = 'xlsform' AND attached_at IS NULL AND xlsform_id_string IS NOT NULL`,
+  );
+  if (!waiting.rows.length) return [];
+  const byIdString = new Map(waiting.rows.map((r) => [r.xlsform_id_string, r.id]));
+  const list = assets ?? (await kobo.listAssets());
+  const known = await db.execute<{ asset_uid: string }>(sql`SELECT asset_uid FROM forms WHERE country_id = ${countryId}`);
+  const knownUids = new Set(known.rows.map((r) => r.asset_uid));
+  const attached: DiscoveryResult["attached"] = [];
+  for (const a of list) {
+    if (!a.uid || knownUids.has(a.uid) || !byIdString.size) continue;
+    let detail: KoboAsset;
+    try {
+      detail = a.content ? a : await kobo.getAsset(a.uid);
+    } catch (err) {
+      if (err instanceof KoboError && (err.code === "forbidden" || err.code === "not_found")) continue;
+      throw err;
+    }
+    const idString = idStringOf(detail.content);
+    const formId = idString ? byIdString.get(idString) : undefined;
+    if (!idString || !formId) continue;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`UPDATE forms SET asset_uid = ${a.uid}, xform_id_string = ${a.uid}, kobo_status = ${koboStatus(detail)},
+        name = COALESCE(NULLIF(${detail.name ?? ""}, ''), name), attached_at = now(), updated_at = now() WHERE id = ${formId}`);
+      await recordAudit(tx, {
+        actor: null, countryId, action: "form.attach", entityType: "form", entityId: formId,
+        previous: { assetUid: offlineAssetUid(idString) }, next: { assetUid: a.uid, idString },
+      });
+    });
+    byIdString.delete(idString);
+    attached.push({ formId, assetUid: a.uid, idString });
+  }
+  return attached;
+}
+
+export interface XlsformImportResult {
+  form: { id: string; assetUid: string; name: string; created: boolean; offline: boolean };
+  idString: string;
+  version: { id: string; number: number; koboVersionId: string; created: boolean; changes: unknown; fieldCount: number };
+  languages: string[];
+  /** Choice lists to complete from KoBo (placeholder or external lists, see ChoiceListIssue). */
+  choiceListIssues: ChoiceListIssue[];
+  warnings: string[];
+  /** Recognised questionnaire and the configuration proposed from it; `applied` when it was written to the new form. */
+  preset: (PresetProposal & { applied: boolean }) | null;
+}
+
+/** XLSForm version identifier recorded as `kobo_version_id` of the imported version. */
+export function xlsformVersionId(parsed: Pick<ParsedXlsform, "version" | "content">): string {
+  const hash = sha256(stableStringify(parsed.content)).slice(0, 8);
+  const v = (parsed.version ?? "").replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0, 40);
+  return `xlsform-${v ? `${v}-` : ""}${hash}`;
+}
+
+/**
+ * Creates (or versions) a form from an XLSForm file, before the KoBo account exists (ADR-0023). The form gets a
+ * provisional asset uid derived from the `id_string`, status `offline`, and, when created and recognised by a preset,
+ * the proposed normalisation (personal questions excluded before any data arrives, R-NF-15). Re-importing the same
+ * `id_string` records a new version of the same form (or nothing when the content is identical) and never touches its
+ * configuration or mapping. A form already attached to KoBo accepts a new XLSForm version too (kept archived: the
+ * deployed KoBo version stays the active one). Audited.
+ */
+export async function importXlsform(
+  db: Db,
+  ctx: RequestContext,
+  input: { file: Buffer | Uint8Array; fileName?: string | null; applyPreset?: boolean },
+): Promise<XlsformImportResult> {
+  const countryId = ctx.actor.countryId;
+  let parsed: ParsedXlsform;
+  try {
+    parsed = await parseXlsform(input.file);
+  } catch (err) {
+    if (err instanceof XlsformError) throw new ServiceError("validation_failed", err.message, { code: err.code });
+    throw err;
+  }
+  const title = parsed.title || input.fileName?.replace(/\.[^.]+$/, "") || parsed.idString;
+  const schema = deriveSchema(parsed.content);
+  const proposal = proposeNormalisation(schema);
+  const koboVersionId = xlsformVersionId(parsed);
+
+  const out = await db.transaction(async (tx) => {
+    const existing = await tx.execute<{ id: string; asset_uid: string; name: string; attached_at: Date | null }>(
+      sql`SELECT id, asset_uid, name, attached_at FROM forms WHERE country_id = ${countryId} AND xlsform_id_string = ${parsed.idString}`,
+    );
+    let formId: string;
+    let assetUid: string;
+    let name: string;
+    let created = false;
+    let offline: boolean;
+    let applied = false;
+    if (existing.rows[0]) {
+      formId = existing.rows[0].id;
+      assetUid = existing.rows[0].asset_uid;
+      name = existing.rows[0].name;
+      offline = existing.rows[0].attached_at === null && isOfflineAssetUid(assetUid);
+    } else {
+      assetUid = offlineAssetUid(parsed.idString);
+      name = title;
+      offline = true;
+      created = true;
+      const normalisation: NormalisationConfig | null = proposal && input.applyPreset !== false ? proposal.normalisation : null;
+      applied = normalisation !== null;
+      const r = await tx.execute<{ id: string }>(sql`
+        INSERT INTO forms (country_id, asset_uid, xform_id_string, name, kobo_status, source, xlsform_id_string, normalisation)
+        VALUES (${countryId}, ${assetUid}, ${parsed.idString}, ${name}, ${KOBO_STATUS_OFFLINE}, 'xlsform', ${parsed.idString},
+                ${JSON.stringify(normalisation ?? normalisationConfigSchema.parse({}))}::jsonb)
+        RETURNING id`);
+      formId = r.rows[0]!.id;
+    }
+    const v = await insertVersion(tx, { id: formId }, { koboVersionId, content: parsed.content, deployedAt: null, makeActive: offline });
+    await recordAudit(tx, {
+      actor: auditActor(ctx.actor), countryId, action: created ? "form.import_xlsform" : "form.import_xlsform_version", entityType: "form", entityId: formId,
+      ip: ctx.ip, requestId: ctx.requestId,
+      next: {
+        idString: parsed.idString, fileName: input.fileName ?? null, versionId: v.version.id, versionNumber: v.version.versionNumber, versionCreated: v.created,
+        preset: proposal ? { key: proposal.key, applied } : null, choiceListIssues: parsed.choiceListIssues.map((c) => c.listName),
+      },
+    });
+    return { formId, assetUid, name, created, offline, applied, version: v };
+  });
+  return {
+    form: { id: out.formId, assetUid: out.assetUid, name: out.name, created: out.created, offline: out.offline },
+    idString: parsed.idString,
+    version: {
+      id: out.version.version.id, number: out.version.version.versionNumber, koboVersionId, created: out.version.created,
+      changes: out.version.version.changes, fieldCount: out.version.version.fieldCount,
+    },
+    languages: parsed.languages,
+    choiceListIssues: parsed.choiceListIssues,
+    warnings: parsed.warnings,
+    preset: proposal ? { ...proposal, applied: out.applied } : null,
+  };
 }
 
 export interface SchemaIndex {
@@ -79,7 +245,7 @@ export async function loadSchemaIndex(db: Executor, versionId: string | null): P
   return index;
 }
 
-async function insertVersion(
+export async function insertVersion(
   tx: Executor,
   form: { id: string },
   v: { koboVersionId: string; content: KoboContent; deployedAt: Date | null; makeActive: boolean },
@@ -126,8 +292,21 @@ export interface SchemaSyncResult {
   changes: unknown;
 }
 
-/** Reads the asset from KoBo and records a new version when its deployed version changed. */
+/**
+ * Reads the asset from KoBo and records a new version when its deployed version changed. An offline form (XLSForm
+ * import) is first attached to the asset bearing its `id_string`; when none is visible to the token yet, the call
+ * fails with `not_found` and the form stays offline.
+ */
 export async function syncFormSchema(db: Db, kobo: KoboClient, form: Pick<FormRow, "id" | "assetUid">): Promise<SchemaSyncResult> {
+  if (isOfflineAssetUid(form.assetUid)) {
+    const [row] = await db.select({ countryId: forms.countryId }).from(forms).where(eq(forms.id, form.id));
+    if (row) await attachOfflineForms(db, kobo, row.countryId);
+    const [fresh] = await db.select({ assetUid: forms.assetUid }).from(forms).where(eq(forms.id, form.id));
+    if (!fresh || isOfflineAssetUid(fresh.assetUid)) {
+      throw new KoboError("not_found", "No KoBo project visible to the token has the id_string of this imported form yet", 404);
+    }
+    form = { id: form.id, assetUid: fresh.assetUid };
+  }
   const asset = await kobo.getAsset(form.assetUid);
   const koboVersionId = String(asset.deployed_version_id ?? asset.version_id ?? "");
   if (!koboVersionId) throw new KoboError("bad_response", "The asset has no version identifier");

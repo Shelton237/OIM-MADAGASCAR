@@ -60,7 +60,9 @@ Processing is asynchronous (pg-boss) and idempotent on the KoBo UUID: any number
 
 ## Forms and versions (R-KB-1, R-KB-2, R-KB-4, R-KB-7)
 
-`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy" (`copy` is stored but not implemented yet: attachments stay referenced; the console offers it as "coming soon"), normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes }, excludeFields?: string[], requiredFields?: string[], duplicateKey?: string[], rules?: Rule[] }` (quality settings: see "Data quality"). Every value is a question path from the form catalog. `excludeFields` lists personal questions dropped from the payload before storage (R-NF-15); it applies to data received after the change only. The console ("Correspondance des champs") sends it; ingestion strips those questions (including inside groups and repeat items) for webhook and catch-up alike, and a reprocess removes newly excluded questions from stored payloads. A `422 validation_failed` answer carries `details: [{ path: ["normalisation", ...], message }]`, shown next to the matching control.
+`Form`: `{ id, assetUid, name, koboStatus, projectId|null, attachmentsPolicy: "reference"|"copy" (`copy` is stored but not implemented yet: attachments stay referenced; the console offers it as "coming soon"), normalisation, currentVersionId, submissionCount, lastSubmissionAt, lastCatchupAt, consecutiveFailures, lastError, source: "kobo"|"xlsform", offline, xlsformIdString, attachedAt, versions: [{ id, number, koboVersionId, status: "active"|"archived", fieldCount, changes, deployedAt, createdAt, submissionCount, dataKept }] }` (newest version first). `source`, `offline`, `xlsformIdString` and `attachedAt` describe a form imported from an XLSForm file (see "XLSForm import"); `koboStatus` is `offline` while it waits for its KoBo asset. `normalisation` = `{ time: { field?, timezone }, place: { regionField?, districtField?, communeField?, labelField?, geopointField?, siteField? }, subject: { kind, countField?, attributes, breakdowns? }, excludeFields?: string[], geopointPrecision?: 0-6, requiredFields?: string[], duplicateKey?: string[], rules?: Rule[] }` (quality settings: see "Data quality").
+
+`subject.countField` is one question path or `sum(a, b, ...)` over several questions (a register that counts men, women, boys and girls separately). `subject.breakdowns` = `{ <dimension>: { <category>: <path or sum(...)> } }`, e.g. `{ sex: { male: "sum(men_enter, men_leave)", female: "..." } }`: numeric head counts per category stored with the record as `subject._breakdowns` (the attributes stay at the top level of `subject`); a category whose questions are all unanswered (skipped by a `relevant` condition) is omitted rather than written as 0. `geopointPrecision` rounds every GPS answer (the configured `place.geopointField`, any question named like a GPS point and KoBo's `_geolocation`) to that many decimals before storage (3 = about 100 m), for webhook, catch-up and reprocess alike; absent, coordinates are stored as received. Every value is a question path from the form catalog. `excludeFields` lists personal questions dropped from the payload before storage (R-NF-15); it applies to data received after the change only. The console ("Correspondance des champs") sends it; ingestion strips those questions (including inside groups and repeat items) for webhook and catch-up alike, and a reprocess removes newly excluded questions from stored payloads. A `422 validation_failed` answer carries `details: [{ path: ["normalisation", ...], message }]`, shown next to the matching control.
 
 Field references in `normalisation` are question paths (`group/question`). A question inside a **repeat group** is never read implicitly (a plain path to it resolves to nothing); it must be wrapped in one of three functions:
 
@@ -69,6 +71,7 @@ Field references in `normalisation` are question paths (`group/question`). A que
 | `count(<repeat path>)` | number of items of the repeat (0 when absent), e.g. `subject.countField = "count(menage)"` |
 | `first(<path>)` | value of the question in the first item that has it, e.g. `attributes.headSex = "first(menage/sexe)"` |
 | `sum(<path>)` | sum of the numeric values over every item (nested repeats are flattened); no value when none is numeric |
+| `sum(<path>, <path>, ...)` | sum over several questions (each one top-level or inside a repeat); no value when none is numeric |
 
 Nothing else of a repeat is normalised: per-item analysis reads the raw payload.
 
@@ -87,17 +90,34 @@ The **delay** `submissions.delay_hours` = submission time − event time, in hou
 | Method and path | Result |
 |---|---|
 | `GET /forms?projectId&mapped=true\|false&q` | `{ items: Form[] }` |
-| `POST /forms/discover` | admin. `{ total, created, updated }`: lists the KoBo assets as unmapped forms |
+| `POST /forms/discover` | admin. `{ total, created, updated, attached: [{ formId, assetUid, idString }] }`: lists the KoBo assets as unmapped forms; an asset whose `content.settings.id_string` is that of an offline form (XLSForm import) takes that form over instead of creating one (`attached`) |
+| `POST /forms/import-xlsform` multipart `file` (.xlsx, 5 MiB max), optional `applyPreset` (`"false"` to only propose) | admin. `201` when the form was created, `200` when a version was added to the form bearing the same `id_string`. See "XLSForm import" |
 | `GET /forms/:id` | `Form` |
 | `PATCH /forms/:id` any subset of `{ projectId \| null, attachmentsPolicy, normalisation }` | updated `Form`. Mapping needs `form:map` on the target project (and the current one). Earlier submissions follow the mapping. Audited |
 | `GET /forms/:id/schema` | `{ versionId, fields[], choices[] }` of the current version. `field`: `{ path, name, kind: "question"\|"group"\|"repeat", type, dataType, label: {lang: text}, required, choiceList, parentPath, repeatPath, position }`; `choice`: `{ listName, name, label }` |
 | `GET /forms/:id/versions/:versionId/fields` | same shape for any version |
 | `GET /forms/:id/catalog` | `{ items: [{ path, dataTypes[], typeConflict, versions[], label, inCurrentVersion }] }`: fields merged across versions |
-| `POST /forms/:id/sync-schema` | `{ versionId, versionNumber, koboVersionId, created, changes }`; a new version is recorded only when the deployed version changed. Old versions and their data are never altered |
+| `POST /forms/:id/sync-schema` | `{ versionId, versionNumber, koboVersionId, created, changes }`; a new version is recorded only when the deployed version changed. Old versions and their data are never altered. On an offline form, first tries to attach it (see "XLSForm import"); `502 kobo_error` with `details.koboCode: "not_found"` when no visible asset bears its `id_string` yet |
 | `POST /forms/:id/catchup` `{ mode?: "incremental"\|"full" }` | `202 { queued, jobId }`. `full` re-reads the whole history of the form (console: "Rattrapage complet", confirmed) |
 | `POST /forms/:id/reprocess` | `202 { queued, jobId }`: re-normalises stored submissions from their raw payload |
 
 `changes`: `{ added[], removed[], typeChanged: [{ path, from, to }] }`.
+
+### XLSForm import (ADR-0023)
+
+A questionnaire can be configured before the KoBo account exists, from its XLSForm workbook (`survey`, `choices`, `settings` sheets; `label::Language(code)` columns become the KoBo `translations`, `select_one liste` becomes `type: select_one` + `select_from_list_name`, `begin group` spellings are normalised). The file goes through the same schema derivation and versioning as an asset read from KoBo; `settings.id_string` is mandatory (`422 validation_failed`, `details.code`: `invalid_file` | `missing_sheet` | `missing_column` | `missing_id_string` | `empty_survey`).
+
+Result: `{ form: { id, assetUid, name, created, offline }, idString, version: { id, number, koboVersionId, created, changes, fieldCount }, languages[], choiceListIssues: [{ listName, reason: "placeholder"|"external"|"missing", source?, questions[] }], warnings[], preset: { key, label: { fr, en }, normalisation, unresolved[], hints: { found, total }, applied } | null }`.
+
+- A **new** `id_string` creates an *offline* form: `source: "xlsform"`, provisional `assetUid` = `xlsform-<id_string>`, `koboStatus: "offline"`, `attachedAt: null`. It is skipped by the catch-up, the reconciliation and the scheduled schema sync (`skipped: "offline"`), has no REST Service URL, but accepts submissions and carries a full configuration. The version id is `xlsform-<version>-<content hash>`.
+- The same `id_string` again records a new version when the content changed (`version.created`), nothing otherwise; the configuration and the mapping are never touched by a re-import. A form already attached to KoBo accepts a file version too (kept archived: the deployed KoBo version stays active).
+- **Preset**: the form is recognised from its question names against the table `apps/worker/ingestion/src/presets/normalisation-presets.ts` (ADR-0004: declarative data, one entry per questionnaire, bare names resolved to unique paths, `count(...)`/`first(...)`/`sum(...)` passed through). Bundled: `dtm-fmr` (flow monitoring register: `subject.kind = group`, head count `sum()` of the eight counters, breakdowns `sex`/`ageGroup`/`direction`, site, date, admin levels, GPS rounded to 3 decimals) and `dtm-fms` (flow monitoring survey: `individual`, sex, age group, nationality, `familySize = count(famille_repondant)`, health answers `test_vih`, `date_test_vih`, `antecedent_sante`, `antecedent_autre` excluded, enumerator name, phone and free remarks excluded). The proposal is **applied only when the form is created** (`applied: true`) so that personal questions are excluded before any data arrives (R-NF-15); otherwise it is returned for the administrator (`unresolved` lists the names the file does not have). It stays editable in the console.
+- **Choice lists to complete from KoBo** (`choiceListIssues`): `placeholder` = a list reduced to one stand-in value (`region=region`), `external` = read from an attached file on KoBo (`search('<source>')` appearance), `missing` = referenced but absent. Values received for those questions are labels, matched against the geographic reference like any label (quarantine otherwise).
+- **Attachment**: `POST /forms/discover` (also run by the scheduled catch-up) and `POST /forms/:id/sync-schema` read the detail of each KoBo asset not yet known while offline forms are waiting; an asset whose `content.settings.id_string` matches takes the offline form over: `assetUid`, `koboStatus` and name updated, `attachedAt` set, audit `form.attach`; id, configuration, versions, submissions and project mapping are kept. An asset the token cannot read (403/404) is skipped. After attachment the REST Service URL of the form is valid and the next schema sync records the deployed KoBo version.
+
+Audit: `form.import_xlsform` (creation) or `form.import_xlsform_version`, with the file name, version and preset key; journal row `source: "schema_sync"`, `details.kind: "xlsform_import"`.
+
+Synthetic material for tests and demonstrations (no real data): `apps/worker/ingestion/test/fixtures/xlsform/{fmr,fms}-synthetic.xlsx` (same structure as the IOM forms, fictitious enumerator list) and the generator `syntheticFmrSubmissions` / `syntheticFmsSubmissions` (`@mdp/ingestion`, `synthetic.ts`) producing KoBo-shaped submissions from a derived schema.
 
 ## Journal and catch-up (R-KB-3b, R-KB-6)
 
@@ -152,12 +172,14 @@ An edited submission arrives with a new `_uuid`, the same `_id`, `meta/rootUuid`
 
 ## Monitoring sites (R-GEO-2)
 
-`Site`: `{ id, code, name, type: "point_of_entry"|"flow_monitoring_point"|"health_facility"|"other", latitude, longitude, unitId, unitName, unitAssignment: "auto"|"manual"|"none", iomCode, dhis2OrgUnitId, active }`.
+`Site`: `{ id, code, name, type: "point_of_entry"|"flow_monitoring_point"|"health_facility"|"other", latitude, longitude, unitId, unitName, unitAssignment: "auto"|"manual"|"none", iomCode, dhis2OrgUnitId, active, aliases[] }`. `aliases` are other codes or names forms use for the site (`location_aliases.site_id`): `place.siteField` resolves a value by site code, then by site name or alias (accents, case and punctuation ignored), so two KoBo lists with different codes for the same point (`port_intl` in one form, `port_be` in another) map to one site.
 
 | Method and path | Result |
 |---|---|
 | `GET /sites?type&unitId&q&unattached&limit&offset` | `{ items: Site[], total }` |
-| `POST /sites` `{ code, name, type?, latitude, longitude, unitId?, iomCode?, dhis2OrgUnitId? }` | `201 Site`; the unit is found by point in polygon, `unitId` is the manual fallback |
+| `POST /sites` `{ code, name, type?, latitude, longitude, unitId?, iomCode?, dhis2OrgUnitId?, aliases? }` | `201 Site`; the unit is found by point in polygon, `unitId` is the manual fallback |
+| `POST /sites/import` `{ rows: Site input[] (1-1000) }` or `{ preset }` | admin. `{ created, updated, aliasesAdded, preset }`. Rows matched on `code`: existing sites get the new name, type, position and codes (a manual unit attachment is kept, an automatic one recomputed when the position changed) and their aliases completed; one audit event per site. `preset` loads a set bundled with the platform instead of `rows` (`404` unknown preset) |
+| `GET /sites/presets` | `{ items: [{ key, label: { fr, en }, sites }] }`: bundled site sets. `dtm-fmp-madagascar` = the 8 DTM flow monitoring points of Mahajanga and Toliara with the codes and labels of the FMR and FMS forms as aliases; approximate public coordinates, to be corrected with IOM's list |
 | `GET /sites/:id`, `PATCH /sites/:id` any subset of `{ name, type, latitude, longitude, unitId \| null, iomCode, dhis2OrgUnitId, active }` | `Site`. The code cannot change. `unitId: null` returns the site to automatic attachment; moving a site that is not attached by hand re-runs point in polygon |
 
 The administration console (Administration › Géographie, tabs Couverture, Sites de suivi, Import du référentiel) uses these endpoints; operating guide: `docs/runbooks/import-referentiel-geo.md`.

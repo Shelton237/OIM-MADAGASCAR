@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { pgArray } from "./text";
 import { auditActor, forms, recordAudit, ServiceError, type Db, type Executor, type FormRow, type RequestContext } from "@mdp/db";
-import { normalisationConfigSchema } from "@mdp/shared";
-import type { NormalisationConfig } from "@mdp/shared";
+import { isOfflineAssetUid, normalisationConfigSchema } from "@mdp/shared";
+import type { FormSource, NormalisationConfig } from "@mdp/shared";
 
 /** Administration services: forms, versions, mapping, ingestion journal. Authorisation is decided by the route. */
 
@@ -20,6 +20,12 @@ export interface FormView {
   lastCatchupAt: Date | null;
   consecutiveFailures: number;
   lastError: string | null;
+  /** `kobo`: discovered through the API; `xlsform`: imported from a file (ADR-0023). */
+  source: FormSource;
+  /** Imported from an XLSForm and not yet attached to a KoBo asset: no webhook, no catch-up, schema from the file. */
+  offline: boolean;
+  xlsformIdString: string | null;
+  attachedAt: Date | null;
   versions: {
     id: string; number: number; koboVersionId: string; status: string; fieldCount: number; changes: unknown;
     deployedAt: Date | null; createdAt: Date; submissionCount: number; dataKept: boolean;
@@ -39,6 +45,9 @@ async function toView(db: Executor, f: FormRow): Promise<FormView> {
     normalisation: normalisationConfigSchema.parse(f.normalisation ?? {}), currentVersionId: f.currentVersionId,
     submissionCount: Number(total.rows[0]?.n ?? 0), lastSubmissionAt: f.lastSubmissionAt, lastCatchupAt: f.lastCatchupAt,
     consecutiveFailures: f.consecutiveFailures, lastError: f.lastError,
+    source: (f.source === "xlsform" ? "xlsform" : "kobo") as FormSource,
+    offline: f.source === "xlsform" && f.attachedAt === null && isOfflineAssetUid(f.assetUid),
+    xlsformIdString: f.xlsformIdString, attachedAt: f.attachedAt,
     versions: versions.rows.map((v) => ({
       id: v.id, number: v.version_number, koboVersionId: v.kobo_version_id, status: v.status, fieldCount: v.field_count, changes: v.changes,
       deployedAt: v.deployed_at, createdAt: v.created_at, submissionCount: Number(v.n),
