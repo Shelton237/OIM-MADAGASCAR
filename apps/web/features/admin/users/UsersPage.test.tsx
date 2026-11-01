@@ -25,6 +25,7 @@ function user(overrides: Partial<UserRecord>): UserRecord {
     authProvider: "local",
     mustChangePassword: false,
     mfaEnabled: false,
+    mfaGraceStartedAt: null,
     lastLoginAt: null,
     lockedUntil: null,
     failedLoginCount: 0,

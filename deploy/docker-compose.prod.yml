@@ -18,6 +18,11 @@ x-app-env: &app-env
   DEMO_MODE: ${DEMO_MODE:-false}
   DATASET_BATCHING_CRON: ${DATASET_BATCHING_CRON:-}
   SECRET_KEY: ${SECRET_KEY:?}
+  # Second factor (ADR-0028): issuer shown by authenticator applications, roles that must enrol, grace period.
+  MFA_ISSUER: ${MFA_ISSUER:-MDP}
+  MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES:-administrator,hq_reviewer,regional_reviewer,project_manager}
+  MFA_GRACE_DAYS: ${MFA_GRACE_DAYS:-7}
+  MFA_TRUSTED_DEVICE_DAYS: ${MFA_TRUSTED_DEVICE_DAYS:-30}
   KOBO_BASE_URL: ${KOBO_BASE_URL:?}
   KOBO_API_TOKEN: ${KOBO_API_TOKEN:?}
   KOBO_WEBHOOK_SECRET: ${KOBO_WEBHOOK_SECRET:?}

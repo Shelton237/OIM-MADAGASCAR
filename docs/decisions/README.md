@@ -28,6 +28,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0022](0022-retention-et-minimisation.md) | Conservation, minimisation et sorties sûres des données (SSRF, secrets liés à l'origine, petits effectifs, audit) | proposé |
 | [0023](0023-import-xlsform-hors-ligne.md) | Import des XLSForm hors ligne (FMR, FMS), préréglages de normalisation, rattachement différé aux projets KoBo | proposé |
 | [0024](0024-rapports-powerpoint.md) | Rapports PowerPoint : le tableau de bord de la mission comme troisième format du moteur de rapports (graphiques natifs, numérotation, effectifs, moyennes par jour observé) | proposé |
+| [0028](0028-second-facteur.md) | Second facteur TOTP sans dépendance, obligation par rôle avec délai de grâce, appareils de confiance, chemin vers un fournisseur OIDC | proposé |
 
 ## Modèle
 

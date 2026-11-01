@@ -11,7 +11,7 @@ import { SelectField, TextField } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { StatusTag } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
-import { fetchProjects, fetchUsers, resetPassword, updateUser, type UserRecord } from "../api";
+import { fetchProjects, fetchUsers, resetMfa, resetPassword, updateUser, type UserRecord } from "../api";
 import { adminErrorMessage } from "../errors";
 import { MembershipsDialog } from "./MembershipsDialog";
 import { SecretDialog } from "./SecretDialog";
@@ -22,6 +22,7 @@ const PAGE_SIZE = 50;
 type Pending =
   | { kind: "disable"; user: UserRecord }
   | { kind: "reset"; user: UserRecord }
+  | { kind: "resetMfa"; user: UserRecord }
   | null;
 
 export function UsersPage() {
@@ -93,6 +94,17 @@ export function UsersPage() {
       setPendingError(null);
       if (data.generatedPassword) setSecret({ title: t("secret.resetTitle"), email: user.email, password: data.generatedPassword });
       else notify(t("toast.reset"));
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (error) => setPendingError(adminErrorMessage(te, error)),
+  });
+
+  const resetMfaMutation = useMutation({
+    mutationFn: (user: UserRecord) => resetMfa(user.id),
+    onSuccess: async () => {
+      setPending(null);
+      setPendingError(null);
+      notify(t("toast.mfaReset"));
       await queryClient.invalidateQueries({ queryKey: ["users"] });
     },
     onError: (error) => setPendingError(adminErrorMessage(te, error)),
@@ -232,7 +244,15 @@ export function UsersPage() {
                       </td>
                       <td>{roleSummary(u)}</td>
                       <td className="hide-narrow">{fmtDate(u.lastLoginAt)}</td>
-                      <td className="hide-narrow">{u.mfaEnabled ? t("mfa.on") : t("mfa.off")}</td>
+                      <td className="hide-narrow">
+                        {u.mfaEnabled ? (
+                          <StatusTag tone="success">{t("mfa.on")}</StatusTag>
+                        ) : u.mfaGraceStartedAt ? (
+                          <StatusTag tone="warning">{t("mfa.pending")}</StatusTag>
+                        ) : (
+                          <StatusTag tone="neutral">{t("mfa.off")}</StatusTag>
+                        )}
+                      </td>
                       <td>
                         <StatusTag tone={u.status === "active" ? "success" : "neutral"}>{t(`status.${u.status}`)}</StatusTag>
                         {locked ? (
@@ -263,6 +283,18 @@ export function UsersPage() {
                           >
                             {t("actions.resetShort")}
                           </Button>
+                          {u.mfaEnabled ? (
+                            <Button
+                              size="sm"
+                              aria-label={t("actions.resetMfa", { name: u.name })}
+                              onClick={() => {
+                                setPendingError(null);
+                                setPending({ kind: "resetMfa", user: u });
+                              }}
+                            >
+                              {t("actions.resetMfaShort")}
+                            </Button>
+                          ) : null}
                           {u.status === "active" ? (
                             <Button
                               size="sm"
@@ -369,6 +401,20 @@ export function UsersPage() {
           onConfirm={() => resetMutation.mutate(pending.user)}
         >
           {t("confirm.reset", { name: pending.user.name })}
+        </ConfirmDialog>
+      ) : null}
+
+      {pending?.kind === "resetMfa" ? (
+        <ConfirmDialog
+          title={t("confirm.resetMfaTitle")}
+          confirmLabel={t("actions.resetMfaShort")}
+          danger
+          busy={resetMfaMutation.isPending}
+          error={pendingError}
+          onCancel={() => setPending(null)}
+          onConfirm={() => resetMfaMutation.mutate(pending.user)}
+        >
+          {t("confirm.resetMfa", { name: pending.user.name })}
         </ConfirmDialog>
       ) : null}
 

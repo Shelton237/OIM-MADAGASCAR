@@ -7,6 +7,7 @@ import { ADMIN, ANALYST } from "@/test-utils/users";
 const session = (user = ADMIN, extra: Partial<GuardSession> = {}): GuardSession => ({
   user,
   mfaVerified: true,
+  mfaObligation: { status: "none" },
   expiresAt: new Date(Date.now() + 60_000),
   ...extra,
 });
@@ -37,7 +38,22 @@ describe("evaluateAccess", () => {
   });
 
   it("does not let a session with a pending second factor through", () => {
-    expect(evaluateAccess(session(ADMIN, { mfaVerified: false }), {})).toEqual({ kind: "redirect", to: "/login?reason=mfa" });
+    expect(evaluateAccess(session(ADMIN, { mfaVerified: false }), {}, { path: "/admin" })).toEqual({
+      kind: "redirect",
+      to: "/login/mfa?next=%2Fadmin",
+    });
+  });
+
+  it("sends a user whose role requires a factor to the enrolment once the grace period is over", () => {
+    const graceEndsAt = new Date(Date.now() - 1000);
+    const blocked = session(ADMIN, { mfaObligation: { status: "blocked", graceEndsAt } });
+    expect(evaluateAccess(blocked, {}, { path: "/admin" })).toEqual({ kind: "redirect", to: "/account/security?required=1" });
+    expect(evaluateAccess(blocked, { allowMfaEnrolmentPending: true })).toEqual({ kind: "ok" });
+    // During the grace period nothing is blocked (a banner invites the user to enrol).
+    const grace = session(ADMIN, { mfaObligation: { status: "grace", graceEndsAt: new Date(Date.now() + 86_400_000) } });
+    expect(evaluateAccess(grace, {})).toEqual({ kind: "ok" });
+    // A pending password change comes first.
+    expect(evaluateAccess(session({ ...ADMIN, mustChangePassword: true }, { mfaObligation: { status: "blocked", graceEndsAt } }), {}).kind).toBe("redirect");
   });
 
   it("applies the same permission matrix as the API", () => {

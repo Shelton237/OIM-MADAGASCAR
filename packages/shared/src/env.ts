@@ -13,6 +13,17 @@ export const serverEnvSchema = z.object({
   /** Login rate limit: attempts per window, per IP and per account. */
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
   LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).default(300),
+  /** Issuer label shown by authenticator applications for the TOTP second factor (ADR-0028). */
+  MFA_ISSUER: z.string().trim().min(1).max(64).default("MDP"),
+  /**
+   * Roles that must enrol a second factor, comma separated. Unknown names are ignored at read time (parseMfaRequiredRoles),
+   * so a role that only exists in a later version can be listed in advance. Empty string: nobody is forced.
+   */
+  MFA_REQUIRED_ROLES: z.string().default("administrator,hq_reviewer,regional_reviewer,project_manager"),
+  /** Days a user holding a required role may sign in without a second factor before being blocked. */
+  MFA_GRACE_DAYS: z.coerce.number().int().min(0).max(365).default(7),
+  /** Validity of a "remember this device" cookie, in days. */
+  MFA_TRUSTED_DEVICE_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   /** Demonstration instance: shows an "environment" badge on the sign-in page and in the header. Off in production. */
   DEMO_MODE: z
     .enum(["true", "false"])

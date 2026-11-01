@@ -140,7 +140,7 @@ describe("navigation and access hints", () => {
   });
 
   it("applies the anyOf rule server side, as a forbidden decision", () => {
-    const session = (user: ClientUser) => ({ user, mfaVerified: true, expiresAt: new Date(Date.now() + 60_000) });
+    const session = (user: ClientUser) => ({ user, mfaVerified: true, mfaObligation: { status: "none" as const }, expiresAt: new Date(Date.now() + 60_000) });
     expect(evaluateAccess(session(analyst), { anyOf: ["threshold:manage", "form:map"] })).toEqual({ kind: "forbidden" });
     expect(evaluateAccess(session(manager), { anyOf: ["threshold:manage"] })).toEqual({ kind: "ok" });
     expect(evaluateAccess(session(manager), { anyOf: ["user:manage"] })).toEqual({ kind: "forbidden" });

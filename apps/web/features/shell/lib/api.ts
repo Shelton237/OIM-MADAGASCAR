@@ -32,7 +32,7 @@ export class NetworkError extends Error {
   }
 }
 
-export type AuthEvent = "expired" | "password_change";
+export type AuthEvent = "expired" | "password_change" | "mfa_required" | "mfa_enrolment_required";
 type AuthHandler = (event: AuthEvent) => void;
 
 let authHandler: AuthHandler | null = null;
@@ -221,6 +221,8 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
       const error = await readApiError(res);
       if (error.code === "unauthenticated") authHandler?.("expired");
       else if (error.code === "password_change_required") authHandler?.("password_change");
+      else if (error.code === "mfa_required") authHandler?.("mfa_required");
+      else if (error.code === "mfa_enrolment_required") authHandler?.("mfa_enrolment_required");
       throw error;
     },
   );

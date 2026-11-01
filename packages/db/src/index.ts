@@ -7,6 +7,8 @@ export * from "./passwords";
 export * from "./ratelimit";
 export * from "./settings";
 export * from "./auth";
+export * from "./mfa";
+export * from "./totp";
 export * from "./users";
 export * from "./projects";
 export * from "./datasets";

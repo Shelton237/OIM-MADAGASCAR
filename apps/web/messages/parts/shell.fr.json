@@ -121,7 +121,8 @@
       "noProjectAdmin": "Aucun projet n'existe encore. Créez le premier projet, puis suivez la liste de démarrage de l'administration.",
       "noProjectMember": "Aucun projet ne vous est encore attribué : les données s'afficheront ici dès qu'un administrateur vous aura ajouté à un projet.",
       "createProject": "Créer un projet"
-    }
+    },
+    "securityLink": "Sécurité du compte"
   },
   "state": {
     "banner": {
@@ -183,6 +184,120 @@
         "title": "Aide"
       }
     },
-    "demoBadge": "Environnement de démonstration"
+    "demoBadge": "Environnement de démonstration",
+    "mfa": {
+      "title": "Vérification en deux étapes",
+      "subtitle": "Saisissez le code à 6 chiffres affiché par votre application d'authentification.",
+      "subtitleRecovery": "Saisissez l'un de vos codes de récupération. Chaque code ne sert qu'une fois.",
+      "codeLabel": "Code de vérification",
+      "codePlaceholder": "123 456",
+      "codeHelp": "Le code change toutes les 30 secondes ; le précédent reste accepté quelques instants.",
+      "recoveryLabel": "Code de récupération",
+      "recoveryPlaceholder": "ABCDE-FGHJK",
+      "recoveryHelp": "Dix caractères, remis à l'activation de la vérification en deux étapes.",
+      "remember": "Se souvenir de cet appareil pendant 30 jours",
+      "submit": "Vérifier",
+      "submitting": "Vérification…",
+      "useRecovery": "Utiliser un code de récupération",
+      "useCode": "Utiliser l'application d'authentification",
+      "cancel": "Annuler et revenir à la connexion",
+      "lostHelp": "Téléphone perdu et plus aucun code de récupération ? Contactez un administrateur : il réinitialisera votre vérification en deux étapes après avoir vérifié votre identité.",
+      "recoveryUsed": "Code de récupération accepté. {remaining, plural, one {Il vous en reste #.} other {Il vous en reste #.}}",
+      "errors": {
+        "codeFormat": "Le code comporte 6 chiffres.",
+        "recoveryFormat": "Le code de récupération comporte 10 caractères.",
+        "invalidCode": "Code incorrect ou déjà utilisé. Vérifiez l'heure de votre téléphone et réessayez.",
+        "invalidRecovery": "Code de récupération incorrect ou déjà utilisé.",
+        "rateLimited": "Trop de tentatives. Réessayez dans {minutes, plural, one {# minute} other {# minutes}}.",
+        "rateLimitedGeneric": "Trop de tentatives. Réessayez dans quelques minutes.",
+        "generic": "La vérification a échoué. Réessayez.",
+        "network": "Le serveur est injoignable. Vérifiez votre connexion et réessayez."
+      }
+    },
+    "security": {
+      "title": "Sécurité du compte",
+      "intro": "La vérification en deux étapes ajoute un code à usage unique, produit par une application sur votre téléphone, après votre mot de passe.",
+      "back": "Retour à la plateforme",
+      "errors": {
+        "invalidCode": "Code incorrect ou déjà utilisé. Vérifiez l'heure de votre téléphone et réessayez.",
+        "badPassword": "Le mot de passe est incorrect.",
+        "rateLimited": "Trop de tentatives. Réessayez dans quelques minutes.",
+        "conflict": "Cette opération n'est pas possible dans l'état actuel du compte (vérification déjà active, obligatoire pour votre rôle, ou aucun enrôlement en cours).",
+        "generic": "L'opération a échoué. Réessayez.",
+        "network": "Le serveur est injoignable. Vérifiez votre connexion et réessayez.",
+        "codeFormat": "Le code comporte 6 chiffres.",
+        "fields": "Saisissez votre mot de passe et un code à 6 chiffres."
+      },
+      "factor": {
+        "title": "Vérification en deux étapes",
+        "on": "Activée",
+        "off": "Désactivée",
+        "enabledSince": "Activée depuis le {date}. À chaque connexion, un code de votre application d'authentification est demandé (sauf sur les appareils mémorisés).",
+        "recoveryLeft": "{count, plural, one {# code de récupération restant.} other {# codes de récupération restants.}}",
+        "regenerate": "Nouveaux codes de récupération",
+        "disable": "Désactiver",
+        "requiredNote": "La vérification en deux étapes est obligatoire pour votre rôle : elle ne peut pas être désactivée. Un administrateur peut la réinitialiser en cas de perte du téléphone.",
+        "intro": "Vous aurez besoin d'une application d'authentification (par exemple Microsoft Authenticator, Google Authenticator, Aegis ou FreeOTP) sur votre téléphone.",
+        "enable": "Activer la vérification en deux étapes",
+        "resume": "Reprendre l'activation"
+      },
+      "enrol": {
+        "title": "Activer la vérification en deux étapes",
+        "step1": "Ouvrez votre application d'authentification et choisissez « Ajouter un compte ».",
+        "step2": "Scannez le code ci-dessous, ou saisissez la clé à la main.",
+        "step3": "Saisissez le code à 6 chiffres affiché par l'application pour confirmer.",
+        "qrLabel": "Code QR d'enrôlement pour {account} ({issuer}) ; la clé est aussi affichée en texte à côté.",
+        "manual": "Clé à saisir à la main si vous ne pouvez pas scanner :",
+        "manualParams": "Paramètres : code temporel (TOTP), SHA-1, 6 chiffres, 30 secondes.",
+        "codeLabel": "Code affiché par l'application",
+        "codeHelp": "6 chiffres. Si le code est refusé, vérifiez que l'heure du téléphone est automatique.",
+        "confirm": "Confirmer et activer",
+        "cancel": "Annuler"
+      },
+      "recovery": {
+        "title": "Codes de récupération",
+        "warning": "Ces codes ne sont affichés qu'une seule fois. Conservez-les dans un endroit sûr, hors du téléphone : chacun permet de se connecter une fois sans l'application.",
+        "listLabel": "Codes de récupération",
+        "hint": "Copiez-les ou notez-les maintenant.",
+        "copied": "Codes copiés.",
+        "copy": "Copier",
+        "done": "J'ai conservé mes codes"
+      },
+      "disable": {
+        "title": "Désactiver la vérification en deux étapes ?",
+        "body": "Votre compte ne sera plus protégé que par votre mot de passe. Les appareils mémorisés et les codes de récupération seront supprimés.",
+        "password": "Mot de passe actuel",
+        "code": "Code de l'application",
+        "cancel": "Annuler",
+        "confirm": "Désactiver",
+        "done": "Vérification en deux étapes désactivée. Modification journalisée."
+      },
+      "regenerate": {
+        "title": "Nouveaux codes de récupération",
+        "body": "Les anciens codes cesseront de fonctionner. Saisissez un code de votre application pour confirmer.",
+        "code": "Code de l'application",
+        "cancel": "Annuler",
+        "confirm": "Générer"
+      },
+      "devices": {
+        "title": "Appareils mémorisés",
+        "intro": "Sur un appareil mémorisé, le code n'est pas redemandé pendant 30 jours. Oubliez un appareil que vous n'utilisez plus.",
+        "none": "Aucun appareil mémorisé.",
+        "current": "Cet appareil",
+        "other": "Autre appareil",
+        "line": "Mémorisé le {since}, jusqu'au {until}",
+        "revoke": "Oublier",
+        "revokeLabel": "Oublier l'appareil mémorisé le {since}",
+        "revokeAll": "Oublier tous les appareils",
+        "revoked": "Appareil oublié.",
+        "revokedAll": "Tous les appareils ont été oubliés."
+      },
+      "obligation": {
+        "info": "La vérification en deux étapes est obligatoire pour votre rôle.",
+        "grace": "Votre rôle exige la vérification en deux étapes : activez-la avant le {date}, sinon l'accès sera suspendu jusqu'à son activation.",
+        "blocked": "Votre rôle exige la vérification en deux étapes et le délai est écoulé : activez-la pour retrouver l'accès à la plateforme.",
+        "enrolLink": "Activer maintenant"
+      }
+    }
   }
 }

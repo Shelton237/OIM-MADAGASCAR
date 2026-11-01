@@ -17,7 +17,7 @@ const { guard } = await import("./guard");
 
 const live = (user = ADMIN): ServerSession => ({
   hadCookie: true,
-  session: { user, mfaVerified: true, expiresAt: new Date(Date.now() + 60_000) },
+  session: { user, mfaVerified: true, mfaObligation: { status: "none" }, expiresAt: new Date(Date.now() + 60_000) },
 });
 
 describe("server route guard", () => {

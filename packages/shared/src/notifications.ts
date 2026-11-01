@@ -56,6 +56,8 @@ export const GATEWAY_EVENTS = [
   "contact_verification",
   "channel_cap_reached",
   "channel_test",
+  /** An administrator reset the second factor of the recipient (ADR-0028); system message, e-mail only. */
+  "mfa_reset",
 ] as const;
 export type GatewayEvent = (typeof GATEWAY_EVENTS)[number];
 

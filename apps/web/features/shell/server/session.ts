@@ -23,6 +23,7 @@ export const getServerSession = cache(async (): Promise<ServerSession> => {
     hadCookie: true,
     session: {
       mfaVerified: found.mfaVerified,
+      mfaObligation: found.mfaObligation,
       expiresAt: found.expiresAt,
       user: {
         id: found.user.id,

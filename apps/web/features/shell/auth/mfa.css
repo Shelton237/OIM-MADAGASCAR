@@ -1,0 +1,122 @@
+/* Second factor: challenge step of the sign-in page and the security page of the account. Tokens only. */
+
+/* Sign-in challenge (inside the login card, `lg-*` layout) */
+.mfa-remember {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.mfa-remember input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand);
+}
+.mfa-remember input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.mfa-links {
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.mfa-linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--lg-link, var(--brand));
+  text-decoration: underline;
+  cursor: pointer;
+}
+.mfa-linkbtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: var(--r-field);
+}
+
+/* Security page */
+.mfa-stack {
+  display: grid;
+  gap: var(--sp-4);
+}
+.mfa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.mfa-enrol {
+  display: grid;
+  gap: var(--sp-4);
+  grid-template-columns: auto 1fr;
+  align-items: start;
+}
+@media (max-width: 560px) {
+  .mfa-enrol {
+    grid-template-columns: 1fr;
+  }
+}
+.mfa-qr-frame {
+  display: inline-block;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.mfa-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.mfa-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2) var(--sp-4);
+  margin: var(--sp-3) 0;
+  padding: var(--sp-3);
+  list-style: none;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 16px;
+  background: var(--surface-2);
+  border: 1px dashed var(--field-border);
+  border-radius: var(--r-field);
+  user-select: all;
+}
+.mfa-codes li[data-used="true"] {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.mfa-devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-2);
+}
+.mfa-devices li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.mfa-steps {
+  margin: 0 0 var(--sp-3);
+  padding-left: var(--sp-5);
+}
+.mfa-steps li + li {
+  margin-top: var(--sp-1);
+}
+
+/* The security page reuses the authentication card, wider: QR code and secret side by side. */
+.mfa-page {
+  align-items: flex-start;
+}
+.mfa-page .auth-card {
+  width: min(760px, 100%);
+}
