@@ -51,11 +51,13 @@ import {
 /** Roles notified for each workflow event; comment_added is refined by the caller (thread participants, mentions). */
 export const EVENT_TARGET_ROLES: Record<NotificationEvent, readonly Role[]> = {
   dataset_awaiting_review: ["hq_reviewer"],
+  // Regional level of the three-level circuit (ADR-0025); the workflow service widens it in external mode.
+  dataset_awaiting_regional_review: ["regional_reviewer"],
   dataset_validated: ["country_analyst", "project_manager"],
   dataset_rejected: ["country_analyst", "project_manager"],
-  comment_added: ["country_analyst", "hq_reviewer", "project_manager"],
+  comment_added: ["country_analyst", "hq_reviewer", "regional_reviewer", "project_manager"],
   // The batch is back under review: the reviewers who validated it and the country team (ADR-0019).
-  dataset_changed_after_validation: ["hq_reviewer", "country_analyst"],
+  dataset_changed_after_validation: ["hq_reviewer", "regional_reviewer", "country_analyst"],
 };
 
 export type GatewayRecipient =

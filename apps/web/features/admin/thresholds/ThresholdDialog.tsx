@@ -118,7 +118,7 @@ export function ThresholdDialog({ projectId, threshold, onClose }: { projectId: 
           .filter(Boolean)
           .map((address) => ({ channel: "email" as const, address })),
       ],
-      states: threshold?.states ?? ["ingested", "provisional", "under_review", "validated", "published"],
+      states: threshold?.states ?? ["ingested", "provisional", "under_review", "regional_review", "validated", "published"],
       enabled,
     };
     save.mutate(body);

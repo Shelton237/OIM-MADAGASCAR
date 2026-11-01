@@ -145,7 +145,7 @@ function NavList({ items, pathname, short, pending }: { items: NavItem[]; pathna
   );
 }
 
-/** Number of lots waiting for a decision (state "under review"), from the API summary shared with the validation screen. */
+/** Number of lots waiting for a decision (under review at the mission or at the regional level), from the API summary shared with the validation screen. */
 function usePendingLots(enabled: boolean): number {
   const { projectId, projectsLoading } = useProjectContext();
   const summary = useQuery({
@@ -154,7 +154,7 @@ function usePendingLots(enabled: boolean): number {
     enabled: enabled && !projectsLoading,
     retry: false,
   });
-  return summary.data?.states.find((s) => s.state === "under_review")?.datasets ?? 0;
+  return (summary.data?.states ?? []).filter((s) => s.state === "under_review" || s.state === "regional_review").reduce((n, s) => n + s.datasets, 0);
 }
 
 function DemoBadge() {

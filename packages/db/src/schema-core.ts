@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { DatasetState, TransitionRule } from "@mdp/shared";
+import type { DatasetState, RegionalMode, TransitionRule } from "@mdp/shared";
 import { countries, projects, users } from "./schema";
 
 /** Typed mirror of migrations 0002-0005, 0072, 0075 and 0077 (workflow and notification tables). The SQL files are the source of truth. */
@@ -102,6 +102,11 @@ export const workflowConfigs = pgTable("workflow_configs", {
   transitions: jsonb("transitions").$type<TransitionRule[]>().notNull(),
   exportableStates: jsonb("exportable_states").$type<DatasetState[]>().notNull(),
   blockOnOpenThreads: boolean("block_on_open_threads").notNull().default(false),
+  // Three-level circuit options (0082, ADR-0025).
+  levels: integer("levels").notNull().default(3),
+  fourEyes: boolean("four_eyes").notNull().default(true),
+  regionalMode: text("regional_mode").$type<RegionalMode>().notNull().default("in_platform"),
+  reportsRequireValidated: boolean("reports_require_validated").notNull().default(true),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
