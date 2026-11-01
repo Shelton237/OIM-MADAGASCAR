@@ -32,22 +32,6 @@ import * as contextRoute from "../../../web/app/api/(analytics)/analytics/contex
 /* eslint-disable @typescript-eslint/no-explicit-any -- JSON response bodies are asserted structurally */
 type Json = any;
 
-/** Records seeded per day, from today backwards (index = days ago). */
-const SEED_DAYS = [3, 3, 3, 3, 1, 1, 1, 1];
-/**
- * Number of seeded records that fall in the calendar month of `today` (YYYY-MM-DD): the month-step map contracts
- * aggregate only those, so the expectation must follow the calendar (on the 1st, only today's records count).
- */
-function seededInMonth(today: string): number {
-  const base = new Date(`${today}T00:00:00Z`);
-  let n = 0;
-  for (let d = 0; d < SEED_DAYS.length; d++) {
-    const day = new Date(base.getTime() - d * 86_400_000);
-    if (day.getUTCMonth() === base.getUTCMonth() && day.getUTCFullYear() === base.getUTCFullYear()) n += SEED_DAYS[d]!;
-  }
-  return n;
-}
-
 describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () => {
   let db: Db;
   let projectId: string;
@@ -108,10 +92,10 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     await unit(u.commune, "commune", u.district, "Mahajanga Ville", "C");
     await db.execute(sql`INSERT INTO sites (id, country_id, code, name, name_key, type, latitude, longitude, unit_id) VALUES (${siteId}::uuid, ${cid}::uuid, ${"S" + siteId.slice(0, 6)}, 'Port', ${"port" + siteId.slice(0, 6)}, 'point_of_entry', -15.7, 46.3, ${u.commune}::uuid)`);
     await db.execute(sql`INSERT INTO forms (id, country_id, asset_uid, name, project_id) VALUES (${formId}::uuid, ${cid}::uuid, ${"a" + formId.slice(0, 8)}, 'FMR', ${projectId}::uuid)`);
-    // 12 records in the last days, 3 per day over 4 days, plus a lower earlier period for the delta (SEED_DAYS).
+    // 12 records in the last days, 3 per day over 4 days, plus a lower earlier period for the delta.
     const today = todayInZone();
-    for (let d = 0; d < SEED_DAYS.length; d++) {
-      for (let k = 0; k < SEED_DAYS[d]!; k++) {
+    for (let d = 0; d < 8; d++) {
+      for (let k = 0; k < (d < 4 ? 3 : 1); k++) {
         await db.execute(sql`
           INSERT INTO submissions (id, kobo_uuid, country_id, project_id, form_id, submitted_at, received_via, payload, payload_sha256, event_date, unit_id, unit_level, site_id)
           VALUES (${randomUUID()}::uuid, ${randomUUID()}::uuid, ${cid}::uuid, ${projectId}::uuid, ${formId}::uuid, now(), 'webhook', ${JSON.stringify({ sex: k % 2 ? "m" : "f", n: 2 })}::jsonb, 'x',
@@ -190,24 +174,6 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     const unit = await call(unitRoute, "GET", `/api/analytics/unit/${code}${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst, params: { code } });
     // The unit panel applies the small-cell threshold (minCount 5): the value is masked while the month holds fewer records.
     expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", value: monthValue >= 5 ? monthValue : null, recordCount: monthValue, minCount: 5 });
-    // Month step: only the seeded days of the current calendar month count, and a figure under the small-cell
-    // threshold (5) may be suppressed; the exact value is asserted when the month holds all 16 records.
-    const inMonth = seededInMonth(today);
-    const checkMonthValue = (v: unknown) => {
-      if (inMonth >= 5) expect(v).toBe(inMonth);
-      else expect(v === null || (typeof v === "number" && v <= inMonth)).toBe(true);
-    };
-    expect(item).toMatchObject({ thresholdBreached: false, state: "provisional" });
-    checkMonthValue(item.value);
-    expect(ch.body.asOf).toBeTruthy();
-    const sy = await call(symbolsRoute, "GET", `/api/analytics/map/symbols${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst });
-    expect(sy.body.items[0]).toMatchObject({ siteId, name: "Port", lon: 46.3, lat: -15.7, symbol: "poe" });
-    checkMonthValue(sy.body.items[0].value);
-    const code = item.unitCode as string;
-    const unit = await call(unitRoute, "GET", `/api/analytics/unit/${code}${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst, params: { code } });
-    expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", minCount: 5 });
-    checkMonthValue(unit.body.value);
-    checkMonthValue(unit.body.recordCount);
     const site = await call(siteRoute, "GET", `/api/analytics/site/${siteId}${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst, params: { id: siteId } });
     expect(site.body).toMatchObject({ kind: "site", name: "Port", siteHref: `/fmp?site=${siteId}`, silentAfterHours: 48 });
     expect(typeof site.body.lastSubmissionAt).toBe("string");
