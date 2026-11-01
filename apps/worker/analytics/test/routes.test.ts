@@ -156,7 +156,7 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     // The map reads a calendar month: during the first days of a month, the records dated in the previous month
     // (today - d, 3 a day for d < 4, then 1 a day) fall outside the window. Expect only those of the current month.
     const dayOfMonth = Number(today.slice(8, 10));
-    const inMonth = Array.from({ length: 8 }, (_, d) => (d < dayOfMonth ? (d < 4 ? 3 : 1) : 0)).reduce((a, b) => a + b, 0);
+    const inMonth = Array.from({ length: 8 }, (_, d): number => (d < dayOfMonth ? (d < 4 ? 3 : 1) : 0)).reduce((a, b) => a + b, 0);
     const layers = await call(layersRoute, "GET", `/api/analytics/map/layers${qs()}`, { as: analyst });
     expect(Array.isArray(layers.body)).toBe(true);
     expect(layers.body[0]).toMatchObject({ id: "Flux" });
