@@ -13,11 +13,9 @@ import {
 
 describe("parseMfaRequiredRoles", () => {
   it("keeps known roles only and ignores names of a later version", () => {
-    expect(parseMfaRequiredRoles("administrator, regional_reviewer ,hq_reviewer,,unknown")).toEqual(["administrator", "hq_reviewer"]);
-    expect(parseMfaRequiredRoles("administrator,regional_reviewer", ["administrator", "regional_reviewer"])).toEqual([
-      "administrator",
-      "regional_reviewer",
-    ]);
+    // Names unknown to the running version are ignored, so an operator may list a role before it ships.
+    expect(parseMfaRequiredRoles("administrator, future_role ,hq_reviewer,,unknown")).toEqual(["administrator", "hq_reviewer"]);
+    expect(parseMfaRequiredRoles("administrator,future_role", ["administrator", "future_role"])).toEqual(["administrator", "future_role"]);
     expect(parseMfaRequiredRoles("")).toEqual([]);
     expect(parseMfaRequiredRoles(undefined)).toEqual([]);
   });
