@@ -34,6 +34,7 @@ Serveur KoBo, DHIS2 ou d'IA sur le poste (adresse `http://localhost:…`) : la g
 
 - `quality` : install (cache pnpm), lint, typecheck, migrations et tests sur un service PostGIS du runner (accès `trust`, conteneur éphémère sans mot de passe), build.
 - `licenses` : `pnpm --recursive licenses list --prod --json` puis `.github/scripts/check-licenses.mjs`. Échec si le rapport est vide ou si une dépendance de production est GPL, AGPL ou SSPL ; LGPL, MPL et licences inconnues sont marquées « à revoir » sans bloquer. Rapport en artefact `license-report` (`licenses.md`, `licenses.json`).
+- `e2e` : campagne Playwright de bout en bout sur le jeu de démonstration (migrations, `db:seed`, `db:seed-demo`, comptes de démonstration, build, web + worker en arrière-plan, Chromium). Requis. Rapport HTML, traces des échecs et compte rendu daté dans l'artefact `playwright-report` (14 jours). Détail et exécution locale : [../qa/recette-e2e.md](../qa/recette-e2e.md).
 - `docker` : après réussite des contrôles, construction des images web, worker et tools. Publication sur GHCR uniquement pour `main`, avec le SHA du commit.
 - `Deploy production` : déploiement automatique après une CI réussie sur `main`, sauvegarde PostgreSQL, migrations et healthchecks ; lancement manuel également disponible pour les reprises. Configuration GitHub et serveur : [production-deployment.md](production-deployment.md).
 

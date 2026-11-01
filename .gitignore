@@ -35,6 +35,11 @@ Thumbs.db
 coverage/
 next-env.d.ts
 
+# End-to-end tests (Playwright): reports, traces and the session files of the demo accounts
+playwright-report/
+test-results/
+apps/web/e2e/.auth/
+
 # Tool-generated agent rule files (the curated CLAUDE.md and .claude/agents/ are tracked, ADR-0013)
 AGENTS.md
 .claude/worktrees/

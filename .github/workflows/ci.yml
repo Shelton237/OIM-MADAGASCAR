@@ -162,3 +162,113 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # End-to-end campaign on the synthetic demonstration data set (docs/qa/recette-e2e.md): migrations, seeds, build,
+  # web + worker started in the background, then Playwright (Chromium). Required: a red campaign blocks the merge.
+  # Owned by reviewer-qa; the quality and licenses jobs above are untouched by it.
+  e2e:
+    name: End-to-end (Playwright, demo data)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: mdp_e2e
+          POSTGRES_USER: mdp
+          # Ephemeral CI container, not reachable from outside the runner: no password.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mdp -d mdp_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://mdp@localhost:5432/mdp_e2e
+      DATABASE_DIRECT_URL: postgresql://mdp@localhost:5432/mdp_e2e
+      # Non-secret placeholder for the campaign only.
+      SECRET_KEY: ci-only-placeholder-key-at-least-32-characters
+      APP_BASE_URL: http://localhost:3000
+      DEMO_MODE: "true"
+      # No reverse proxy in front of the test server; the campaign signs in more than ten times from one address.
+      TRUSTED_PROXY_HOPS: "0"
+      LOGIN_RATE_LIMIT_MAX: "1000"
+      DEMO_USERS_FILE: ${{ github.workspace }}/.e2e-accounts.tsv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Cache Turborepo
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-e2e-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      # The runner has no browser cache: Chromium and its system libraries are installed for this job.
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @mdp/web exec playwright install --with-deps chromium
+      - name: Test the acceptance-record script
+        run: node --test scripts/e2e-summary.test.mjs
+      - name: Apply migrations
+        run: pnpm db:migrate
+      # Development projects and accounts (hiv, mpox): the analyst of another project of the isolation scenario.
+      - name: Seed development projects and accounts
+        run: pnpm db:seed
+      - name: Seed the demonstration data set
+        run: pnpm db:seed-demo
+        env:
+          DEMO_SEED: "1"
+      # One account per role on the demo project; generated passwords go to DEMO_USERS_FILE only (mode 600), never to the log.
+      - name: Create the demonstration accounts
+        run: pnpm --filter @mdp/db exec tsx scripts/seed-demo-users.ts
+        env:
+          DEMO_SEED: "1"
+      - name: Build web and worker
+        run: pnpm build
+      - name: Start web and worker in the background
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          (cd apps/web && nohup pnpm exec next start -p 3000 > "$RUNNER_TEMP/logs/web.log" 2>&1 &)
+          (cd apps/worker && nohup node dist/index.js > "$RUNNER_TEMP/logs/worker.log" 2>&1 &)
+      - name: Wait for the application
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health > /dev/null && curl -fsS http://localhost:3001/health > /dev/null; then
+              echo "web and worker are up after ${i} attempts"; exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::the application did not answer on /api/health or the worker on /health within 120 s"
+          tail -n 50 "$RUNNER_TEMP/logs/web.log" "$RUNNER_TEMP/logs/worker.log" || true
+          exit 1
+      - name: Run the end-to-end campaign
+        run: pnpm --filter @mdp/web exec playwright test
+        env:
+          E2E_ACCOUNTS_FILE: ${{ github.workspace }}/.e2e-accounts.tsv
+      - name: Write the acceptance record
+        if: always()
+        run: |
+          node scripts/e2e-summary.mjs --out "$RUNNER_TEMP/recette-e2e.md" || true
+          if [ -f "$RUNNER_TEMP/recette-e2e.md" ]; then cat "$RUNNER_TEMP/recette-e2e.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Server logs
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/logs/web.log" "$RUNNER_TEMP/logs/worker.log" || true
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+            ${{ runner.temp }}/recette-e2e.md
+            ${{ runner.temp }}/logs/
+          retention-days: 14
+          if-no-files-found: warn

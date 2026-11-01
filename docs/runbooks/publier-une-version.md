@@ -9,7 +9,8 @@ Rappel : chaque commit de `main` est déployé automatiquement (ADR-0017). La ba
 1. Vérifier que toutes les PR prévues sont fusionnées sur `main` et que la CI de `main` est verte.
 2. Choisir le numéro : correctif (corrections seules), mineur (fonctionnalité, migration compatible, nouveau réglage), majeur (contrat cassé, migration irréversible).
 3. Dans `CHANGELOG.md` : renommer « Non publié » en `## [X.Y.Z] - AAAA-MM-JJ`, rouvrir une section « Non publié » vide, vérifier que chaque entrée dit **quoi** et **pourquoi**, et lister les actions d'exploitation (variables d'environnement, scripts à relancer, migrations).
-4. Mettre la même version dans tous les `package.json` :
+4. **Archiver la recette E2E** : télécharger l'artefact `playwright-report` de la dernière exécution verte de `main` et produire `docs/qa/recettes/X.Y.Z-AAAA-MM-JJ.md` avec `scripts/e2e-summary.mjs` (procédure : `docs/qa/recette-e2e.md` §4). Le fichier fait partie de la PR de publication : sans recette verte, pas de version.
+5. Mettre la même version dans tous les `package.json` :
    ```bash
    V=X.Y.Z
    for f in package.json apps/*/package.json apps/worker/*/package.json packages/*/package.json; do
@@ -17,7 +18,7 @@ Rappel : chaque commit de `main` est déployé automatiquement (ADR-0017). La ba
    done
    grep -h '"version"' package.json apps/*/package.json apps/worker/*/package.json packages/*/package.json | sort | uniq -c   # une seule ligne attendue
    ```
-5. Ouvrir la PR, CI verte, revue de Saturin, fusion avec l'accord de Fabrice : **la fusion déploie la version**.
+6. Ouvrir la PR, CI verte (le job `e2e` compris), revue de Saturin, fusion avec l'accord de Fabrice : **la fusion déploie la version**.
 
 ## 2. Baliser (après fusion, par Saturin ou Fabrice)
 

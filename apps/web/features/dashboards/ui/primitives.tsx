@@ -38,7 +38,8 @@ export function KpiCard({
   menu?: ReactNode;
 }) {
   return (
-    <div className="dsb-kpi">
+    // Named group: assistive technologies (and the end-to-end tests) read "label: value" as one figure.
+    <div className="dsb-kpi" role="group" aria-label={label}>
       {menu ? <div className="dsb-kpi-menu">{menu}</div> : null}
       <div className="dsb-kpi-label">{label}</div>
       <div className="dsb-kpi-value num">{value}</div>

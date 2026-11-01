@@ -297,7 +297,7 @@ function KpiRow({
         <>
           <div className="fmp-kpis">
             {cards.map(([label, value]) => (
-              <div key={label} className="fmp-kpi">
+              <div key={label} className="fmp-kpi" role="group" aria-label={label}>
                 <div className="fmp-kpi-label">{label}</div>
                 <div className="fmp-kpi-value num">{value}</div>
               </div>
