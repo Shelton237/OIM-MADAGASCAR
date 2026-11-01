@@ -26,7 +26,8 @@ const GROUPS = ["monitoring", "workflow", "system"] as const;
 function BrandLogo() {
   const t = useTranslations("shell");
   return (
-    <Link href="/" className="shell-brand" aria-label={t("product")}>
+    // The visible product name and subtitle are the accessible name (WCAG 2.5.3: no label that hides the visible text).
+    <Link href="/" className="shell-brand">
       {/* Single substitution point for the logo (00-design-system.md section 6): the MDP monogram. */}
       <img src="/brand/mdp-mark.svg" alt="" width={38} height={32} />
       <span className="shell-product">
@@ -86,7 +87,8 @@ function UserMenu({ onPersistLocale }: { onPersistLocale: (locale: string) => vo
         aria-expanded={open}
         aria-haspopup="true"
         aria-controls="user-menu"
-        aria-label={t("userMenu")}
+        // The initials are visible text, so they open the accessible name (WCAG 2.5.3), then the purpose of the button.
+        aria-label={`${initials || "?"} ${t("userMenu")}`}
         onClick={() => setOpen((v) => !v)}
       >
         <span aria-hidden="true">{initials || "?"}</span>
@@ -131,8 +133,9 @@ function NavList({ items, pathname, short, pending }: { items: NavItem[]; pathna
           <Link
             href={item.href}
             aria-current={isActive(item, pathname) ? "page" : undefined}
-            // The badge is visual only: the link name carries the count ("Validation, 2 lots à valider"), not "Validation2".
-            aria-label={item.key === "validation" && pending > 0 ? `${t(`nav.${item.key}`)}, ${t("pendingLots", { count: pending })}` : undefined}
+            // The badge is visual only, but the visible text ("Validation 2") must open the accessible name (WCAG 2.5.3):
+            // "Validation 2 lots à valider", with the same label as the one displayed (short or long).
+            aria-label={item.key === "validation" && pending > 0 ? `${short ? t(`navShort.${item.key}`) : t(`nav.${item.key}`)} ${t("pendingLots", { count: pending })}` : undefined}
           >
             {short ? null : <NavIcon name={item.key} />}
             <span>{short ? t(`navShort.${item.key}`) : t(`nav.${item.key}`)}</span>
