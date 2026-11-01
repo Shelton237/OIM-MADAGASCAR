@@ -14,8 +14,10 @@ import {
   addUnitAlias, createSite, createUnit, geoCoverage, importBoundaries, importUnits, listBoundarySets, listUnitCodes, reassignSites,
 } from "../src/geo-admin";
 import { invalidateGeoIndex } from "../src/geo-resolve";
+import { dropInbox, inboxTtlHours, purgeExpiredInbox, putInbox } from "../src/inbox";
 import { ingestSubmission, type IngestDeps } from "../src/ingest";
 import { getQuarantine, listQuarantine, resolveQuarantine, resolveQuarantineBulk } from "../src/quarantine";
+import { UNPROTECTED_INBOX_PRIORITY } from "../src/queue";
 import { reprocessForm } from "../src/reprocess";
 import { processSubmissionJob } from "../src/jobs";
 import { handleWebhook } from "../src/webhook";
@@ -472,6 +474,7 @@ describeDb("webhook receiver (R-KB-3a)", () => {
     // The job carries a reference to the inbox row, never the raw body (personal data stays out of pg-boss, 0078).
     expect(sent[0]!.data.payload).toBeUndefined();
     expect(JSON.stringify(sent[0]!.data)).not.toContain(p._uuid as string);
+    expect(JSON.stringify(sent[0]!.data)).not.toContain("analamanga");
     const inboxOf = async (uuid: unknown) => count(sql`SELECT count(*) AS n FROM ingestion_inbox WHERE kobo_uuid = ${uuid as string}::uuid`);
     expect(await inboxOf(p._uuid)).toBe(1);
     const again = await handleWebhook(req(p, { authorization: `Bearer ${secret}` }), options);
@@ -499,6 +502,86 @@ describeDb("webhook receiver (R-KB-3a)", () => {
     const legacy = submission(form.assetUid);
     await processSubmissionJob(deps, job(legacy), { retryCount: 0, finalAttempt: false });
     expect(await subs(legacy._uuid)).toBe(1);
+  });
+
+  it("applies the form's exclusion before the body reaches the inbox, so no personal data waits there (ADR-0027)", async () => {
+    const { sender, sent } = fakeSender();
+    const options = { db, sender: async () => sender, options: { rateLimitMax: 1000 } };
+    const form = await newForm(`aInboxPii${randomUUID().slice(0, 6)}`);
+    await db
+      .update(forms)
+      .set({ normalisation: { excludeFields: ["nom", "menage/prenom"], geopointPrecision: 3, place: { geopointField: "gps" } } })
+      .where(eq(forms.id, form.id));
+    const p = submission(form.assetUid, {
+      nom: "Synthetic Inbox Person", "contact/ville": "Toliara", gps: "-18.123456 47.654321 1200 5",
+      menage: [{ "menage/prenom": "Synthetic Inbox Child", "menage/age": 7 }],
+    });
+    const res = await handleWebhook(req(p, { "x-mdp-webhook-secret": secret }, `http://localhost/api/ingestion/webhook?asset=${form.assetUid}`), options);
+    expect(res.status).toBe(202);
+    const row = (
+      await db.execute<{ payload: Record<string, unknown>; raw: boolean; form_id: string | null; expires_at: Date }>(
+        sql`SELECT payload, raw_personal_data_possible AS raw, form_id, expires_at FROM ingestion_inbox WHERE kobo_uuid = ${p._uuid as string}::uuid`,
+      )
+    ).rows[0]!;
+    expect(JSON.stringify(row.payload)).not.toContain("Synthetic Inbox");
+    // What the version match, the supersession and the reprocessing need is kept; coordinates are coarsened.
+    expect(row.payload).toMatchObject({ _uuid: p._uuid, _id: p._id, __version__: "v1", _submission_time: p._submission_time, "contact/ville": "Toliara", gps: "-18.123 47.654 1200 5", menage: [{ "menage/age": 7 }] });
+    expect(row).toMatchObject({ raw: false, form_id: form.id });
+    // Fallback life of the row: INBOX_FALLBACK_TTL_HOURS, 48 h unless set.
+    const hours = (new Date(row.expires_at).getTime() - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(47.5);
+    expect(hours).toBeLessThanOrEqual(48.1);
+    // Nothing personal in the pg-boss job either, and no priority boost for a protected body.
+    expect(JSON.stringify(sent[0]!.data)).not.toContain("Synthetic Inbox");
+    expect(sent[0]!.priority).toBeUndefined();
+    await processSubmissionJob(deps, sent[0]!.data as unknown as { inboxId: string; countryId: string; receivedAt: string; source: "webhook" }, { retryCount: 0, finalAttempt: false });
+    const stored = await db.execute<{ payload: Record<string, unknown> }>(sql`SELECT payload FROM submissions WHERE kobo_uuid = ${p._uuid as string}`);
+    expect(JSON.stringify(stored.rows[0]!.payload)).not.toContain("Synthetic Inbox");
+    expect(stored.rows[0]!.payload).toMatchObject({ "contact/ville": "Toliara", gps: "-18.123 47.654 1200 5" });
+  });
+
+  it("stores a body it cannot protect as received, flagged and queued first: unknown form, or form not mapped yet", async () => {
+    const { sender, sent } = fakeSender();
+    const options = { db, sender: async () => sender, options: { rateLimitMax: 1000 } };
+    const rowOf = async (uuid: unknown) =>
+      (await db.execute<{ raw: boolean; form_id: string | null; payload: Record<string, unknown> }>(sql`SELECT raw_personal_data_possible AS raw, form_id, payload FROM ingestion_inbox WHERE kobo_uuid = ${uuid as string}::uuid`)).rows[0]!;
+    // Unknown asset: nothing to apply, the worker will discover the form.
+    const unknown = submission(`aNeverSeen${randomUUID().slice(0, 6)}`, { nom: "Synthetic Unmapped Person" });
+    expect((await handleWebhook(req(unknown, { "x-mdp-webhook-secret": secret }), options)).status).toBe(202);
+    expect(await rowOf(unknown._uuid)).toMatchObject({ raw: true, form_id: null, payload: { nom: "Synthetic Unmapped Person" } });
+    expect(sent[0]!.priority).toBe(UNPROTECTED_INBOX_PRIORITY);
+    // Known but not mapped to a project: its exclusion list has not been validated, the body is stored as received.
+    const uid = `aUnmapped${randomUUID().slice(0, 6)}`;
+    addAsset(kobo, uid);
+    await discoverForms(db, kobo.client(), countryId);
+    const [unmapped] = await db.select().from(forms).where(eq(forms.assetUid, uid));
+    await db.update(forms).set({ normalisation: { excludeFields: ["nom"] } }).where(eq(forms.id, unmapped!.id));
+    const p = submission(uid, { nom: "Synthetic Unmapped Person" });
+    expect((await handleWebhook(req(p, { "x-mdp-webhook-secret": secret }, `http://localhost/api/ingestion/webhook?asset=${uid}`), options)).status).toBe(202);
+    expect(await rowOf(p._uuid)).toMatchObject({ raw: true, form_id: unmapped!.id, payload: { nom: "Synthetic Unmapped Person" } });
+    expect(sent[1]!.priority).toBe(UNPROTECTED_INBOX_PRIORITY);
+    // The ingestion still applies the exclusion list of the form when it stores the submission.
+    await processSubmissionJob(deps, sent[1]!.data as unknown as { inboxId: string; countryId: string; receivedAt: string; source: "webhook" }, { retryCount: 0, finalAttempt: false });
+    const stored = await db.execute<{ payload: Record<string, unknown> }>(sql`SELECT payload FROM submissions WHERE kobo_uuid = ${p._uuid as string}`);
+    expect(stored.rows[0]!.payload).not.toHaveProperty("nom");
+    await db.execute(sql`DELETE FROM ingestion_inbox WHERE kobo_uuid = ${unknown._uuid as string}::uuid`);
+  });
+
+  it("deletes inbox rows past their fallback life (INBOX_FALLBACK_TTL_HOURS) and reads the delay from the environment", async () => {
+    expect(inboxTtlHours({})).toBe(48);
+    expect(inboxTtlHours({ INBOX_FALLBACK_TTL_HOURS: "" })).toBe(48);
+    expect(inboxTtlHours({ INBOX_FALLBACK_TTL_HOURS: "72" })).toBe(72);
+    expect(() => inboxTtlHours({ INBOX_FALLBACK_TTL_HOURS: "0" })).toThrow(/INBOX_FALLBACK_TTL_HOURS/);
+    expect(() => inboxTtlHours({ INBOX_FALLBACK_TTL_HOURS: "999" })).toThrow(/INBOX_FALLBACK_TTL_HOURS/);
+    const soon = await putInbox(db, { countryId, koboUuid: randomUUID(), payload: { _uuid: "x" }, ttlHours: 1, rawPersonalDataPossible: true });
+    const later = await putInbox(db, { countryId, koboUuid: randomUUID(), payload: { _uuid: "y" }, ttlHours: 6 });
+    // One hour has not passed yet: nothing to do.
+    expect((await purgeExpiredInbox(db, new Date(Date.now() + 30 * 60_000))).deleted).toBe(0);
+    const swept = await purgeExpiredInbox(db, new Date(Date.now() + 2 * 3_600_000));
+    expect(swept).toEqual({ deleted: 1, rawPersonalDataPossible: 1 });
+    expect(await count(sql`SELECT count(*) AS n FROM ingestion_inbox WHERE id = ${soon}::uuid`)).toBe(0);
+    expect(await count(sql`SELECT count(*) AS n FROM ingestion_inbox WHERE id = ${later}::uuid`)).toBe(1);
+    await dropInbox(db, later);
   });
 
   it("validates the body", async () => {
@@ -974,6 +1057,10 @@ describeDb("personal data never reaches the database (R-NF-15)", () => {
     expect(await leaks()).toBeGreaterThan(0);
     await db.update(forms).set({ normalisation: { excludeFields: ["nom"] } }).where(eq(forms.id, form.id));
     expect(await reprocessForm(db, { countryId, formId: form.id })).toMatchObject({ processed: 1, errors: 0, purged: 1 });
+    expect(await leaks()).toBe(0);
+    // One-way (ADR-0027): taking the question off the list and reprocessing cannot bring back what was never stored.
+    await db.update(forms).set({ normalisation: { excludeFields: [] } }).where(eq(forms.id, form.id));
+    expect(await reprocessForm(db, { countryId, formId: form.id })).toMatchObject({ processed: 1, errors: 0 });
     expect(await leaks()).toBe(0);
   });
 });

@@ -104,6 +104,37 @@ describeDb("retention policies, purge and erasure (0078)", () => {
     expect(again.minimised).toBe(0);
   });
 
+  it("applies the deployment default to a project without a saved policy, and 0 keeps everything (ADR-0027)", async () => {
+    const other = (await makeProject(db, countryId)).id;
+    const f = await db.execute<{ id: string }>(sql`
+      INSERT INTO forms (country_id, asset_uid, name, project_id, normalisation)
+      VALUES (${countryId}::uuid, ${`a${randomUUID().slice(0, 8)}`}, 'Default policy form', ${other}::uuid, ${JSON.stringify({ place: { regionField: "lieu/region" } })}::jsonb)
+      RETURNING id`);
+    const id = randomUUID();
+    const koboUuid = randomUUID();
+    await db.execute(sql`
+      INSERT INTO submissions (id, kobo_uuid, country_id, project_id, form_id, submitted_at, received_via, payload, payload_sha256, collected_by)
+      VALUES (${id}::uuid, ${koboUuid}::uuid, ${countryId}::uuid, ${other}::uuid, ${f.rows[0]!.id}::uuid, ${new Date(Date.now() - 30 * 30 * 86_400_000).toISOString()}::timestamptz, 'catchup',
+              ${JSON.stringify({ _uuid: koboUuid, "lieu/region": "r9", nom: "Synthetic Default" })}::jsonb, 'sha', 'Synthetic Enumerator')`);
+    const listed = await listRetentionPolicies(db, countryId, { ...RETENTION_DEFAULTS, rawPayloadMonths: 24 });
+    expect(listed.items.find((i) => i.projectId === other)).toMatchObject({ isDefault: true, policy: { rawPayloadMonths: 24 } });
+
+    // RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT=0: the project without a policy keeps its payloads.
+    const kept = await runRetentionPurge(db, { defaults: { ...RETENTION_DEFAULTS, rawPayloadMonths: null } });
+    expect(kept.projectsOnDefaults).toBeGreaterThan(0);
+    expect((await row(id)).payload_purge_kind).toBeNull();
+
+    // Default of 24 months: the 30-month-old payload is minimised, and the audit event says under which defaults.
+    const counts = await runRetentionPurge(db, { defaults: { ...RETENTION_DEFAULTS, rawPayloadMonths: 24 } });
+    expect(counts.minimisedByDefault).toBeGreaterThanOrEqual(1);
+    expect(await row(id)).toMatchObject({ payload: { _uuid: koboUuid, "lieu/region": "r9" }, payload_purge_kind: "minimised", collected_by: null });
+    const audit = await db.execute<{ new_value: Record<string, unknown> }>(sql`SELECT new_value FROM audit_events WHERE action = 'retention.purge' ORDER BY id DESC LIMIT 1`);
+    expect(audit.rows[0]!.new_value).toMatchObject({ minimisedByDefault: counts.minimisedByDefault, defaults: { rawPayloadMonths: 24 } });
+    // A saved policy with "keep" wins over the deployment default.
+    await putRetentionPolicy(db, ctx(), { projectId: other, rawPayloadMonths: null });
+    expect((await listRetentionPolicies(db, countryId)).items.find((i) => i.projectId === other)).toMatchObject({ isDefault: false, policy: { rawPayloadMonths: null } });
+  });
+
   it("deletes expired AI logs, processed notifications and expired inbox bodies, and keeps the others", async () => {
     const old = new Date(Date.now() - 400 * 86_400_000).toISOString();
     const ai = await db.execute<{ id: string }>(sql`
