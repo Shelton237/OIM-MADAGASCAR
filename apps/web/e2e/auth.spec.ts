@@ -61,8 +61,12 @@ test.describe("Authentication", () => {
       const logout = await api.post("/api/core/auth/logout");
       expect(logout.status()).toBe(200);
 
-      await page.goto("/fmp");
-      await expect(page).toHaveURL(/\/login\?reason=expired&next=%2Ffmp$/);
+      // Two guards can answer: the server redirect of the next page, or the client watcher of the open screen as soon as
+      // an API call answers 401 (which may abort the navigation in flight). Either way the user lands on the expired notice.
+      await page.goto("/fmp").catch((error: Error) => {
+        if (!/ERR_ABORTED/.test(error.message)) throw error;
+      });
+      await expect(page).toHaveURL(/\/login\?reason=expired(&next=%2F(fmp|validation))?$/);
       await expect(page.getByRole("status").filter({ hasText: msg("auth.login.reasons.expired") })).toBeVisible();
     } finally {
       await context.close();
