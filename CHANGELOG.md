@@ -17,6 +17,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 - Écran Rapports : « Exporter en PowerPoint » ; « Champs disponibles » propose un **modèle d'exemple PowerPoint** (A4 portrait aux couleurs du projet, sans logo : couverture, chiffres clés, une forme par graphique, tableaux à ligne répétée), accepte un `.pptx` à vérifier, et les administrateurs y **déposent un modèle** (Word, Excel ou PowerPoint). Diffusion : PowerPoint parmi les pièces jointes (un seul format bureautique en plus de celui du rapport).
 - Nouveaux champs pour tous les formats : `{ind.CODE.n}` (effectif de référence), `{n}` et `{share_n}` (part avec son dénominateur) dans les boucles et le tableau des points, `{ind.CODE.perObservedDay}` / `{ind.CODE.observedDays}` (moyenne par jour effectivement observé), `{ind.CODE.perDay}` / `{period.days}`, `{fig}` et `{tab}` (numérotation automatique des figures et tableaux), `{chart.bar.A+B}` (barres empilées, une série par indicateur) et `{chart.pie.A+B+C}` (une part par indicateur à partir de son total).
 
+### Sécurité
+- **Webhook KoBo** (audit du 1er nov. 2026, B9) : le corps est lu en flux et refusé (`413 payload_too_large`) dès que 2 Mio d'**octets** sont dépassés, que `Content-Length` soit absent, mensonger ou que le texte contienne des caractères multi-octets (auparavant : contrôle de `Content-Length` puis lecture complète et comparaison en unités UTF-16).
+
 ### Modifié
 - `packages/shared` : `REPORT_FORMATS` compte `pptx` (`ReportFormat`), périmètre `data-core` informé.
 - Un graphique `{chart.pie.A+B}` n'est plus une erreur « un seul indicateur » ; les doublons et le trop grand nombre de séries restent refusés.

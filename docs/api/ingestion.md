@@ -51,7 +51,7 @@ Secret precedence (**database wins**): once a secret has been generated with `PO
 | Status | Meaning |
 |---|---|
 | `202 { status: "accepted", duplicate: boolean }` | queued (`duplicate: true` when an identical UUID is already queued) |
-| `400` / `413` / `422` | not JSON or not an object / too large / no valid `_uuid` |
+| `400` / `413` / `422` | not JSON or not an object / too large / no valid `_uuid`. The body is read as a stream and refused (`413 payload_too_large`) as soon as more than 2 MiB **bytes** arrived, whatever `Content-Length` declares (absent, chunked or false) and whatever the characters are |
 | `401` | missing or wrong secret |
 | `429` | rate limited (`retry-after`) |
 | `503` | queue unavailable; KoBo retries, and the scheduled catch-up recovers anyway |
