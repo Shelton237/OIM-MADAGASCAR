@@ -5,6 +5,8 @@ export type ErrorCode =
   | "invalid_credentials"
   | "password_change_required"
   | "mfa_required"
+  | "mfa_enrolment_required"
+  | "invalid_mfa_code"
   | "forbidden"
   | "not_found"
   | "conflict"
@@ -22,6 +24,8 @@ const STATUS: Record<ErrorCode, number> = {
   invalid_credentials: 401,
   password_change_required: 403,
   mfa_required: 403,
+  mfa_enrolment_required: 403,
+  invalid_mfa_code: 401,
   forbidden: 403,
   not_found: 404,
   conflict: 409,

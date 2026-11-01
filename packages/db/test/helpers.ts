@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe } from "vitest";
-import { DEFAULT_AUTH_POLICY, type Role } from "@mdp/shared";
+import { DEFAULT_AUTH_POLICY, defaultWorkflowConfig, type Role } from "@mdp/shared";
 import { closeDb, createDb, type Db } from "../src/client";
 import { loadSessionUser, type RequestContext, type SessionUser } from "../src/context";
 import { hashPassword } from "../src/passwords";
 import { countries, memberships, projects, users } from "../src/schema";
+import { workflowConfigs } from "../src/schema-core";
 
 process.env.SECRET_KEY ??= "test-secret-key-test-secret-key-0123456789";
 process.env.APP_BASE_URL ??= "http://localhost:3000";
@@ -51,11 +52,26 @@ export async function makeUser(
   return { user: (await loadSessionUser(db, row!.id))!, email, password };
 }
 
-export async function makeProject(db: Db, countryId: string, code?: string) {
+/**
+ * A project; without `levels`, the three-level defaults of a new project (ADR-0025). `levels: 2` stores the historical
+ * two-level circuit (what migration 0082 gave the projects that existed before it).
+ */
+export async function makeProject(db: Db, countryId: string, code?: string, opts: { levels?: 2 | 3 } = {}) {
   const [row] = await db
     .insert(projects)
     .values({ countryId, code: code ?? `p-${randomUUID().slice(0, 8)}`, name: "Test project" })
     .returning();
+  if (opts.levels === 2) {
+    const cfg = defaultWorkflowConfig(2);
+    await db.insert(workflowConfigs).values({
+      projectId: row!.id,
+      countryId,
+      transitions: cfg.transitions,
+      exportableStates: cfg.exportableStates,
+      blockOnOpenThreads: false,
+      levels: 2,
+    });
+  }
   return row!;
 }
 

@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { SecondFactorMethod } from "@mdp/shared";
 
 /**
  * Typed mirror of migrations/*.up.sql. The SQL migrations are the source of truth
@@ -64,7 +65,10 @@ export const users = pgTable(
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     mfaEnabled: boolean("mfa_enabled").notNull().default(false),
+    /** 0001, unused since 0084 (the secret lives in user_mfa); kept until a contract migration drops it. */
     mfaSecretEncrypted: text("mfa_secret_encrypted"),
+    /** 0084: start of the grace period of a user whose role requires a second factor (ADR-0028). */
+    mfaGraceStartedAt: timestamp("mfa_grace_started_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -140,7 +144,48 @@ export const auditEvents = pgTable(
   (t) => [index("audit_events_entity_idx").on(t.entityType, t.entityId)],
 );
 
+/** Second factor of a user (0084, ADR-0028): one row per user, one method today. */
+export const userMfa = pgTable("user_mfa", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  method: text("method").$type<SecondFactorMethod>().notNull().default("totp"),
+  secretEncrypted: text("secret_encrypted").notNull(),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  lastUsedStep: bigint("last_used_step", { mode: "number" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const mfaRecoveryCodes = pgTable(
+  "mfa_recovery_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("mfa_recovery_codes_user_hash_uq").on(t.userId, t.codeHash)],
+);
+
+export const trustedDevices = pgTable(
+  "trusted_devices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+  },
+  (t) => [uniqueIndex("trusted_devices_token_uq").on(t.tokenHash), index("trusted_devices_user_idx").on(t.userId)],
+);
+
 export type UserRow = typeof users.$inferSelect;
+export type UserMfaRow = typeof userMfa.$inferSelect;
+export type TrustedDeviceRow = typeof trustedDevices.$inferSelect;
 export type ProjectRow = typeof projects.$inferSelect;
 export type MembershipRow = typeof memberships.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;

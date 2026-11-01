@@ -64,6 +64,13 @@ describe("LoginForm", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/change-password"));
   });
 
+  it("sends the user to the second-factor step before anything else when a factor is enrolled", async () => {
+    server.use(http.post("*/api/core/auth/login", () => HttpResponse.json(okBody({ mfaRequired: true, mustChangePassword: true }))));
+    renderWithProviders(<LoginForm next="/admin/users" />);
+    await fill();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login/mfa?next=%2Fadmin%2Fusers"));
+  });
+
   it("shows one generic message for bad credentials, including locked accounts", async () => {
     server.use(
       http.post("*/api/core/auth/login", () =>

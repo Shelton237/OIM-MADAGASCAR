@@ -18,6 +18,8 @@ import { ServiceError } from "./errors";
  */
 
 export const SESSION_COOKIE = "mdp_session";
+/** "Remember this device" cookie of the second factor (ADR-0028): opaque token, stored hashed in trusted_devices. */
+export const DEVICE_COOKIE = "mdp_device";
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export function json(body: unknown, init: ResponseInit = {}): Response {
@@ -56,6 +58,17 @@ export function sessionCookie(token: string, expires: Date): string {
 export function clearSessionCookie(): string {
   const secure = getServerEnv().APP_BASE_URL.startsWith("https://") ? "; Secure" : "";
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+}
+
+/** Long-lived, only read by POST /auth/login; its path is restricted to the login route so no other page receives it. */
+export function deviceCookie(token: string, expires: Date): string {
+  const secure = getServerEnv().APP_BASE_URL.startsWith("https://") ? "; Secure" : "";
+  return `${DEVICE_COOKIE}=${encodeURIComponent(token)}; Path=/api/core/auth; HttpOnly; SameSite=Lax; Expires=${expires.toUTCString()}${secure}`;
+}
+
+export function clearDeviceCookie(): string {
+  const secure = getServerEnv().APP_BASE_URL.startsWith("https://") ? "; Secure" : "";
+  return `${DEVICE_COOKIE}=; Path=/api/core/auth; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
 }
 
 /** CSRF defence for cookie sessions (R-NF-12): SameSite=Lax plus an Origin / Fetch-Metadata check on mutating requests. */
@@ -182,8 +195,10 @@ export function parseQuery<T>(req: Request, schema: ZodType<T>): T {
 export interface RequireSessionOptions {
   /** Allow a session whose password must be changed (only the change-password flow needs this). */
   allowPasswordChangePending?: boolean;
-  /** Allow a session whose second factor is not verified yet. */
+  /** Allow a session whose second factor is not verified yet (the verification route itself, logout, me). */
   allowMfaPending?: boolean;
+  /** Allow a user whose role requires a factor after the grace period (the enrolment routes themselves). */
+  allowMfaEnrolmentPending?: boolean;
 }
 
 /** Resolves the cookie session or throws 401/403. Every protected handler starts with this. */
@@ -194,6 +209,11 @@ export async function requireSession(req: Request, db: Db, opts: RequireSessionO
   if (!opts.allowMfaPending && !session.mfaVerified) throw new ServiceError("mfa_required", "Second factor required");
   if (!opts.allowPasswordChangePending && session.user.mustChangePassword) {
     throw new ServiceError("password_change_required", "Password change required");
+  }
+  if (!opts.allowMfaEnrolmentPending && session.mfaObligation.status === "blocked") {
+    throw new ServiceError("mfa_enrolment_required", "A second factor must be enrolled for your role", {
+      graceEndsAt: session.mfaObligation.graceEndsAt,
+    });
   }
   return session;
 }

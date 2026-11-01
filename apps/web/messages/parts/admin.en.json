@@ -241,7 +241,8 @@
         "attributeFieldMissing": "Choose a question.",
         "attributeDuplicate": "This attribute name is already used.",
         "exclude": "Excluded personal fields ({count})",
-        "excludeHelp": "Checked questions are removed from every submission before anything is stored, raw content included (R-NF-15): names, phone numbers, identity document numbers, etc. A change only applies to data received afterwards; submissions already stored are not rewritten.",
+        "excludeHelp": "Checked questions are removed from every submission before anything is stored, raw content and webhook inbox included (R-NF-15): names, phone numbers, identity document numbers, etc. A question checked later is removed from the submissions already stored by \"Reprocess\".",
+        "excludeIrreversible": "Exclusion is permanent: an excluded question is never stored by the platform. Unchecking it only applies to submissions received afterwards; \"Reprocess\" cannot restore it in earlier ones. The original stays in KoBo.",
         "excludedConflict": "This question is excluded: it will not be available.",
         "noMatch": "No question matches the search.",
         "noSchema": "No known field for this form. Click “Synchronise the schema” to read the questionnaire from KoBo.",
@@ -1058,6 +1059,7 @@
       },
       "events": {
         "dataset_awaiting_review": "Dataset awaiting review",
+        "dataset_awaiting_regional_review": "Batch awaiting regional validation",
         "comment_added": "New comment",
         "dataset_validated": "Dataset validated",
         "dataset_rejected": "Dataset rejected",
@@ -1069,7 +1071,8 @@
         "report_ready": "Report available",
         "contact_verification": "Verification code",
         "channel_cap_reached": "Cap reached",
-        "channel_test": "Test message"
+        "channel_test": "Test message",
+        "mfa_reset": "Second factor reset"
       },
       "secretsTitle": "Secrets",
       "secretsHelp": "Leave empty to keep the stored value. A new provider URL requires entering the secrets again.",
@@ -1229,6 +1232,22 @@
         "codeTaken": "This code is already used by another project.",
         "nameRequired": "Enter the project name.",
         "codeInvalid": "Invalid code: 2 to 40 characters, lower case letters, digits, dash or underscore."
+      }
+    },
+    "users": {
+      "mfa": {
+        "pending": "To turn on"
+      },
+      "actions": {
+        "resetMfa": "Reset two-step verification of {name}",
+        "resetMfaShort": "MFA"
+      },
+      "confirm": {
+        "resetMfaTitle": "Reset two-step verification?",
+        "resetMfa": "The authenticator application, recovery codes and remembered devices of {name} will be removed, their sessions closed, and an e-mail will tell them. They will have to turn verification on again at their next sign-in (grace period if their role requires it). Only after checking their identity."
+      },
+      "toast": {
+        "mfaReset": "Two-step verification reset, user informed. Change logged."
       }
     }
   }

@@ -1,4 +1,4 @@
-import { apiFetch } from "@/features/shell/lib/api";
+import { apiFetch, apiUrl } from "@/features/shell/lib/api";
 import type { DataState } from "@/features/shell/lib/states";
 
 /** Validation workflow client. Contract: docs/api/workflow.md (backend-core). Every decision comes from the server. */
@@ -47,10 +47,18 @@ export interface DatasetAnomalies {
   byFlag: { flag: string; count: number }[];
 }
 
+export type WorkflowLevels = 2 | 3;
+export type RegionalMode = "in_platform" | "external";
+
 export interface DatasetDetail extends DatasetListItem {
   allowedTransitions: AllowedTransition[];
-  blockers: { code: "unresolved_threads"; count: number }[];
+  /** `four_eyes`: the caller submitted the batch and may not perform its next transition (ADR-0025). */
+  blockers: { code: "unresolved_threads" | "four_eyes"; count: number }[];
   exportable: boolean;
+  /** Circuit of the project (ADR-0025); absent in older answers. */
+  workflow?: { levels: WorkflowLevels; fourEyes: boolean; regionalMode: RegionalMode };
+  /** The caller may record the decision of the external regional tool on this batch. */
+  regionalDecisionAllowed?: boolean;
   anomalies?: DatasetAnomalies;
   /** Usable records now and whether they still match the frozen composition (null when never frozen). */
   composition?: { count: number; sha256: string; matchesSnapshot: boolean | null };
@@ -85,6 +93,26 @@ export function fetchDataset(id: string, signal?: AbortSignal) {
 
 export function transitionDataset(id: string, body: { to: DataState; reason?: string; expectedVersion?: number }) {
   return apiFetch<DatasetDetail>(`/datasets/${id}/transitions`, { method: "POST", body });
+}
+
+export type RegionalDecision = "validated" | "rejected";
+
+/** Mirrors regionalDecisionInputSchema of @mdp/shared (ADR-0025, external regional mode). */
+export interface RegionalDecisionBody {
+  decision: RegionalDecision;
+  externalReference: string;
+  decidedAt?: string;
+  reason?: string;
+  expectedVersion?: number;
+}
+
+export function recordRegionalDecision(id: string, body: RegionalDecisionBody) {
+  return apiFetch<DatasetDetail>(`/datasets/${id}/regional-decision`, { method: "POST", body });
+}
+
+/** Download link of the hand-over file for the external regional tool (integrations zone). */
+export function regionalExportUrl(id: string): string {
+  return apiUrl(`/datasets/${id}/regional-export`, undefined, "integrations");
 }
 
 export type CommentLevel = "dataset" | "record" | "field";

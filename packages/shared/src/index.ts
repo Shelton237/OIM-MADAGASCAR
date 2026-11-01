@@ -9,3 +9,4 @@ export * from "./analytics";
 export * from "./ingestion";
 export * from "./retention";
 export * from "./notifications";
+export * from "./mfa";
