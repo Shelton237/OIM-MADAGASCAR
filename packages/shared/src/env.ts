@@ -1,7 +1,32 @@
 import { z } from "zod";
 
+/** Docker Compose passes an unset variable as an empty string: treated as "not set" so that the default applies. */
+const blankAsUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+
+/**
+ * Data-protection variables (ADR-0022, ADR-0027). Shared by the web process (webhook inbox) and the worker (retention
+ * purge), which both validate them at start-up.
+ */
+export const dataProtectionEnvSchema = z.object({
+  /** Fallback life of a raw webhook body in `ingestion_inbox` when the worker never processes it (hours). */
+  INBOX_FALLBACK_TTL_HOURS: z.preprocess(blankAsUndefined, z.coerce.number().int().min(1).max(168).default(48)),
+  /** Projects without a saved retention policy: raw payloads older than N months are minimised; 0 = keep. */
+  RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT: z.preprocess(blankAsUndefined, z.coerce.number().int().min(0).max(240).default(24)),
+});
+export type DataProtectionEnv = z.infer<typeof dataProtectionEnvSchema>;
+
+/** Parsed data-protection variables; throws a readable error naming the offending variable (start-up check). */
+export function getDataProtectionEnv(source: Record<string, string | undefined> = process.env): DataProtectionEnv {
+  const parsed = dataProtectionEnvSchema.safeParse(source);
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
+    throw new Error(`Invalid environment configuration: ${fields}`);
+  }
+  return parsed.data;
+}
+
 /** Server-side environment. Nothing deployment-specific is hard-coded (R-NF-1). */
-export const serverEnvSchema = z.object({
+export const serverEnvSchema = dataProtectionEnvSchema.extend({
   DATABASE_URL: z.string().min(1),
   APP_BASE_URL: z.url().default("http://localhost:3000"),
   SECRET_KEY: z.string().min(32, "SECRET_KEY must be at least 32 characters"),

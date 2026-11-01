@@ -124,6 +124,14 @@ function RetentionPolicies() {
       <p className="small">
         <StatusTag tone={current.isDefault ? "neutral" : "info"}>{current.isDefault ? t("defaults") : t("customised")}</StatusTag>
       </p>
+      {current.isDefault ? (
+        // No policy saved yet (ADR-0027): the deployment defaults apply until the data controller decides.
+        <Banner tone="warning">
+          {t("defaultPending", {
+            months: policy.rawPayloadMonths === null ? t("defaultPendingKeep") : t("defaultPendingMonths", { months: policy.rawPayloadMonths }),
+          })}
+        </Banner>
+      ) : null}
       {NUMBER_KEYS.map((k) => (
         <TextField
           key={k}
