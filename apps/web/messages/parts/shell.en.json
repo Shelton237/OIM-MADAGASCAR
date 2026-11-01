@@ -202,7 +202,7 @@
       "useCode": "Use the authenticator application",
       "cancel": "Cancel and go back to sign-in",
       "lostHelp": "Lost your phone and no recovery code left? Contact an administrator: they will reset your two-step verification after checking your identity.",
-      "recoveryUsed": "Recovery code accepted. {remaining, plural, one {# left.} other {# left.}}",
+      "recoveryUsed": "Recovery code accepted. {remaining, plural, one {# code left.} other {# codes left.}}",
       "errors": {
         "codeFormat": "The code has 6 digits.",
         "recoveryFormat": "A recovery code has 10 characters.",

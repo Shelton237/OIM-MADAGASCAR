@@ -202,7 +202,7 @@
       "useCode": "Utiliser l'application d'authentification",
       "cancel": "Annuler et revenir à la connexion",
       "lostHelp": "Téléphone perdu et plus aucun code de récupération ? Contactez un administrateur : il réinitialisera votre vérification en deux étapes après avoir vérifié votre identité.",
-      "recoveryUsed": "Code de récupération accepté. {remaining, plural, one {Il vous en reste #.} other {Il vous en reste #.}}",
+      "recoveryUsed": "Code de récupération accepté. {remaining, plural, one {# code restant.} other {# codes restants.}}",
       "errors": {
         "codeFormat": "Le code comporte 6 chiffres.",
         "recoveryFormat": "Le code de récupération comporte 10 caractères.",
