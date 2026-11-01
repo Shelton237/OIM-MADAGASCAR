@@ -35,7 +35,7 @@ test.describe("Administration: XLSForm import", () => {
     const fixture = join(testInfo.config.rootDir, "..", "..", "worker", "ingestion", "test", "fixtures", "xlsform", "fms-synthetic.xlsx");
     const { page, api } = await as("country_analyst");
     await page.goto("/admin/forms");
-    await expect(page.getByRole("alert")).toContainText(msg("common.forbidden"));
+    await expect(page.getByRole("alert").filter({ hasText: msg("common.forbidden") })).toBeVisible();
     const res = await api.post("/api/ingestion/forms/import-xlsform", {
       multipart: { file: { name: "fms-synthetic.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: readFileSync(fixture) } },
     });

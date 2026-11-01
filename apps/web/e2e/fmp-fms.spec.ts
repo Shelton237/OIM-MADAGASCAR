@@ -73,7 +73,9 @@ test.describe("Monitoring points and health survey", () => {
     await expect(subtitle).toContainText(numberPattern(perSite.respondentCount), { timeout: 20_000 });
     await expect(subtitle).toContainText(site.shortName);
 
-    // The questions are drawn: at least one table of answers with a share.
-    await expect(page.getByRole("table").first()).toBeVisible({ timeout: 20_000 });
+    // The questions are drawn: each one is a card with its own heading and its base of respondents.
+    const cards = page.getByRole("main").getByRole("heading", { level: 2 });
+    await expect(cards.first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("main").getByText(new RegExp(`^${msg("fms.card.base", "fr", { count: "" }).split(":")[0]?.trim()}`)).first()).toBeVisible();
   });
 });

@@ -75,7 +75,10 @@ export function navLink(page: Page, key: "dashboard" | "fmp" | "fms" | "validati
   return page.getByRole("navigation", { name: msg("shell.nav.label", locale) }).first().getByRole("link", { name: new RegExp(`^${msg(`shell.nav.${key}`, locale)}`) });
 }
 
-/** Opens the user menu of the top bar (language switch, sign out). */
+/** Opens the user menu of the top bar (language switch, sign out); leaves it open if it already is. */
 export async function openUserMenu(page: Page, locale: "fr" | "en" = "fr"): Promise<void> {
-  await page.getByRole("button", { name: msg("shell.userMenu", locale) }).click();
+  const button = page.getByRole("button", { name: msg("shell.userMenu", locale) });
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
 }

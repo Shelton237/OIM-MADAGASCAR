@@ -25,7 +25,7 @@ test.describe("Authentication", () => {
     await page.getByLabel(msg("auth.login.email")).fill(accounts.country_analyst.email);
     await page.getByLabel(msg("auth.login.password"), { exact: true }).fill("not-the-password-0");
     await page.getByRole("button", { name: msg("auth.login.submit") }).click();
-    await expect(page.getByRole("alert")).toHaveText(msg("auth.login.errors.invalid"));
+    await expect(page.getByRole("alert").filter({ hasText: msg("auth.login.errors.invalid") })).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
   });
 
@@ -38,7 +38,7 @@ test.describe("Authentication", () => {
     await openUserMenu(page);
     await page.getByRole("button", { name: msg("shell.signOut") }).click();
     await expect(page).toHaveURL(/\/login\?reason=signed_out$/);
-    await expect(page.getByRole("status")).toContainText(msg("auth.login.reasons.signedOut"));
+    await expect(page.getByRole("status").filter({ hasText: msg("auth.login.reasons.signedOut") })).toBeVisible();
 
     // The cookie is gone: a protected page is refused again.
     await page.goto("/fmp");
@@ -63,7 +63,7 @@ test.describe("Authentication", () => {
 
       await page.goto("/fmp");
       await expect(page).toHaveURL(/\/login\?reason=expired&next=%2Ffmp$/);
-      await expect(page.getByRole("status")).toContainText(msg("auth.login.reasons.expired"));
+      await expect(page.getByRole("status").filter({ hasText: msg("auth.login.reasons.expired") })).toBeVisible();
     } finally {
       await context.close();
       await api.dispose();

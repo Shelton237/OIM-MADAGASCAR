@@ -153,6 +153,10 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
 
   it("serves the map contract", async () => {
     const today = todayInZone();
+    // The map reads a calendar month: during the first days of a month, the records dated in the previous month
+    // (today - d, 3 a day for d < 4, then 1 a day) fall outside the window. Expect only those of the current month.
+    const dayOfMonth = Number(today.slice(8, 10));
+    const inMonth = Array.from({ length: 8 }, (_, d) => (d < dayOfMonth ? (d < 4 ? 3 : 1) : 0)).reduce((a, b) => a + b, 0);
     const layers = await call(layersRoute, "GET", `/api/analytics/map/layers${qs()}`, { as: analyst });
     expect(Array.isArray(layers.body)).toBe(true);
     expect(layers.body[0]).toMatchObject({ id: "Flux" });
@@ -162,13 +166,13 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     expect(tl.body.valueByPeriod.length).toBeGreaterThan(0);
     const ch = await call(choroplethRoute, "GET", `/api/analytics/map/choropleth${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst });
     const item = ch.body.items.find((i: { name: string }) => i.name === "Mahajanga I");
-    expect(item).toMatchObject({ value: 16, thresholdBreached: false, state: "provisional" });
+    expect(item).toMatchObject({ value: inMonth, thresholdBreached: false, state: "provisional" });
     expect(ch.body.asOf).toBeTruthy();
     const sy = await call(symbolsRoute, "GET", `/api/analytics/map/symbols${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst });
-    expect(sy.body.items[0]).toMatchObject({ siteId, name: "Port", value: 16, lon: 46.3, lat: -15.7, symbol: "poe" });
+    expect(sy.body.items[0]).toMatchObject({ siteId, name: "Port", value: inMonth, lon: 46.3, lat: -15.7, symbol: "poe" });
     const code = item.unitCode as string;
     const unit = await call(unitRoute, "GET", `/api/analytics/unit/${code}${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst, params: { code } });
-    expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", value: 16, recordCount: 16, minCount: 5 });
+    expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", value: inMonth, recordCount: inMonth, minCount: 5 });
     const site = await call(siteRoute, "GET", `/api/analytics/site/${siteId}${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst, params: { id: siteId } });
     expect(site.body).toMatchObject({ kind: "site", name: "Port", siteHref: `/fmp?site=${siteId}`, silentAfterHours: 48 });
     expect(typeof site.body.lastSubmissionAt).toBe("string");
