@@ -35,7 +35,7 @@ Fabrice décide et fait le lien OIM ; l'agent de développement code, teste, doc
 | Écart | Action | Priorité | Statut |
 |---|---|---|---|
 | Pas de revue de sécurité indépendante | Revue OWASP Top 10 (agent reviewer-qa + revue humaine), corrections | P1 | à faire |
-| CSP en `Report-Only` | Passer en application après une version sans violation | P1 | à faire |
+| CSP en `Report-Only` | Appliquée avec nonce par requête (ADR-0026, nov. 2026) ; reste : retirer `'unsafe-inline'` des styles (rapports de la politique stricte) | P1 | fait (résidu styles) |
 | En-têtes Apache | Appliquer `deploy/apache/security-headers.conf`, `ServerTokens Prod` | P1 | à faire (Saturin) |
 | Données personnelles | Liste `excludeFields` validée par le point focal protection des données OIM ; rétention de la file pg-boss | P2 | outil fait, liste à obtenir |
 | Responsable du traitement, lieu d'hébergement (loi malgache 2014-038, politique OIM) | Décision écrite avec l'OIM | P1 | à décider (Fabrice) |

@@ -118,6 +118,10 @@ Membership: `{ id, userId, projectId (null for administrator), role, grantedBy, 
 
 Actions recorded by this module: `user.create`, `user.update`, `user.disable`, `user.enable`, `user.password_reset`, `membership.grant`, `membership.revoke`, `project.create`, `settings.auth_policy.update`, `auth.login`, `auth.login_failed`, `auth.account_locked`, `auth.logout`, `auth.password_change`, `audit.export`.
 
+## CSP violation reports
+
+`POST /api/core/csp-report` (ADR-0026): receiver for browser `report-uri` / `report-to` reports. No session, no CSRF check, no body echoed. Accepts `application/csp-report` (`{ "csp-report": {...} }`) and `application/reports+json` (array of `{ type: "csp-violation", body }`); body read as a stream and capped at 16 KiB (`413`), at most 20 reports per request, `429 rate_limited` with `Retry-After` beyond `CSP_REPORT_RATE_LIMIT_MAX` per client address and minute. Always `204` otherwise, even for unparseable input. Logged per report (`msg: "csp_violation"`): directive, blocked origin + path, document path, source file, line, disposition; never the policy text, a script sample or a query string.
+
 ## Health
 
 `GET /api/health` (no authentication, no sensitive data): `200 { status: "ok", checks: { database: "up" }, time }`, or `503` with `status: "degraded"` when the database does not answer within 2 s.

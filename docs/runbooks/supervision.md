@@ -64,7 +64,8 @@ Une sauvegarde silencieusement absente est le scénario le plus dangereux : ce c
 ## 5. Dépendances
 
 - **Dependabot** (`.github/dependabot.yml`) ouvre chaque lundi des PR groupées (npm, images Docker, actions GitHub). Elles suivent le circuit normal : CI verte, revue de Saturin, fusion avec l'accord de Fabrice (une fusion = une mise en production).
-- **`pnpm audit --prod --audit-level=high`** s'exécute dans la CI (job « Dependency licenses ») en mode **rapport** : il ne bloque pas encore la fusion ; le résumé est sur la page du run. Une vulnérabilité haute ou critique sur une dépendance de production = tâche ClickUp. Quand l'arriéré est nul, retirer `continue-on-error` pour rendre l'étape bloquante (décision de Fabrice).
+- **`pnpm audit --prod --audit-level=high`** s'exécute dans la CI (job « Dependency licenses ») et **bloque** la fusion sur tout avis haut ou critique non excepté : procédure et fichier d'exceptions dans `docs/runbooks/dependances-et-vulnerabilites.md`.
+- **Violations de la Content Security Policy** (ADR-0026) : lignes `"msg":"csp_violation"` dans les journaux du conteneur `web`. Après chaque déploiement, vérifier qu'aucune violation `"disposition":"enforce"` n'apparaît sur un parcours normal (connexion, tableau de bord, carte, rapports) ; celles en `"disposition":"report"` viennent de la politique stricte d'observation (styles en ligne) et se traitent en tâche de fond. Écran cassé par la CSP : `CSP_REPORT_ONLY=true` dans `deploy/.env`, `docker compose up -d web`, tâche ClickUp, puis retour à `false` avec la correction.
 
 ## 6. Ce qui reste à décider (Fabrice)
 
