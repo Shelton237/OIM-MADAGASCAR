@@ -12,3 +12,7 @@ Chaque formulaire porte `normalisation.excludeFields` (chemins de questions, y c
 ## Conséquences
 - La liste des champs à exclure doit être validée par le point focal protection des données de l'OIM avant le branchement réel.
 - Résiduel connu : la charge d'un webhook transite non filtrée dans la file pg-boss jusqu'à son traitement (rétention de la file à régler).
+
+## Amendements
+- **2026-10-14 (ADR-0022 §6)** : la tâche pg-boss ne porte plus la charge, qui attend dans `ingestion_inbox` ; le résiduel ci-dessus se déplace vers cette table.
+- **2026-11-01 (ADR-0027)** : l'exclusion est appliquée **à la réception**, avant l'écriture dans `ingestion_inbox`, dès que le formulaire est connu et rattaché à un projet ; sinon la ligne est marquée `raw_personal_data_possible` et traitée en priorité, avec une durée de secours de 48 h. Conséquence énoncée : l'exclusion est **définitive** côté plateforme, le retraitement ne réinclut jamais un champ (l'original reste dans KoBo).

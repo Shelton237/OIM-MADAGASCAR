@@ -1,6 +1,6 @@
 # Données personnelles : accès, effacement, conservation, audit
 
-Procédure pour répondre à la demande d'une personne (loi 2014-038, R-NF-14, R-NF-15), régler les durées de conservation et durcir le journal d'audit. Décision : ADR-0022.
+Procédure pour répondre à la demande d'une personne (loi 2014-038, R-NF-14, R-NF-15), régler les durées de conservation et durcir le journal d'audit. Décisions : ADR-0022, ADR-0027.
 
 **Qui** : l'administrateur de la plateforme (permission `settings:manage`) pour les parties 1 à 3 ; Saturin pour les parties 4 et 5 (accès au serveur). Une demande qui engage l'OIM (refus, délai, données d'un tiers) passe par Fabrice.
 
@@ -32,17 +32,56 @@ SELECT id, kobo_uuid, kobo_id, submitted_at, event_date, unit_id, site_id, subje
 
 ## 3. Régler les durées de conservation
 
-Console → Paramètres → « Conservation des données personnelles », projet par projet (audité `retention.policy.update`). Valeurs par défaut :
+Console → Paramètres → « Conservation des données personnelles », projet par projet (audité `retention.policy.update`). Tant qu'aucune politique n'est enregistrée pour un projet, l'écran affiche une bannière « politique par défaut, à valider par le responsable des données » et la purge applique les valeurs ci-dessous (ADR-0027).
 
-| Donnée | Défaut | Effet de la purge (chaque nuit, 03:23 UTC, tâche `core.retention.purge`) |
-|---|---|---|
-| Contenu brut des révisions remplacées et des soumissions supprimées dans KoBo | 180 jours | remplacé par `{}`, enquêteur et pièces jointes effacés |
-| Minimisation des contenus bruts anciens | désactivée | au-delà de N mois, seuls restent les identifiants KoBo et les questions lues par les indicateurs et la normalisation |
-| Journal des envois à l'IA (`ai_payload_logs`) | 365 jours | lignes supprimées ; l'empreinte reste dans l'audit `ai.payload.send` |
-| Notifications envoyées ou abandonnées (`notification_outbox`, `alert_notifications`) | 90 jours | lignes supprimées |
-| Corps de webhook en attente (`ingestion_inbox`) | 7 jours | lignes supprimées (KoBo les garde ; le rattrapage les récupère) |
+### Durées par défaut et qui décide
 
-Chaque passage écrit un événement `retention.purge` (acteur système) avec les compteurs ; le contrôler dans Console → Audit. Activer la minimisation est **irréversible** : les filtres ponctuels sur des questions non utilisées par les indicateurs ne fonctionneront plus pour ces réponses ; une décision de Fabrice avec l'OIM est requise avant de l'activer en production.
+| Donnée | Défaut | D'où vient le défaut | Qui décide | Effet de la purge (chaque nuit, 03:23 UTC, tâche `core.retention.purge`) |
+|---|---|---|---|---|
+| Contenu brut des révisions remplacées et des soumissions supprimées dans KoBo | 180 jours | code (`RETENTION_DEFAULTS`) | OIM (responsable des données) via Fabrice ; l'administrateur enregistre la politique | remplacé par `{}`, enquêteur et pièces jointes effacés |
+| Minimisation des contenus bruts anciens | **24 mois** | `RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT` (vide = 24 ; `0` = conserver sans limite) | OIM via Fabrice : valeur du déploiement (Saturin, `deploy/.env`) **ou** politique par projet (administrateur) | au-delà de N mois, seuls restent les identifiants KoBo et les questions lues par les indicateurs et la normalisation ; enquêteur effacé |
+| Journal des envois à l'IA (`ai_payload_logs`) | 365 jours | code | OIM via Fabrice | lignes supprimées ; l'empreinte reste dans l'audit `ai.payload.send` |
+| Notifications envoyées ou abandonnées (`notification_outbox`, `alert_notifications`) | 90 jours | code | OIM via Fabrice | lignes supprimées |
+| Corps de webhook en attente (`ingestion_inbox`) | **48 heures** | `INBOX_FALLBACK_TTL_HOURS` (1 à 168) | exploitation (Saturin) ; non réglable par projet | lignes supprimées toutes les heures (`ingestion.inbox-purge`, puis filet quotidien) ; KoBo les garde, le rattrapage les récupère |
+
+Une politique enregistrée avec « conserver » (`rawPayloadMonths = null`) prime sur la valeur du déploiement. La minimisation est **irréversible** : les filtres ponctuels sur des questions non utilisées par les indicateurs ne fonctionneront plus pour ces réponses. Avant le branchement OIM, Fabrice fait acter la durée avec l'OIM, puis l'administrateur enregistre une politique pour **chaque** projet (la bannière disparaît) ; jusque-là, poser `RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT=0` reproduit l'ancienne conservation sans limite, de façon visible.
+
+### Boîte d'attente du webhook et champs exclus
+
+Depuis ADR-0027, le récepteur applique la liste `excludeFields` du formulaire **avant** d'écrire dans `ingestion_inbox`, dès que le formulaire est connu et rattaché à un projet. Un corps reçu pour un formulaire inconnu (découverte pas encore faite) ou non rattaché est stocké tel quel, marqué `raw_personal_data_possible` et traité en priorité. Contrôle (lecture seule, Saturin) :
+
+```sql
+-- Corps en attente sans exclusion appliquée : doit rester vide en marche normale.
+SELECT id, form_id, received_at, expires_at FROM ingestion_inbox WHERE raw_personal_data_possible ORDER BY received_at;
+```
+
+Des lignes qui s'accumulent ici signifient qu'un formulaire reçoit des données sans être rattaché : Console → Formulaires KoBo, rattacher le formulaire et valider ses champs exclus avec le point focal, puis « Retraiter » le formulaire. **L'exclusion est définitive** : un champ exclu à la réception n'est pas dans la plateforme ; le décocher ne vaut que pour les soumissions reçues ensuite, et « Retraiter » ne le restaure pas (l'original reste dans KoBo).
+
+### Prouver qu'une purge a eu lieu
+
+1. Console → Audit, action `retention.purge` (acteur système, un événement par nuit) : les compteurs `supersededErased`, `minimised`, `minimisedByDefault`, `projectsOnDefaults`, `aiLogsDeleted`, `notificationsDeleted`, `alertNotificationsDeleted`, `inboxDeleted` et, sous `defaults`, les valeurs par défaut en vigueur ce soir-là. Un `projectsOnDefaults` non nul = des projets attendent encore une décision.
+2. Requêtes de contrôle (lecture seule, Saturin) :
+
+```sql
+-- Dernier passage et ses compteurs.
+SELECT created_at, new_value FROM audit_events WHERE action = 'retention.purge' ORDER BY id DESC LIMIT 1;
+-- Rien ne devrait dépasser les délais : contenus bruts remplacés/supprimés encore présents au-delà de la politique.
+SELECT s.project_id, count(*) FROM submissions s
+  LEFT JOIN retention_policies rp ON rp.project_id = s.project_id
+ WHERE (s.superseded_by IS NOT NULL OR s.kobo_deleted_at IS NOT NULL) AND s.payload_purge_kind IS DISTINCT FROM 'erased'
+   AND COALESCE(s.superseded_at, s.kobo_deleted_at, s.lifecycle_changed_at, s.ingested_at) < now() - make_interval(days => COALESCE(rp.superseded_payload_days, 180))
+ GROUP BY 1;
+-- Contenus bruts anciens non minimisés (24 = valeur du déploiement si RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT est vide).
+SELECT s.project_id, (rp.project_id IS NULL) AS on_defaults, count(*) FROM submissions s
+  LEFT JOIN retention_policies rp ON rp.project_id = s.project_id
+ WHERE s.payload_purged_at IS NULL
+   AND s.submitted_at < now() - make_interval(months => COALESCE(rp.raw_payload_months, CASE WHEN rp.project_id IS NULL THEN 24 END))
+ GROUP BY 1, 2;
+-- Boîte d'attente : rien au-delà de la durée de secours.
+SELECT count(*) FILTER (WHERE expires_at < now()) AS expired, count(*) AS waiting, min(received_at) AS oldest FROM ingestion_inbox;
+```
+
+Un résultat non vide aux deuxième et troisième requêtes le lendemain d'une purge signale une purge qui n'a pas tourné (worker arrêté, `RETENTION_PURGE_CRON` invalide) : vérifier les journaux du worker (`retention purge done`, `retention defaults in force`) et `docs/runbooks/supervision.md`.
 
 ## 4. Rôle de base dédié pour le journal d'audit (Saturin)
 

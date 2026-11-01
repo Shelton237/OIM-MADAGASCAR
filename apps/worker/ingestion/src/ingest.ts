@@ -8,10 +8,7 @@ import { logIngestion, recordFailure, recordSuccess, type AlertSink } from "./fa
 import { KoboClient } from "./kobo";
 import { getGeoIndexFor } from "./geo-index";
 import { resolvePlace, type PlaceResolution } from "./geo-resolve";
-import {
-  displayLabel, excludedFieldsOf, extractPlace, geopointFieldsOf, geopointPrecisionOf, locationKey, normaliseSubject, normaliseTime, NORMALISATION_VERSION,
-  roundGeopoints, stripExcludedFields, subjectJson, type Payload,
-} from "./normalise";
+import { displayLabel, extractPlace, locationKey, minimiseForStorage, normaliseSubject, normaliseTime, NORMALISATION_VERSION, subjectJson, type Payload } from "./normalise";
 import { assessQuality, findDuplicate, loadOutlierStats, type QualityAssessment } from "./quality";
 import { recordQuarantine } from "./quarantine";
 import { pgArray, sha256, truncate } from "./text";
@@ -243,13 +240,10 @@ export async function ingestSubmission(
   try {
     form = form ?? (await findOrCreateForm(deps, job.countryId, received, job.assetUid));
     // Identity and KoBo metadata come from the payload as received; everything stored or normalised uses the copy
-    // without the excluded questions (R-NF-15).
+    // without the excluded questions (R-NF-15). The webhook inbox may already have applied this (ADR-0027): the
+    // function is idempotent, and this call is the guarantee for the catch-up, the manual path and unmapped forms.
     const identity = submissionIdentity(received, koboUuid);
-    const payload = roundGeopoints(
-      stripExcludedFields(received, excludedFieldsOf(form.normalisation)),
-      geopointPrecisionOf(form.normalisation),
-      geopointFieldsOf(form.normalisation),
-    );
+    const payload = minimiseForStorage(received, form.normalisation);
     const koboVersion = typeof received.__version__ === "string" ? received.__version__ : null;
     const kobo = opts.koboClient !== undefined ? opts.koboClient : await (deps.kobo ?? (() => getKoboClient(db, job.countryId)))();
     const now = (deps.now ?? (() => new Date()))();

@@ -176,8 +176,20 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     const tl = await call(timelineRoute, "GET", `/api/analytics/map/timeline${qs({ indicator: indicatorId })}`, { as: analyst });
     expect(tl.body.steps).toEqual(["day", "week", "month"]);
     expect(tl.body.valueByPeriod.length).toBeGreaterThan(0);
+    // The month step only counts the fixture days that fall in the current month (3 a day for 4 days, then 1 a day):
+    // on the 1st of a month that is 3, not 16, so the expectation follows the calendar.
+    const dayOfMonth = Number(today.slice(8, 10));
+    const monthValue = Array.from({ length: Math.min(8, dayOfMonth) }, (_, d) => (d < 4 ? 3 : 1)).reduce((a, b) => a + b, 0);
     const ch = await call(choroplethRoute, "GET", `/api/analytics/map/choropleth${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst });
     const item = ch.body.items.find((i: { name: string }) => i.name === "Mahajanga I");
+    expect(item).toMatchObject({ value: monthValue, thresholdBreached: false, state: "provisional" });
+    expect(ch.body.asOf).toBeTruthy();
+    const sy = await call(symbolsRoute, "GET", `/api/analytics/map/symbols${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst });
+    expect(sy.body.items[0]).toMatchObject({ siteId, name: "Port", value: monthValue, lon: 46.3, lat: -15.7, symbol: "poe" });
+    const code = item.unitCode as string;
+    const unit = await call(unitRoute, "GET", `/api/analytics/unit/${code}${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst, params: { code } });
+    // The unit panel applies the small-cell threshold (minCount 5): the value is masked while the month holds fewer records.
+    expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", value: monthValue >= 5 ? monthValue : null, recordCount: monthValue, minCount: 5 });
     // Month step: only the seeded days of the current calendar month count, and a figure under the small-cell
     // threshold (5) may be suppressed; the exact value is asserted when the month holds all 16 records.
     const inMonth = seededInMonth(today);

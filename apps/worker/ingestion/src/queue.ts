@@ -14,12 +14,19 @@ export const SUBMISSION_RETRY_LIMIT = 5;
  */
 export const KOBO_PULL_EXPIRE_SECONDS = 3600;
 
+/**
+ * pg-boss priority of a webhook body stored without exclusion (form unknown or not mapped yet, ADR-0027): fetched
+ * before the ordinary submissions so that the raw row leaves the inbox table first. Higher numbers run first.
+ */
+export const UNPROTECTED_INBOX_PRIORITY = 10;
+
 export interface JobSender {
-  send(name: string, data: object, options?: { singletonKey?: string; startAfter?: number }): Promise<string | null>;
+  send(name: string, data: object, options?: { singletonKey?: string; startAfter?: number; priority?: number }): Promise<string | null>;
 }
 
 const QUEUE_OPTIONS: Record<string, { retryLimit: number; retryDelay: number; retryBackoff: boolean; expireInSeconds?: number }> = {
   [INGESTION_QUEUES.submission]: { retryLimit: SUBMISSION_RETRY_LIMIT, retryDelay: 30, retryBackoff: true },
+  [INGESTION_QUEUES.inboxPurge]: { retryLimit: 0, retryDelay: 0, retryBackoff: false },
   [INGESTION_QUEUES.catchUp]: { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: KOBO_PULL_EXPIRE_SECONDS },
   // Failures are journaled and counted by the run itself; the next periodic tick retries.
   [INGESTION_QUEUES.reconcile]: { retryLimit: 0, retryDelay: 0, retryBackoff: false, expireInSeconds: KOBO_PULL_EXPIRE_SECONDS },
@@ -67,8 +74,13 @@ export async function defaultSender(): Promise<JobSender> {
  * The webhook enqueues a reference to the inbox row (IngestSubmissionRefJob); a job with the payload itself is still
  * accepted by the worker (jobs queued before 0078).
  */
-export function enqueueSubmission(sender: JobSender, job: IngestSubmissionJob | IngestSubmissionRefJob, koboUuid: string): Promise<string | null> {
-  return sender.send(INGESTION_QUEUES.submission, job, { singletonKey: koboUuid });
+export function enqueueSubmission(
+  sender: JobSender,
+  job: IngestSubmissionJob | IngestSubmissionRefJob,
+  koboUuid: string,
+  options: { priority?: number | undefined } = {},
+): Promise<string | null> {
+  return sender.send(INGESTION_QUEUES.submission, job, { singletonKey: koboUuid, ...(options.priority !== undefined ? { priority: options.priority } : {}) });
 }
 export function enqueueCatchUp(sender: JobSender, job: CatchUpJob): Promise<string | null> {
   return sender.send(INGESTION_QUEUES.catchUp, job, { singletonKey: `${job.countryId}:${job.formId ?? "all"}:${job.mode}` });

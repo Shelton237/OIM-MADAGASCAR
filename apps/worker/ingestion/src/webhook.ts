@@ -2,13 +2,14 @@ import { getDefaultCountryId, hitRateLimit, ServiceError, type Db } from "@mdp/d
 import { clientIp, errorResponse, json, readBodyLimited } from "@mdp/db/http";
 import { randomUUID } from "node:crypto";
 import { verifyWebhookSecret } from "./connector";
-import { dropInbox, putInbox } from "./inbox";
+import { dropInbox, findIntakeForm, prepareForInbox, putInbox } from "./inbox";
 import { extractKoboUuid } from "./ingest";
-import { enqueueSubmission, type JobSender } from "./queue";
+import { enqueueSubmission, UNPROTECTED_INBOX_PRIORITY, type JobSender } from "./queue";
 
 /**
  * KoBo REST Services receiver (R-KB-3a). It does the minimum before answering: rate limit, shared secret, size and shape
- * checks, then it stores the body in the short-lived inbox table, enqueues one pg-boss job that carries only the inbox id and
+ * checks, the exclusion of the form's personal questions (R-NF-15, when the form is known and mapped), then it stores
+ * the body in the short-lived inbox table, enqueues one pg-boss job that carries only the inbox id and
  * returns 202. Everything else happens in the worker. The whole path is
  * bounded to ~2 s (R-KB-3): the enqueue is abandoned after ENQUEUE_TIMEOUT_MS and answered with 503 so that KoBo retries;
  * the scheduled catch-up recovers anything that still slips through.
@@ -97,15 +98,24 @@ export async function handleWebhook(
     const koboUuid = extractKoboUuid(payload as Record<string, unknown>);
     if (!koboUuid) return fail("validation_failed", "Submission has no valid _uuid", 422);
 
-    const assetUid = new URL(req.url).searchParams.get("asset");
+    const assetParam = new URL(req.url).searchParams.get("asset");
+    const assetUid = assetParam && /^[A-Za-z0-9_-]{1,64}$/.test(assetParam) ? assetParam : null;
     let jobId: string | null;
     let inboxId: string | null = null;
     try {
-      // The raw body waits in the inbox table; the job only carries its id (no personal data in pg-boss, 0078).
-      inboxId = await withTimeout(putInbox(deps.db, { countryId, koboUuid, payload: payload as Record<string, unknown> }), ENQUEUE_TIMEOUT_MS);
+      // Exclusion before storage (R-NF-15, ADR-0011, ADR-0027): when the form is known and mapped, its excluded
+      // questions never reach the inbox table; otherwise the row is flagged and processed first. The body then waits
+      // in the inbox table and the job only carries its id (no personal data in pg-boss, 0078).
+      const intake = prepareForInbox(payload as Record<string, unknown>, await withTimeout(findIntakeForm(deps.db, countryId, assetUid, payload as Record<string, unknown>), ENQUEUE_TIMEOUT_MS));
+      inboxId = await withTimeout(
+        putInbox(deps.db, { countryId, koboUuid, payload: intake.payload, rawPersonalDataPossible: intake.rawPersonalDataPossible, formId: intake.formId }),
+        ENQUEUE_TIMEOUT_MS,
+      );
       const sender = await withTimeout(deps.sender(), ENQUEUE_TIMEOUT_MS);
       jobId = await withTimeout(
-        enqueueSubmission(sender, { countryId, inboxId, assetUid: assetUid && /^[A-Za-z0-9_-]{1,64}$/.test(assetUid) ? assetUid : null, receivedAt: new Date().toISOString(), source: "webhook" }, koboUuid),
+        enqueueSubmission(sender, { countryId, inboxId, assetUid, receivedAt: new Date().toISOString(), source: "webhook" }, koboUuid, {
+          priority: intake.rawPersonalDataPossible ? UNPROTECTED_INBOX_PRIORITY : undefined,
+        }),
         ENQUEUE_TIMEOUT_MS,
       );
     } catch {
