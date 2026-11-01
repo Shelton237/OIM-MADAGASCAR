@@ -1,5 +1,5 @@
-import { getDefaultCountryId, hitRateLimit, type Db } from "@mdp/db";
-import { clientIp, errorResponse, json } from "@mdp/db/http";
+import { getDefaultCountryId, hitRateLimit, ServiceError, type Db } from "@mdp/db";
+import { clientIp, errorResponse, json, readBodyLimited } from "@mdp/db/http";
 import { randomUUID } from "node:crypto";
 import { verifyWebhookSecret } from "./connector";
 import { dropInbox, findIntakeForm, prepareForInbox, putInbox } from "./inbox";
@@ -78,10 +78,16 @@ export async function handleWebhook(
       return fail("unauthenticated", "Invalid webhook secret", 401);
     }
 
-    const declared = Number(req.headers.get("content-length") ?? 0);
-    if (declared > MAX_BODY_BYTES) return fail("payload_too_large", "Payload too large", 413);
-    const text = await req.text();
-    if (text.length > MAX_BODY_BYTES) return fail("payload_too_large", "Payload too large", 413);
+    // Read as a stream and stop at MAX_BODY_BYTES *bytes*: a missing or false Content-Length cannot make the server
+    // buffer more, and multi-byte characters are counted as sent on the wire (not as UTF-16 code units).
+    let bounded: Request;
+    try {
+      bounded = await readBodyLimited(req, MAX_BODY_BYTES);
+    } catch (err) {
+      if (err instanceof ServiceError && err.code === "validation_failed") return fail("payload_too_large", "Payload too large", 413);
+      throw err;
+    }
+    const text = await bounded.text();
     let payload: unknown;
     try {
       payload = JSON.parse(text);

@@ -43,6 +43,13 @@ export const serverEnvSchema = dataProtectionEnvSchema.extend({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  /** Content Security Policy sent as report-only instead of enforced (incident fallback, ADR-0026). Read by apps/web/proxy.ts. */
+  CSP_REPORT_ONLY: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  /** CSP violation reports accepted per client address and per minute (`POST /api/core/csp-report`). */
+  CSP_REPORT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(30),
 });
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 

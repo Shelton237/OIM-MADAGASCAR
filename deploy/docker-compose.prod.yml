@@ -16,6 +16,9 @@ x-app-env: &app-env
   APP_BASE_URL: ${APP_BASE_URL:?}
   DEFAULT_LOCALE: ${DEFAULT_LOCALE:-fr}
   DEMO_MODE: ${DEMO_MODE:-false}
+  # Content Security Policy (ADR-0026): true = report-only fallback after an incident; reports per client per minute.
+  CSP_REPORT_ONLY: ${CSP_REPORT_ONLY:-false}
+  CSP_REPORT_RATE_LIMIT_MAX: ${CSP_REPORT_RATE_LIMIT_MAX:-30}
   DATASET_BATCHING_CRON: ${DATASET_BATCHING_CRON:-}
   SECRET_KEY: ${SECRET_KEY:?}
   KOBO_BASE_URL: ${KOBO_BASE_URL:?}

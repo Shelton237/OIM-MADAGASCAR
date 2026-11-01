@@ -20,7 +20,7 @@ import { getQuarantine, listQuarantine, resolveQuarantine, resolveQuarantineBulk
 import { UNPROTECTED_INBOX_PRIORITY } from "../src/queue";
 import { reprocessForm } from "../src/reprocess";
 import { processSubmissionJob } from "../src/jobs";
-import { handleWebhook } from "../src/webhook";
+import { handleWebhook, MAX_BODY_BYTES } from "../src/webhook";
 import {
   addAsset, alertCollector, closeDb, ctxOf, deployV2, describeDb, ensureCountry, fakeSender, makeAdmin, makeProject, openDb, seedReference,
   squareGeometry, startMockKobo, submission, type MockKobo,
@@ -593,6 +593,41 @@ describeDb("webhook receiver (R-KB-3a)", () => {
     expect((await handleWebhook(req({ no: "uuid" }, h), options)).status).toBe(422);
     expect((await handleWebhook(new Request("http://localhost/x", { method: "GET" }), options)).status).toBe(405);
     expect((await handleWebhook(req("x".repeat(2 * 1024 * 1024 + 10), h), options)).status).toBe(413);
+  });
+
+  it("bounds the body in bytes, whatever Content-Length says (B9)", async () => {
+    const { sender, sent } = fakeSender();
+    const options = { db, sender: async () => sender, options: { rateLimitMax: 1000 } };
+    const headers = { "content-type": "application/json", "x-forwarded-for": "198.51.100.8", "x-mdp-webhook-secret": secret };
+    const streamOf = (chunks: number, size: number) =>
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          for (let i = 0; i < chunks; i++) c.enqueue(new Uint8Array(size).fill(0x78));
+          c.close();
+        },
+      });
+    const post = (body: NonNullable<RequestInit["body"]>, extra: Record<string, string> = {}) =>
+      new Request("http://localhost/api/ingestion/webhook", { method: "POST", body, headers: { ...headers, ...extra }, duplex: "half" } as RequestInit);
+
+    // Chunked body without Content-Length, above the cap: refused once the cap is crossed, never buffered whole.
+    const chunked = await handleWebhook(post(streamOf(MAX_BODY_BYTES / 1024 + 1, 1024)), options);
+    expect(chunked.status).toBe(413);
+    expect(await chunked.json()).toMatchObject({ error: { code: "payload_too_large" } });
+
+    // A Content-Length that under-declares the real size does not bypass the cap.
+    const lying = await handleWebhook(post(streamOf(MAX_BODY_BYTES / 1024 + 1, 1024), { "content-length": "10" }), options);
+    expect(lying.status).toBe(413);
+
+    // Multi-byte characters: 2 MiB of "é" is 4 MiB on the wire even though `text.length` stays below the cap.
+    const multiByte = await handleWebhook(post("é".repeat(MAX_BODY_BYTES / 2 + 16)), options);
+    expect(multiByte.status).toBe(413);
+
+    // A multi-byte JSON body just under the byte cap goes through the usual checks (here: no valid _uuid, 422).
+    const padding = "é".repeat((MAX_BODY_BYTES - 64) / 2);
+    const justUnder = JSON.stringify({ note: padding });
+    expect(new TextEncoder().encode(justUnder).byteLength).toBeLessThanOrEqual(MAX_BODY_BYTES);
+    expect((await handleWebhook(post(justUnder), options)).status).toBe(422);
+    expect(sent).toHaveLength(0);
   });
 
   it("rate limits per client", async () => {
