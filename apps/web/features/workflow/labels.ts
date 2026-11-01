@@ -6,6 +6,7 @@ const KNOWN = [
   "ingested",
   "provisional",
   "under_review",
+  "regional_review",
   "validated",
   "published",
   "rejected",
@@ -45,6 +46,8 @@ const HISTORY_ACTIONS = {
   "dataset.auto_create": "autoCreate",
   "dataset.auto_attach": "autoAttach",
   "dataset.auto_followup": "autoFollowup",
+  "dataset.regional_decision": "regionalDecision",
+  "dataset.regional_export": "regionalExport",
 } as const;
 
 const PERIODS = ["day", "week", "month"] as const;

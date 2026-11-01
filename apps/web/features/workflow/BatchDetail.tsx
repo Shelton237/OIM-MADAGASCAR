@@ -100,7 +100,7 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
         {d.blockers.map((b) => (
           <div key={b.code} className="val-kv-row">
             <dt>{t("detail.blockers")}</dt>
-            <dd>{t("blocked.threads", { count: b.count })}</dd>
+            <dd>{b.code === "four_eyes" ? t("blocked.fourEyes") : t("blocked.threads", { count: b.count })}</dd>
           </div>
         ))}
         <dt>{t("detail.export")}</dt>

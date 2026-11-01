@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import PizZip from "pizzip";
 import { beforeAll, expect, it } from "vitest";
-import { aiPayloadLogs, auditEvents, datasets, memberships, reportAiDrafts, reportDeliveries, reportRuns, reports } from "@mdp/db";
+import { aiPayloadLogs, auditEvents, datasets, memberships, reportAiDrafts, reportDeliveries, reportRuns, reports, updateWorkflowConfig } from "@mdp/db";
 import { reportParametersSchema } from "@mdp/shared";
 import {
   createReport,
@@ -46,8 +46,13 @@ describeDb("scheduled reports and distribution by e-mail", () => {
     return new Response(new Uint8Array(Buffer.from("%PDF-1.7 synthetic")), { status: 200, headers: { "content-type": "application/pdf" } });
   };
 
-  beforeAll(() => {
+  beforeAll(async () => {
     registerProviders({ report: new FakeReportProvider() });
+    // This suite exercises the explicit "provisional data" path of the distribution: the project must allow it (ADR-0025).
+    const w = world();
+    await updateWorkflowConfig(w.db, w.admin, w.projectId, { exportableStates: ["validated", "published"], reports: { requireValidated: false } });
+    // The worker pass sends every queued delivery of the shared test database: drop those another suite left behind.
+    await w.db.execute(sql`DELETE FROM report_deliveries WHERE report_id NOT IN (SELECT id FROM reports WHERE project_id = ${w.projectId}::uuid)`);
   });
 
   async function newReport(states = params.states, lines: string[] = []) {

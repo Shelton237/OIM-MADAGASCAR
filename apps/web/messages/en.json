@@ -76,6 +76,7 @@
     "ingested": "Ingested",
     "provisional": "Provisional",
     "underReview": "Under review",
+    "regionalReview": "Regional review",
     "validated": "Validated",
     "published": "Published",
     "rejected": "Rejected",
@@ -156,6 +157,7 @@
     "role": {
       "analyst": "Country analyst",
       "reviewer": "HQ reviewer",
+      "regionalReviewer": "Regional reviewer",
       "manager": "Project manager",
       "admin": "Administrator"
     },
@@ -182,8 +184,15 @@
       "never": "Never",
       "mustChangePending": "Must change password",
       "selfDisable": "You cannot disable your own account.",
-      "mfa": { "on": "Enabled", "off": "No" },
-      "status": { "active": "Active", "disabled": "Disabled", "locked": "Locked" },
+      "mfa": {
+        "on": "Enabled",
+        "off": "No"
+      },
+      "status": {
+        "active": "Active",
+        "disabled": "Disabled",
+        "locked": "Locked"
+      },
       "filters": {
         "label": "User filters",
         "search": "Search",
@@ -274,7 +283,9 @@
         "grant": "Grant",
         "confirmRevokeTitle": "Remove this role?",
         "confirmRevoke": "The {role} role ({project}) will be removed from {name}. Rights are per project and are not passed on from one project to another.",
-        "errors": { "projectRequired": "Choose a project." }
+        "errors": {
+          "projectRequired": "Choose a project."
+        }
       }
     },
     "audit": {

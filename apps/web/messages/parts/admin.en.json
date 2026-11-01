@@ -1058,6 +1058,7 @@
       },
       "events": {
         "dataset_awaiting_review": "Dataset awaiting review",
+        "dataset_awaiting_regional_review": "Batch awaiting regional validation",
         "comment_added": "New comment",
         "dataset_validated": "Dataset validated",
         "dataset_rejected": "Dataset rejected",

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_EXPORTABLE_STATES, DATASET_STATES, type ReportFormat } from "@mdp/shared";
+import { isApiError } from "@/features/shell/lib/api";
 import { DataStateBanner } from "@/features/shell/components/DataStateBanner";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { useProjectCan } from "@/features/shell/context/useProjectCan";
@@ -32,6 +33,11 @@ import {
   type ReportTemplate,
 } from "./api";
 import { AiCard } from "./AiCard";
+
+/** 409 `validation_required`: the project only reports on validated data (docs/api/workflow.md, ADR-0025). */
+function isValidationRequired(e: unknown): boolean {
+  return isApiError(e) && e.code === "conflict" && (e.details as { reason?: string } | undefined)?.reason === "validation_required";
+}
 import { CatalogDialog } from "./CatalogDialog";
 import { DistributionDialog } from "./DistributionDialog";
 import { ReportPreview } from "./ReportPreview";
@@ -259,7 +265,8 @@ export function ReportsPage() {
       setJob(started);
       await queryClient.invalidateQueries({ queryKey: ["reports", "history"] });
     },
-    onError: () => setError(t("export.startFailed")),
+    // Analysis after validation (ADR-0025): the project may refuse reports on data not yet validated.
+    onError: (e) => setError(isValidationRequired(e) ? t("export.validationRequired") : t("export.startFailed")),
   });
 
   const generating = exportMutation.isPending || (Boolean(job) && !jobRuns.isError && (!jobRun || isActive(jobRun)));

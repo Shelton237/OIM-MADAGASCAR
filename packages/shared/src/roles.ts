@@ -1,9 +1,12 @@
-/** Platform roles (SRS section 3). The enumerator role is not authenticated and is not modelled here. */
-export const ROLES = ["country_analyst", "hq_reviewer", "project_manager", "administrator"] as const;
+/**
+ * Platform roles (SRS section 3, ADR-0025). The enumerator role is not authenticated and is not modelled here.
+ * `regional_reviewer` is the regional DTM team of the three-level validation circuit (mission, region, headquarters).
+ */
+export const ROLES = ["country_analyst", "hq_reviewer", "regional_reviewer", "project_manager", "administrator"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Roles that are granted per project. */
-export const PROJECT_ROLES = ["country_analyst", "hq_reviewer", "project_manager"] as const;
+export const PROJECT_ROLES = ["country_analyst", "hq_reviewer", "regional_reviewer", "project_manager"] as const;
 export type ProjectRole = (typeof PROJECT_ROLES)[number];
 
 export function isRole(value: unknown): value is Role {

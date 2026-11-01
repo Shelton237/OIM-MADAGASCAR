@@ -65,6 +65,17 @@ export const ROLE_PROJECT_ACTIONS: Record<Exclude<Role, "administrator">, readon
     "comment:write",
     "comment:resolve",
   ],
+  // Regional DTM team (ADR-0025): reads and comments like the HQ reviewer; which transition it may perform
+  // (the regional level) comes from the workflow configuration, not from this matrix.
+  regional_reviewer: [
+    "project:read",
+    "data:read",
+    "data:comment",
+    "data:validate",
+    "dataset:transition",
+    "comment:write",
+    "comment:resolve",
+  ],
   project_manager: [
     "project:read",
     "project:update",

@@ -43,6 +43,7 @@
         "ingested": "Received from KoBo, not reviewed yet.",
         "provisional": "Viewable with the provisional data disclaimer.",
         "under_review": "HQ is reviewing and commenting; the country team may respond and amend.",
+        "regional_review": "The regional DTM team validates; the mission and HQ may comment.",
         "validated": "Approved by HQ. Can be published and exported.",
         "published": "Published by the country office.",
         "rejected": "Rejected; excluded from indicators pending correction."
@@ -129,13 +130,16 @@
         "stateCurrent": "current state of the batch",
         "autoCreate": "batch created automatically",
         "autoAttach": "submissions attached automatically",
-        "autoFollowup": "late arrivals sent to a follow-up batch"
+        "autoFollowup": "late arrivals sent to a follow-up batch",
+        "regionalDecision": "regional decision recorded",
+        "regionalExport": "batch exported for the external regional validation"
       },
       "autoCreated": "Batch created automatically ({rule} rule)",
       "autoCreatedBy": "Batch created automatically ({rule} rule), grouping run by {actor}",
       "followUpOf": "follow-up batch of {code} (late arrivals)",
       "autoAttached": "{count, plural, one {# submission attached automatically} other {# submissions attached automatically}}",
-      "autoFollowup": "{count, plural, one {# late arrival sent} other {# late arrivals sent}} to the follow-up batch {code}"
+      "autoFollowup": "{count, plural, one {# late arrival sent} other {# late arrivals sent}} to the follow-up batch {code}",
+      "regionalRef": "External reference: {reference}"
     },
     "actions": {
       "aria": "Batch actions"
@@ -143,6 +147,7 @@
     "action": {
       "release": "Release for viewing",
       "submit": "Submit to HQ",
+      "forward": "Pass to the regional level",
       "validate": "Validate batch",
       "reject": "Reject",
       "restore": "Back to provisional",
@@ -150,15 +155,21 @@
       "reopen": "Reopen for correction",
       "waitCountry": "Waiting for the country team",
       "waitHq": "Under review at HQ",
+      "waitRegional": "Regional review",
       "waitPublish": "Waiting for publication",
       "locked": "Locked batch",
       "none": "No action available",
-      "noneForRole": "No action available for your role on this batch."
+      "noneForRole": "No action available for your role on this batch.",
+      "fourEyes": "You submitted this batch: another team member must perform the next step (four-eyes rule)."
     },
     "dialog": {
       "release": {
         "title": "Release batch {id}?",
         "body": "The data becomes viewable with the provisional data disclaimer."
+      },
+      "forward": {
+        "title": "Pass batch {id} to the regional level?",
+        "body": "You confirm the mission review. The batch goes to the regional team for validation. The action is logged."
       },
       "validate": {
         "title": "Validate batch {id}?",
@@ -196,6 +207,7 @@
     },
     "toast": {
       "submitted": "Batch submitted to HQ",
+      "forwarded": "Batch passed to the regional level",
       "validated": "Batch validated",
       "rejected": "Batch rejected",
       "published": "Batch published",
@@ -204,7 +216,8 @@
     "conflict": "This batch has changed since you last loaded it.",
     "conflictReload": "Refresh",
     "blocked": {
-      "threads": "{count, plural, one {# unresolved comment thread} other {# unresolved comment threads}}"
+      "threads": "{count, plural, one {# unresolved comment thread} other {# unresolved comment threads}}",
+      "fourEyes": "Four-eyes rule: the person who submitted the batch cannot perform the next step."
     },
     "empty": {
       "none": "No batches to process. Batches appear as soon as data arrives from KoBo.",
@@ -221,6 +234,8 @@
       "reason_required": "A reason is required.",
       "invalid_transition": "This transition is not allowed from the current state.",
       "open_threads": "Unresolved comment threads block validation.",
+      "four_eyes": "Four-eyes rule: you submitted this batch, another team member must perform this step.",
+      "regional_mode": "The regional level of this project is not recorded from an external tool.",
       "unauthenticated": "Your session has expired.",
       "rate_limited": "Too many requests. Try again in a moment.",
       "detail": "Unable to load this batch.",
@@ -236,6 +251,8 @@
       "provisionalBy": "Released by {actor}",
       "under_review": "Sent for review",
       "under_reviewBy": "Sent for review by {actor}",
+      "regional_review": "Passed to the regional level",
+      "regional_reviewBy": "Passed to the regional level by {actor}",
       "submitted": "Sent for review",
       "submittedBy": "Sent for review by {actor}",
       "review_started": "Review started",
@@ -313,6 +330,26 @@
           "initialState": "Invalid state.",
           "labelPattern": "Invalid pattern: it must contain the period (or start) token and, when batches are split, the split token."
         }
+      }
+    },
+    "regional": {
+      "export": "Export for regional validation",
+      "record": "Record the regional decision",
+      "decision": {
+        "validated": "Validated by the regional team",
+        "rejected": "Rejected by the regional team"
+      },
+      "dialog": {
+        "title": "Regional decision on batch {id}",
+        "body": "The decision was taken in the regional team's validation tool. It is recorded here with its reference and logged.",
+        "decision": "Decision",
+        "reference": "External reference",
+        "referenceHelp": "Identifier of the decision in the regional tool (required).",
+        "referenceRequired": "Enter the reference of the decision.",
+        "decidedAt": "Decision date",
+        "reason": "Reason (optional)",
+        "reasonRequired": "Reason (required)",
+        "reasonMissing": "A rejection must be justified: the reason is recorded in the history."
       }
     }
   },

@@ -4,17 +4,22 @@ import {
   accessibleProjectIds,
   allowedTransitions,
   can,
+  DATASET_STATES,
   fieldPathSchema,
   INFORMATIONAL_QUALITY_FLAGS,
   isExportableState,
   isProvisionalState,
+  REGIONAL_DECISION_ROLES,
   rolesOnProject,
   visibleStates,
   type Action,
   type CreateDatasetInput,
   type DatasetState,
+  type FourEyesContext,
+  type RegionalMode,
   type Role,
   type WorkflowConfig,
+  type WorkflowLevels,
 } from "@mdp/shared";
 import { recordAudit } from "./audit";
 import type { Db, Executor } from "./client";
@@ -68,8 +73,12 @@ export interface DatasetAnomalies {
 export interface DatasetDetail extends DatasetView {
   /** Only what the server lets this caller do (R-NF-11). */
   allowedTransitions: { to: DatasetState; requireReason: boolean }[];
-  blockers: { code: "unresolved_threads"; count: number }[];
+  blockers: { code: "unresolved_threads" | "four_eyes"; count: number }[];
   exportable: boolean;
+  /** Circuit of the project (ADR-0025): number of levels and how the regional level is performed. */
+  workflow: { levels: WorkflowLevels; fourEyes: boolean; regionalMode: RegionalMode };
+  /** The caller may record an external regional decision on this batch (`regional.mode = "external"`, state `regional_review`). */
+  regionalDecisionAllowed: boolean;
   anomalies: DatasetAnomalies;
   /** Usable records (ADR-0010) and the sha256 of that composition now; `matchesSnapshot` is null when never frozen. */
   composition: { count: number; sha256: string; matchesSnapshot: boolean | null };
@@ -198,16 +207,67 @@ export async function datasetTrust(db: Executor, dataset: Pick<DatasetRow, "id" 
   };
 }
 
+/**
+ * Four-eyes rule (ADR-0025): who submitted the batch to review, from the audit log (the last `provisional -> under_review`
+ * transition). Null when the batch never went through that transition or when the system did it.
+ */
+export async function datasetSubmitter(db: Executor, datasetId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ actorId: auditEvents.actorId })
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.entityType, "dataset"),
+        eq(auditEvents.entityId, datasetId),
+        eq(auditEvents.action, "dataset.transition"),
+        sql`${auditEvents.previousValue}->>'state' = 'provisional'`,
+        sql`${auditEvents.newValue}->>'state' = 'under_review'`,
+      ),
+    )
+    .orderBy(desc(auditEvents.occurredAt), desc(auditEvents.id))
+    .limit(1);
+  return row?.actorId ?? null;
+}
+
+/** Four-eyes context of the caller on a batch, only when the rule applies to its current state (one audit query at most). */
+export async function fourEyesFor(db: Executor, user: SessionUser, dataset: Pick<DatasetRow, "id" | "state">, config: WorkflowConfig): Promise<FourEyesContext | null> {
+  if (!config.fourEyes || dataset.state !== "under_review") return null;
+  return { actorId: user.id, submittedBy: await datasetSubmitter(db, dataset.id) };
+}
+
+/** Whether the caller may record an external regional decision on the batch (ADR-0025). */
+export function canRecordRegionalDecision(config: WorkflowConfig, access: DatasetAccess, user: SessionUser): boolean {
+  return (
+    config.levels === 3 &&
+    config.regional.mode === "external" &&
+    access.dataset.state === "regional_review" &&
+    access.roles.some((r) => REGIONAL_DECISION_ROLES.includes(r)) &&
+    can(user, "dataset:transition", access.project)
+  );
+}
+
 /** Dataset detail with the transitions this caller may perform and what currently blocks validation. */
-export function buildDetail(view: DatasetView, access: DatasetAccess, config: WorkflowConfig, openThreads: number, trust: DatasetTrust): DatasetDetail {
-  const allowed = allowedTransitions(config, access.dataset.state, access.roles).map((t) => ({ to: t.to, requireReason: t.requireReason }));
+export function buildDetail(
+  view: DatasetView,
+  access: DatasetAccess,
+  config: WorkflowConfig,
+  openThreads: number,
+  trust: DatasetTrust,
+  eyes: FourEyesContext | null = null,
+  user?: SessionUser,
+): DatasetDetail {
+  const allowed = allowedTransitions(config, access.dataset.state, access.roles, eyes).map((t) => ({ to: t.to, requireReason: t.requireReason }));
   const blockers: DatasetDetail["blockers"] = [];
   if (config.blockOnOpenThreads && openThreads > 0) blockers.push({ code: "unresolved_threads", count: openThreads });
+  // The submitter holds a role that could act, but the four-eyes rule keeps the batch out of their hands.
+  if (eyes && allowedTransitions(config, access.dataset.state, access.roles).length && !allowed.length) blockers.push({ code: "four_eyes", count: 1 });
   return {
     ...view,
-    allowedTransitions: allowed.filter((t) => !(t.to === "validated" && blockers.length)),
+    allowedTransitions: allowed.filter((t) => !(t.to === "validated" && blockers.some((b) => b.code === "unresolved_threads"))),
     blockers,
     exportable: isExportableState(view.state, config),
+    workflow: { levels: config.levels, fourEyes: config.fourEyes, regionalMode: config.regional.mode },
+    regionalDecisionAllowed: user ? canRecordRegionalDecision(config, access, user) : false,
     anomalies: trust.anomalies,
     composition: trust.composition,
   };
@@ -215,13 +275,14 @@ export function buildDetail(view: DatasetView, access: DatasetAccess, config: Wo
 
 export async function getDataset(db: Executor, ctx: RequestContext, datasetId: string): Promise<DatasetDetail> {
   const access = await loadDatasetAccess(db, ctx.actor, datasetId);
-  const [config, open, [view], trust] = await Promise.all([
-    loadWorkflowConfig(db, access.project.id),
+  const config = await loadWorkflowConfig(db, access.project.id);
+  const [open, [view], trust, eyes] = await Promise.all([
     openThreadCount(db, datasetId),
     toDatasetViews(db, [access.dataset], new Map([[access.project.id, access.project.name]])),
     datasetTrust(db, access.dataset),
+    fourEyesFor(db, ctx.actor, access.dataset, config),
   ]);
-  return buildDetail(view as DatasetView, access, config, open, trust);
+  return buildDetail(view as DatasetView, access, config, open, trust, eyes, ctx.actor);
 }
 
 /** Row-level filter: for each readable project, only the states its roles may see. */
@@ -286,9 +347,7 @@ export async function datasetSummary(db: Executor, user: SessionUser, projectId?
     .from(auditEvents)
     .innerJoin(datasets, sql`${datasets.id}::text = ${auditEvents.entityId}`)
     .where(and(eq(auditEvents.entityType, "dataset"), eq(auditEvents.action, "dataset.transition"), sql`${auditEvents.newValue}->>'state' = 'published'`, vis.cond));
-  const states = (["ingested", "provisional", "under_review", "validated", "published", "rejected"] as DatasetState[])
-    .filter((s) => visible.has(s))
-    .map((s) => ({ state: s, datasets: byState.get(s)?.datasets ?? 0, submissions: byState.get(s)?.submissions ?? 0 }));
+  const states = DATASET_STATES.filter((s) => visible.has(s)).map((s) => ({ state: s, datasets: byState.get(s)?.datasets ?? 0, submissions: byState.get(s)?.submissions ?? 0 }));
   return { states, avgDaysIngestToPublish: avg?.days ?? null };
 }
 
@@ -644,6 +703,62 @@ export async function listDatasetRecords(
     };
   });
   return { items, total: Number(total?.n ?? 0) };
+}
+
+// ------------------------------------------------------------------------------------------------ regional export (ADR-0025)
+
+/** Largest batch handed over to the external regional tool in one file. */
+export const REGIONAL_EXPORT_MAX_RECORDS = 50_000;
+const REGIONAL_EXPORT_PAGE = 500;
+
+export interface RegionalExport {
+  dataset: DatasetView;
+  records: DatasetRecordView[];
+  /** True when the batch holds more records than REGIONAL_EXPORT_MAX_RECORDS (the file is truncated). */
+  truncated: boolean;
+}
+
+/**
+ * Records of a batch in regional review, for the hand-over to the external regional tool (`regional.mode = "external"`).
+ * Same columns as the Validation screen (no payload, no respondent identity, R-NF-13). Allowed to the roles that may
+ * record the regional decision and to the regional reviewer; audited (`dataset.regional_export`). Refused outside the
+ * external mode or when the batch is not in `regional_review`, because that data is not exportable (R-VW-4).
+ */
+export async function exportDatasetForRegionalReview(db: Db, ctx: RequestContext, datasetId: string): Promise<RegionalExport> {
+  const access = await loadDatasetAccess(db, ctx.actor, datasetId, { action: "dataset:transition" });
+  const { dataset, project, roles } = access;
+  const config = await loadWorkflowConfig(db, project.id);
+  if (config.levels !== 3 || config.regional.mode !== "external") {
+    throw new ServiceError("forbidden", "The regional level of this project is not performed in an external tool", { reason: "regional_mode" });
+  }
+  if (dataset.state !== "regional_review") {
+    throw new ServiceError("invalid_transition", "Only a batch in regional review can be handed over", { from: dataset.state });
+  }
+  if (!roles.some((r) => REGIONAL_DECISION_ROLES.includes(r) || r === "regional_reviewer")) throw new ServiceError("forbidden", "Not allowed");
+
+  const records: DatasetRecordView[] = [];
+  let offset = 0;
+  let total = 0;
+  for (;;) {
+    const page = await listDatasetRecords(db, ctx.actor, datasetId, { limit: REGIONAL_EXPORT_PAGE, offset });
+    total = page.total;
+    records.push(...page.items);
+    offset += page.items.length;
+    if (page.items.length < REGIONAL_EXPORT_PAGE || offset >= total || offset >= REGIONAL_EXPORT_MAX_RECORDS) break;
+  }
+  const [view] = await toDatasetViews(db, [dataset], new Map([[project.id, project.name]]));
+  await recordAudit(db, {
+    actor: auditActor(ctx.actor),
+    countryId: project.countryId,
+    projectId: project.id,
+    action: "dataset.regional_export",
+    entityType: "dataset",
+    entityId: dataset.id,
+    next: { state: dataset.state, records: records.length, total, mode: config.regional.mode },
+    ip: ctx.ip,
+    requestId: ctx.requestId,
+  });
+  return { dataset: view as DatasetView, records, truncated: total > records.length };
 }
 
 // ------------------------------------------------------------------------------------------------ history

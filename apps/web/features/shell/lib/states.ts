@@ -13,10 +13,11 @@ export function isDataState(value: unknown): value is DataState {
 }
 
 /** Translation key (under `state`) of each state. */
-export const STATE_LABEL_KEY: Record<DataState, "ingested" | "provisional" | "underReview" | "validated" | "published" | "rejected"> = {
+export const STATE_LABEL_KEY: Record<DataState, "ingested" | "provisional" | "underReview" | "regionalReview" | "validated" | "published" | "rejected"> = {
   ingested: "ingested",
   provisional: "provisional",
   under_review: "underReview",
+  regional_review: "regionalReview",
   validated: "validated",
   published: "published",
   rejected: "rejected",
@@ -27,6 +28,7 @@ export const STATE_GLYPH: Record<DataState, string> = {
   ingested: "○", // empty circle
   provisional: "◐", // half circle
   under_review: "◆", // diamond
+  regional_review: "◈", // diamond with dot (regional level, ADR-0025)
   validated: "✓", // check
   published: "✔", // heavy check
   rejected: "✕", // cross

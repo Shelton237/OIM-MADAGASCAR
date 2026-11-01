@@ -58,6 +58,17 @@ export function exportMaxRows(format: FlatFileConfig["format"], env: NodeJS.Proc
  * that two generations stay byte-identical.
  */
 export async function toXlsx(rows: readonly FlatRow[]): Promise<Buffer> {
+  return toXlsxTable("export", [...HEADER], rows.map((r) => HEADER.map((h) => r[h])));
+}
+
+export type XlsxCell = string | number | boolean | Date | null;
+
+/**
+ * One-sheet Excel table (header then rows), written with the same streaming writer and normalised archive as the flat
+ * file connector. Reused for the hand-over of a batch to the external regional tool (ADR-0025). Text cells starting with
+ * a formula character are prefixed so a spreadsheet never evaluates them.
+ */
+export async function toXlsxTable(sheet: string, header: readonly string[], rows: readonly (readonly XlsxCell[])[]): Promise<Buffer> {
   const sink = new PassThrough();
   const chunks: Buffer[] = [];
   sink.on("data", (c: Buffer) => chunks.push(c));
@@ -67,9 +78,10 @@ export async function toXlsx(rows: readonly FlatRow[]): Promise<Buffer> {
   });
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: sink, useStyles: false, useSharedStrings: false });
   wb.created = wb.modified = new Date(Date.UTC(2000, 0, 1));
-  const ws = wb.addWorksheet("export");
-  ws.addRow([...HEADER]).commit();
-  for (const r of rows) ws.addRow(HEADER.map((h) => r[h])).commit();
+  const ws = wb.addWorksheet(sheet.slice(0, 31) || "export");
+  const safe = (v: XlsxCell): string | number | boolean | Date | null => (typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+  ws.addRow([...header]).commit();
+  for (const r of rows) ws.addRow(r.map(safe)).commit();
   ws.commit();
   await wb.commit();
   await ended;

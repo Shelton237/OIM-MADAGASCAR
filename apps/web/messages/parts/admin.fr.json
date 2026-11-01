@@ -1058,6 +1058,7 @@
       },
       "events": {
         "dataset_awaiting_review": "Lot à relire",
+        "dataset_awaiting_regional_review": "Lot en attente de validation régionale",
         "comment_added": "Nouveau commentaire",
         "dataset_validated": "Lot validé",
         "dataset_rejected": "Lot rejeté",

@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { aiPayloadLogs, auditEvents } from "@mdp/db";
+import { aiPayloadLogs, auditEvents, updateWorkflowConfig } from "@mdp/db";
 import { reportParametersSchema } from "@mdp/shared";
 import {
   assertAggregateOnly,
@@ -102,10 +102,12 @@ describeDb("report versions and AI narrative", () => {
     expect(a.file.equals(b.file)).toBe(true);
   });
 
-  it("records provisional data in the version and in the file", async () => {
+  it("refuses provisional data by default and records it in the version and in the file once the project allows it (ADR-0025)", async () => {
     const w = world();
     const { report } = await newReport();
     const provisional = reportParametersSchema.parse({ period: PERIOD, states: ["validated", "provisional"] });
+    await expect(requestRun(w.db, w.analyst, report.id, { parameters: provisional })).rejects.toMatchObject({ code: "conflict", details: { reason: "validation_required", states: ["provisional"] } });
+    await updateWorkflowConfig(w.db, w.admin, w.projectId, { exportableStates: ["validated", "published"], reports: { requireValidated: false } });
     const run = await requestRun(w.db, w.analyst, report.id, { parameters: provisional });
     await processNextReportRun(w.db);
     const done = await getRun(w.db, report.id, run.id);
