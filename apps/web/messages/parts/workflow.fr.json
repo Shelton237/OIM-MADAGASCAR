@@ -43,6 +43,7 @@
         "ingested": "Reçu de KoBo, pas encore relu.",
         "provisional": "Consultable avec l'avertissement de données provisoires.",
         "under_review": "Le siège relit et commente ; l'équipe pays peut répondre et corriger.",
+        "regional_review": "L'équipe régionale DTM valide ; la mission et le siège peuvent commenter.",
         "validated": "Approuvé par le siège. Peut être publié et exporté.",
         "published": "Publié par le bureau pays.",
         "rejected": "Rejeté ; exclu des indicateurs en attendant correction."
@@ -129,13 +130,16 @@
         "stateCurrent": "état actuel du lot",
         "autoCreate": "lot créé automatiquement",
         "autoAttach": "soumissions rattachées automatiquement",
-        "autoFollowup": "arrivées tardives envoyées vers un lot complémentaire"
+        "autoFollowup": "arrivées tardives envoyées vers un lot complémentaire",
+        "regionalDecision": "décision régionale enregistrée",
+        "regionalExport": "lot exporté pour la validation régionale externe"
       },
       "autoCreated": "Lot créé automatiquement (règle {rule})",
       "autoCreatedBy": "Lot créé automatiquement (règle {rule}), regroupement lancé par {actor}",
       "followUpOf": "lot complémentaire de {code} (arrivées tardives)",
       "autoAttached": "{count, plural, one {# soumission rattachée automatiquement} other {# soumissions rattachées automatiquement}}",
-      "autoFollowup": "{count, plural, one {# arrivée tardive envoyée} other {# arrivées tardives envoyées}} vers le lot complémentaire {code}"
+      "autoFollowup": "{count, plural, one {# arrivée tardive envoyée} other {# arrivées tardives envoyées}} vers le lot complémentaire {code}",
+      "regionalRef": "Référence externe : {reference}"
     },
     "actions": {
       "aria": "Actions sur le lot"
@@ -143,6 +147,7 @@
     "action": {
       "release": "Libérer en lecture",
       "submit": "Soumettre au siège",
+      "forward": "Transmettre au niveau régional",
       "validate": "Valider le lot",
       "reject": "Rejeter",
       "restore": "Remettre en provisoire",
@@ -150,15 +155,21 @@
       "reopen": "Rouvrir pour correction",
       "waitCountry": "En attente de l'équipe pays",
       "waitHq": "En revue au siège",
+      "waitRegional": "En validation régionale",
       "waitPublish": "En attente de publication",
       "locked": "Lot verrouillé",
       "none": "Aucune action disponible",
-      "noneForRole": "Aucune action disponible pour votre rôle sur ce lot."
+      "noneForRole": "Aucune action disponible pour votre rôle sur ce lot.",
+      "fourEyes": "Vous avez soumis ce lot : un autre membre de l'équipe doit effectuer l'étape suivante (règle des quatre yeux)."
     },
     "dialog": {
       "release": {
         "title": "Libérer le lot {id} ?",
         "body": "Les données deviennent consultables avec l'avertissement de données provisoires."
+      },
+      "forward": {
+        "title": "Transmettre le lot {id} au niveau régional ?",
+        "body": "Vous confirmez la revue de la mission. Le lot passe à l'équipe régionale pour validation. L'action est journalisée."
       },
       "validate": {
         "title": "Valider le lot {id} ?",
@@ -196,6 +207,7 @@
     },
     "toast": {
       "submitted": "Lot soumis au siège",
+      "forwarded": "Lot transmis au niveau régional",
       "validated": "Lot validé",
       "rejected": "Lot rejeté",
       "published": "Lot publié",
@@ -204,7 +216,8 @@
     "conflict": "Ce lot a changé depuis votre dernière lecture.",
     "conflictReload": "Actualiser",
     "blocked": {
-      "threads": "{count, plural, one {# fil de commentaires non résolu} other {# fils de commentaires non résolus}}"
+      "threads": "{count, plural, one {# fil de commentaires non résolu} other {# fils de commentaires non résolus}}",
+      "fourEyes": "Règle des quatre yeux : la personne qui a soumis le lot ne peut pas effectuer l'étape suivante."
     },
     "empty": {
       "none": "Aucun lot à traiter. Les lots apparaissent dès que les données arrivent de KoBo.",
@@ -221,6 +234,8 @@
       "reason_required": "Un motif est obligatoire.",
       "invalid_transition": "Cette transition n'est pas autorisée depuis l'état actuel.",
       "open_threads": "Des fils de commentaires non résolus bloquent la validation.",
+      "four_eyes": "Règle des quatre yeux : vous avez soumis ce lot, un autre membre de l'équipe doit effectuer cette étape.",
+      "regional_mode": "Le niveau régional de ce projet n'est pas enregistré depuis un outil externe.",
       "unauthenticated": "Votre session a expiré.",
       "rate_limited": "Trop de requêtes. Réessayez dans un instant.",
       "detail": "Impossible de charger ce lot.",
@@ -236,6 +251,8 @@
       "provisionalBy": "Libéré par {actor}",
       "under_review": "Envoyé en revue",
       "under_reviewBy": "Envoyé en revue par {actor}",
+      "regional_review": "Transmis au niveau régional",
+      "regional_reviewBy": "Transmis au niveau régional par {actor}",
       "submitted": "Envoyé en revue",
       "submittedBy": "Envoyé en revue par {actor}",
       "review_started": "Revue commencée",
@@ -313,6 +330,26 @@
           "initialState": "État invalide.",
           "labelPattern": "Modèle invalide : il doit contenir le jeton de période (ou de début) et, si les lots sont découpés, celui du découpage."
         }
+      }
+    },
+    "regional": {
+      "export": "Exporter pour la validation régionale",
+      "record": "Enregistrer la décision régionale",
+      "decision": {
+        "validated": "Validé par l'équipe régionale",
+        "rejected": "Rejeté par l'équipe régionale"
+      },
+      "dialog": {
+        "title": "Décision régionale sur le lot {id}",
+        "body": "La décision a été prise dans l'outil de validation de l'équipe régionale. Elle est enregistrée ici avec sa référence et journalisée.",
+        "decision": "Décision",
+        "reference": "Référence externe",
+        "referenceHelp": "Identifiant de la décision dans l'outil régional (obligatoire).",
+        "referenceRequired": "Indiquez la référence de la décision.",
+        "decidedAt": "Date de la décision",
+        "reason": "Motif (facultatif)",
+        "reasonRequired": "Motif (obligatoire)",
+        "reasonMissing": "Un rejet doit être motivé : le motif est enregistré dans l'historique."
       }
     }
   },

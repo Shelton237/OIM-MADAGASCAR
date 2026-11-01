@@ -76,6 +76,7 @@
     "ingested": "Reçu",
     "provisional": "Provisoire",
     "underReview": "En revue",
+    "regionalReview": "En validation régionale",
     "validated": "Validé",
     "published": "Publié",
     "rejected": "Rejeté",
@@ -156,6 +157,7 @@
     "role": {
       "analyst": "Analyste pays",
       "reviewer": "Validateur siège",
+      "regionalReviewer": "Validateur régional",
       "manager": "Chef de projet",
       "admin": "Administrateur"
     },
@@ -182,8 +184,15 @@
       "never": "Jamais",
       "mustChangePending": "Doit changer son mot de passe",
       "selfDisable": "Vous ne pouvez pas désactiver votre propre compte.",
-      "mfa": { "on": "Activée", "off": "Non" },
-      "status": { "active": "Actif", "disabled": "Désactivé", "locked": "Verrouillé" },
+      "mfa": {
+        "on": "Activée",
+        "off": "Non"
+      },
+      "status": {
+        "active": "Actif",
+        "disabled": "Désactivé",
+        "locked": "Verrouillé"
+      },
       "filters": {
         "label": "Filtres des utilisateurs",
         "search": "Rechercher",
@@ -274,7 +283,9 @@
         "grant": "Attribuer",
         "confirmRevokeTitle": "Retirer ce rôle ?",
         "confirmRevoke": "Le rôle {role} ({project}) sera retiré à {name}. Les droits sont par projet et ne se transmettent pas d'un projet à l'autre.",
-        "errors": { "projectRequired": "Choisissez un projet." }
+        "errors": {
+          "projectRequired": "Choisissez un projet."
+        }
       }
     },
     "audit": {

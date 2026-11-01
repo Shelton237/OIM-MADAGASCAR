@@ -11,6 +11,7 @@
       "done": "Fichier prêt : {name}",
       "error": "La génération a échoué : {reason}",
       "startFailed": "La génération n'a pas pu démarrer. La version précédente reste disponible.",
+      "validationRequired": "Ce projet exige des données validées pour les rapports : décochez les données provisoires ou attendez la validation du lot.",
       "needProject": "Choisissez un projet dans la barre de contexte.",
       "needPeriod": "Choisissez un round daté pour exporter.",
       "noRight": "Vous n'avez pas le droit de générer un rapport pour ce projet.",

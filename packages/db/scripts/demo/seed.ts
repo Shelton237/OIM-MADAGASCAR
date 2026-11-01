@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
-import { DEFAULT_WORKFLOW_CONFIG, feFilterSetSchema, feWidgetSchema, type FeWidget } from "@mdp/shared";
+import { defaultWorkflowConfig, feFilterSetSchema, feWidgetSchema, type FeWidget } from "@mdp/shared";
 import { deriveSchema } from "../../../../apps/worker/ingestion/src/derive";
 import { layoutSchema } from "../../../../apps/worker/integrations/src/reports/layout";
 import { inspectTemplate } from "../../../../apps/worker/integrations/src/reports/template";
@@ -587,16 +587,19 @@ async function linkLots(client: pg.Client, lotIds: string[], records: DemoRecord
  * configuration is never overwritten.
  */
 async function seedDemoWorkflow(client: pg.Client, countryId: string, projectId: string, log: Log): Promise<void> {
-  const transitions = DEFAULT_WORKFLOW_CONFIG.transitions.map((t) => {
+  // The demo keeps the two-level circuit (mission, headquarters): its lots and accounts were built for it, and the
+  // four-eyes rule is off so one demonstration account can walk a lot through every step (ADR-0025).
+  const defaults = defaultWorkflowConfig(2);
+  const transitions = defaults.transitions.map((t) => {
     const roles = [...t.roles, "administrator"];
     // Also lets the HQ reviewer move a provisional lot to review, so the reviewer has an action on provisional lots.
     if (t.from === "provisional" && t.to === "under_review") roles.push("hq_reviewer");
     return { ...t, roles };
   });
   await client.query(
-    `INSERT INTO workflow_configs (project_id, country_id, transitions, exportable_states, block_on_open_threads)
-     VALUES ($1, $2, $3::jsonb, $4::jsonb, false) ON CONFLICT (project_id) DO NOTHING`,
-    [projectId, countryId, JSON.stringify(transitions), JSON.stringify(DEFAULT_WORKFLOW_CONFIG.exportableStates)],
+    `INSERT INTO workflow_configs (project_id, country_id, transitions, exportable_states, block_on_open_threads, levels, four_eyes, reports_require_validated)
+     VALUES ($1, $2, $3::jsonb, $4::jsonb, false, 2, false, false) ON CONFLICT (project_id) DO NOTHING`,
+    [projectId, countryId, JSON.stringify(transitions), JSON.stringify(defaults.exportableStates)],
   );
 
   // Review comments (synthetic, French) on the lots under review and provisional. Authors: demo accounts holding a role on the

@@ -3,13 +3,17 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyCorrectionRule,
+  assertAnalysisAllowed,
   attachSubmissions,
   createComment,
   createDataset,
   datasetHistory,
   datasetSummary,
+  exportDatasetForRegionalReview,
   getDataset,
   getNotificationPreferences,
+  getWorkflowConfig,
+  recordRegionalDecision,
   listDatasets,
   listExportableSubmissionIds,
   listThreads,
@@ -42,8 +46,8 @@ describeDb("validation workflow", () => {
   beforeAll(async () => {
     db = openDb();
     countryId = await ensureCountry(db, "WF");
-    project = await makeProject(db, countryId);
-    other = await makeProject(db, countryId);
+    project = await makeProject(db, countryId, undefined, { levels: 2 });
+    other = await makeProject(db, countryId, undefined, { levels: 2 });
     analyst = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: project.id }] })).user;
     reviewer = (await makeUser(db, countryId, { roles: [{ role: "hq_reviewer", projectId: project.id }] })).user;
     manager = (await makeUser(db, countryId, { roles: [{ role: "project_manager", projectId: project.id }] })).user;
@@ -201,7 +205,7 @@ describeDb("validation workflow", () => {
     });
 
     it("applies the per-project configuration, which only authorised roles may change", async () => {
-      const p = await makeProject(db, countryId);
+      const p = await makeProject(db, countryId, undefined, { levels: 2 });
       const a = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p.id }] })).user;
       const r = (await makeUser(db, countryId, { roles: [{ role: "hq_reviewer", projectId: p.id }] })).user;
       const pm = (await makeUser(db, countryId, { roles: [{ role: "project_manager", projectId: p.id }] })).user;
@@ -229,12 +233,12 @@ describeDb("validation workflow", () => {
     });
 
     it("can block validation while threads are unresolved", async () => {
-      const p = await makeProject(db, countryId);
+      const p = await makeProject(db, countryId, undefined, { levels: 2 });
       const a = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p.id }] })).user;
       const r = (await makeUser(db, countryId, { roles: [{ role: "hq_reviewer", projectId: p.id }] })).user;
       const pm = (await makeUser(db, countryId, { roles: [{ role: "project_manager", projectId: p.id }] })).user;
-      const { DEFAULT_WORKFLOW_CONFIG } = await import("@mdp/shared");
-      await updateWorkflowConfig(db, ctxOf(pm), p.id, { ...DEFAULT_WORKFLOW_CONFIG, blockOnOpenThreads: true });
+      const { defaultWorkflowConfig } = await import("@mdp/shared");
+      await updateWorkflowConfig(db, ctxOf(pm), p.id, { ...defaultWorkflowConfig(2), blockOnOpenThreads: true });
       const d = await createDataset(db, ctxOf(a), { projectId: p.id, code: "B1" });
       await transitionDataset(db, ctxOf(a), d.id, { to: "provisional" });
       await transitionDataset(db, ctxOf(a), d.id, { to: "under_review" });
@@ -270,7 +274,7 @@ describeDb("validation workflow", () => {
     });
 
     it("also applies to Published datasets, even when the project configuration forbids the reopen transition", async () => {
-      const p = await makeProject(db, countryId);
+      const p = await makeProject(db, countryId, undefined, { levels: 2 });
       const a = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p.id }] })).user;
       const pm = (await makeUser(db, countryId, { roles: [{ role: "project_manager", projectId: p.id }] })).user;
       await updateWorkflowConfig(db, ctxOf(pm), p.id, { transitions: [{ from: "ingested", to: "provisional", roles: ["country_analyst"], requireReason: false }], exportableStates: ["validated"], blockOnOpenThreads: false });
@@ -297,7 +301,7 @@ describeDb("validation workflow", () => {
 
   describe("exportable states (R-VW-4)", () => {
     it("exports only submissions of validated and published datasets", async () => {
-      const p = await makeProject(db, countryId);
+      const p = await makeProject(db, countryId, undefined, { levels: 2 });
       const a = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p.id }] })).user;
       const rv = (await makeUser(db, countryId, { roles: [{ role: "hq_reviewer", projectId: p.id }] })).user;
       const mk = async (c: string) => {
@@ -453,6 +457,136 @@ describeDb("validation workflow", () => {
       await toState(d.id, "under_review");
       await runNotificationDispatch(db, [], { batchSize: 500 });
       expect((await outboxFor(d.id)).every((r) => r.status === "pending" && r.attempts === 0)).toBe(true);
+    });
+  });
+
+  describe("three-level circuit (ADR-0025)", () => {
+    let p3: Awaited<ReturnType<typeof makeProject>>;
+    let submitter: SessionUser;
+    let second: SessionUser;
+    let hq: SessionUser;
+    let regional: SessionUser;
+    let pm3: SessionUser;
+
+    beforeAll(async () => {
+      p3 = await makeProject(db, countryId);
+      submitter = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p3.id }] })).user;
+      second = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p3.id }] })).user;
+      hq = (await makeUser(db, countryId, { roles: [{ role: "hq_reviewer", projectId: p3.id }] })).user;
+      regional = (await makeUser(db, countryId, { roles: [{ role: "regional_reviewer", projectId: p3.id }] })).user;
+      pm3 = (await makeUser(db, countryId, { roles: [{ role: "project_manager", projectId: p3.id }] })).user;
+    });
+
+    async function submitted(codeSuffix: string) {
+      const d = await createDataset(db, ctxOf(submitter), { projectId: p3.id, code: `T3-${codeSuffix}-${randomUUID().slice(0, 6)}` });
+      await attachSubmissions(db, ctxOf(submitter), d.id, [randomUUID()]);
+      await transitionDataset(db, ctxOf(submitter), d.id, { to: "provisional" });
+      await transitionDataset(db, ctxOf(submitter), d.id, { to: "under_review" });
+      return d;
+    }
+    const outboxFor = (datasetId: string) => db.select().from(notificationOutbox).where(eq(notificationOutbox.datasetId, datasetId));
+
+    it("gives a new project the three-level defaults, with the regional state neither exportable nor frozen", async () => {
+      const cfg = await getWorkflowConfig(db, ctxOf(pm3), p3.id);
+      expect(cfg).toMatchObject({ isDefault: true, levels: 3, fourEyes: true, regional: { mode: "in_platform" }, reports: { requireValidated: true } });
+      expect(cfg.transitions.some((t) => t.from === "under_review" && t.to === "regional_review")).toBe(true);
+      expect(cfg.transitions.some((t) => t.from === "under_review" && t.to === "validated")).toBe(false);
+      expect(cfg.exportableStates).toEqual(["validated", "published"]);
+    });
+
+    it("runs mission, region and headquarters in turn, the submitter kept out by the four-eyes rule", async () => {
+      const d = await submitted("A");
+      // Both analysts hold the role, but the one who submitted the batch cannot pass it on.
+      await expect(transitionDataset(db, ctxOf(submitter), d.id, { to: "regional_review" })).rejects.toMatchObject({ code: "forbidden", details: { reason: "four_eyes" } });
+      const seen = await getDataset(db, ctxOf(submitter), d.id);
+      expect(seen.allowedTransitions).toEqual([]);
+      expect(seen.blockers).toEqual([{ code: "four_eyes", count: 1 }]);
+      expect(seen.workflow).toEqual({ levels: 3, fourEyes: true, regionalMode: "in_platform" });
+      expect((await getDataset(db, ctxOf(second), d.id)).allowedTransitions.map((t) => t.to).sort()).toEqual(["regional_review", "rejected"]);
+      // The mission team was told a batch awaits its review (second member and HQ), never the submitter.
+      const awaiting = (await outboxFor(d.id)).filter((r) => r.event === "dataset_awaiting_review");
+      expect(awaiting.map((r) => r.userId).sort()).toEqual([hq.id, second.id].sort());
+
+      const forwarded = await transitionDataset(db, ctxOf(second), d.id, { to: "regional_review" });
+      expect(forwarded).toMatchObject({ state: "regional_review", provisional: true, exportable: false, frozenAt: null });
+      expect((await outboxFor(d.id)).filter((r) => r.event === "dataset_awaiting_regional_review").map((r) => r.userId)).toEqual([regional.id]);
+      expect((await datasetSummary(db, regional, p3.id)).states.some((s) => s.state === "regional_review")).toBe(true);
+
+      // Only the regional reviewer validates at this level; HQ then publishes.
+      await expect(transitionDataset(db, ctxOf(hq), d.id, { to: "validated" })).rejects.toMatchObject({ code: "forbidden" });
+      await expect(transitionDataset(db, ctxOf(regional), d.id, { to: "rejected" })).rejects.toMatchObject({ code: "validation_failed" });
+      const validated = await transitionDataset(db, ctxOf(regional), d.id, { to: "validated" });
+      expect(validated.state).toBe("validated");
+      expect(validated.frozenAt).not.toBeNull();
+      expect((await outboxFor(d.id)).filter((r) => r.event === "dataset_validated").map((r) => r.userId).sort()).toEqual([hq.id, pm3.id, second.id, submitter.id].sort());
+      expect((await transitionDataset(db, ctxOf(pm3), d.id, { to: "published" })).state).toBe("published");
+      const history = await datasetHistory(db, submitter, d.id);
+      expect(history.filter((h) => h.action === "dataset.transition").map((h) => h.to)).toEqual(["published", "validated", "regional_review", "under_review", "provisional"]);
+    });
+
+    it("lets a project switch the four-eyes rule off", async () => {
+      const p = await makeProject(db, countryId);
+      const a = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p.id }] })).user;
+      const m = (await makeUser(db, countryId, { roles: [{ role: "project_manager", projectId: p.id }] })).user;
+      await updateWorkflowConfig(db, ctxOf(m), p.id, { exportableStates: ["validated", "published"], fourEyes: false });
+      expect((await getWorkflowConfig(db, ctxOf(m), p.id)).fourEyes).toBe(false);
+      const d = await createDataset(db, ctxOf(a), { projectId: p.id, code: "FE-1" });
+      await transitionDataset(db, ctxOf(a), d.id, { to: "provisional" });
+      await transitionDataset(db, ctxOf(a), d.id, { to: "under_review" });
+      expect((await transitionDataset(db, ctxOf(a), d.id, { to: "regional_review" })).state).toBe("regional_review");
+    });
+
+    it("records the decision of an external regional tool, with hand-over file, audit and history", async () => {
+      const d = await submitted("B");
+      await transitionDataset(db, ctxOf(second), d.id, { to: "regional_review" });
+      // In-platform mode: no hand-over, no external decision.
+      await expect(exportDatasetForRegionalReview(db, ctxOf(hq), d.id)).rejects.toMatchObject({ code: "forbidden", details: { reason: "regional_mode" } });
+      await expect(recordRegionalDecision(db, ctxOf(hq), d.id, { decision: "validated", externalReference: "DV-1" })).rejects.toMatchObject({ code: "forbidden", details: { reason: "regional_mode" } });
+      expect((await getDataset(db, ctxOf(hq), d.id)).regionalDecisionAllowed).toBe(false);
+
+      await updateWorkflowConfig(db, ctxOf(pm3), p3.id, { levels: 3, exportableStates: ["validated", "published"], regional: { mode: "external" } });
+      const detail = await getDataset(db, ctxOf(hq), d.id);
+      expect(detail.workflow.regionalMode).toBe("external");
+      expect(detail.regionalDecisionAllowed).toBe(true);
+      expect((await getDataset(db, ctxOf(second), d.id)).regionalDecisionAllowed).toBe(false);
+
+      const file = await exportDatasetForRegionalReview(db, ctxOf(hq), d.id);
+      expect(file.records).toHaveLength(1);
+      expect(file.truncated).toBe(false);
+      await expect(exportDatasetForRegionalReview(db, ctxOf(second), d.id)).rejects.toMatchObject({ code: "forbidden" });
+
+      await expect(recordRegionalDecision(db, ctxOf(second), d.id, { decision: "validated", externalReference: "DV-2" })).rejects.toMatchObject({ code: "forbidden" });
+      await expect(recordRegionalDecision(db, ctxOf(hq), d.id, { decision: "rejected", externalReference: "DV-2" })).rejects.toMatchObject({ code: "validation_failed" });
+      await expect(recordRegionalDecision(db, ctxOf(hq), d.id, { decision: "validated", externalReference: "DV-2", expectedVersion: 1 })).rejects.toMatchObject({ code: "conflict" });
+      const decided = await recordRegionalDecision(db, ctxOf(hq), d.id, { decision: "validated", externalReference: "DV-2", decidedAt: "2026-10-15" });
+      expect(decided.state).toBe("validated");
+      expect(decided.frozenAt).not.toBeNull();
+      await expect(recordRegionalDecision(db, ctxOf(hq), d.id, { decision: "validated", externalReference: "DV-3" })).rejects.toMatchObject({ code: "invalid_transition" });
+
+      const ev = await audit(d.id);
+      expect(ev.some((e) => e.action === "dataset.regional_export")).toBe(true);
+      const decision = ev.find((e) => e.action === "dataset.regional_decision");
+      expect(decision?.newValue).toMatchObject({ decision: "validated", externalReference: "DV-2", mode: "external" });
+      const transition = ev.filter((e) => e.action === "dataset.transition").at(-1);
+      expect(transition?.newValue).toMatchObject({ state: "validated", trigger: "regional_decision", externalReference: "DV-2" });
+      expect((await datasetHistory(db, hq, d.id)).some((h) => h.action === "dataset.regional_decision")).toBe(true);
+
+      await updateWorkflowConfig(db, ctxOf(pm3), p3.id, { levels: 3, exportableStates: ["validated", "published"], regional: { mode: "in_platform" } });
+    });
+
+    it("refuses reports and drafts on data that is not validated unless the project allows it", async () => {
+      await expect(assertAnalysisAllowed(db, p3.id, ["validated", "provisional"])).rejects.toMatchObject({ code: "conflict", details: { reason: "validation_required", states: ["provisional"] } });
+      await expect(assertAnalysisAllowed(db, p3.id, ["validated", "regional_review"])).rejects.toMatchObject({ details: { states: ["regional_review"] } });
+      await expect(assertAnalysisAllowed(db, p3.id, ["validated", "published"])).resolves.toBeUndefined();
+      await updateWorkflowConfig(db, ctxOf(pm3), p3.id, { levels: 3, exportableStates: ["validated", "published"], reports: { requireValidated: false } });
+      await expect(assertAnalysisAllowed(db, p3.id, ["provisional"])).resolves.toBeUndefined();
+      await updateWorkflowConfig(db, ctxOf(pm3), p3.id, { levels: 3, exportableStates: ["validated", "published"] });
+    });
+
+    it("keeps the two-level circuit untouched for a project configured with it", async () => {
+      const cfg = await getWorkflowConfig(db, ctxOf(manager), project.id);
+      expect(cfg).toMatchObject({ isDefault: false, levels: 2 });
+      expect(cfg.transitions.some((t) => t.to === "regional_review")).toBe(false);
     });
   });
 });

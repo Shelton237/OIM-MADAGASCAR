@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   aiPayloadLogs,
   auditActor,
+  assertAnalysisAllowed,
   compositionsForScope,
   projects,
   recordAudit,
@@ -207,6 +208,8 @@ export async function createReport(db: Db, ctx: RequestContext, input: { project
   if (!project) throw notFound("Project");
   const template = await getTemplate(db, ctx.actor.countryId, input.templateId);
   if (!template.active) throw fail("template_inactive", "conflict", "This template is not active");
+  // Analysis after validation (ADR-0025): the project may require validated data only.
+  await assertAnalysisAllowed(db, project.id, input.parameters.states);
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(reports)
@@ -303,6 +306,8 @@ export async function requestRun(
   const tpl = await getTemplate(db, ctx.actor.countryId, report.templateId);
   const parameters = input.parameters ?? reportParametersSchema.parse(report.parameters);
   if (input.pdf && !pdfServiceUrl(env)) throw fail("pdf_unavailable", "conflict", "PDF conversion is not configured on this platform");
+  // Analysis after validation (ADR-0025): refused while the requested states are not validated, when the project requires it.
+  await assertAnalysisAllowed(db, report.projectId, parameters.states);
   return db.transaction(async (tx) => {
     const row = await insertRun(tx as unknown as Db, {
       reportId,
