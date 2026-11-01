@@ -115,6 +115,13 @@ export function formatReport(result, total) {
   return lines.join("\n");
 }
 
+/** GitHub Actions workflow command (no-op elsewhere). Newlines are not allowed in the message. */
+function annotate(level, title, message) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  const clean = (v) => String(v).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+  console.log(`::${level} title=${clean(title)}::${clean(message)}`);
+}
+
 function main(argv) {
   const [auditPath, exceptionsPath] = argv;
   if (!auditPath || !exceptionsPath) {
@@ -126,12 +133,16 @@ function main(argv) {
   try {
     audit = JSON.parse(rawAudit);
   } catch {
+    const head = rawAudit.split("\n").slice(0, 20).join("\n");
     console.error("audit output is not JSON (registry unreachable or pnpm error). First lines:");
-    console.error(rawAudit.split("\n").slice(0, 20).join("\n"));
+    console.error(head);
+    annotate("error", "pnpm audit output is not JSON", head.slice(0, 400));
     return 1;
   }
   if (audit && typeof audit === "object" && audit.error) {
-    console.error(`pnpm audit reported an error: ${JSON.stringify(audit.error).slice(0, 500)}`);
+    const detail = JSON.stringify(audit.error).slice(0, 500);
+    console.error(`pnpm audit reported an error: ${detail}`);
+    annotate("error", "pnpm audit error", detail);
     return 1;
   }
   const advisories = readAdvisories(audit);
@@ -141,6 +152,11 @@ function main(argv) {
   const report = formatReport(result, advisories.length);
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
+  // One annotation per decision, readable from the check run even when the logs are not.
+  for (const a of result.blocking) annotate("error", `audit: ${a.severity} ${a.id} ${a.module}`, `${a.title}${a.patched ? ` (patched: ${a.patched})` : ""} ${a.url} paths: ${a.paths.join(", ")}`);
+  for (const { advisory, exception } of result.expired) annotate("error", `audit: exception expired ${exception.expires}`, `${advisory.id} ${advisory.module}: ${exception.reason}`);
+  for (const { advisory, exception } of result.excepted) annotate("warning", `audit: excepted until ${exception.expires}`, `${advisory.severity} ${advisory.id} ${advisory.module}: ${exception.reason}`);
+  for (const e of result.unused) annotate("notice", "audit: exception matches no advisory", `${e.id}: remove it from security/audit-exceptions.json`);
   return result.ok ? 0 : 1;
 }
 
