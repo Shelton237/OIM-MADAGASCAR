@@ -1,0 +1,4 @@
+{
+  "$comment": "Advisories accepted for a bounded time (docs/runbooks/dependances-et-vulnerabilites.md). Each entry: id (GHSA-… or numeric advisory id), package, reason (why it does not apply or how it is tracked), expires (YYYY-MM-DD; 30 days at most for a temporary one). The CI fails on an expired entry and reports entries that match nothing any more.",
+  "exceptions": []
+}

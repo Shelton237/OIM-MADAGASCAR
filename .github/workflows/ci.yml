@@ -89,20 +89,15 @@ jobs:
         run: pnpm --recursive licenses list --prod --json > licenses-raw.json
       - name: Check for GPL / AGPL / SSPL
         run: node .github/scripts/check-licenses.mjs licenses-raw.json license-report
-      # Report only for now (does not block the merge): known high/critical advisories of production dependencies,
-      # summarised on the run page. Make it blocking once the backlog is clean (docs/runbooks/supervision.md).
-      - name: Audit production dependencies (report only)
-        continue-on-error: true
+      # Blocking: a high or critical advisory on a production dependency fails the job unless it is listed, with a
+      # reason and an expiry date, in security/audit-exceptions.json (docs/runbooks/dependances-et-vulnerabilites.md).
+      - name: Test the audit gate
+        run: node --test scripts/audit-check.test.mjs
+      - name: Audit production dependencies
         run: |
-          status=0
-          pnpm audit --prod --audit-level=high > audit.txt 2>&1 || status=$?
-          {
-            echo "### pnpm audit --prod --audit-level=high (exit code $status)"
-            echo '```'
-            tail -n 80 audit.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
+          # pnpm exits non-zero when advisories are found: the JSON is still complete, the script decides.
+          pnpm audit --prod --audit-level=high --json > audit.json || true
+          node scripts/audit-check.mjs audit.json security/audit-exceptions.json
       - name: Upload license report
         if: always()
         uses: actions/upload-artifact@v4
@@ -111,6 +106,7 @@ jobs:
           path: |
             license-report/
             licenses-raw.json
+            audit.json
           if-no-files-found: warn
 
   docker:
