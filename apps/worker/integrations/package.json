@@ -16,11 +16,11 @@
   "dependencies": {
     "@mdp/db": "workspace:*",
     "@mdp/shared": "workspace:*",
-    "docxtemplater": "^3.67.0",
-    "drizzle-orm": "^0.45.3",
+    "docxtemplater": "^3.71.1",
+    "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
     "pizzip": "^3.2.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
@@ -29,7 +29,7 @@
     "eslint": "^9.0.0",
     "pg": "^8.23.1",
     "typescript": "^5.9.0",
-    "typescript-eslint": "^8.0.0",
+    "typescript-eslint": "^8.72.1",
     "vitest": "^4.0.0"
   }
 }
