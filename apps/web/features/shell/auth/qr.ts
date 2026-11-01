@@ -83,8 +83,8 @@ function rsGenerator(degree: number): Uint8Array {
     const next = new Uint8Array(poly.length + 1);
     const root = EXP[i] as number;
     for (let j = 0; j < poly.length; j++) {
-      next[j] ^= poly[j] as number;
-      next[j + 1] ^= gfMul(poly[j] as number, root);
+      next[j] = (next[j] as number) ^ (poly[j] as number);
+      next[j + 1] = (next[j + 1] as number) ^ gfMul(poly[j] as number, root);
     }
     poly = next;
   }
@@ -98,7 +98,7 @@ function rsRemainder(data: Uint8Array, generator: Uint8Array): Uint8Array {
     const factor = byte ^ (rem[0] as number);
     rem.copyWithin(0, 1);
     rem[degree - 1] = 0;
-    for (let i = 0; i < degree; i++) rem[i] ^= gfMul(generator[i + 1] as number, factor);
+    for (let i = 0; i < degree; i++) rem[i] = (rem[i] as number) ^ gfMul(generator[i + 1] as number, factor);
   }
   return rem;
 }

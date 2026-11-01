@@ -26,7 +26,7 @@ import {
 import { QrCode } from "./QrCode";
 import "./mfa.css";
 
-type Translate = ReturnType<typeof useTranslations>;
+type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /** `te` translates the `auth.security.errors` namespace. */
 function errorText(te: Translate, error: unknown): string {
