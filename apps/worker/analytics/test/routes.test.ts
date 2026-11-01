@@ -172,7 +172,8 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     expect(sy.body.items[0]).toMatchObject({ siteId, name: "Port", value: inMonth, lon: 46.3, lat: -15.7, symbol: "poe" });
     const code = item.unitCode as string;
     const unit = await call(unitRoute, "GET", `/api/analytics/unit/${code}${qs({ indicator: indicatorId, day: today, step: "month", level: "district" })}`, { as: analyst, params: { code } });
-    expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", value: inMonth, recordCount: inMonth, minCount: 5 });
+    // The unit sheet masks a value computed on fewer records than the minimum cell size (5); the record count stays.
+    expect(unit.body).toMatchObject({ kind: "unit", name: "Mahajanga I", value: inMonth < 5 ? null : inMonth, recordCount: inMonth, minCount: 5 });
     const site = await call(siteRoute, "GET", `/api/analytics/site/${siteId}${qs({ indicator: indicatorId, day: today, step: "month" })}`, { as: analyst, params: { id: siteId } });
     expect(site.body).toMatchObject({ kind: "site", name: "Port", siteHref: `/fmp?site=${siteId}`, silentAfterHours: 48 });
     expect(typeof site.body.lastSubmissionAt).toBe("string");
