@@ -48,7 +48,7 @@ export function alertCollector() {
 }
 
 export function fakeSender() {
-  const sent: { name: string; data: Record<string, unknown>; singletonKey?: string }[] = [];
+  const sent: { name: string; data: Record<string, unknown>; singletonKey?: string; priority?: number }[] = [];
   const queued = new Set<string>();
   const sender: JobSender = {
     async send(name, data, options) {
@@ -56,7 +56,11 @@ export function fakeSender() {
         if (queued.has(options.singletonKey)) return null;
         queued.add(options.singletonKey);
       }
-      sent.push({ name, data: data as Record<string, unknown>, ...(options?.singletonKey ? { singletonKey: options.singletonKey } : {}) });
+      sent.push({
+        name, data: data as Record<string, unknown>,
+        ...(options?.singletonKey ? { singletonKey: options.singletonKey } : {}),
+        ...(options?.priority !== undefined ? { priority: options.priority } : {}),
+      });
       return randomUUID();
     },
   };

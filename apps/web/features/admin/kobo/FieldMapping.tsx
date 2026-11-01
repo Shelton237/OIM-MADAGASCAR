@@ -7,6 +7,7 @@ import { normalisationConfigSchema } from "@mdp/shared";
 import { Button } from "@/features/shell/ui/Button";
 import { CheckField, FormError, SelectField, TextField } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
+import { Banner } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
 import { adminErrorMessage } from "../errors";
 import { fetchCatalog, fieldLabel, updateForm, validationIssues, type CatalogField, type FormNormalisation, type FormRecord } from "./api";
@@ -261,6 +262,8 @@ export function FieldMapping({ form }: { form: FormRecord }) {
         <p className="small" id={`exclude-help-${form.id}`}>
           {t("excludeHelp")}
         </p>
+        {/* Exclusion is one-way (ADR-0011, ADR-0027): said next to the list, not only in the documentation. */}
+        <Banner tone="warning">{t("excludeIrreversible")}</Banner>
         {exclusionIssue ? <FormError>{t("invalid", { detail: exclusionIssue })}</FormError> : null}
         <div className="kobo-exclude-list">
           {exclusionList.length === 0 ? (
