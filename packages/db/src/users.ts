@@ -26,6 +26,8 @@ export interface UserView {
   authProvider: string;
   mustChangePassword: boolean;
   mfaEnabled: boolean;
+  /** Start of the grace period of a role that requires a second factor; null when not started or not applicable. */
+  mfaGraceStartedAt: Date | null;
   lastLoginAt: Date | null;
   lockedUntil: Date | null;
   failedLoginCount: number;
@@ -53,6 +55,7 @@ export function userView(u: UserRow): UserView {
     authProvider: u.authProvider,
     mustChangePassword: u.mustChangePassword,
     mfaEnabled: u.mfaEnabled,
+    mfaGraceStartedAt: u.mfaGraceStartedAt,
     lastLoginAt: u.lastLoginAt,
     lockedUntil: u.lockedUntil,
     failedLoginCount: u.failedLoginCount,

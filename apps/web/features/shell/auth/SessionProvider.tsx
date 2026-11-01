@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { can, type Action, type ProjectRef } from "@mdp/shared";
+import { MFA_CHALLENGE_PATH, MFA_ENROLMENT_PATH } from "../guard-rules";
 import { apiFetch, setAuthHandler } from "../lib/api";
 import type { ClientUser } from "../types";
 
@@ -32,7 +33,12 @@ export function loginUrl(reason: "expired" | "signed_out"): string {
  */
 export function SessionProvider({ user, expiresAt, children }: SessionValue & { children: ReactNode }) {
   useEffect(() => {
-    setAuthHandler((event) => redirectTo(event === "expired" ? loginUrl("expired") : "/change-password"));
+    setAuthHandler((event) => {
+      if (event === "expired") redirectTo(loginUrl("expired"));
+      else if (event === "mfa_required") redirectTo(MFA_CHALLENGE_PATH);
+      else if (event === "mfa_enrolment_required") redirectTo(`${MFA_ENROLMENT_PATH}?required=1`);
+      else redirectTo("/change-password");
+    });
     return () => setAuthHandler(null);
   }, []);
 

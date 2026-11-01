@@ -122,7 +122,8 @@
       "noProjectAdmin": "No project exists yet. Create the first project, then follow the getting-started list of the administration.",
       "noProjectMember": "No project is assigned to you yet: the data will show here as soon as an administrator adds you to a project.",
       "createProject": "Create a project"
-    }
+    },
+    "securityLink": "Account security"
   },
   "state": {
     "banner": {
@@ -184,6 +185,120 @@
         "title": "Help"
       }
     },
-    "demoBadge": "Demo environment"
+    "demoBadge": "Demo environment",
+    "mfa": {
+      "title": "Two-step verification",
+      "subtitle": "Enter the 6-digit code shown by your authenticator application.",
+      "subtitleRecovery": "Enter one of your recovery codes. Each code works once.",
+      "codeLabel": "Verification code",
+      "codePlaceholder": "123 456",
+      "codeHelp": "The code changes every 30 seconds; the previous one is still accepted for a moment.",
+      "recoveryLabel": "Recovery code",
+      "recoveryPlaceholder": "ABCDE-FGHJK",
+      "recoveryHelp": "Ten characters, given when two-step verification was turned on.",
+      "remember": "Remember this device for 30 days",
+      "submit": "Verify",
+      "submitting": "Verifying…",
+      "useRecovery": "Use a recovery code",
+      "useCode": "Use the authenticator application",
+      "cancel": "Cancel and go back to sign-in",
+      "lostHelp": "Lost your phone and no recovery code left? Contact an administrator: they will reset your two-step verification after checking your identity.",
+      "recoveryUsed": "Recovery code accepted. {remaining, plural, one {# code left.} other {# codes left.}}",
+      "errors": {
+        "codeFormat": "The code has 6 digits.",
+        "recoveryFormat": "A recovery code has 10 characters.",
+        "invalidCode": "Wrong or already used code. Check the time of your phone and try again.",
+        "invalidRecovery": "Wrong or already used recovery code.",
+        "rateLimited": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+        "rateLimitedGeneric": "Too many attempts. Try again in a few minutes.",
+        "generic": "Verification failed. Try again.",
+        "network": "The server cannot be reached. Check your connection and try again."
+      }
+    },
+    "security": {
+      "title": "Account security",
+      "intro": "Two-step verification adds a one-time code, produced by an application on your phone, after your password.",
+      "back": "Back to the platform",
+      "errors": {
+        "invalidCode": "Wrong or already used code. Check the time of your phone and try again.",
+        "badPassword": "The password is incorrect.",
+        "rateLimited": "Too many attempts. Try again in a few minutes.",
+        "conflict": "This operation is not possible in the current state of the account (verification already on, mandatory for your role, or no enrolment in progress).",
+        "generic": "The operation failed. Try again.",
+        "network": "The server cannot be reached. Check your connection and try again.",
+        "codeFormat": "The code has 6 digits.",
+        "fields": "Enter your password and a 6-digit code."
+      },
+      "factor": {
+        "title": "Two-step verification",
+        "on": "On",
+        "off": "Off",
+        "enabledSince": "On since {date}. A code from your authenticator application is asked at each sign-in (except on remembered devices).",
+        "recoveryLeft": "{count, plural, one {# recovery code left.} other {# recovery codes left.}}",
+        "regenerate": "New recovery codes",
+        "disable": "Turn off",
+        "requiredNote": "Two-step verification is mandatory for your role: it cannot be turned off. An administrator can reset it if you lose your phone.",
+        "intro": "You need an authenticator application (for example Microsoft Authenticator, Google Authenticator, Aegis or FreeOTP) on your phone.",
+        "enable": "Turn on two-step verification",
+        "resume": "Resume activation"
+      },
+      "enrol": {
+        "title": "Turn on two-step verification",
+        "step1": "Open your authenticator application and choose \"Add an account\".",
+        "step2": "Scan the code below, or type the key by hand.",
+        "step3": "Enter the 6-digit code shown by the application to confirm.",
+        "qrLabel": "Enrolment QR code for {account} ({issuer}); the key is also shown as text next to it.",
+        "manual": "Key to type by hand if you cannot scan:",
+        "manualParams": "Parameters: time-based code (TOTP), SHA-1, 6 digits, 30 seconds.",
+        "codeLabel": "Code shown by the application",
+        "codeHelp": "6 digits. If the code is refused, check that the phone sets its time automatically.",
+        "confirm": "Confirm and turn on",
+        "cancel": "Cancel"
+      },
+      "recovery": {
+        "title": "Recovery codes",
+        "warning": "These codes are shown only once. Keep them somewhere safe, away from the phone: each one lets you sign in once without the application.",
+        "listLabel": "Recovery codes",
+        "hint": "Copy or write them down now.",
+        "copied": "Codes copied.",
+        "copy": "Copy",
+        "done": "I have saved my codes"
+      },
+      "disable": {
+        "title": "Turn off two-step verification?",
+        "body": "Your account will only be protected by your password. Remembered devices and recovery codes will be deleted.",
+        "password": "Current password",
+        "code": "Application code",
+        "cancel": "Cancel",
+        "confirm": "Turn off",
+        "done": "Two-step verification turned off. Change logged."
+      },
+      "regenerate": {
+        "title": "New recovery codes",
+        "body": "The previous codes will stop working. Enter a code from your application to confirm.",
+        "code": "Application code",
+        "cancel": "Cancel",
+        "confirm": "Generate"
+      },
+      "devices": {
+        "title": "Remembered devices",
+        "intro": "On a remembered device the code is not asked again for 30 days. Forget a device you no longer use.",
+        "none": "No remembered device.",
+        "current": "This device",
+        "other": "Other device",
+        "line": "Remembered on {since}, until {until}",
+        "revoke": "Forget",
+        "revokeLabel": "Forget the device remembered on {since}",
+        "revokeAll": "Forget all devices",
+        "revoked": "Device forgotten.",
+        "revokedAll": "All devices were forgotten."
+      },
+      "obligation": {
+        "info": "Two-step verification is mandatory for your role.",
+        "grace": "Your role requires two-step verification: turn it on before {date}, otherwise access is suspended until it is on.",
+        "blocked": "Your role requires two-step verification and the deadline has passed: turn it on to regain access to the platform.",
+        "enrolLink": "Turn on now"
+      }
+    }
   }
 }

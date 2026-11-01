@@ -44,6 +44,9 @@ const T = {
     capSubject: "Plafond de notifications atteint",
     test: "Message de test de la plateforme MDP : ce canal fonctionne.",
     testSubject: "Message de test",
+    mfaReset:
+      "Un administrateur a réinitialisé la vérification en deux étapes de votre compte MDP : vos sessions ont été fermées et votre application d'authentification ne fonctionne plus. Reconnectez-vous avec votre mot de passe, puis enregistrez de nouveau un appareil depuis Mon compte > Sécurité. Si vous n'êtes pas à l'origine de cette demande, prévenez immédiatement un administrateur.",
+    mfaResetSubject: "Vérification en deux étapes réinitialisée",
     report: "Un rapport est disponible",
     digest: "{count} notifications",
     digestIntro: "Résumé de vos notifications :",
@@ -68,6 +71,9 @@ const T = {
     capSubject: "Notification cap reached",
     test: "Test message from the MDP platform: this channel works.",
     testSubject: "Test message",
+    mfaReset:
+      "An administrator reset the two-step verification of your MDP account: your sessions were closed and your authenticator application no longer works. Sign in again with your password, then register a device again from My account > Security. If you did not ask for this, tell an administrator immediately.",
+    mfaResetSubject: "Two-step verification reset",
     report: "A report is available",
     digest: "{count} notifications",
     digestIntro: "Summary of your notifications:",
@@ -98,6 +104,7 @@ export function shortTitle(event: GatewayEvent, payload: Record<string, unknown>
   if (event === "channel_cap_reached") return t.capSubject;
   if (event === "channel_test") return t.testSubject;
   if (event === "contact_verification") return t.codeSubject;
+  if (event === "mfa_reset") return t.mfaResetSubject;
   return "MDP";
 }
 
@@ -106,6 +113,7 @@ export function shortText(m: OutboundMessage): string {
   const t = T[m.locale];
   if (m.event === "contact_verification") return fill(t.code, { code: m.code ?? "" });
   if (m.event === "channel_test") return t.test;
+  if (m.event === "mfa_reset") return `${t.mfaReset} ${m.link}`;
   if (m.event === "channel_cap_reached") {
     const p = m.payload as { channel?: string; usedUnits?: number; capUnits?: number };
     return fill(t.cap, { channel: p.channel ?? "-", used: p.usedUnits ?? 0, cap: p.capUnits ?? 0 });

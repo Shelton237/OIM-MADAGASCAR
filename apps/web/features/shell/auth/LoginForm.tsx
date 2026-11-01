@@ -12,6 +12,7 @@ import { ArrowRightIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon, NetworkIcon, S
 interface LoginResponse {
   user: { locale: string };
   mustChangePassword: boolean;
+  /** A second factor is enrolled: the session is pending until POST /auth/mfa/verify (page /login/mfa). */
   mfaRequired: boolean;
   expiresAt: string;
 }
@@ -52,15 +53,10 @@ export function LoginForm({ next, reason }: LoginFormProps) {
     setBusy(true);
     try {
       const result = await apiFetch<LoginResponse>("/auth/login", { method: "POST", body: parsed.data });
-      if (result.mfaRequired) {
-        setFormError(t("login.errors.mfa"));
-        setBusy(false);
-        return;
-      }
       if (isLocale(result.user.locale)) writePreference(LOCALE_COOKIE, result.user.locale);
-      const destination = result.mustChangePassword
-        ? `/change-password${next ? `?next=${encodeURIComponent(safeNextPath(next))}` : ""}`
-        : safeNextPath(next);
+      const suffix = next ? `?next=${encodeURIComponent(safeNextPath(next))}` : "";
+      // Order of the steps: second factor, then password change (the challenge page forwards to it), then destination.
+      const destination = result.mfaRequired ? `/login/mfa${suffix}` : result.mustChangePassword ? `/change-password${suffix}` : safeNextPath(next);
       router.replace(destination);
       router.refresh();
     } catch (error) {

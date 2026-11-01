@@ -20,6 +20,7 @@ export interface UserRecord {
   authProvider: string;
   mustChangePassword: boolean;
   mfaEnabled: boolean;
+  mfaGraceStartedAt: string | null;
   lastLoginAt: string | null;
   lockedUntil: string | null;
   failedLoginCount: number;
@@ -97,6 +98,11 @@ export function updateUser(id: string, body: Partial<Pick<UserRecord, "name" | "
 
 export function resetPassword(id: string) {
   return apiFetch<{ generatedPassword?: string }>(`/users/${id}/password-reset`, { method: "POST", body: {} });
+}
+
+/** Removes the user's second factor, recovery codes and trusted devices; revokes sessions; the user is notified. */
+export function resetMfa(id: string) {
+  return apiFetch<{ hadFactor: boolean }>(`/users/${id}/mfa-reset`, { method: "POST", body: {} });
 }
 
 export function grantMembership(userId: string, body: { role: Role; projectId?: string | null }) {

@@ -17,12 +17,13 @@ Implementation: route handlers in `apps/web/app/api/(core)/core/`, services in `
 | 401 | `invalid_credentials` | Login failed. Same message for unknown account, wrong password, disabled and locked accounts (no enumeration) |
 | 403 | `forbidden` | Authenticated but not allowed |
 | 403 | `password_change_required` | Session must first call `POST /auth/change-password` |
-| 403 | `mfa_required` | Second factor pending (MFA-ready gate; the factor itself is not implemented) |
+| 403 | `mfa_required` | Password accepted, second factor pending: only `POST /auth/mfa/verify`, `GET /auth/me` and `POST /auth/logout` accept the session |
+| 403 | `mfa_enrolment_required` | The role requires a second factor and the grace period is over: only the `/auth/mfa*` enrolment routes, `me`, `logout` and `change-password` accept the session (`details.graceEndsAt`) |
+| 401 | `invalid_mfa_code` | Wrong, expired or already used TOTP or recovery code |
 | 404 | `not_found` | Also returned for projects the caller cannot read, so ids cannot be probed |
 | 409 | `conflict`, `last_administrator` | Duplicate e-mail/grant, self-disable, last active administrator |
 | 422 | `validation_failed`, `weak_password` | Invalid input; `details.issues` lists violated password rules (`too_short`, `no_upper`, `no_lower`, `no_digit`, `no_symbol`, `contains_identity`, `too_long`) |
-| 429 | `rate_limited` | Login rate limit; `Retry-After` header in seconds |
-| 501 | `not_implemented` | `POST /auth/mfa/verify` |
+| 429 | `rate_limited` | Login or second-factor rate limit; `Retry-After` header in seconds |
 
 Schemas: `packages/shared/src/schemas.ts` (zod; import from `@mdp/shared`).
 
@@ -54,17 +55,37 @@ Helpers for other agents (`@mdp/db/http`): `route()` (error mapping, CSRF, reque
 ## Authentication
 
 ### `POST /auth/login`
-Body `{ "email", "password" }`. `200` sets the session cookie and returns `{ user, mustChangePassword, mfaRequired, expiresAt }`.
+Body `{ "email", "password" }`. `200` sets the session cookie and returns `{ user, mustChangePassword, mfaRequired, mfaObligation, method, expiresAt }`.
 Rate limited per account and per client IP (`LOGIN_RATE_LIMIT_MAX` attempts per `LOGIN_RATE_LIMIT_WINDOW_SECONDS`, counters in PostgreSQL). Account lockout after `lockoutThreshold` consecutive failures for `lockoutMinutes` (see policy); while locked even the correct password is refused. Passwords are hashed with Argon2id.
 
+- `mfaRequired: true`: a second factor is enrolled and the `mdp_device` cookie did not match a trusted device. The session is **pending** (`MFA_PENDING_SESSION_MINUTES` = 5 minutes, no right at all): call `POST /auth/mfa/verify`. The interface shows `/login/mfa`.
+- `mfaObligation`: `{ status: "none" }`, `{ status: "grace", graceEndsAt }` or `{ status: "blocked", graceEndsAt }` (see "Second factor" below).
+- `method`: how the first factor was checked, `"password"` today (`"oidc"` reserved for an identity provider).
+
 ### `POST /auth/logout` and `GET /auth/me`
-`me` returns `{ user: { id, email, name, locale, countryId, mustChangePassword, mfaEnabled, memberships[] }, mfaVerified, expiresAt }`.
+`me` returns `{ user: { id, email, name, locale, countryId, mustChangePassword, mfaEnabled, memberships[] }, mfaVerified, mfaObligation, expiresAt }`. Both accept pending sessions.
 
 ### `POST /auth/change-password`
 Body `{ currentPassword, newPassword }`. Enforces the password policy, clears `mustChangePassword`, revokes the user's other sessions.
 
-### `POST /auth/mfa/verify`
-Always `501`. The schema (`users.mfa_enabled`, `users.mfa_secret_encrypted`, `sessions.mfa_verified_at`) and the session gate (`mfa_required`) exist so TOTP/WebAuthn can be added without migration of the session model.
+## Second factor (TOTP, ADR-0028)
+
+Time-based one-time password (RFC 6238: HMAC-SHA1, 6 digits, 30 s, drift of one step on each side, a step is never accepted twice), enrolled from "My account > Security" with any authenticator application. Secret sealed with AES-256-GCM under a key derived from `SECRET_KEY` (`secrets.ts`); recovery codes stored as keyed hashes; trusted-device tokens stored as SHA-256. The session gate is method independent (`sessions.mfa_verified_at`), so another factor or an identity provider (Entra ID / OIDC, which then carries its own MFA) can be added without changing the session model.
+
+| Method and path | Session accepted | Body / result |
+|---|---|---|
+| `GET /auth/mfa` | full, or blocked by the obligation | `{ enabled, method, confirmedAt, pendingEnrolment, recoveryCodesRemaining, trustedDevices: [{ id, createdAt, lastUsedAt, expiresAt, userAgent, current }], required, obligation, issuer }` |
+| `POST /auth/mfa/enrol` | full, or blocked | Starts (or restarts) an enrolment: `{ secret, otpauthUrl, issuer, account }`, returned **once**; nothing is active yet. `409` when a factor is already active |
+| `POST /auth/mfa/enrol/confirm` | full, or blocked | `{ code }` → `{ recoveryCodes: string[10] }` (shown once). Activates the factor, revokes the user's **other** sessions, marks this one verified. Audit `auth.mfa_enrolled` |
+| `POST /auth/mfa/verify` | pending | `{ code }` or `{ recoveryCode }`, `rememberDevice?` → `{ ok, expiresAt, usedRecoveryCode, recoveryCodesRemaining, mustChangePassword }`. Turns the pending session into a full one (policy idle and absolute limits from now); with `rememberDevice` sets the `mdp_device` cookie (`MFA_TRUSTED_DEVICE_DAYS`, path `/api/core/auth`, HttpOnly). Audit `auth.mfa_verified`, `auth.mfa_recovery_used`, `auth.mfa_failed` |
+| `POST /auth/mfa/disable` | full | `{ password, code }`. Removes factor, recovery codes and trusted devices. `409` when the role requires the factor. Audit `auth.mfa_disabled` |
+| `POST /auth/mfa/recovery-codes` | full | `{ code }` → `{ recoveryCodes }`: new set, the previous one stops working. Audit `auth.mfa_recovery_codes_regenerated` |
+| `DELETE /auth/mfa/devices` and `DELETE /auth/mfa/devices/:id` | full | Forgets every trusted device, or one. Audit `auth.trusted_device_revoked` |
+| `POST /users/:id/mfa-reset` | administrator (`user:manage`) | `{ hadFactor }`. Removes the user's factor, recovery codes and trusted devices, revokes **all** their sessions, restarts the grace period, queues an e-mail (`mfa_reset`, system message, cannot be silenced). Audit `user.mfa_reset` |
+
+Attempts on `verify`, `confirm`, `disable` and `recovery-codes` are rate limited per account and per IP like the password (`LOGIN_RATE_LIMIT_*`). No secret, code or token ever reaches the audit log or the application logs.
+
+**Obligation by role.** `MFA_REQUIRED_ROLES` (default `administrator,hq_reviewer,regional_reviewer,project_manager`; names unknown to the running version are ignored) lists the roles that must enrol. A user holding one of them without a factor gets a grace period of `MFA_GRACE_DAYS` (default 7) counted from the **first sign-in** that noticed the obligation (`users.mfa_grace_started_at`); the interface shows a banner, then redirects to `/account/security?required=1`. After the period every route except the enrolment ones answers `403 mfa_enrolment_required`. Enrolment, or an administrator reset (which restarts the period), lifts it. `MFA_ISSUER` (default `MDP`) is the label shown by the authenticator application.
 
 ### `GET|PUT /settings/auth` (administrator)
 Password, lockout and session policy of the administrator's country (R-AC-4, R-AC-5). `PUT` takes any subset, returns the full policy, and is audited with previous and new values.
@@ -76,13 +97,13 @@ Password, lockout and session policy of the administrator's country (R-AC-4, R-A
 | `passwordMaxAgeDays` | 0 | 0 = no expiry; otherwise the next login forces a change |
 | `lockoutThreshold` / `lockoutMinutes` | 5 / 15 | consecutive failures / lock duration |
 | `sessionIdleMinutes` / `sessionAbsoluteHours` | 30 / 12 | sliding idle timeout / hard limit |
-| `mfaRequired` | false | reserved |
+| `mfaRequired` | false | reserved (the obligation is driven by `MFA_REQUIRED_ROLES` for now) |
 
-External identity providers (Entra ID, OIDC, SAML) plug in by creating the same `sessions` row after their own callback; `users.auth_provider` and `users.external_id` are already in the schema (R-AC-4, open question Q13).
+External identity providers (Entra ID, OIDC, SAML) plug in by creating the same `sessions` row after their own callback; `users.auth_provider` and `users.external_id` are already in the schema (R-AC-4, open question Q13). `LoginResult.method` and the `AuthenticationMethod` / `SecondFactorMethod` vocabulary of `@mdp/shared` (`mfa.ts`) are the extension points: a provider that performs its own MFA creates the session with `mfa_verified_at` set.
 
 ## Users (administrator only, `user:manage`)
 
-User object: `{ id, countryId, email, name, locale ("fr"|"en"), status ("active"|"disabled"), authProvider, mustChangePassword, mfaEnabled, lastLoginAt, lockedUntil, failedLoginCount, createdAt, updatedAt }`. The password hash and MFA secret are never returned.
+User object: `{ id, countryId, email, name, locale ("fr"|"en"), status ("active"|"disabled"), authProvider, mustChangePassword, mfaEnabled, mfaGraceStartedAt, lastLoginAt, lockedUntil, failedLoginCount, createdAt, updatedAt }`. The password hash and the TOTP secret are never returned.
 
 | Method and path | Body / query | Result |
 |---|---|---|
@@ -91,6 +112,7 @@ User object: `{ id, countryId, email, name, locale ("fr"|"en"), status ("active"
 | `GET /users/:id` | none | User with `memberships[]` (a user may read their own record) |
 | `PATCH /users/:id` | any of `name`, `email`, `locale`, `countryId`, `status` | Updated user. `status: "disabled"` deactivates the account and revokes its sessions; there is no `DELETE`. Cannot disable yourself or the last active administrator |
 | `POST /users/:id/password-reset` | `{ password?, mustChangePassword? }` (body optional) | `{ generatedPassword? }`. Sets a new password, forces change at next login (default), clears lockout, revokes sessions |
+| `POST /users/:id/mfa-reset` | none | `{ hadFactor }`. See "Second factor": removes the factor, revokes sessions, notifies the user |
 
 ## Memberships
 
@@ -120,7 +142,7 @@ Membership: `{ id, userId, projectId (null for administrator), role, grantedBy, 
 - Event: `{ id, occurredAt, countryId, projectId, actorId, actorEmail, action, entityType, entityId, previousValue, newValue, ip, requestId }`. `previousValue`/`newValue` never contain credentials (keys such as password, hash, token, secret are dropped before writing).
 - **Append-only**: the route exports `GET` only (`PUT/PATCH/DELETE` answer `405`), the service layer has no update/delete function, and PostgreSQL triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` (SQLSTATE `23001`).
 
-Actions recorded by this module: `user.create`, `user.update`, `user.disable`, `user.enable`, `user.password_reset`, `membership.grant`, `membership.revoke`, `project.create`, `settings.auth_policy.update`, `auth.login`, `auth.login_failed`, `auth.account_locked`, `auth.logout`, `auth.password_change`, `audit.export`.
+Actions recorded by this module: `user.create`, `user.update`, `user.disable`, `user.enable`, `user.password_reset`, `user.mfa_reset`, `membership.grant`, `membership.revoke`, `project.create`, `settings.auth_policy.update`, `auth.login` (`newValue.method`, `mfaPending`, `trustedDevice`, `mfaObligation`), `auth.login_failed`, `auth.account_locked`, `auth.logout`, `auth.password_change`, `auth.mfa_enrolment_started`, `auth.mfa_enrolled`, `auth.mfa_verified`, `auth.mfa_failed` (`phase`: enrolment, login, disable, recovery_codes), `auth.mfa_recovery_used`, `auth.mfa_recovery_codes_regenerated`, `auth.mfa_disabled`, `auth.trusted_device_revoked`, `audit.export`.
 
 ## CSP violation reports
 
@@ -132,6 +154,6 @@ Actions recorded by this module: `user.create`, `user.update`, `user.disable`, `
 
 ## Database
 
-Migrations: `packages/db/migrations/NNNN_name.{up,down}.sql`, applied by `pnpm db:migrate`, reverted by `pnpm db:rollback [steps]`. Current set: `0001_core_identity` (countries, projects, users, memberships, sessions, settings, rate_limits, audit_events). The country dimension is on `projects`, `users`, `settings` and `audit_events`; Madagascar (`MG`) is inserted by the migration.
+Migrations: `packages/db/migrations/NNNN_name.{up,down}.sql`, applied by `pnpm db:migrate`, reverted by `pnpm db:rollback [steps]`. Core identity: `0001_core_identity` (countries, projects, users, memberships, sessions, settings, rate_limits, audit_events) and `0084_mfa_totp` (`user_mfa`, `mfa_recovery_codes`, `trusted_devices`, `users.mfa_grace_started_at`). The country dimension is on `projects`, `users`, `settings` and `audit_events`; Madagascar (`MG`) is inserted by the migration.
 
 Not yet in the schema (later tickets of BE-02): forms, submissions (partitioned), datasets, locations, indicators, comments, export jobs.

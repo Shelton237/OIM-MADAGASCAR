@@ -1071,7 +1071,8 @@
         "report_ready": "Rapport disponible",
         "contact_verification": "Code de vérification",
         "channel_cap_reached": "Plafond atteint",
-        "channel_test": "Message de test"
+        "channel_test": "Message de test",
+        "mfa_reset": "Second facteur réinitialisé"
       },
       "secretsTitle": "Secrets",
       "secretsHelp": "Laisser vide pour conserver la valeur enregistrée. Une nouvelle URL de fournisseur exige de ressaisir les secrets.",
@@ -1231,6 +1232,22 @@
         "codeTaken": "Ce code est déjà utilisé par un autre projet.",
         "nameRequired": "Indiquez le nom du projet.",
         "codeInvalid": "Code invalide : 2 à 40 caractères, minuscules, chiffres, tiret ou tiret bas."
+      }
+    },
+    "users": {
+      "mfa": {
+        "pending": "À activer"
+      },
+      "actions": {
+        "resetMfa": "Réinitialiser la vérification en deux étapes de {name}",
+        "resetMfaShort": "MFA"
+      },
+      "confirm": {
+        "resetMfaTitle": "Réinitialiser la vérification en deux étapes ?",
+        "resetMfa": "L'application d'authentification, les codes de récupération et les appareils mémorisés de {name} seront supprimés, ses sessions fermées, et un e-mail l'en informera. Il devra réactiver la vérification à sa prochaine connexion (délai de grâce si son rôle l'exige). À faire seulement après avoir vérifié son identité."
+      },
+      "toast": {
+        "mfaReset": "Vérification en deux étapes réinitialisée, utilisateur prévenu. Modification journalisée."
       }
     }
   }
