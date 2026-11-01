@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { deriveSchema, diffSchemas } from "../src/derive";
 import { buildSchemaIndex } from "../src/forms";
 import { KoboClient, KoboError, parseRetryAfter } from "../src/kobo";
-import { extractPlace, getValue, isExcludedKey, locationKey, normaliseSubject, normaliseTime, parseTemporal, stripExcludedFields } from "../src/normalise";
+import { prepareForInbox } from "../src/inbox";
+import { extractPlace, getValue, isExcludedKey, locationKey, minimiseForStorage, normaliseSubject, normaliseTime, parseTemporal, stripExcludedFields } from "../src/normalise";
 import { bboxOf, pointInGeometry } from "../src/geo-resolve";
 import { normaliseKey, similarity } from "../src/text";
 import { decryptSecret, encryptSecret } from "../src/crypto";
@@ -145,6 +146,22 @@ describe("personal data exclusion (R-NF-15)", () => {
     expect(out).toEqual({ _uuid: "u", "contact/ville": "T", menage: [{ "menage/age": 3 }], _attachments: [{ filename: "site.jpg", question_xpath: "photo_site" }] });
     expect(p.nom).toBe("A");
     expect(stripExcludedFields(p, [])).toBe(p);
+  });
+  it("minimises for storage with one rule shared by the inbox, the ingestion and the reprocessing, keeping the KoBo system keys", () => {
+    const p = { _uuid: "u", _id: 7, "meta/instanceID": "uuid:u", _submission_time: "2026-03-01T08:00:00", nom: "A", gps: "-18.123456 47.654321", personnes: 2 };
+    const cfg = { excludeFields: ["nom", "instanceID", "_uuid"], geopointPrecision: 2, place: { geopointField: "gps" } };
+    const once = minimiseForStorage(p, cfg);
+    expect(once).toEqual({ _uuid: "u", _id: 7, "meta/instanceID": "uuid:u", _submission_time: "2026-03-01T08:00:00", gps: "-18.12 47.65", personnes: 2 });
+    // Idempotent: the inbox copy run through the ingestion again changes nothing.
+    expect(minimiseForStorage(once, cfg)).toEqual(once);
+    expect(minimiseForStorage(p, {})).toBe(p);
+    expect(minimiseForStorage(p, null)).toBe(p);
+  });
+  it("prepares a webhook body for the inbox: exclusion when the form is mapped, flag otherwise", () => {
+    const p = { _uuid: "u", nom: "A", personnes: 2 };
+    expect(prepareForInbox(p, null)).toEqual({ payload: p, rawPersonalDataPossible: true, formId: null });
+    expect(prepareForInbox(p, { id: "f1", projectId: null, normalisation: { excludeFields: ["nom"] } })).toEqual({ payload: p, rawPersonalDataPossible: true, formId: "f1" });
+    expect(prepareForInbox(p, { id: "f1", projectId: "p1", normalisation: { excludeFields: ["nom"] } })).toEqual({ payload: { _uuid: "u", personnes: 2 }, rawPersonalDataPossible: false, formId: "f1" });
   });
 });
 

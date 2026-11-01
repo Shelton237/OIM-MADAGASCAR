@@ -70,6 +70,8 @@ describe("retention settings", () => {
     const seen = mockRetention();
     const user = userEvent.setup();
     renderWithProviders(<RetentionSettings />, { user: ADMIN });
+    // No policy saved yet: the screen says the defaults apply until the data controller decides (ADR-0027).
+    expect(await screen.findByText(/à valider par le responsable des données/)).toBeTruthy();
     const field = await screen.findByRole("spinbutton", { name: /remplacées ou supprimées/i });
     await user.clear(field);
     await user.type(field, "30");

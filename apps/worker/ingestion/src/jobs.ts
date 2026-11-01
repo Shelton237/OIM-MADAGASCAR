@@ -6,7 +6,7 @@ import { dueCatchUps, dueReconciliations, runCatchUp, runReconcile } from "./cat
 import { getKoboClient } from "./connector";
 import { logIngestion, type AlertSink } from "./failures";
 import { discoverForms, syncFormSchema } from "./forms";
-import { dropInbox, readInbox } from "./inbox";
+import { dropInbox, purgeExpiredInbox, readInbox } from "./inbox";
 import { ingestSubmission } from "./ingest";
 import { ensureQueues, SUBMISSION_RETRY_LIMIT } from "./queue";
 import { reprocessForm } from "./reprocess";
@@ -148,8 +148,15 @@ export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Pro
     log("info", "submission partitions ensured", { partitions: (await ensurePartitions(db)).length });
   });
 
+  // Webhook bodies past their fallback life (INBOX_FALLBACK_TTL_HOURS): counts only, never a body (ADR-0027).
+  await boss.work(INGESTION_QUEUES.inboxPurge, async () => {
+    const r = await purgeExpiredInbox(db);
+    if (r.deleted) log("warn", "expired webhook bodies deleted from the inbox; the catch-up recovers them", { ...r });
+  });
+
   await boss.schedule(INGESTION_QUEUES.catchUpTick, "* * * * *");
   await boss.schedule(INGESTION_QUEUES.partitions, "17 2 * * *");
+  await boss.schedule(INGESTION_QUEUES.inboxPurge, "7 * * * *");
   await ensurePartitions(db);
   log("info", "ingestion jobs registered");
 }

@@ -44,6 +44,7 @@ export type NotificationPriority = (typeof NOTIFICATION_PRIORITIES)[number];
 /** Workflow events (R-VW-6), alert events (R-AL-4..8), ingestion failures (R-KB-6), report bulletins, system messages. */
 export const GATEWAY_EVENTS = [
   "dataset_awaiting_review",
+  "dataset_awaiting_regional_review",
   "comment_added",
   "dataset_validated",
   "dataset_rejected",
@@ -64,6 +65,7 @@ export type GatewayEvent = (typeof GATEWAY_EVENTS)[number];
 /** Events a user can tune in the preferences matrix (system messages are always delivered). */
 export const PREFERENCE_EVENTS = [
   "dataset_awaiting_review",
+  "dataset_awaiting_regional_review",
   "comment_added",
   "dataset_validated",
   "dataset_rejected",

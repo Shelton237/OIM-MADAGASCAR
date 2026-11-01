@@ -29,20 +29,24 @@ Schemas: `packages/shared/src/schemas.ts` (zod; import from `@mdp/shared`).
 
 ## Roles and permissions
 
-Roles: `country_analyst`, `hq_reviewer`, `project_manager` (granted per project) and `administrator` (platform-wide, stored as a membership with `projectId = null`).
-A user's rights on a project are the **union** of the roles granted on that project; nothing is inherited across projects (R-AC-1, R-AC-2). Country analysts and project managers only act on projects of their own country.
+Roles: `country_analyst`, `hq_reviewer`, `regional_reviewer`, `project_manager` (granted per project) and `administrator` (platform-wide, stored as a membership with `projectId = null`).
+A user's rights on a project are the **union** of the roles granted on that project; nothing is inherited across projects (R-AC-1, R-AC-2). Country analysts and project managers only act on projects of their own country; HQ and regional reviewers are not country-bound.
+
+`regional_reviewer` (ADR-0025) is the regional DTM team of the three-level validation circuit: it reads and comments like the HQ reviewer and holds `dataset:transition`; the transition it may perform (`regional_review -> validated | rejected`) comes from the workflow configuration (`docs/api/workflow.md`).
 
 Single server-side check for every agent: `can(user, action, project?)` from `@mdp/shared` (matrix in `packages/shared/src/permissions.ts`), wrapped for routes by `requirePermission(user, action, project)` from `@mdp/db/http`. Default deny. Use `accessibleProjectIds(user, action)` to filter list queries.
 
-| Action | analyst | reviewer | manager | admin |
-|---|---|---|---|---|
-| `project:read`, `data:read` | yes | yes | yes | yes |
-| `data:edit`, `report:draft`, `report:publish` | yes | no | no | yes |
-| `data:comment` | yes | yes | yes | yes |
-| `data:validate` | no | yes | no | yes |
-| `dashboard:build`, `export:run` | yes | no | yes (export and dashboards) | yes |
-| `project:update`, `project:manage_members`, `threshold:manage`, `form:map`, `audit:read` (project) | no | no | yes | yes |
-| Global: `project:create`, `user:manage`, `settings:manage`, `connector:manage`, `audit:read_all` | no | no | no | yes |
+| Action | analyst | reviewer (HQ) | regional reviewer | manager | admin |
+|---|---|---|---|---|---|
+| `project:read`, `data:read` | yes | yes | yes | yes | yes |
+| `data:edit`, `report:draft`, `report:publish` | yes | no | no | no | yes |
+| `data:comment` | yes | yes | yes | yes | yes |
+| `data:validate` | no | yes | yes | no | yes |
+| `dataset:transition`, `comment:write`, `comment:resolve` | yes | yes | yes | yes | yes |
+| `dataset:manage` | yes | no | no | yes | yes |
+| `dashboard:build`, `export:run` | yes | no | no | yes (export and dashboards) | yes |
+| `project:update`, `project:manage_members`, `threshold:manage`, `form:map`, `audit:read` (project), `workflow:configure` | no | no | no | yes | yes |
+| Global: `project:create`, `user:manage`, `settings:manage`, `connector:manage`, `audit:read_all` | no | no | no | no | yes |
 
 `settings:manage` also covers Administration › Notifications (channels, secrets, caps, escalation, delivery log; `docs/api/workflow.md` "Notification gateway"). Every authenticated user manages only their own notification preferences and phone contacts (`/notification-preferences`, `/me/contacts`); nobody, administrators included, can read or set another user's number.
 
@@ -139,6 +143,10 @@ Membership: `{ id, userId, projectId (null for administrator), role, grantedBy, 
 - **Append-only**: the route exports `GET` only (`PUT/PATCH/DELETE` answer `405`), the service layer has no update/delete function, and PostgreSQL triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` (SQLSTATE `23001`).
 
 Actions recorded by this module: `user.create`, `user.update`, `user.disable`, `user.enable`, `user.password_reset`, `user.mfa_reset`, `membership.grant`, `membership.revoke`, `project.create`, `settings.auth_policy.update`, `auth.login` (`newValue.method`, `mfaPending`, `trustedDevice`, `mfaObligation`), `auth.login_failed`, `auth.account_locked`, `auth.logout`, `auth.password_change`, `auth.mfa_enrolment_started`, `auth.mfa_enrolled`, `auth.mfa_verified`, `auth.mfa_failed` (`phase`: enrolment, login, disable, recovery_codes), `auth.mfa_recovery_used`, `auth.mfa_recovery_codes_regenerated`, `auth.mfa_disabled`, `auth.trusted_device_revoked`, `audit.export`.
+
+## CSP violation reports
+
+`POST /api/core/csp-report` (ADR-0026): receiver for browser `report-uri` / `report-to` reports. No session, no CSRF check, no body echoed. Accepts `application/csp-report` (`{ "csp-report": {...} }`) and `application/reports+json` (array of `{ type: "csp-violation", body }`); body read as a stream and capped at 16 KiB (`413`), at most 20 reports per request, `429 rate_limited` with `Retry-After` beyond `CSP_REPORT_RATE_LIMIT_MAX` per client address and minute. Always `204` otherwise, even for unparseable input. Logged per report (`msg: "csp_violation"`): directive, blocked origin + path, document path, source file, line, disposition; never the policy text, a script sample or a query string.
 
 ## Health
 

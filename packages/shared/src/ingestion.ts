@@ -22,6 +22,8 @@ export const INGESTION_QUEUES = {
   reconcile: "ingestion.reconcile",
   /** Monthly partition maintenance (cron). */
   partitions: "ingestion.partitions",
+  /** Hourly sweep of the webhook inbox rows past their fallback life (cron, ADR-0027). */
+  inboxPurge: "ingestion.inbox-purge",
   /** E-mail alert request consumed by the notification worker. Data: IngestionAlertJob. */
   notification: "notifications.email",
 } as const;
@@ -35,8 +37,9 @@ export interface IngestSubmissionJob {
   source: "webhook" | "catchup" | "manual";
 }
 /**
- * Webhook submission queued by reference (0078): the raw body waits in `ingestion_inbox` and the job carries only its
- * id, so that personal data (before the exclusion of fields) never sits in the pg-boss job tables.
+ * Webhook submission queued by reference (0078): the body waits in `ingestion_inbox` (already minimised when the form
+ * is known and mapped, ADR-0027) and the job carries only its id, so that personal data never sits in the pg-boss job
+ * tables.
  */
 export interface IngestSubmissionRefJob {
   countryId: string;

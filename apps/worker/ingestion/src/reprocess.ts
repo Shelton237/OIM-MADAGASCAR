@@ -8,7 +8,7 @@ import { logIngestion } from "./failures";
 import { normalisePayload, numericOrNull } from "./ingest";
 import { findDuplicate } from "./quality";
 import { invalidateGeoIndex } from "./geo-resolve";
-import { excludedFieldsOf, geopointFieldsOf, geopointPrecisionOf, NORMALISATION_VERSION, roundGeopoints, stripExcludedFields, subjectJson, type Payload } from "./normalise";
+import { minimiseForStorage, NORMALISATION_VERSION, subjectJson, type Payload } from "./normalise";
 import { recordQuarantine } from "./quarantine";
 import { sha256, truncate } from "./text";
 
@@ -17,6 +17,10 @@ import { sha256, truncate } from "./text";
  * geographic reference. The raw payload is only read, except that questions the form now excludes as personal data
  * (R-NF-15) are removed from it. Superseded and deleted rows are re-normalised too (they stay consistent for the audit
  * trail) but are not counted again in the quarantine. Resumable by keyset on (submitted_at, id).
+ *
+ * Exclusion is one-way (ADR-0011, ADR-0027): a question excluded at reception, in the webhook inbox or at ingestion, is
+ * not in the stored payload, so removing it from `excludeFields` later and reprocessing cannot bring it back. The
+ * stored payload is the most complete copy the platform holds; KoBo keeps the original.
  *
  * The quality metrics (ADR-0019) are recomputed with the current configuration. Duplicate suspicion is re-evaluated in
  * (submitted_at, id) order: a usable record is a duplicate of an earlier usable record with the same signature.
@@ -28,9 +32,6 @@ export async function reprocessForm(db: Db, job: ReprocessJob, batchSize = 500):
   let processed = 0;
   let errors = 0;
   let purged = 0;
-  const excluded = excludedFieldsOf(form.normalisation);
-  const precision = geopointPrecisionOf(form.normalisation);
-  const geopointFields = geopointFieldsOf(form.normalisation);
   let cursor: { at: Date; id: string } | null = null;
   const now = new Date();
   for (;;) {
@@ -46,7 +47,7 @@ export async function reprocessForm(db: Db, job: ReprocessJob, batchSize = 500):
     for (const r of rows.rows) {
       const schema = await loadSchemaIndex(db, r.form_version_id);
       // Minimisation applied to stored rows too: newly excluded questions and coarsened coordinates (R-NF-15).
-      const payload = roundGeopoints(stripExcludedFields(r.payload, excluded), precision, geopointFields);
+      const payload = minimiseForStorage(r.payload, form.normalisation);
       if (payload !== r.payload && JSON.stringify(payload) !== JSON.stringify(r.payload)) {
         await db.execute(sql`UPDATE submissions SET payload = ${JSON.stringify(payload)}::jsonb, payload_sha256 = ${sha256(JSON.stringify(payload))}
           WHERE id = ${r.id} AND submitted_at = ${r.submitted_at}`);

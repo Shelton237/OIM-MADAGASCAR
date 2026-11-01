@@ -39,3 +39,6 @@ Les contre-analyses de sécurité ont relevé plusieurs écarts avec R-NF-10, R-
 - La suppression secondaire est simple (une cellule de plus par groupe) : elle n'empêche pas toutes les déductions croisées (plusieurs niveaux, plusieurs périodes). Les séries et ventilations des rapports structurés (`getSeries`, `getBreakdown`) ne sont pas encore masquées côté serveur.
 - Les modèles déjà en base avant ce changement ne sont pas re-contrôlés (administrateurs seulement).
 - Les tâches pg-boss terminées avant ce changement gardent leur charge jusqu'à leur suppression par la rétention de pg-boss.
+
+## Amendements
+- **2026-11-01 (ADR-0027, audit externe B3/B4)** : §5, la minimisation n'est plus « désactivée par défaut » : les projets sans politique enregistrée suivent `RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT` (24 mois ; `0` = conserver), et l'API comme l'écran signalent qu'une décision du responsable des données est attendue. §6, le corps du webhook est minimisé **avant** d'entrer dans `ingestion_inbox` quand le formulaire est connu et rattaché, la durée de secours passe de 7 jours à `INBOX_FALLBACK_TTL_HOURS` (48 h) avec un balayage horaire.

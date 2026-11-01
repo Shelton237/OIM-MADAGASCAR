@@ -16,6 +16,9 @@ x-app-env: &app-env
   APP_BASE_URL: ${APP_BASE_URL:?}
   DEFAULT_LOCALE: ${DEFAULT_LOCALE:-fr}
   DEMO_MODE: ${DEMO_MODE:-false}
+  # Content Security Policy (ADR-0026): true = report-only fallback after an incident; reports per client per minute.
+  CSP_REPORT_ONLY: ${CSP_REPORT_ONLY:-false}
+  CSP_REPORT_RATE_LIMIT_MAX: ${CSP_REPORT_RATE_LIMIT_MAX:-30}
   DATASET_BATCHING_CRON: ${DATASET_BATCHING_CRON:-}
   SECRET_KEY: ${SECRET_KEY:?}
   # Second factor (ADR-0028): issuer shown by authenticator applications, roles that must enrol, grace period.
@@ -31,6 +34,9 @@ x-app-env: &app-env
   OUTBOUND_ALLOWED_PRIVATE_HOSTS: ${OUTBOUND_ALLOWED_PRIVATE_HOSTS:-}
   AUDIT_EXPORT_DIR: ${AUDIT_EXPORT_DIR:-}
   RETENTION_PURGE_CRON: ${RETENTION_PURGE_CRON:-}
+  # Deployment defaults of the retention and of the webhook inbox (ADR-0027); empty = 24 months, 48 hours.
+  RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT: ${RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT:-}
+  INBOX_FALLBACK_TTL_HOURS: ${INBOX_FALLBACK_TTL_HOURS:-}
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USER: ${SMTP_USER:-}

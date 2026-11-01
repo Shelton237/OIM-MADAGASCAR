@@ -185,6 +185,29 @@ export function geopointFieldsOf(normalisation: unknown): string[] {
   return [...configured, ...GEOPOINT_NAMES];
 }
 
+/**
+ * The minimisation a form's configuration prescribes before anything is stored (R-NF-15, ADR-0011, ADR-0027): excluded
+ * questions removed, coordinates coarsened. One function so that the webhook inbox, the ingestion and the reprocessing
+ * apply exactly the same rule; idempotent, so applying it again on an already minimised payload changes nothing.
+ * Identity and KoBo system keys (`_uuid`, `_id`, `meta/*`, `_submission_time`, `__version__`, `_validation_status`...)
+ * are kept whatever the exclusion list says: they are what the version match, the supersession, the reconciliation
+ * and the reprocessing need, and none of them names a person.
+ */
+export function minimiseForStorage(payload: Payload, normalisation: unknown): Payload {
+  const excluded = excludedFieldsOf(normalisation);
+  const stripped = stripExcludedFields(payload, excluded);
+  const out = roundGeopoints(stripped, geopointPrecisionOf(normalisation), geopointFieldsOf(normalisation));
+  if (out === payload) return payload;
+  for (const key of KOBO_SYSTEM_KEYS) if (key in payload && !(key in out)) out[key] = payload[key];
+  return out;
+}
+
+/** Top-level KoBo keys that identify a submission or its lifecycle; never dropped by an exclusion list. */
+export const KOBO_SYSTEM_KEYS: readonly string[] = [
+  "_id", "_uuid", "_submission_time", "_xform_id_string", "_validation_status", "_last_edited", "__version__", "_version_",
+  "formhub/uuid", "meta/instanceID", "meta/deprecatedID", "meta/rootUuid",
+];
+
 function findByNames(payload: Payload, names: string[]): string | undefined {
   for (const key of Object.keys(payload)) {
     if (key.startsWith("_")) continue;

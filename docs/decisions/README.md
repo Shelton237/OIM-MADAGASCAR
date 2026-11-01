@@ -28,6 +28,9 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0022](0022-retention-et-minimisation.md) | Conservation, minimisation et sorties sûres des données (SSRF, secrets liés à l'origine, petits effectifs, audit) | proposé |
 | [0023](0023-import-xlsform-hors-ligne.md) | Import des XLSForm hors ligne (FMR, FMS), préréglages de normalisation, rattachement différé aux projets KoBo | proposé |
 | [0024](0024-rapports-powerpoint.md) | Rapports PowerPoint : le tableau de bord de la mission comme troisième format du moteur de rapports (graphiques natifs, numérotation, effectifs, moyennes par jour observé) | proposé |
+| [0025](0025-validation-trois-niveaux.md) | Validation à trois niveaux (mission, équipe régionale, siège) : rôle `regional_reviewer`, état `regional_review`, règle des quatre yeux, analyse après validation, mode Data Validator | proposé |
+| [0026](0026-csp-appliquee.md) | Content Security Policy appliquée : nonce par requête et `'strict-dynamic'` pour les scripts, styles en ligne tolérés et mesurés par une politique stricte en observation, récepteur de rapports, repli `CSP_REPORT_ONLY` | proposé |
+| [0027](0027-exclusion-en-amont-et-conservation-par-defaut.md) | Exclusion des champs personnels dès la réception (boîte d'attente du webhook) et durée de conservation par défaut explicite (amende 0011 et 0022) | proposé |
 | [0028](0028-second-facteur.md) | Second facteur TOTP sans dépendance, obligation par rôle avec délai de grâce, appareils de confiance, chemin vers un fournisseur OIDC | proposé |
 
 ## Modèle

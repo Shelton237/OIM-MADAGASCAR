@@ -34,7 +34,7 @@ GitHub › Actions : suivre **CI** puis **Deploy production** sur le commit fusi
    ```
 2. Recette rapide :
    - `curl -fsS https://oim-madagascar.carebusinessconsulting.com/api/health` ;
-   - `curl -sI https://oim-madagascar.carebusinessconsulting.com/login` : `Strict-Transport-Security`, `Content-Security-Policy-Report-Only`, pas de version dans `Server` ;
+   - `curl -sI https://oim-madagascar.carebusinessconsulting.com/login` : `Strict-Transport-Security`, `Content-Security-Policy` contenant `'nonce-` et `'strict-dynamic'` (différent à chaque appel ; `Content-Security-Policy-Report-Only` seulement si `CSP_REPORT_ONLY=true`), pas de version dans `Server` ;
    - connexion avec un compte de chaque rôle, ouverture de chaque écran ;
    - Console › Connecteur KoBo et Journal d'ingestion sans nouvelle erreur ;
    - points spécifiques listés dans le CHANGELOG.

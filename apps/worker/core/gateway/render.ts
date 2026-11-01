@@ -11,7 +11,7 @@ import { renderNotification } from "../templates";
 
 type Locale = "fr" | "en";
 
-const WORKFLOW_EVENTS: readonly string[] = ["dataset_awaiting_review", "comment_added", "dataset_validated", "dataset_rejected", "dataset_changed_after_validation"];
+const WORKFLOW_EVENTS: readonly string[] = ["dataset_awaiting_review", "dataset_awaiting_regional_review", "comment_added", "dataset_validated", "dataset_rejected", "dataset_changed_after_validation"];
 const ALERT_KIND: Partial<Record<GatewayEvent, "raised" | "repeated" | "escalated">> = { alert_raised: "raised", alert_repeated: "repeated", alert_escalated: "escalated" };
 
 /** Strips line breaks and control characters (header injection, template parameters). */
@@ -28,6 +28,7 @@ const T = {
   fr: {
     workflow: {
       dataset_awaiting_review: "Lot {code} ({project}) en attente de relecture",
+      dataset_awaiting_regional_review: "Lot {code} ({project}) en attente de validation régionale",
       comment_added: "Nouveau commentaire sur le lot {code} ({project})",
       dataset_validated: "Lot {code} ({project}) validé",
       dataset_rejected: "Lot {code} ({project}) rejeté",
@@ -54,6 +55,7 @@ const T = {
   en: {
     workflow: {
       dataset_awaiting_review: "Dataset {code} ({project}) awaiting review",
+      dataset_awaiting_regional_review: "Dataset {code} ({project}) awaiting regional validation",
       comment_added: "New comment on dataset {code} ({project})",
       dataset_validated: "Dataset {code} ({project}) validated",
       dataset_rejected: "Dataset {code} ({project}) rejected",

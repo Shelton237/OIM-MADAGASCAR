@@ -75,6 +75,7 @@
       "criticalNote": "Les alertes critiques sont toujours envoyées immédiatement, même la nuit, et passent à l'e-mail si un autre canal échoue.",
       "events": {
         "dataset_awaiting_review": "Lot à relire",
+        "dataset_awaiting_regional_review": "Lot en attente de validation régionale",
         "comment_added": "Nouveau commentaire",
         "dataset_validated": "Lot validé",
         "dataset_rejected": "Lot rejeté",

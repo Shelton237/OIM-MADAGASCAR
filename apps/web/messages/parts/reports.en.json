@@ -11,6 +11,7 @@
       "done": "File ready: {name}",
       "error": "Generation failed: {reason}",
       "startFailed": "Generation could not start. The previous version remains available.",
+      "validationRequired": "This project requires validated data for reports: untick provisional data or wait for the batch to be validated.",
       "needProject": "Choose a project in the context bar.",
       "needPeriod": "Choose a dated round to export.",
       "noRight": "You are not allowed to generate a report for this project.",

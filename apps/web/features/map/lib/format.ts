@@ -45,7 +45,7 @@ export function provisionalShareOf(breakdown: StateBreakdown): { total: number; 
   for (const state of DATA_STATES) {
     const n = breakdown[state] ?? 0;
     total += n;
-    if (state === "ingested" || state === "provisional" || state === "under_review") open += n;
+    if (state === "ingested" || state === "provisional" || state === "under_review" || state === "regional_review") open += n;
   }
   return { total, share: total === 0 ? 0 : open / total };
 }

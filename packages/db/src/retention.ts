@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { RETENTION_DEFAULTS, type EraseSubmissionInput, type RetentionPolicy, type RetentionPolicyInput, type SubmissionRef } from "@mdp/shared";
+import { retentionDefaults, type EraseSubmissionInput, type RetentionPolicy, type RetentionPolicyInput, type SubmissionRef } from "@mdp/shared";
 import { recordAudit } from "./audit";
 import type { Db, Executor } from "./client";
 import { auditActor, type RequestContext } from "./context";
@@ -9,9 +9,11 @@ import { ServiceError } from "./errors";
  * Retention and minimisation of personal data (R-NF-14, R-NF-15, law 2014-038; ADR-0022, migration 0078).
  *
  * - Raw payloads of superseded revisions and of submissions deleted in KoBo are erased after a delay (default 180 d).
- * - Optionally, every raw payload older than N months is minimised: only KoBo identifiers and the questions read by the
- *   project's indicators and by the form normalisation are kept, so the nightly recomputation of the aggregates gives
- *   the same figures.
+ * - Every raw payload older than N months is minimised: only KoBo identifiers and the questions read by the project's
+ *   indicators and by the form normalisation are kept, so the nightly recomputation of the aggregates gives the same
+ *   figures. N comes from the project's policy; a project without a policy uses the deployment default
+ *   (`RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT`, 24 months unless set, 0 = keep; ADR-0027). A saved policy with
+ *   `rawPayloadMonths = null` keeps the payloads.
  * - AI payload logs (default 365 d) and sent or failed notifications (default 90 d) are deleted.
  * - Raw webhook bodies of the ingestion inbox are deleted when expired.
  * The normalised columns, the aggregates and the audit log are kept. Every run writes one audit event `retention.purge`.
@@ -26,7 +28,10 @@ export interface ProjectRetention {
   projectId: string;
   projectName: string;
   policy: RetentionPolicy;
-  /** True while the project uses the defaults (no row). */
+  /**
+   * True while the project uses the deployment defaults (no row): the policy has not been confirmed by the data
+   * controller yet, and the purge applies the defaults (ADR-0027).
+   */
   isDefault: boolean;
   updatedAt: string | null;
 }
@@ -42,7 +47,7 @@ interface PolicyRow {
   updated_at: Date | null;
 }
 
-const toView = (r: PolicyRow): ProjectRetention => ({
+const toView = (r: PolicyRow, defaults: RetentionPolicy): ProjectRetention => ({
   projectId: r.project_id,
   projectName: r.name,
   policy: r.has_policy
@@ -52,13 +57,17 @@ const toView = (r: PolicyRow): ProjectRetention => ({
         aiLogDays: n(r.ai_log_days),
         notificationDays: n(r.notification_days),
       }
-    : { ...RETENTION_DEFAULTS },
+    : { ...defaults },
   isDefault: !r.has_policy,
   updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
 });
 
-/** Every project of the country with its policy (defaults when none was saved). */
-export async function listRetentionPolicies(db: Executor, countryId: string): Promise<{ defaults: RetentionPolicy; items: ProjectRetention[] }> {
+/** Every project of the country with its policy (deployment defaults when none was saved). */
+export async function listRetentionPolicies(
+  db: Executor,
+  countryId: string,
+  defaults: RetentionPolicy = retentionDefaults(),
+): Promise<{ defaults: RetentionPolicy; items: ProjectRetention[] }> {
   const rows = await rowsOf<PolicyRow>(
     db,
     sql`SELECT p.id AS project_id, p.name, rp.superseded_payload_days, rp.raw_payload_months, rp.ai_log_days, rp.notification_days,
@@ -66,10 +75,10 @@ export async function listRetentionPolicies(db: Executor, countryId: string): Pr
           FROM projects p LEFT JOIN retention_policies rp ON rp.project_id = p.id
          WHERE p.country_id = ${countryId}::uuid ORDER BY p.name`,
   );
-  return { defaults: { ...RETENTION_DEFAULTS }, items: rows.map(toView) };
+  return { defaults: { ...defaults }, items: rows.map((r) => toView(r, defaults)) };
 }
 
-export async function getRetentionPolicy(db: Executor, countryId: string, projectId: string): Promise<ProjectRetention> {
+export async function getRetentionPolicy(db: Executor, countryId: string, projectId: string, defaults: RetentionPolicy = retentionDefaults()): Promise<ProjectRetention> {
   const [row] = await rowsOf<PolicyRow>(
     db,
     sql`SELECT p.id AS project_id, p.name, rp.superseded_payload_days, rp.raw_payload_months, rp.ai_log_days, rp.notification_days,
@@ -78,14 +87,14 @@ export async function getRetentionPolicy(db: Executor, countryId: string, projec
          WHERE p.id = ${projectId}::uuid AND p.country_id = ${countryId}::uuid`,
   );
   if (!row) throw new ServiceError("not_found", "Project not found");
-  return toView(row);
+  return toView(row, defaults);
 }
 
 /** Administrator setting (settings:manage). Fields left out keep their current value. Audited. */
-export async function putRetentionPolicy(db: Db, ctx: RequestContext, input: RetentionPolicyInput): Promise<ProjectRetention> {
+export async function putRetentionPolicy(db: Db, ctx: RequestContext, input: RetentionPolicyInput, defaults: RetentionPolicy = retentionDefaults()): Promise<ProjectRetention> {
   const countryId = ctx.actor.countryId;
   return db.transaction(async (tx) => {
-    const current = await getRetentionPolicy(tx, countryId, input.projectId);
+    const current = await getRetentionPolicy(tx, countryId, input.projectId, defaults);
     const next: RetentionPolicy = {
       supersededPayloadDays: input.supersededPayloadDays ?? current.policy.supersededPayloadDays,
       rawPayloadMonths: input.rawPayloadMonths === undefined ? current.policy.rawPayloadMonths : input.rawPayloadMonths,
@@ -109,7 +118,7 @@ export async function putRetentionPolicy(db: Db, ctx: RequestContext, input: Ret
       ip: ctx.ip,
       requestId: ctx.requestId,
     });
-    return getRetentionPolicy(tx, countryId, input.projectId);
+    return getRetentionPolicy(tx, countryId, input.projectId, defaults);
   });
 }
 
@@ -206,24 +215,31 @@ async function fieldsReadByProject(db: Executor, projectId: string): Promise<Set
 export interface RetentionCounts {
   supersededErased: number;
   minimised: number;
+  /** Part of `minimised` done under the deployment default, for projects without a saved policy (ADR-0027). */
+  minimisedByDefault: number;
+  /** Projects without a saved policy at the time of the run: their purge used the deployment defaults. */
+  projectsOnDefaults: number;
   aiLogsDeleted: number;
   notificationsDeleted: number;
   alertNotificationsDeleted: number;
   inboxDeleted: number;
 }
 
-const D = RETENTION_DEFAULTS;
 const policyValue = (column: "superseded_payload_days" | "ai_log_days" | "notification_days", projectRef: ReturnType<typeof sql>, def: number) =>
   sql`COALESCE((SELECT rp.${sql.raw(column)} FROM retention_policies rp WHERE rp.project_id = ${projectRef}), ${def}::int)`;
 
 /**
  * Daily purge (worker, `core.retention.purge`). Batched so that no transaction holds many rows; returns the counts and
- * records them in the audit event `retention.purge` (system actor).
+ * records them in the audit event `retention.purge` (system actor), with the defaults that applied to the projects
+ * without a saved policy.
  */
-export async function runRetentionPurge(db: Db, opts: { now?: Date; batchSize?: number } = {}): Promise<RetentionCounts> {
+export async function runRetentionPurge(db: Db, opts: { now?: Date; batchSize?: number; defaults?: RetentionPolicy } = {}): Promise<RetentionCounts> {
   const now = (opts.now ?? new Date()).toISOString();
   const batch = Math.max(1, opts.batchSize ?? 1000);
-  const counts: RetentionCounts = { supersededErased: 0, minimised: 0, aiLogsDeleted: 0, notificationsDeleted: 0, alertNotificationsDeleted: 0, inboxDeleted: 0 };
+  const D = opts.defaults ?? retentionDefaults();
+  const counts: RetentionCounts = {
+    supersededErased: 0, minimised: 0, minimisedByDefault: 0, projectsOnDefaults: 0, aiLogsDeleted: 0, notificationsDeleted: 0, alertNotificationsDeleted: 0, inboxDeleted: 0,
+  };
 
   // 1. Superseded revisions and submissions deleted in KoBo: raw payload erased after the delay of their project.
   for (;;) {
@@ -242,9 +258,17 @@ export async function runRetentionPurge(db: Db, opts: { now?: Date; batchSize?: 
     if (done < batch) break;
   }
 
-  // 2. Optional minimisation of every raw payload older than N months (projects that set raw_payload_months).
-  const projects = await rowsOf<{ project_id: string; months: number }>(db, sql`SELECT project_id, raw_payload_months AS months FROM retention_policies WHERE raw_payload_months IS NOT NULL`);
+  // 2. Minimisation of every raw payload older than N months: N of the project's policy, or the deployment default for
+  //    a project without a policy (ADR-0027); a saved policy with NULL keeps the payloads.
+  const projects = await rowsOf<{ project_id: string; months: number | null; has_policy: boolean }>(
+    db,
+    sql`SELECT p.id AS project_id, rp.raw_payload_months AS months, (rp.project_id IS NOT NULL) AS has_policy
+          FROM projects p LEFT JOIN retention_policies rp ON rp.project_id = p.id ORDER BY p.id`,
+  );
+  counts.projectsOnDefaults = projects.filter((p) => !p.has_policy).length;
   for (const p of projects) {
+    const months = p.has_policy ? p.months : D.rawPayloadMonths;
+    if (months === null) continue;
     const keep = await fieldsReadByProject(db, p.project_id);
     for (;;) {
       // submitted_at is read as text so that the update matches it to the microsecond (and targets one partition).
@@ -252,7 +276,7 @@ export async function runRetentionPurge(db: Db, opts: { now?: Date; batchSize?: 
         db,
         sql`SELECT id, submitted_at::text AS at, payload FROM submissions
              WHERE project_id = ${p.project_id}::uuid AND payload_purged_at IS NULL
-               AND submitted_at < ${now}::timestamptz - make_interval(months => ${n(p.months)}::int)
+               AND submitted_at < ${now}::timestamptz - make_interval(months => ${n(months)}::int)
              ORDER BY submitted_at, id LIMIT ${batch}`,
       );
       for (const row of rows) {
@@ -261,6 +285,7 @@ export async function runRetentionPurge(db: Db, opts: { now?: Date; batchSize?: 
                               WHERE id = ${row.id}::uuid AND submitted_at = ${row.at}::timestamptz`);
       }
       counts.minimised += rows.length;
+      if (!p.has_policy) counts.minimisedByDefault += rows.length;
       if (rows.length < batch) break;
     }
   }
@@ -287,10 +312,12 @@ export async function runRetentionPurge(db: Db, opts: { now?: Date; batchSize?: 
     ).rowCount,
   );
 
-  // 5. Webhook bodies never processed (worker down for a week): KoBo still holds them, the catch-up recovers them.
+  // 5. Webhook bodies never processed (worker down): KoBo still holds them, the catch-up recovers them. The ingestion
+  //    worker also sweeps them every hour (INBOX_FALLBACK_TTL_HOURS, ADR-0027); this pass is the safety net.
   counts.inboxDeleted = n((await db.execute(sql`DELETE FROM ingestion_inbox WHERE expires_at < ${now}::timestamptz`)).rowCount);
 
-  await recordAudit(db, { actor: null, action: "retention.purge", entityType: "retention", entityId: null, next: counts });
+  // The audit event carries the defaults that applied, so that a later reader can tell which rule erased what.
+  await recordAudit(db, { actor: null, action: "retention.purge", entityType: "retention", entityId: null, next: { ...counts, defaults: D } });
   return counts;
 }
 

@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import {
   aiPayloadLogs,
   aiProviders,
+  assertAnalysisAllowed,
   auditActor,
   projectReportSettings,
   projects,
@@ -334,6 +335,8 @@ export async function requestDrafts(
   client: AiClient = defaultAiClient,
 ) {
   const report = await getReport(db, ctx.actor.countryId, reportId);
+  // Analysis after validation (ADR-0025): no draft on data the project considers not yet validated.
+  await assertAnalysisAllowed(db, report.projectId, reportParametersSchema.parse(report.parameters).states);
   const preview = await previewPayload(db, report, input.sections);
   const provider = (await getProvider(db, report.countryId))!;
   const payload: AiPayload = assertAggregateOnly(preview.payload); // last gate before the network
