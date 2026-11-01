@@ -49,6 +49,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 - **Audit externe du 1er nov. 2026, B3 (P1)** — les charges brutes des projets sans politique de conservation étaient gardées sans échéance et sans signal. Les projets sans politique enregistrée suivent `RETENTION_RAW_PAYLOAD_MONTHS_DEFAULT` (24 mois ; `0` = conserver), validé au démarrage ; `GET /api/core/retention` (`isDefault`) et l'écran le signalent ; l'événement d'audit `retention.purge` porte les valeurs par défaut appliquées (`defaults`) et `minimisedByDefault` / `projectsOnDefaults`. Une politique enregistrée avec « conserver » prime. Runbook : tableau des durées par défaut, qui décide, requêtes de preuve.
 
 ### Corrigé
+- Bandeau : le nom accessible du logo, du menu utilisateur et du lien « Validation » contient désormais leur texte visible (WCAG 2.5.3, règle `label-content-name-mismatch` d'axe-core 4.14, R-NF-20).
 - Test `apps/worker/analytics/test/routes.test.ts` (contrat de la carte au pas « mois ») : l'attendu suit désormais le calendrier (les huit jours semés ne sont pas tous dans le mois courant du 1er au 7) au lieu de la valeur fixe 16 ; la CI échouait en début de mois.
 
 ### Exploitation
