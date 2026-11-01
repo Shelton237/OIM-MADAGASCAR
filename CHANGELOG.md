@@ -26,6 +26,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 - `packages/shared` : `REPORT_FORMATS` compte `pptx` (`ReportFormat`), périmètre `data-core` informé.
 - Un graphique `{chart.pie.A+B}` n'est plus une erreur « un seul indicateur » ; les doublons et le trop grand nombre de séries restent refusés.
 
+### Corrigé
+- Test `apps/worker/analytics/test/routes.test.ts` (contrat de la carte au pas « mois ») : l'attendu suit désormais le calendrier (les huit jours semés ne sont pas tous dans le mois courant du 1er au 7) au lieu de la valeur fixe 16 ; la CI échouait en début de mois.
+
 ### Exploitation
 - **CI** (`.github/workflows/ci.yml`, domaine de Saturin, modification minimale) : l'étape d'audit n'est plus en `continue-on-error` ; `audit.json` est joint à l'artefact `license-report`. Au 1er nov. 2026, quatre avis sont ouverts (Next.js 16.4.0 : GHSA-673q-mjm6-r5xr, GHSA-2464-fhr4-w9xw, GHSA-p3m5-59mp-jv5r ; zod 4.6.5 : GHSA-mrhx-c7xc-m3w5) et **exceptés jusqu'au 2026-12-01** dans `security/audit-exceptions.json` : les correctifs (next 16.4.2, zod 4.6.7) sont dans la PR Dependabot #18, à fusionner en priorité ; passé cette date, la CI bloque de nouveau.
 - **Variables nouvelles (facultatives, défauts sûrs)** à connaître avant la fusion : `CSP_REPORT_ONLY` (`false` ; `true` = CSP en observation seulement, repli si une version casse un écran, sans redéploiement de code) et `CSP_REPORT_RATE_LIMIT_MAX` (`30` rapports par adresse et par minute). Déclarées dans `deploy/.env.example` et `deploy/docker-compose.prod.yml`. Apache ne doit émettre aucun en-tête `Content-Security-Policy*`. Après le déploiement : vérifier `curl -sI …/login` (en-tête `Content-Security-Policy` avec `'nonce-`) et l'absence de `csp_violation` en `enforce` dans les journaux de `web` sur un parcours complet (`docs/runbooks/supervision.md`).
