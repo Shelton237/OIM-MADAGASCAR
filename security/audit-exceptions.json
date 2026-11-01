@@ -1,4 +1,29 @@
 {
   "$comment": "Advisories accepted for a bounded time (docs/runbooks/dependances-et-vulnerabilites.md). Each entry: id (GHSA-… or numeric advisory id), package, reason (why it does not apply or how it is tracked), expires (YYYY-MM-DD; 30 days at most for a temporary one). The CI fails on an expired entry and reports entries that match nothing any more.",
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "GHSA-673q-mjm6-r5xr",
+      "package": "next",
+      "reason": "Temporary, 30 days: to be handled via Dependabot PR #18 (next 16.4.0 -> 16.4.2). Not exploitable as deployed: the application uses no `use cache` function (the fix must still be merged).",
+      "expires": "2026-12-01"
+    },
+    {
+      "id": "GHSA-2464-fhr4-w9xw",
+      "package": "next",
+      "reason": "Temporary, 30 days: to be handled via Dependabot PR #18 (next 16.4.0 -> 16.4.2). Not exploitable as deployed: next/image is not used and no SVG is served through the image optimizer (the fix must still be merged).",
+      "expires": "2026-12-01"
+    },
+    {
+      "id": "GHSA-p3m5-59mp-jv5r",
+      "package": "next",
+      "reason": "Temporary, 30 days: to be handled via Dependabot PR #18 (next 16.4.0 -> 16.4.2). Exposure limited: the application defines no Server Action (every mutation goes through the JSON API).",
+      "expires": "2026-12-01"
+    },
+    {
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "reason": "Temporary, 30 days: to be handled via Dependabot PR #18 (zod 4.6.5 -> 4.6.7). Exposure limited: the unauthenticated receivers (webhook, CSP reports, uploads) bound the body in bytes before parsing; the other zod-validated bodies need a session.",
+      "expires": "2026-12-01"
+    }
+  ]
 }
