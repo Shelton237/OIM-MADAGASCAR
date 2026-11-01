@@ -133,16 +133,18 @@ function NavList({ items, pathname, short, pending }: { items: NavItem[]; pathna
           <Link
             href={item.href}
             aria-current={isActive(item, pathname) ? "page" : undefined}
-            // The badge is visual only, but the visible text ("Validation 2") must open the accessible name (WCAG 2.5.3):
-            // "Validation 2 lots à valider", with the same label as the one displayed (short or long).
-            aria-label={item.key === "validation" && pending > 0 ? `${short ? t(`navShort.${item.key}`) : t(`nav.${item.key}`)} ${t("pendingLots", { count: pending })}` : undefined}
           >
             {short ? null : <NavIcon name={item.key} />}
             <span>{short ? t(`navShort.${item.key}`) : t(`nav.${item.key}`)}</span>
             {item.key === "validation" && pending > 0 ? (
-              <span className="shell-nav-count" aria-hidden="true">
-                {pending}
-              </span>
+              // The accessible name is built from the content (WCAG 2.5.3): the visible label and digit, then the
+              // spelled-out count for assistive technology ("Validation 2 lots à valider"), never an aria-label.
+              <>
+                <span className="shell-nav-count" aria-hidden="true">
+                  {pending}
+                </span>
+                <span className="sr-only">{t("pendingLots", { count: pending })}</span>
+              </>
             ) : null}
           </Link>
         </li>
