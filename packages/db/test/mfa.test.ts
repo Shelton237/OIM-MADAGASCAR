@@ -127,7 +127,8 @@ describeDb("second factor (TOTP)", () => {
     expect(failed.length).toBeGreaterThanOrEqual(2);
     expect(JSON.stringify(failed.map((f) => f.newValue))).not.toContain(good);
     const logins = await listAudit(db, { entityId: u.user.id, action: "auth.login" });
-    expect(logins.at(-1)?.newValue).toMatchObject({ mfaPending: true, method: "password" });
+    // listAudit returns the most recent event first.
+    expect(logins[0]?.newValue).toMatchObject({ mfaPending: true, method: "password" });
   });
 
   it("accepts a recovery code once and reports how many are left", async () => {
@@ -254,7 +255,8 @@ describeDb("second factor (TOTP)", () => {
     const u = await makeUser(db, countryId);
     const first = await signIn(db, u.email, u.password);
     await enrol(db, first.session);
-    const strict = { ...CONFIG, rateLimitMax: 2 };
+    // The enrolment confirmation already counted one attempt in the account bucket.
+    const strict = { ...CONFIG, rateLimitMax: 3 };
     const { session } = await signIn(db, u.email, u.password);
     expect(await code(verifySecondFactor(db, session, { code: "000000", rememberDevice: false }, {}, strict))).toBe("invalid_mfa_code");
     expect(await code(verifySecondFactor(db, session, { code: "000000", rememberDevice: false }, {}, strict))).toBe("invalid_mfa_code");
