@@ -157,6 +157,28 @@ describe("AI settings of a project", () => {
     await userEvent.type(within(form).getByLabelText("Contexte pour la rédaction (français)"), "Public : bailleurs.");
     expect(within(form).getByText("19 / 2000 caractères")).toBeInTheDocument();
     await userEvent.click(within(form).getByRole("button", { name: "Enregistrer" }));
-    await waitFor(() => expect(seen.projectPuts).toEqual([{ enabled: true, context: { fr: "Public : bailleurs.", en: null } }]));
+    await waitFor(() => expect(seen.projectPuts).toEqual([{ enabled: true, context: { fr: "Public : bailleurs.", en: null, mg: null, examples: null } }]));
+  });
+
+  it("saves a Malagasy context and style examples per language (ADR-0030)", async () => {
+    const seen = mockAi();
+    renderWithProviders(<AiSettings />, { user: ADMIN });
+    const form = await screen.findByRole("form", { name: "Projets : autorisation et contexte de rédaction" });
+    await userEvent.type(await within(form).findByLabelText("Contexte pour la rédaction (malagasy)"), "Mpamatsy vola sy mpiara-miombon'antoka.");
+    await userEvent.click(within(form).getByText("Exemples de style (facultatif)"));
+    await userEvent.type(within(form).getByLabelText("Exemple de style (malagasy)"), "Nandritra ny vanim-potoana, nijanona ho marin-toerana ny fifamoivoizana.");
+    await userEvent.click(within(form).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() =>
+      expect(seen.projectPuts).toEqual([
+        {
+          context: {
+            fr: null,
+            en: null,
+            mg: "Mpamatsy vola sy mpiara-miombon'antoka.",
+            examples: { fr: null, en: null, mg: "Nandritra ny vanim-potoana, nijanona ho marin-toerana ny fifamoivoizana." },
+          },
+        },
+      ]),
+    );
   });
 });

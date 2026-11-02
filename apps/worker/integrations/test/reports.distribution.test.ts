@@ -190,6 +190,23 @@ describeDb("scheduled reports and distribution by e-mail", () => {
     expect(docxText(mailer.sent[1]!.attachments[0]!.content)).not.toContain("Arrivals rose.");
   });
 
+  it("sends a Malagasy report with the file in Malagasy and the e-mail in French, naming the language (ADR-0030)", async () => {
+    const w = world();
+    await quiet();
+    const report = await newReport();
+    await w.db.update(reports).set({ parameters: { ...params, locale: "mg" } }).where(eq(reports.id, report.id));
+    const mailer = new FakeMailer();
+    await putDistribution(w.db, w.analyst, report, { enabled: false, schedule: null, onPublish: false, recipients: ["a@example.test"], formats: ["docx"], annexTemplateId: null }, { env: ENV });
+    await requestDelivery(w.db, w.analyst, await getReport(w.db, w.countryId, report.id), {}, ENV);
+    await run("2026-01-12T08:00:00Z", mailer);
+    expect((await listDeliveries(w.db, report.id))[0]).toMatchObject({ status: "sent", trigger: "manual" });
+    const mail = mailer.sent[0]!;
+    expect(mail.subject).toBe("Weekly flows - 2026-W02");
+    expect(mail.text).toContain("Veuillez trouver ci-joint");
+    expect(mail.text).toContain("Langue du document : malagasy.");
+    expect(docxText(mail.attachments[0]!.content)).toContain("Alert: Arrivals Mafy");
+  });
+
   it("holds back an automatic send when its author lost the right to distribute", async () => {
     const w = world();
     await quiet();

@@ -26,6 +26,16 @@ export type ReportPeriod = z.infer<typeof reportPeriodSchema>;
 export const REPORT_FORMATS = ["docx", "xlsx", "pptx"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
+/**
+ * Languages of the deliverables (files, AI drafts, catalogue), decided by ADR-0030: French, English and Malagasy.
+ * The interface itself stays in French and English (`localeSchema` of schemas.ts).
+ */
+export const REPORT_LOCALES = ["fr", "en", "mg"] as const;
+export type ReportLocale = (typeof REPORT_LOCALES)[number];
+export const reportLocaleSchema = z.enum(REPORT_LOCALES);
+/** Reads any value as a report locale, French when unknown (old rows, interface locales). */
+export const toReportLocale = (value: unknown): ReportLocale => (value === "en" || value === "mg" ? value : "fr");
+
 export const reportParametersSchema = z.object({
   period: reportPeriodSchema,
   /** Restrict to these geography codes; absent = whole project. */
@@ -33,7 +43,8 @@ export const reportParametersSchema = z.object({
   indicatorCodes: z.array(z.string().min(1).max(100)).max(500).optional(),
   /** Data states included. Anything outside the exportable states makes the report provisional and is flagged in the file. */
   states: z.array(datasetStateSchema).min(1).default([...DEFAULT_EXPORTABLE_STATES]),
-  locale: z.enum(["fr", "en"]).default("fr"),
+  /** Language of the texts, numbers and dates written in the file (ADR-0030). */
+  locale: reportLocaleSchema.default("fr"),
 });
 export type ReportParameters = z.infer<typeof reportParametersSchema>;
 
@@ -101,13 +112,17 @@ export const aiProviderInputSchema = z
   });
 export type AiProviderInput = z.input<typeof aiProviderInputSchema>;
 
-/** Project context appended to the system prompt: audience, domain, tone, expected length. Plain text, per language. */
-export const aiContextSchema = z
-  .object({
-    fr: z.string().trim().max(AI_CONTEXT_MAX_CHARS).nullable().optional(),
-    en: z.string().trim().max(AI_CONTEXT_MAX_CHARS).nullable().optional(),
-  })
-  .strict();
+const aiContextText = z.string().trim().max(AI_CONTEXT_MAX_CHARS).nullable().optional();
+/** One optional text per deliverable language (ADR-0030). */
+export const aiContextTextsSchema = z.object({ fr: aiContextText, en: aiContextText, mg: aiContextText }).strict();
+export type AiContextTexts = z.infer<typeof aiContextTextsSchema>;
+
+/**
+ * Project context appended to the system prompt: audience, domain, tone, expected length. Plain text, per language
+ * of the deliverables. `examples`: optional style samples per language (a paragraph or two in the expected tone,
+ * figures excluded), appended after the context; the assistant imitates their register, never their numbers.
+ */
+export const aiContextSchema = aiContextTextsSchema.extend({ examples: aiContextTextsSchema.nullable().optional() }).strict();
 export type AiContext = z.infer<typeof aiContextSchema>;
 
 export const projectAiInputSchema = z

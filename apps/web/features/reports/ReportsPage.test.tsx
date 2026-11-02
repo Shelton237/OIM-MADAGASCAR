@@ -196,6 +196,44 @@ describe("ReportsPage", () => {
     expect(seen.reports[1]).toMatchObject({ parameters: { states: expect.arrayContaining(["provisional"]) } });
   });
 
+  it("offers French, English and Malagasy as report language, starting with the interface language (ADR-0030)", async () => {
+    const seen = mockReports();
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    const select = screen.getByLabelText("Langue du rapport");
+    expect(select).toHaveValue("fr");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Français", "Anglais", "Malagasy"]);
+    expect(seen.reports[0]).toMatchObject({ parameters: { locale: "fr" } });
+    // Another language is another report: its drafts and files are written in that language.
+    await userEvent.selectOptions(select, "mg");
+    await waitFor(() => expect(seen.reports).toHaveLength(2));
+    expect(seen.reports[1]).toMatchObject({ parameters: { locale: "mg", period: { start: "2026-01-01" } } });
+    await userEvent.click(screen.getByRole("button", { name: "Exporter en Word" }));
+    await waitFor(() => expect(seen.runs).toHaveLength(1));
+    expect(seen.runs[0]).toMatchObject({ parameters: { locale: "mg" } });
+  });
+
+  it("asks the catalogue and the sample templates in the report language", async () => {
+    mockReports();
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/integrations/report-catalog", ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("locale") ?? "");
+        return HttpResponse.json({ locale: "mg", indicatorsKnown: true, groups: [{ key: "meta", items: [{ tag: "project.name", snippet: "{project.name}", label: "Anaran'ny tetikasa" }] }] });
+      }),
+    );
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    expect(await screen.findByText("1 234")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Langue du rapport"), "mg");
+    await userEvent.click(screen.getByRole("button", { name: "Champs disponibles" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Anaran'ny tetikasa")).toBeInTheDocument();
+    expect(asked).toEqual(["mg"]);
+    expect(within(dialog).getByRole("link", { name: "Télécharger un modèle d'exemple" })).toHaveAttribute("href", expect.stringContaining("locale=mg"));
+    // The interface itself stays in the interface language.
+    expect(within(dialog).getByRole("heading", { name: "Champs disponibles pour les modèles" })).toBeInTheDocument();
+  });
+
   it("uses the Excel template for the Excel export", async () => {
     const seen = mockReports();
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });

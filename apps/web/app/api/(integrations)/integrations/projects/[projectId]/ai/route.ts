@@ -9,7 +9,7 @@ import { projectAiInputSchema } from "@mdp/shared";
 
 type P = { projectId: string };
 
-/** `{ projectId, enabled, context: { fr, en } | null }`: AI allowed for the project and drafting context. */
+/** `{ projectId, enabled, context: { fr, en, mg, examples } | null }`: AI allowed for the project and drafting context (ADR-0030). */
 export const GET = route<P>(async (args) => {
   const { user } = await authed(args);
   const id = idParam.parse(args.params.projectId);

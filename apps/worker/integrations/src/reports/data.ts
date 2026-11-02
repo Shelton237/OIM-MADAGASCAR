@@ -2,7 +2,7 @@ import { DEFAULT_EXPORTABLE_STATES, type ReportParameters, type ReportPeriod } f
 import { sha256, stableStringify } from "../crypto";
 import type { IndicatorCatalogEntry, IndicatorValue, ReportAlert, ValuesResult } from "../providers";
 import type { ChartSpec } from "./charts";
-import { INTL_LOCALE, reportMessages, type ReportLocale } from "./i18n";
+import { INTL_NUMBER_LOCALE, reportMessages, type ReportLocale } from "./i18n";
 import { FIG_MARKER, TAB_MARKER } from "./template";
 
 /** Geography code used by providers for "the whole selected scope" (project or filter total). */
@@ -75,27 +75,27 @@ export interface RenderModel {
   locale: ReportLocale;
 }
 
-export function formatNumber(value: number | null | undefined, locale: "fr" | "en"): string {
+export function formatNumber(value: number | null | undefined, locale: ReportLocale): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return reportMessages(locale).none;
-  return new Intl.NumberFormat(INTL_LOCALE[locale], { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat(INTL_NUMBER_LOCALE[locale], { maximumFractionDigits: 2 }).format(value);
 }
 
 /** Share of the total as a percentage with at most one decimal, or "-" when it cannot be computed. */
-export function formatShare(value: number | null, total: number | null, locale: "fr" | "en"): string {
+export function formatShare(value: number | null, total: number | null, locale: ReportLocale): string {
   if (value === null || total === null || !(total > 0)) return reportMessages(locale).none;
   return `${formatNumber(Math.round((value / total) * 1000) / 10, locale)} %`;
 }
 
 /** Signed number ("+1 234", "-56", "0"): changes from the previous period. */
-export function formatSigned(value: number | null | undefined, locale: "fr" | "en", maximumFractionDigits = 2): string {
+export function formatSigned(value: number | null | undefined, locale: ReportLocale, maximumFractionDigits = 2): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return reportMessages(locale).none;
-  return new Intl.NumberFormat(INTL_LOCALE[locale], { maximumFractionDigits, signDisplay: "exceptZero" }).format(value);
+  return new Intl.NumberFormat(INTL_NUMBER_LOCALE[locale], { maximumFractionDigits, signDisplay: "exceptZero" }).format(value);
 }
 
-/** Signed percentage with one decimal ("+12,5 %" in French, "+12.5%" in English). */
-export function formatSignedPercent(value: number | null | undefined, locale: "fr" | "en"): string {
+/** Signed percentage with one decimal ("+12,5 %" in French and Malagasy, "+12.5%" in English). */
+export function formatSignedPercent(value: number | null | undefined, locale: ReportLocale): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return reportMessages(locale).none;
-  return `${formatSigned(Math.round(value * 10) / 10, locale, 1)}${locale === "fr" ? " %" : "%"}`;
+  return `${formatSigned(Math.round(value * 10) / 10, locale, 1)}${locale === "en" ? "%" : " %"}`;
 }
 
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6;

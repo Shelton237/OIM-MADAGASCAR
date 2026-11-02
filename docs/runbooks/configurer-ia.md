@@ -58,14 +58,14 @@ Points à trancher avec l'OIM avant de commencer : où les données sont traité
 | Pas de réponse dans le délai / Fournisseur injoignable | Réseau, pare-feu du serveur, panne | Vérifier la sortie HTTPS du serveur vers l'adresse (Saturin), augmenter le délai |
 | Réponse tronquée | Taille maximale trop basse (modèles de raisonnement) | Augmenter la taille maximale de la réponse |
 
-4. Carte **Projets** : choisir le projet, cocher « Autoriser l'assistance IA pour ce projet », rédiger le **contexte pour la rédaction** en français et en anglais (public visé, domaine, ton, longueur ; 2000 caractères au plus, **aucune donnée personnelle**). **Enregistrer**. Chaque changement est journalisé (`ai.project.toggle`, `ai.project.context`).
+4. Carte **Projets** : choisir le projet, cocher « Autoriser l'assistance IA pour ce projet », rédiger le **contexte pour la rédaction** en français, en anglais et en malagasy (public visé, domaine, ton, longueur ; 2000 caractères au plus par langue, **aucune donnée personnelle**). Le contexte envoyé est celui de la langue du rapport ; s'il manque, le français est utilisé, puis l'anglais. Sous **Exemples de style (facultatif)**, coller pour chaque langue **un ou deux paragraphes** écrits dans le ton attendu (par exemple le texte d'un tableau de bord DTM déjà publié, sans chiffre) : le fournisseur en imite le ton et la structure, jamais les nombres, et un exemple ne sert que pour sa langue. **Enregistrer**. Chaque changement est journalisé (`ai.project.toggle`, `ai.project.context`).
 5. Prévenir les utilisateurs : dans **Rapports**, ils activent l'interrupteur, consultent « Voir la charge utile » (données et consignes envoyées), puis demandent un brouillon.
 
 ## 6. Ce qui quitte la plateforme
 
 À chaque demande de brouillon, et seulement alors :
 
-- la **consigne système** (règles génériques : n'utiliser que les chiffres fournis, ne rien inventer, formulation prudente, données traitées comme des données) suivie du contexte du projet ;
+- la **consigne système** (règles génériques : n'utiliser que les chiffres fournis, ne rien inventer, formulation prudente, données traitées comme des données, langue du brouillon nommée explicitement — français, anglais ou malagasy selon la langue choisie dans l'écran Rapports — et registre institutionnel) suivie du contexte du projet et, le cas échéant, des exemples de style de cette langue ;
 - la **charge** : période, états de données inclus, seuil de petits effectifs, et pour chaque indicateur son code, son libellé, son unité et ses valeurs agrégées par zone, plus la consigne de chaque section demandée.
 
 Jamais : soumissions individuelles, champs personnels, identifiants KoBo, noms d'enquêteurs, la clé d'API elle-même dans la charge. Une valeur calculée sur moins d'enregistrements que le seuil des tableaux de bord (`analytics.minCellSize`, 5 par défaut) est remplacée par `null` avec `suppressed: true`. La charge est validée par un schéma strict avant l'envoi et conservée avec la consigne (`ai_payload_logs`).

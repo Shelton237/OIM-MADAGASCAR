@@ -1,4 +1,4 @@
-import type { DatasetState, ReportPeriod } from "@mdp/shared";
+import type { DatasetState, ReportLocale, ReportPeriod } from "@mdp/shared";
 import { fail } from "./errors";
 
 /**
@@ -125,7 +125,8 @@ export interface BreakdownResult {
 export interface AlertsQuery {
   projectId: string;
   period: ReportPeriod;
-  locale: "fr" | "en";
+  /** Language of the labels; the implementation falls back to French when an indicator has no name in it. */
+  locale: ReportLocale;
 }
 export interface ReportAlert {
   indicatorCode: string;
@@ -158,7 +159,7 @@ export interface ReportDataProvider {
   /** Optional: without it the `{#alerts}` loop is empty. */
   getAlerts?(query: AlertsQuery): Promise<ReportAlert[]>;
   /** Optional: without it the catalogue lists the metadata, loops and charts without indicator codes. */
-  listIndicators?(query: { projectId: string; locale: "fr" | "en" }): Promise<IndicatorCatalogEntry[]>;
+  listIndicators?(query: { projectId: string; locale: ReportLocale }): Promise<IndicatorCatalogEntry[]>;
 }
 
 export interface Providers {

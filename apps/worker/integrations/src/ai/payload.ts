@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { DEFAULT_MIN_CELL_SIZE, type ReportParameters } from "@mdp/shared";
+import { DEFAULT_MIN_CELL_SIZE, reportLocaleSchema, type ReportParameters } from "@mdp/shared";
+import { promptLocaleOf } from "./prompt";
 import { fail } from "../errors";
 import type { ValuesResult } from "../providers";
 
@@ -16,7 +17,8 @@ const code = z.string().max(100);
 export const aiPayloadSchema = z
   .object({
     kind: z.literal("aggregate_narrative_request"),
-    locale: z.enum(["fr", "en"]),
+    /** Language of the drafts (fr, en or mg, ADR-0030). */
+    locale: reportLocaleSchema,
     period: z.object({ label: z.string().max(100), start: z.string().max(10), end: z.string().max(10) }).strict(),
     dataStates: z.array(z.string().max(30)).max(10),
     /** Values computed on fewer records than this are suppressed. */
@@ -50,7 +52,10 @@ export const aiPayloadSchema = z
 export type AiPayload = z.infer<typeof aiPayloadSchema>;
 type PayloadValue = AiPayload["indicators"][number]["values"][number];
 
-/** Section instruction used when neither the layout section nor the template provides one. Domain-neutral. */
+/**
+ * Section instruction used when neither the layout section nor the template provides one. Domain-neutral, written in
+ * the language of the instructions (French for Malagasy drafts, whose language is imposed by the system prompt).
+ */
 export const DEFAULT_SECTION_INSTRUCTION = {
   fr: "Rédige un premier jet d'analyse factuel et prudent de cette section, uniquement à partir des chiffres agrégés fournis : chiffres notables, évolutions, zones qui s'écartent de l'ensemble.",
   en: "Write a factual, cautious first draft of this section using only the aggregated figures provided: notable figures, changes, areas that diverge from the whole.",
@@ -99,7 +104,7 @@ export function buildAiPayload(input: {
     dataStates: [...p.states].sort(),
     smallCellThreshold: threshold,
     indicators: [...byCode].map(([c, values]) => ({ code: c, label: meta.get(c)?.label ?? c, unit: meta.get(c)?.unit ?? "", values })),
-    sections: input.sectionKeys.map((key) => ({ key, instruction: (input.instructions?.[key]?.trim() || DEFAULT_SECTION_INSTRUCTION[p.locale]).slice(0, 500) })),
+    sections: input.sectionKeys.map((key) => ({ key, instruction: (input.instructions?.[key]?.trim() || DEFAULT_SECTION_INSTRUCTION[promptLocaleOf(p.locale)]).slice(0, 500) })),
   };
   return assertAggregateOnly(payload);
 }

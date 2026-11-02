@@ -1,5 +1,6 @@
 import { json, route } from "@mdp/db/http";
 import { requireProject, ServiceError } from "@mdp/db";
+import { toReportLocale } from "@mdp/shared";
 import { authed, idParam } from "../../_lib";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export const POST = route(async (args) => {
   if (file.size === 0 || file.size > MAX_TEMPLATE_BYTES) throw new ServiceError("validation_failed", "File too large");
   const format = formatFromFileName(file.name);
   const placeholders = await inspectTemplate(format, Buffer.from(await file.arrayBuffer()));
-  const locale = form.get("locale") === "en" ? "en" : "fr";
+  const locale = toReportLocale(form.get("locale"));
   const issues = checkPlaceholders(placeholders, await buildCatalog(args.db, projectId, locale));
   return json({ format, placeholders, issues, ok: issues.length === 0 });
 });

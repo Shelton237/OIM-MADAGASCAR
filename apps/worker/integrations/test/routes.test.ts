@@ -217,6 +217,14 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
       const cat = await (await call(catalog.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}&locale=en`)).json();
       expect(cat).toMatchObject({ locale: "en", indicatorsKnown: false });
       expect(cat.groups.find((g: { key: string }) => g.key === "meta").items).toEqual(expect.arrayContaining([{ tag: "project.name", snippet: "{project.name}", label: "Project name" }]));
+      // Malagasy catalogue and sample (ADR-0030): descriptions, file name and document language follow the locale.
+      const mg = await (await call(catalog.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}&locale=mg`)).json();
+      expect(mg).toMatchObject({ locale: "mg" });
+      expect(mg.groups.find((g: { key: string }) => g.key === "meta").items).toEqual(expect.arrayContaining([{ tag: "project.name", snippet: "{project.name}", label: "Anaran'ny tetikasa" }]));
+      const mgFile = await call(sample.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}&locale=mg&format=pptx`);
+      expect(mgFile.status).toBe(200);
+      expect(mgFile.headers.get("content-disposition")).toContain("modely-ohatra-");
+      expect((await call(catalog.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}&locale=de`)).status).toBe(422);
       const file = await call(sample.GET!, "GET", analyst.cookie, undefined, {}, `?projectId=${w.projectId}`);
       expect(file.status).toBe(200);
       expect(file.headers.get("content-type")).toContain("wordprocessingml");

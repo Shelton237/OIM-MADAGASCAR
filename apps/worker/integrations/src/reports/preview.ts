@@ -5,7 +5,7 @@ import { fail } from "../errors";
 import { getProviders, type ValuesResult } from "../providers";
 import { categorySpec, lineSpec, literalPercentFormat, type ChartRegistry, type ChartStyle } from "./charts";
 import { formatNumber, TOTAL_GEOGRAPHY } from "./data";
-import { INTL_LOCALE, reportMessages, type ReportLocale } from "./i18n";
+import { INTL_DATE_LOCALE, INTL_NUMBER_LOCALE, percentSign, reportMessages, toReportLocale, type ReportLocale } from "./i18n";
 import { readLayout, type Block, type ReportLayout, type SectionDef, type Token } from "./layout";
 
 /**
@@ -48,17 +48,15 @@ export interface SectionPreview {
   aiDraft: { text: string; model: string; generatedAt: string; status: "pending" | "accepted" | "edited" | "rejected"; checks: { unverifiedNumbers: string[] } } | null;
 }
 
-const NBSP = "\u00a0";
-
 /** Numbers, dates and words follow the language of the report (`parameters.locale`). */
 function fixed(value: number, decimals: number, locale: ReportLocale): string {
-  return new Intl.NumberFormat(INTL_LOCALE[locale], { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
+  return new Intl.NumberFormat(INTL_NUMBER_LOCALE[locale], { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
 }
 const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
 const day = (iso: string, withYear: boolean, locale: ReportLocale) =>
-  new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-/** Percentage sign: "38 %" in French (no-break space), "38%" in English. */
-const pctSign = (locale: ReportLocale) => (locale === "fr" ? `${NBSP}%` : "%");
+  new Intl.DateTimeFormat(INTL_DATE_LOCALE[locale], { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+/** Percentage sign: "38 %" in French and Malagasy (no-break space), "38%" in English. */
+const pctSign = percentSign;
 
 // ------------------------------------------------------------------------------------------------ manual texts
 
@@ -157,7 +155,7 @@ class Computer {
   ) {}
 
   get locale(): ReportLocale {
-    return this.parameters.locale === "en" ? "en" : "fr";
+    return toReportLocale(this.parameters.locale);
   }
 
   private fetch(indicator: string, geography?: string): Promise<ValuesResult> {

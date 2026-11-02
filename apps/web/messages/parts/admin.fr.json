@@ -1001,9 +1001,20 @@
         "noProjects": "Aucun projet.",
         "enabled": "Autoriser l'assistance IA pour ce projet",
         "enabledHelp": "Les utilisateurs doivent encore l'activer dans l'écran Rapports ; rien n'est envoyé sans leur confirmation.",
-        "contextHelp": "Contexte pour la rédaction : public visé, domaine, ton, longueur attendue. Il est ajouté aux consignes envoyées au fournisseur.",
-        "contextFr": "Contexte pour la rédaction (français)",
-        "contextEn": "Contexte pour la rédaction (anglais)",
+        "contextHelp": "Contexte pour la rédaction : public visé, domaine, ton, longueur attendue. Il est ajouté aux consignes envoyées au fournisseur, dans la langue du rapport (français, anglais ou malagasy ; à défaut, le français).",
+        "context": {
+          "fr": "Contexte pour la rédaction (français)",
+          "en": "Contexte pour la rédaction (anglais)",
+          "mg": "Contexte pour la rédaction (malagasy)"
+        },
+        "examplesTitle": "Exemples de style (facultatif)",
+        "examplesHelp": "Un ou deux paragraphes dans le ton attendu, par langue, sans chiffre : le fournisseur imite le style, jamais les nombres. Utile pour coller au ton des tableaux de bord DTM.",
+        "examples": {
+          "fr": "Exemple de style (français)",
+          "en": "Exemple de style (anglais)",
+          "mg": "Exemple de style (malagasy)"
+        },
+        "examplesPlaceholder": "Au cours de la période, les flux observés aux points de suivi sont restés stables…",
         "contextPlaceholder": "Public : bailleurs et partenaires. Ton factuel et sobre. Environ 150 mots par section.",
         "chars": "{count} / {max} caractères",
         "privacy": "N'écrivez ici aucune donnée personnelle ni information confidentielle : ce texte quitte la plateforme avec chaque demande."

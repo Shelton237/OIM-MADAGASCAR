@@ -37,6 +37,13 @@
       "template": "Template",
       "project": "Project",
       "round": "Round",
+      "language": "Report language",
+      "languageHelp": "Language of the generated files and AI drafts (French, English or Malagasy); the interface stays in your language.",
+      "languageNames": {
+        "fr": "French",
+        "en": "English",
+        "mg": "Malagasy"
+      },
       "start": "Start",
       "end": "End",
       "endBeforeStart": "The end is before the start.",

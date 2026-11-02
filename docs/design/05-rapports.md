@@ -28,7 +28,7 @@ ReportsPage
 │  └─ ExportActions : Exporter en Word (DOCX) · Exporter en Excel (XLSX) · Historique des versions
 ├─ ReportLayout (300 px | 1fr dès 1024 px)
 │  ├─ SetupColumn
-│  │  ├─ ParametersCard : Modèle · Projet · Round/période · Géographie · États inclus
+│  │  ├─ ParametersCard : Modèle · Projet · Round/période · Langue du rapport (FR/EN/MG, ADR-0030) · Géographie · États inclus
 │  │  ├─ AiAssistCard : bascule IA (visible si autorisée par le projet) + « Voir ce qui sera envoyé »
 │  │  └─ SectionList : SectionRow × N (n°, titre, tag Généré / Modèle / À rédiger, tag Brouillon IA)
 │  └─ PreviewColumn
@@ -74,6 +74,7 @@ ReportsPage
 
 ## 5. Interactions
 
+- **Langue du rapport** (ADR-0030) : sélecteur « Français / Anglais / Malagasy », initialisé à la langue de l'interface ; il change la langue des fichiers, des brouillons IA, du catalogue des champs et des modèles d'exemple, jamais celle de l'interface. Une autre langue est un autre rapport (ses propres brouillons et versions).
 - **Choix du round** : changement relance la génération des sections ; les chiffres viennent de l'API pour la période choisie. Par défaut seuls les lots validés sont inclus (comportement de la maquette : « sections régénérées sur les lots validés uniquement ») ; l'inclusion de données provisoires est un choix explicite avec filigrane.
 - **Liste des sections** : clic ou Entrée/Espace sélectionne et affiche la section dans l'aperçu ; navigation clavier flèches ; tag à droite (Généré en sarcelle, Modèle en bleu pâle, À rédiger en orange pâle ; avec mot et icône, pas la couleur seule). Le Brouillon IA a un tag distinct.
 - **Aperçu** : valeurs calculées en surbrillance (`mark`) ; une légende (« Valeurs calculées par la plateforme ; le reste vient du modèle ou de la rédaction ») ; survol d'une valeur : infobulle « {indicateur}, {période}, source : lots validés, calculé le … » ; clic : ouvre l'indicateur (drill-to-data). Graphiques via ECharts rendus aussi en image pour le fichier (R-RP-2).

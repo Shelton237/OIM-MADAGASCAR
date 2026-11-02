@@ -32,6 +32,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0026](0026-csp-appliquee.md) | Content Security Policy appliquée : nonce par requête et `'strict-dynamic'` pour les scripts, styles en ligne tolérés et mesurés par une politique stricte en observation, récepteur de rapports, repli `CSP_REPORT_ONLY` | proposé |
 | [0027](0027-exclusion-en-amont-et-conservation-par-defaut.md) | Exclusion des champs personnels dès la réception (boîte d'attente du webhook) et durée de conservation par défaut explicite (amende 0011 et 0022) | proposé |
 | [0028](0028-second-facteur.md) | Second facteur TOTP sans dépendance, obligation par rôle avec délai de grâce, appareils de confiance, chemin vers un fournisseur OIDC | proposé |
+| [0030](0030-langue-des-livrables.md) | Langue des livrables : rapports, brouillons IA, catalogue et modèles en français, anglais et malagasy ; interface FR/EN inchangée ; nombres `fr-MG`, dates `mg` | accepté |
 
 ## Modèle
 

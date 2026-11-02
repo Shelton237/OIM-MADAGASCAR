@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { REPORT_LOCALES, type ReportLocale } from "@mdp/shared";
 import { ApiError } from "@/features/shell/lib/api";
 import { Button } from "@/features/shell/ui/Button";
 import { CheckField, FormError, SelectField, TextField } from "@/features/shell/ui/Fields";
@@ -28,6 +29,9 @@ import {
 } from "./ai-api";
 
 const CONTEXT_MAX = 2000;
+/** One text per deliverable language for the context, one for the optional style examples. */
+type ContextFieldKey = `context.${ReportLocale}` | `examples.${ReportLocale}`;
+const CONTEXT_FIELDS: ContextFieldKey[] = [...REPORT_LOCALES.map((l): ContextFieldKey => `context.${l}`), ...REPORT_LOCALES.map((l): ContextFieldKey => `examples.${l}`)];
 const NUMBERS = {
   timeoutSeconds: [5, 300],
   maxOutputTokens: [256, 16000],
@@ -284,8 +288,8 @@ function ProjectCard() {
   const { notify } = useToast();
   const [projectId, setProjectId] = useState("");
   const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [fr, setFr] = useState<string | null>(null);
-  const [en, setEn] = useState<string | null>(null);
+  // Edited texts by field ("context.fr", "examples.mg"...); absent = unchanged (ADR-0030: three deliverable languages).
+  const [texts, setTexts] = useState<Partial<Record<ContextFieldKey, string>>>({});
 
   const projects = useQuery({ queryKey: ["projects"], queryFn: ({ signal }) => fetchProjects(signal) });
   useEffect(() => {
@@ -300,8 +304,7 @@ function ProjectCard() {
   });
   const reset = () => {
     setEnabled(null);
-    setFr(null);
-    setEn(null);
+    setTexts({});
   };
   const save = useMutation({
     mutationFn: (body: Parameters<typeof saveProjectAi>[1]) => saveProjectAi(projectId, body),
@@ -319,16 +322,24 @@ function ProjectCard() {
 
   const data = settings.data;
   const valueEnabled = enabled ?? data?.enabled ?? false;
-  const valueFr = fr ?? data?.context?.fr ?? "";
-  const valueEn = en ?? data?.context?.en ?? "";
-  const contextChanged = (fr !== null && fr !== (data?.context?.fr ?? "")) || (en !== null && en !== (data?.context?.en ?? ""));
+  const stored = (key: ContextFieldKey): string => {
+    const [group, locale] = key.split(".") as ["context" | "examples", ReportLocale];
+    return (group === "context" ? data?.context?.[locale] : data?.context?.examples?.[locale]) ?? "";
+  };
+  const value = (key: ContextFieldKey): string => texts[key] ?? stored(key);
+  const contextChanged = CONTEXT_FIELDS.some((key) => texts[key] !== undefined && texts[key] !== stored(key));
   const enabledChanged = enabled !== null && enabled !== (data?.enabled ?? false);
-  const tooLong = valueFr.length > CONTEXT_MAX || valueEn.length > CONTEXT_MAX;
+  const tooLong = CONTEXT_FIELDS.some((key) => value(key).length > CONTEXT_MAX);
+  const setText = (key: ContextFieldKey) => (v: string) => setTexts((prev) => ({ ...prev, [key]: v }));
 
   function submit() {
     const body: Parameters<typeof saveProjectAi>[1] = {};
     if (enabledChanged) body.enabled = valueEnabled;
-    if (contextChanged) body.context = { fr: valueFr.trim() || null, en: valueEn.trim() || null };
+    if (contextChanged) {
+      const text = (key: ContextFieldKey) => value(key).trim() || null;
+      const examples = { fr: text("examples.fr"), en: text("examples.en"), mg: text("examples.mg") };
+      body.context = { fr: text("context.fr"), en: text("context.en"), mg: text("context.mg"), examples: examples.fr || examples.en || examples.mg ? examples : null };
+    }
     save.mutate(body);
   }
 
@@ -371,8 +382,23 @@ function ProjectCard() {
                 {t("enabledHelp")}
               </p>
               <p className="small">{t("contextHelp")}</p>
-              <ContextField id="ai-context-fr" label={t("contextFr")} value={valueFr} onChange={setFr} />
-              <ContextField id="ai-context-en" label={t("contextEn")} value={valueEn} onChange={setEn} />
+              {REPORT_LOCALES.map((l) => (
+                <ContextField key={l} id={`ai-context-${l}`} label={t(`context.${l}`)} value={value(`context.${l}`)} onChange={setText(`context.${l}`)} />
+              ))}
+              <details>
+                <summary>{t("examplesTitle")}</summary>
+                <p className="small">{t("examplesHelp")}</p>
+                {REPORT_LOCALES.map((l) => (
+                  <ContextField
+                    key={l}
+                    id={`ai-examples-${l}`}
+                    label={t(`examples.${l}`)}
+                    value={value(`examples.${l}`)}
+                    placeholder={t("examplesPlaceholder")}
+                    onChange={setText(`examples.${l}`)}
+                  />
+                ))}
+              </details>
               <Banner tone="info">{t("privacy")}</Banner>
               <Button type="submit" variant="primary" disabled={tooLong || !(enabledChanged || contextChanged) || save.isPending} aria-busy={save.isPending}>
                 {tc("save")}
@@ -385,7 +411,7 @@ function ProjectCard() {
   );
 }
 
-function ContextField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+function ContextField({ id, label, value, placeholder, onChange }: { id: string; label: string; value: string; placeholder?: string; onChange: (v: string) => void }) {
   const t = useTranslations("adm.ai.project");
   const over = value.length > CONTEXT_MAX;
   return (
@@ -398,7 +424,7 @@ function ContextField({ id, label, value, onChange }: { id: string; label: strin
         className="ui-input val-textarea"
         rows={4}
         value={value}
-        placeholder={t("contextPlaceholder")}
+        placeholder={placeholder ?? t("contextPlaceholder")}
         aria-invalid={over || undefined}
         aria-describedby={`${id}-count`}
         onChange={(e) => onChange(e.target.value)}

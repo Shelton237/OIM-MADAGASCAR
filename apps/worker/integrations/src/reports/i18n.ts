@@ -2,12 +2,43 @@
  * Texts written by the platform into generated files and e-mails, in the language of the report (`parameters.locale`).
  * The interface texts live in apps/web/messages; these are the few strings the worker writes itself. Business labels
  * (sections, captions, indicator names) come from the project configuration, never from here.
+ *
+ * Deliverables exist in French, English and Malagasy (ADR-0030); e-mails stay in French or English, the languages of
+ * the interface and of the recipients' accounts (`mailMessages`).
  */
 
-export type ReportLocale = "fr" | "en";
+import { toReportLocale, type ReportLocale } from "@mdp/shared";
 
-/** Locale used by Intl for numbers and dates of each report language. */
-export const INTL_LOCALE: Record<ReportLocale, string> = { fr: "fr-FR", en: "en-GB" };
+export { REPORT_LOCALES, toReportLocale } from "@mdp/shared";
+export type { ReportLocale } from "@mdp/shared";
+
+/** Languages of the e-mails: those of the interface. */
+export type MailLocale = "fr" | "en";
+
+/**
+ * Intl locales of the numbers of each report language. Malagasy documents of the administration follow the French
+ * conventions (space as thousands separator, comma as decimal mark): `fr-MG`, not CLDR's `mg` (which groups with a
+ * comma and uses a point).
+ */
+export const INTL_NUMBER_LOCALE: Record<ReportLocale, string> = { fr: "fr-FR", en: "en-GB", mg: "fr-MG" };
+
+/** Intl locales of the dates: `mg` gives the Malagasy month names (Janoary, Febroary, Martsa...). */
+export const INTL_DATE_LOCALE: Record<ReportLocale, string> = { fr: "fr-FR", en: "en-GB", mg: "mg-MG" };
+
+/** Language tag written in Word and PowerPoint runs (`w:lang`, `a:rPr lang`), so proofing tools pick the right dictionary. */
+export const OFFICE_LANG: Record<ReportLocale, string> = { fr: "fr-FR", en: "en-GB", mg: "mg-MG" };
+
+/** Percentage sign: "38 %" with a no-break space in French and Malagasy, "38%" in English. */
+export const percentSign = (locale: ReportLocale): string => (locale === "en" ? "%" : " %");
+
+/** Language of the e-mails for a report language: Malagasy reports are announced in French (interface languages only). */
+export const mailLocaleOf = (locale: ReportLocale | undefined | null): MailLocale => (locale === "en" ? "en" : "fr");
+
+/** Name of each deliverable language in each interface language (Reports screen, version history, e-mails). */
+export const REPORT_LANGUAGE_NAMES: Record<MailLocale, Record<ReportLocale, string>> = {
+  fr: { fr: "français", en: "anglais", mg: "malagasy" },
+  en: { fr: "French", en: "English", mg: "Malagasy" },
+};
 
 export interface ReportMessages {
   draftPending: string;
@@ -38,21 +69,24 @@ export interface ReportMessages {
   severity: Record<"warning" | "critical", string>;
   alertStatus: Record<"open" | "acknowledged" | "resolved", string>;
   periodRange(start: string, end: string): string;
-  mail: {
-    subject(title: string, period: string): string;
-    greeting: string;
-    intro(title: string, period: string, start: string, end: string): string;
-    basis(validatedOnly: boolean, submissions: number | null): string;
-    asOf(date: string): string;
-    attachments(names: string): string;
-    /** Introduction of the download links used instead of attachments that are too large. */
-    links(expires: string): string;
-    /** Intro sentence when the files are links rather than attachments. */
-    introLinks(title: string, period: string, start: string, end: string): string;
-    /** Warning of a distribution that explicitly allows provisional figures. */
-    provisional: string;
-    footer: string;
-  };
+}
+
+export interface MailMessages {
+  subject(title: string, period: string): string;
+  greeting: string;
+  intro(title: string, period: string, start: string, end: string): string;
+  basis(validatedOnly: boolean, submissions: number | null): string;
+  asOf(date: string): string;
+  attachments(names: string): string;
+  /** Introduction of the download links used instead of attachments that are too large. */
+  links(expires: string): string;
+  /** Intro sentence when the files are links rather than attachments. */
+  introLinks(title: string, period: string, start: string, end: string): string;
+  /** Warning of a distribution that explicitly allows provisional figures. */
+  provisional: string;
+  /** Language of the attached files when it is not the language of the e-mail ("Langue du document : malagasy."). */
+  fileLanguage(language: string): string;
+  footer: string;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
@@ -79,19 +113,6 @@ const FR: ReportMessages = {
   severity: { warning: "Avertissement", critical: "Critique" },
   alertStatus: { open: "Ouverte", acknowledged: "Prise en compte", resolved: "Résolue" },
   periodRange: (start, end) => `du ${start} au ${end}`,
-  mail: {
-    subject: (title, period) => `${title} - ${period}`,
-    greeting: "Bonjour,",
-    intro: (title, period, start, end) => `Veuillez trouver ci-joint « ${title} » pour la période ${period} (du ${start} au ${end}).`,
-    basis: (validatedOnly, n) =>
-      `Base : ${validatedOnly ? "lots validés et publiés" : "tous les lots, y compris provisoires"}${n === null ? "" : ` (${plural(n, "soumission", "soumissions")})`}.`,
-    asOf: (date) => `Données arrêtées au ${date}.`,
-    attachments: (names) => `Pièces jointes : ${names}`,
-    links: (expires) => `Les fichiers sont trop volumineux pour être joints. Liens de téléchargement (valables jusqu'au ${expires}) :`,
-    introLinks: (title, period, start, end) => `« ${title} » est disponible pour la période ${period} (du ${start} au ${end}).`,
-    provisional: "ATTENTION : ce rapport inclut des données provisoires, non encore validées. Ne pas diffuser au-delà des destinataires.",
-    footer: "Ce message est envoyé automatiquement par la plateforme de données. Le document ne contient que des données agrégées. Merci de ne pas répondre à ce message.",
-  },
 };
 
 const EN: ReportMessages = {
@@ -116,23 +137,93 @@ const EN: ReportMessages = {
   severity: { warning: "Warning", critical: "Critical" },
   alertStatus: { open: "Open", acknowledged: "Acknowledged", resolved: "Resolved" },
   periodRange: (start, end) => `from ${start} to ${end}`,
-  mail: {
-    subject: (title, period) => `${title} - ${period}`,
-    greeting: "Hello,",
-    intro: (title, period, start, end) => `Please find attached "${title}" for the period ${period} (${start} to ${end}).`,
-    basis: (validatedOnly, n) =>
-      `Basis: ${validatedOnly ? "validated and published batches" : "all batches, provisional included"}${n === null ? "" : ` (${plural(n, "submission", "submissions")})`}.`,
-    asOf: (date) => `Data as of ${date}.`,
-    attachments: (names) => `Attachments: ${names}`,
-    links: (expires) => `The files are too large to be attached. Download links (valid until ${expires}):`,
-    introLinks: (title, period, start, end) => `"${title}" is available for the period ${period} (${start} to ${end}).`,
-    provisional: "WARNING: this report includes provisional data that is not yet validated. Do not forward beyond the recipients.",
-    footer: "This message is sent automatically by the data platform. The document only contains aggregated data. Please do not reply to this message.",
-  },
 };
 
-const TABLE: Record<ReportLocale, ReportMessages> = { fr: FR, en: EN };
+/**
+ * Malagasy (official Malagasy, administrative register). Nouns do not inflect for number: counts are written after
+ * the noun ("mpanadihady 3"). Numbers follow the French conventions (INTL_NUMBER_LOCALE).
+ */
+const MG: ReportMessages = {
+  draftPending: "Volavola IA - mbola hojerena",
+  draftReviewed: "Volavola IA - efa nojerena",
+  notice: "Angona vonjimaika : misy angona mbola tsy nohamarinina ao amin'ity antontan-taratasy ity.",
+  none: "-",
+  manualPending: "(Fizarana hosoratan'ny misiona.)",
+  perCent: "isan-jato",
+  numberWords: [
+    "aotra",
+    "iray",
+    "roa",
+    "telo",
+    "efatra",
+    "dimy",
+    "enina",
+    "fito",
+    "valo",
+    "sivy",
+    "folo",
+    "iraika ambin'ny folo",
+    "roa ambin'ny folo",
+    "telo ambin'ny folo",
+    "efatra ambin'ny folo",
+    "dimy ambin'ny folo",
+    "enina ambin'ny folo",
+  ],
+  staff: (e, s) => `mpanadihady ${e} sy mpanara-maso ${s}`,
+  labelValue: (label, value) => `${label} : ${value}`,
+  chartNoData: "(Tsy misy angona ho an'ity kisary ity.)",
+  chartOther: "Hafa",
+  chartTotals: "Fitambarany",
+  shareOf: (share, base) => `${share} (amin'ny ${base})`,
+  draftStamp: "VOLAVOLA - angona vonjimaika, mbola tsy nohamarinina",
+  chartCategory: "Sokajy",
+  chartDate: "Daty",
+  chartSheet: (n) => `Kisary ${n}`,
+  chartSheetNote: (sheet) => `Kisary : jereo ny takelaka « ${sheet} »`,
+  severity: { warning: "Fampitandremana", critical: "Mafy" },
+  alertStatus: { open: "Misokatra", acknowledged: "Noraisina", resolved: "Voavaha" },
+  periodRange: (start, end) => `manomboka ny ${start} ka hatramin'ny ${end}`,
+};
 
-export function reportMessages(locale: ReportLocale | undefined | null): ReportMessages {
-  return TABLE[locale === "en" ? "en" : "fr"];
+const MAIL_FR: MailMessages = {
+  subject: (title, period) => `${title} - ${period}`,
+  greeting: "Bonjour,",
+  intro: (title, period, start, end) => `Veuillez trouver ci-joint « ${title} » pour la période ${period} (du ${start} au ${end}).`,
+  basis: (validatedOnly, n) =>
+    `Base : ${validatedOnly ? "lots validés et publiés" : "tous les lots, y compris provisoires"}${n === null ? "" : ` (${plural(n, "soumission", "soumissions")})`}.`,
+  asOf: (date) => `Données arrêtées au ${date}.`,
+  attachments: (names) => `Pièces jointes : ${names}`,
+  links: (expires) => `Les fichiers sont trop volumineux pour être joints. Liens de téléchargement (valables jusqu'au ${expires}) :`,
+  introLinks: (title, period, start, end) => `« ${title} » est disponible pour la période ${period} (du ${start} au ${end}).`,
+  provisional: "ATTENTION : ce rapport inclut des données provisoires, non encore validées. Ne pas diffuser au-delà des destinataires.",
+  fileLanguage: (language) => `Langue du document : ${language}.`,
+  footer: "Ce message est envoyé automatiquement par la plateforme de données. Le document ne contient que des données agrégées. Merci de ne pas répondre à ce message.",
+};
+
+const MAIL_EN: MailMessages = {
+  subject: (title, period) => `${title} - ${period}`,
+  greeting: "Hello,",
+  intro: (title, period, start, end) => `Please find attached "${title}" for the period ${period} (${start} to ${end}).`,
+  basis: (validatedOnly, n) =>
+    `Basis: ${validatedOnly ? "validated and published batches" : "all batches, provisional included"}${n === null ? "" : ` (${plural(n, "submission", "submissions")})`}.`,
+  asOf: (date) => `Data as of ${date}.`,
+  attachments: (names) => `Attachments: ${names}`,
+  links: (expires) => `The files are too large to be attached. Download links (valid until ${expires}):`,
+  introLinks: (title, period, start, end) => `"${title}" is available for the period ${period} (${start} to ${end}).`,
+  provisional: "WARNING: this report includes provisional data that is not yet validated. Do not forward beyond the recipients.",
+  fileLanguage: (language) => `Language of the document: ${language}.`,
+  footer: "This message is sent automatically by the data platform. The document only contains aggregated data. Please do not reply to this message.",
+};
+
+const TABLE: Record<ReportLocale, ReportMessages> = { fr: FR, en: EN, mg: MG };
+const MAIL: Record<MailLocale, MailMessages> = { fr: MAIL_FR, en: MAIL_EN };
+
+/** Texts written in the files, in the language of the report (French when unknown). */
+export function reportMessages(locale: string | undefined | null): ReportMessages {
+  return TABLE[toReportLocale(locale)];
+}
+
+/** Texts of the distribution e-mails: French or English, whatever the language of the attached files. */
+export function mailMessages(locale: string | undefined | null): MailMessages {
+  return MAIL[mailLocaleOf(toReportLocale(locale))];
 }

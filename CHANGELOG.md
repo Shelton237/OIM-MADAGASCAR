@@ -6,6 +6,15 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+### Ajouté
+- **Livrables en malagasy** (ADR-0030, décision de Fabrice du 2 nov. 2026) : la langue des rapports passe à français / anglais / **malagasy** (`ReportLocale` = `fr | en | mg` dans `@mdp/shared`), choisie par un sélecteur **« Langue du rapport »** de l'écran Rapports, indépendant de la langue de l'interface (qui reste FR/EN). Les textes fixes écrits dans les fichiers (mentions « Volavola IA », « Angona vonjimaika », titres des feuilles de graphiques, en-têtes, gravité et état des alertes, nombres en lettres), le catalogue des champs et les modèles d'exemple Word et PowerPoint (`GET /report-catalog[/sample]?locale=mg`, fichier `modely-ohatra-<code>`) existent dans les trois langues ; nombres au format `fr-MG`, dates avec les noms de mois malgaches (`mg`), balise de langue `mg-MG` dans les documents. Une autre langue est un autre rapport (ses brouillons et versions). La diffusion accepte `mg` : le fichier joint est en malagasy, l'e-mail reste en français (ou en anglais pour un rapport anglais) et indique « Langue du document : malagasy. ».
+- **Rédaction IA en malagasy** : la consigne système nomme la langue du brouillon et impose un registre institutionnel ; le contexte du projet (`ai_context`) prend une troisième langue et des **exemples de style** facultatifs par langue (`examples.{fr,en,mg}`, imités pour le ton, jamais pour les chiffres) dans la même colonne JSON (aucune migration) ; Administration › IA › carte Projets : champ malagasy et section « Exemples de style (facultatif) ». Vérification des nombres inchangée.
+- Tests : `apps/worker/integrations/test/reports.malagasy.test.ts` (parité des trois tables de messages, formats, rendu Word/Excel/PowerPoint et modèles d'exemple en malagasy déterministes, consigne et charge IA en `mg`), envoi d'un rapport malagasy dans `reports.distribution.test.ts`, catalogue `mg` dans `routes.test.ts`, sélecteur et contexte IA dans les tests de l'interface.
+
+### Modifié
+- `apps/worker/integrations/src/reports/i18n.ts` : `reportMessages` ne porte plus les textes d'e-mail, désormais dans `mailMessages` (FR/EN seulement) ; `INTL_LOCALE` remplacé par `INTL_NUMBER_LOCALE` et `INTL_DATE_LOCALE` ; `OFFICE_LANG`, `percentSign`, `mailLocaleOf`, `REPORT_LANGUAGE_NAMES`. Le contrat `ReportDataProvider` (`getAlerts`, `listIndicators`) reçoit un `ReportLocale` ; l'implémentation analytics replie déjà sur le nom français d'un indicateur sans nom dans la langue demandée.
+- Les traductions malgaches des textes fixes sont à faire relire par un locuteur avant une première diffusion externe (liste dans la PR).
+
 ## [1.4.0] - 2026-11-02
 
 Version de consolidation après l'audit externe du 1er novembre 2026 et les documents de l'OIM du 15 octobre : import des questionnaires FMR/FMS, rapports PowerPoint, validation à trois niveaux, second facteur, politique de sécurité appliquée, confidentialité renforcée, campagne de tests de bout en bout. Recette : `docs/qa/recettes/1.4.0-2026-11-02.md`.

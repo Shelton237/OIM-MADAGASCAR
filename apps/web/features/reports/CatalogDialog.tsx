@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import type { ReportLocale } from "@mdp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCan } from "@/features/shell/auth/SessionProvider";
 import { isApiError } from "@/features/shell/lib/api";
@@ -85,11 +86,11 @@ function CopySnippet({ snippet, tag }: { snippet: string; tag: string }) {
 /**
  * Fields a template can use for the project (catalogue with copy buttons), the sample template holding all of them,
  * and a dry-run check of a template file before an administrator uploads it. Nothing here stores anything.
+ * `locale` is the language of the deliverables chosen on the screen (ADR-0030): descriptions and sample files follow it.
  */
-export function CatalogDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+export function CatalogDialog({ projectId, locale, onClose }: { projectId: string; locale: ReportLocale; onClose: () => void }) {
   const t = useTranslations("rep.catalog");
   const tc = useTranslations("common");
-  const locale = useLocale() === "en" ? "en" : "fr";
   const fileId = useId();
   const isAdmin = useCan("settings:manage");
   const catalog = useQuery({ queryKey: ["reports", "catalog", projectId, locale], queryFn: ({ signal }) => fetchCatalog(projectId, locale, signal) });

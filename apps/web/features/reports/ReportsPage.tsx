@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_EXPORTABLE_STATES, DATASET_STATES, type ReportFormat } from "@mdp/shared";
+import { DEFAULT_EXPORTABLE_STATES, DATASET_STATES, REPORT_LOCALES, toReportLocale, type ReportFormat, type ReportLocale } from "@mdp/shared";
 import { isApiError } from "@/features/shell/lib/api";
 import { DataStateBanner } from "@/features/shell/components/DataStateBanner";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
@@ -94,6 +94,8 @@ function VersionHistory({
                   period: r.parameters.period.label,
                   states: r.parameters.states.map((s) => ts(STATE_LABEL_KEY[s])).join(", "),
                 })}
+                {" · "}
+                {t(`params.languageNames.${toReportLocale(r.parameters.locale)}`)}
               </p>
               {r.provisionalShare ? (
                 <p className="small">{t("versions.provisional", { percent: format.number(r.provisionalShare, { style: "percent", maximumFractionDigits: 0 }) })}</p>
@@ -126,6 +128,8 @@ export function ReportsPage() {
   const canPublish = useProjectCan("report:publish", projectId);
 
   const [includeProvisional, setIncludeProvisional] = useState(false);
+  // Language of the deliverables (files, drafts), chosen here; starts as the interface language (ADR-0030).
+  const [reportLocale, setReportLocale] = useState<ReportLocale>(() => toReportLocale(locale));
   // Reports created during this visit, by template and parameters; avoids a second POST while the list is refreshing.
   const created = useRef<Map<string, string>>(new Map());
   const [job, setJob] = useState<ExportJob | null>(null);
@@ -153,12 +157,13 @@ export function ReportsPage() {
   const states = includeProvisional ? [...DATASET_STATES.filter((s) => s !== "ingested" && s !== "rejected")] : [...DEFAULT_EXPORTABLE_STATES];
   const parameters: ReportParametersBody | null =
     round?.from && round?.to
-      ? { period: { start: round.from, end: round.to, label: round.label, type: "custom" }, states, locale: locale === "en" ? "en" : "fr" }
+      ? { period: { start: round.from, end: round.to, label: round.label, type: "custom" }, states, locale: reportLocale }
       : null;
 
   // The report (entity) exists as soon as a template and a dated round are known, so the preview needs no export first.
-  // Same template and same period and states: the existing report is reused; otherwise one is created, without any file.
-  const paramsKey = (p: ReportParametersBody) => `${p.period.start}|${p.period.end}|${[...p.states].sort().join(",")}`;
+  // Same template, period, states and language: the existing report is reused; otherwise one is created, without any
+  // file. The language is part of the key because the AI drafts of a report are written in its language.
+  const paramsKey = (p: ReportParametersBody) => `${p.period.start}|${p.period.end}|${[...p.states].sort().join(",")}|${toReportLocale(p.locale)}`;
   const reportKey = (tplId: string, p: ReportParametersBody) => `${tplId}|${paramsKey(p)}`;
   async function ensureReport(tpl: ReportTemplate, p: ReportParametersBody): Promise<string> {
     if (!projectId) throw new Error("no-project");
@@ -359,6 +364,19 @@ export function ReportsPage() {
                   ))}
                 </select>
               </label>
+              <label className="rep-field">
+                <span className="rep-lbl">{t("params.language")}</span>
+                <select className="rep-select" value={reportLocale} onChange={(e) => setReportLocale(toReportLocale(e.target.value))} aria-describedby="rep-lang-help">
+                  {REPORT_LOCALES.map((l) => (
+                    <option key={l} value={l}>
+                      {t(`params.languageNames.${l}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p id="rep-lang-help" className="tiny">
+                {t("params.languageHelp")}
+              </p>
               <AiCard projectId={projectId} templateId={template?.id ?? null} parameters={parameters} disabledReason={t("export.needPeriod")} />
               <div className="rep-states">
                 <CheckField label={t("params.includeProvisional")} checked={includeProvisional} onChange={(e) => setIncludeProvisional(e.target.checked)} />
@@ -438,7 +456,7 @@ export function ReportsPage() {
       {distribution && previewReport ? (
         <DistributionDialog reportId={previewReport} templates={list} canPublish={canPublish} onClose={() => setDistribution(false)} />
       ) : null}
-      {catalogOpen && projectId ? <CatalogDialog projectId={projectId} onClose={() => setCatalogOpen(false)} /> : null}
+      {catalogOpen && projectId ? <CatalogDialog projectId={projectId} locale={reportLocale} onClose={() => setCatalogOpen(false)} /> : null}
       {history ? (
         <VersionHistory
           runs={versions.data ?? []}

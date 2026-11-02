@@ -37,6 +37,13 @@
       "template": "Modèle",
       "project": "Projet",
       "round": "Round",
+      "language": "Langue du rapport",
+      "languageHelp": "Langue des fichiers générés et des brouillons IA (français, anglais ou malagasy) ; l'interface reste dans votre langue.",
+      "languageNames": {
+        "fr": "Français",
+        "en": "Anglais",
+        "mg": "Malagasy"
+      },
       "start": "Début",
       "end": "Fin",
       "endBeforeStart": "La fin précède le début.",

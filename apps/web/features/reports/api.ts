@@ -1,4 +1,4 @@
-import type { DatasetState, ReportFormat } from "@mdp/shared";
+import type { DatasetState, ReportFormat, ReportLocale } from "@mdp/shared";
 import { ApiError, apiFetch, apiUrl } from "@/features/shell/lib/api";
 
 /**
@@ -22,7 +22,8 @@ export type SectionKind = "generated" | "template" | "manual";
 export interface ReportParametersBody {
   period: { start: string; end: string; label: string; type: "custom" };
   states: DatasetState[];
-  locale: "fr" | "en";
+  /** Language of the deliverable (fr, en, mg; ADR-0030), independent of the interface language. */
+  locale: ReportLocale;
 }
 
 export interface ReportRecord {
@@ -163,7 +164,7 @@ export interface Delivery {
 export type CatalogGroupKey = "meta" | "indicators" | "comparison" | "loops" | "charts" | "alerts" | "sections" | "ai";
 
 export interface Catalog {
-  locale: "fr" | "en";
+  locale: ReportLocale;
   indicatorsKnown: boolean;
   groups: { key: CatalogGroupKey; items: { tag: string; snippet: string; label: string }[] }[];
 }
@@ -287,12 +288,12 @@ export function sendDelivery(reportId: string) {
   return apiFetch<Delivery>(`/reports/${reportId}/deliveries`, { zone: "integrations", method: "POST", body: {} });
 }
 
-export function fetchCatalog(projectId: string, locale: "fr" | "en", signal?: AbortSignal) {
+export function fetchCatalog(projectId: string, locale: ReportLocale, signal?: AbortSignal) {
   return apiFetch<Catalog>("/report-catalog", { zone: "integrations", query: { projectId, locale }, signal });
 }
 
 /** Plain link to the sample template (.docx, or the .pptx deck) holding every field of the project. */
-export function sampleTemplateUrl(projectId: string, locale: "fr" | "en", format: "docx" | "pptx" = "docx"): string {
+export function sampleTemplateUrl(projectId: string, locale: ReportLocale, format: "docx" | "pptx" = "docx"): string {
   return apiUrl("/report-catalog/sample", { projectId, locale, format }, "integrations");
 }
 
@@ -309,7 +310,7 @@ export async function uploadTemplate(file: File, name: string): Promise<ReportTe
 }
 
 /** Dry run of a template file: fields found and fields the project cannot fill. Nothing is stored. */
-export async function validateTemplate(projectId: string, file: File, locale: "fr" | "en"): Promise<TemplateCheck> {
+export async function validateTemplate(projectId: string, file: File, locale: ReportLocale): Promise<TemplateCheck> {
   const form = new FormData();
   form.append("projectId", projectId);
   form.append("locale", locale);
