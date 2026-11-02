@@ -6,6 +6,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+## [1.4.0] - 2026-11-02
+
+Version de consolidation après l'audit externe du 1er novembre 2026 et les documents de l'OIM du 15 octobre : import des questionnaires FMR/FMS, rapports PowerPoint, validation à trois niveaux, second facteur, politique de sécurité appliquée, confidentialité renforcée, campagne de tests de bout en bout. Recette : `docs/qa/recettes/1.4.0-2026-11-02.md`.
+
 ### Ajouté
 - **Validation à trois niveaux** (ADR-0025, courriel de l'OIM du 15 oct. 2026) : rôle de projet **Validateur régional** (`regional_reviewer`, mêmes droits de lecture et de commentaire que le validateur siège), état **En validation régionale** (`regional_review`) entre la revue et la validation, transitions par défaut mission → région → siège (`under_review → regional_review` par un second membre de la mission ou le validateur siège, `regional_review → validated | rejected` par l'équipe régionale, `validated → published` par le chef de projet). Commutateur `levels` (2 ou 3) dans la configuration du workflow : 3 pour les nouveaux projets, 2 conservé pour les projets existants par la migration, sans toucher aux lots en cours ; en mode 2 niveaux, rien ne change.
 - **Règle des quatre yeux** (`fourEyes`, activée par défaut) : la personne qui a soumis un lot en revue ne peut pas effectuer l'étape suivante ; refus `403` explicite (`four_eyes`) et message dans l'écran Validation, qui n'offre alors aucune action à cette personne.
