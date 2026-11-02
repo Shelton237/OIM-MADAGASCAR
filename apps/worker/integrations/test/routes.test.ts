@@ -335,7 +335,17 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     const ctxPut = await call(projectAi.PUT!, "PUT", admin.cookie, { enabled: true, context: { fr: "Public : bailleurs.", en: "Audience: donors." } }, { projectId: w.projectId });
     expect(ctxPut.status).toBe(200);
     const got = await call(projectAi.GET!, "GET", analyst.cookie, undefined, { projectId: w.projectId });
-    expect(await got.json()).toEqual({ projectId: w.projectId, enabled: true, context: { fr: "Public : bailleurs.", en: "Audience: donors." } });
+    expect(await got.json()).toEqual({ projectId: w.projectId, enabled: true, context: { fr: "Public : bailleurs.", en: "Audience: donors.", mg: null, examples: null } });
+    // Malagasy context and per-language style examples (ADR-0030), same JSON column.
+    const mgPut = await call(projectAi.PUT!, "PUT", admin.cookie, { context: { mg: "Mpamatsy vola.", examples: { mg: "Nijanona ho marin-toerana ny fifamoivoizana." } } }, { projectId: w.projectId });
+    expect(mgPut.status).toBe(200);
+    expect((await (await call(projectAi.GET!, "GET", analyst.cookie, undefined, { projectId: w.projectId })).json()).context).toEqual({
+      fr: null,
+      en: null,
+      mg: "Mpamatsy vola.",
+      examples: { fr: null, en: null, mg: "Nijanona ho marin-toerana ny fifamoivoizana." },
+    });
+    expect((await call(projectAi.PUT!, "PUT", admin.cookie, { context: { de: "x" } }, { projectId: w.projectId })).status).toBe(422);
     expect((await call(projectAi.PUT!, "PUT", admin.cookie, { context: { fr: "x".repeat(2001) } }, { projectId: w.projectId })).status).toBe(422);
     expect((await call(projectAi.PUT!, "PUT", admin.cookie, {}, { projectId: w.projectId })).status).toBe(422);
   });
