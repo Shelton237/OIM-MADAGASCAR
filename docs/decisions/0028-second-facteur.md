@@ -1,6 +1,6 @@
 # ADR-0028 — Second facteur : TOTP sans dépendance, obligation par rôle, chemin vers un fournisseur d'identité
 
-- Statut : proposé (la liste des rôles obligés, le délai de grâce et un éventuel passage à Entra ID reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : TOTP intégré, rôles obligés et délai de grâce par défaut ; Entra ID non prévu à ce stade. Proposé initialement (la liste des rôles obligés, le délai de grâce et un éventuel passage à Entra ID reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
 - Date : 2026-11-01
 
 ## Contexte

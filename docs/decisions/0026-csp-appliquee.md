@@ -1,6 +1,6 @@
 # ADR-0026 — Content Security Policy appliquée, nonce par requête, repli en observation
 
-- Statut : proposé (audit externe du 1er novembre 2026, écart B6 ; l'acceptation du résidu `'unsafe-inline'` sur les styles revient à Fabrice, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : CSP appliquée ; résidu `'unsafe-inline'` sur les styles toléré jusqu'à résorption des styles en ligne (tâche ClickUp). Proposé initialement (audit externe du 1er novembre 2026, écart B6 ; l'acceptation du résidu `'unsafe-inline'` sur les styles revient à Fabrice, CLAUDE.md §8)
 - Date : 2026-11-01
 
 ## Contexte

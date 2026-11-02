@@ -1,6 +1,6 @@
 # ADR-0022 — Conservation, minimisation et sorties sûres des données
 
-- Statut : proposé (les durées par défaut et l'activation de la minimisation engagent l'OIM : décision de Fabrice, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : durées par défaut confirmées, charges brutes 24 mois (voir ADR-0027) ; à soumettre au point focal protection des données de l'OIM. Proposé initialement (les durées par défaut et l'activation de la minimisation engagent l'OIM : décision de Fabrice, CLAUDE.md §8)
 - Date : 2026-10-14
 
 ## Contexte

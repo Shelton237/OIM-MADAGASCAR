@@ -12,6 +12,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 - Tests : `apps/worker/integrations/test/reports.malagasy.test.ts` (parité des trois tables de messages, formats, rendu Word/Excel/PowerPoint et modèles d'exemple en malagasy déterministes, consigne et charge IA en `mg`), envoi d'un rapport malagasy dans `reports.distribution.test.ts`, catalogue `mg` dans `routes.test.ts`, sélecteur et contexte IA dans les tests de l'interface.
 
 ### Modifié
+- ADR-0018 à ADR-0028 passés au statut « accepté » (décisions de Fabrice du 2 nov. 2026 : conservation 24 mois, PDF activé, TOTP, trois niveaux, CSP appliquée, préréglages FMR/FMS) ; les points qui engagent l'OIM restent notés dans chaque ADR.
 - `apps/worker/integrations/src/reports/i18n.ts` : `reportMessages` ne porte plus les textes d'e-mail, désormais dans `mailMessages` (FR/EN seulement) ; `INTL_LOCALE` remplacé par `INTL_NUMBER_LOCALE` et `INTL_DATE_LOCALE` ; `OFFICE_LANG`, `percentSign`, `mailLocaleOf`, `REPORT_LANGUAGE_NAMES`. Le contrat `ReportDataProvider` (`getAlerts`, `listIndicators`) reçoit un `ReportLocale` ; l'implémentation analytics replie déjà sur le nom français d'un indicateur sans nom dans la langue demandée.
 - Les traductions malgaches des textes fixes sont à faire relire par un locuteur avant une première diffusion externe (liste dans la PR).
 

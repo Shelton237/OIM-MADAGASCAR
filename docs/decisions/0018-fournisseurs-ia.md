@@ -1,6 +1,6 @@
 # ADR-0018 — Fournisseurs d'IA : plusieurs protocoles, contrôles avant et après l'envoi
 
-- Statut : proposé (le choix du fournisseur et son coût reviennent à Fabrice et à l'OIM, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : Azure OpenAI et Claude pris en charge ; Claude Sonnet retenu pour la démonstration avec plafond de dépense ; fournisseur définitif à choisir avec l'OIM. Proposé initialement (le choix du fournisseur et son coût reviennent à Fabrice et à l'OIM, CLAUDE.md §8)
 - Date : 2026-10-14
 
 ## Contexte

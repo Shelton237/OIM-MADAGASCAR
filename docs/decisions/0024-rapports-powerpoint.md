@@ -1,6 +1,6 @@
 # ADR-0024 — Rapports PowerPoint : le tableau de bord de la mission comme troisième format du moteur de rapports
 
-- Statut : proposé (complète ADR-0020 ; l'abandon ou non du Word comme livrable principal de la mission, et la charte graphique à appliquer aux présentations, reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : PowerPoint livrable principal de la mission, Word et Excel conservés ; charte des présentations à recevoir de l'OIM. Proposé initialement (complète ADR-0020 ; l'abandon ou non du Word comme livrable principal de la mission, et la charte graphique à appliquer aux présentations, reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
 - Date : 2026-10-15
 
 ## Contexte
