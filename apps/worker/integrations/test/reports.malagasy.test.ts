@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import PizZip from "pizzip";
 import { describe, expect, it } from "vitest";
-import { REPORT_LOCALES, reportParametersSchema, toReportLocale } from "@mdp/shared";
+import { REPORT_LOCALES, reportParametersSchema, toReportLocale, type ReportParameters } from "@mdp/shared";
 import {
   axisDates,
   buildAiPayload,
@@ -40,7 +40,7 @@ import { dashboardValues, docxText, FakeIndicatorProvider, FakeReportProvider, m
 const params = reportParametersSchema.parse({ period: PERIOD, locale: "mg" });
 const spaces = (s: unknown) => String(s).replace(/[\u202f\u00a0]/g, " ");
 
-async function mgModel(states: ("validated" | "published" | "provisional")[] = [...params.states]): Promise<RenderModel> {
+async function mgModel(states: ReportParameters["states"] = params.states): Promise<RenderModel> {
   const provisional = states.includes("provisional");
   const result = await new FakeIndicatorProvider(dashboardValues(provisional ? "provisional" : "validated")).getValues({ states });
   const fake = new FakeReportProvider();
