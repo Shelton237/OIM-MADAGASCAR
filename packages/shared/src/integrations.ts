@@ -227,3 +227,34 @@ export const EXPORT_JOB_STATUSES = ["queued", "running", "succeeded", "partial",
 export type ExportJobStatus = (typeof EXPORT_JOB_STATUSES)[number];
 export const REPORT_RUN_STATUSES = ["queued", "running", "succeeded", "failed"] as const;
 export type ReportRunStatus = (typeof REPORT_RUN_STATUSES)[number];
+
+// ---------------------------------------------------------------- validated data feed (ADR-0029)
+
+/** Collections of the read-only OData feed; `Flows` is empty unless the project names its flow indicators. */
+export const FEED_COLLECTIONS = ["Indicators", "Periods", "Units", "Sites", "Aggregates", "Flows", "Batches"] as const;
+export type FeedCollection = (typeof FEED_COLLECTIONS)[number];
+export const feedCollectionSchema = z.enum(FEED_COLLECTIONS);
+
+/** Levels of aggregation a token may read; "site" is the monitoring point level. */
+export const FEED_LEVELS = ["country", "region", "district", "commune", "site"] as const;
+export type FeedLevel = (typeof FEED_LEVELS)[number];
+
+export const feedScopeSchema = z.object({
+  /** Collections the token may read (empty = all). */
+  collections: z.array(feedCollectionSchema).max(FEED_COLLECTIONS.length).default([]),
+  /** Aggregation levels the token may read (empty = all). */
+  levels: z.array(z.enum(FEED_LEVELS)).max(FEED_LEVELS.length).default([]),
+  /** Accept the token as the `key` query parameter (Power BI Service "Web API key"), besides the Authorization header. */
+  allowUrlKey: z.boolean().default(false),
+});
+export type FeedScope = z.infer<typeof feedScopeSchema>;
+
+export const createFeedTokenSchema = z.object({
+  projectId: z.uuid(),
+  /** Partner the token is issued to (ministry, WHO, cluster...). */
+  label: z.string().trim().min(1).max(200),
+  scope: feedScopeSchema.default({ collections: [], levels: [], allowUrlKey: false }),
+  /** ISO timestamp; absent = no expiry. */
+  expiresAt: z.iso.datetime().nullable().default(null),
+});
+export type CreateFeedTokenInput = z.input<typeof createFeedTokenSchema>;
