@@ -391,5 +391,5 @@ export function feedCsv(rows: readonly Row[], set: EntitySet, select: string[] |
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [columns.join(","), ...rows.map((r) => columns.map((c) => cell(r[c] ?? null)).join(","))];
-  return `﻿${lines.join("\r\n")}\r\n`;
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
