@@ -38,7 +38,7 @@ import { dashboardValues, docxText, FakeIndicatorProvider, FakeReportProvider, m
  */
 
 const params = reportParametersSchema.parse({ period: PERIOD, locale: "mg" });
-const spaces = (s: unknown) => String(s).replace(/[  ]/g, " ");
+const spaces = (s: unknown) => String(s).replace(/[\u202f\u00a0]/g, " ");
 
 async function mgModel(states: ("validated" | "published" | "provisional")[] = [...params.states]): Promise<RenderModel> {
   const provisional = states.includes("provisional");
@@ -123,7 +123,7 @@ describe("numbers and dates in Malagasy", () => {
     expect(spaces(formatNumber(1234567.891, "mg"))).toBe("1 234 567,89");
     expect(spaces(formatSignedPercent(12.5, "mg"))).toBe("+12,5 %");
     expect(spaces(formatSignedPercent(12.5, "en"))).toBe("+12.5%");
-    expect(percentSign("mg")).toBe(" %");
+    expect(percentSign("mg")).toBe("\u00a0%");
     expect(axisDates(["2026-03-02", "2026-03-03"], "mg")).toEqual(["02/03", "03/03"]);
     const long = new Intl.DateTimeFormat(INTL_DATE_LOCALE.mg, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
     expect(long.format(new Date("2026-03-02T00:00:00Z"))).toBe("2 Martsa 2026");

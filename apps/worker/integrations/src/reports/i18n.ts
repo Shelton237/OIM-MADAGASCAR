@@ -29,7 +29,7 @@ export const INTL_DATE_LOCALE: Record<ReportLocale, string> = { fr: "fr-FR", en:
 export const OFFICE_LANG: Record<ReportLocale, string> = { fr: "fr-FR", en: "en-GB", mg: "mg-MG" };
 
 /** Percentage sign: "38 %" with a no-break space in French and Malagasy, "38%" in English. */
-export const percentSign = (locale: ReportLocale): string => (locale === "en" ? "%" : " %");
+export const percentSign = (locale: ReportLocale): string => (locale === "en" ? "%" : "\u00a0%");
 
 /** Language of the e-mails for a report language: Malagasy reports are announced in French (interface languages only). */
 export const mailLocaleOf = (locale: ReportLocale | undefined | null): MailLocale => (locale === "en" ? "en" : "fr");
