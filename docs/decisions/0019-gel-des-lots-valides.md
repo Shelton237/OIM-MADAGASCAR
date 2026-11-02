@@ -1,6 +1,6 @@
 # ADR-0019 — Gel des lots validés et indicateurs de qualité réels
 
-- Statut : proposé (la règle de réouverture engage l'OIM : à confirmer par Fabrice, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : règle de réouverture appliquée ; à présenter à l'OIM lors de la recette. Proposé initialement (la règle de réouverture engage l'OIM : à confirmer par Fabrice, CLAUDE.md §8)
 - Date : 2026-10-14 (migration 0075)
 
 ## Contexte

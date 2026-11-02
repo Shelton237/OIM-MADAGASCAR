@@ -1,6 +1,6 @@
 # ADR-0023 — Import des XLSForm hors ligne et rattachement différé aux projets KoBo
 
-- Statut : proposé (le choix des champs exclus par défaut et des préréglages FMR/FMS engage l'OIM : décision de Fabrice, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : préréglages FMR/FMS et champs exclus par défaut appliqués ; avis du point focal protection des données de l'OIM attendu. Proposé initialement (le choix des champs exclus par défaut et des préréglages FMR/FMS engage l'OIM : décision de Fabrice, CLAUDE.md §8)
 - Date : 2026-10-15
 
 ## Contexte

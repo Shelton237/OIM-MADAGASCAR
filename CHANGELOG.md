@@ -6,6 +6,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+### Modifié
+- ADR-0018 à ADR-0028 passés au statut « accepté » (décisions de Fabrice du 2 nov. 2026 : conservation 24 mois, PDF activé, TOTP, trois niveaux, CSP appliquée, préréglages FMR/FMS) ; les points qui engagent l'OIM restent notés dans chaque ADR.
+
 ## [1.4.0] - 2026-11-02
 
 Version de consolidation après l'audit externe du 1er novembre 2026 et les documents de l'OIM du 15 octobre : import des questionnaires FMR/FMS, rapports PowerPoint, validation à trois niveaux, second facteur, politique de sécurité appliquée, confidentialité renforcée, campagne de tests de bout en bout. Recette : `docs/qa/recettes/1.4.0-2026-11-02.md`.
