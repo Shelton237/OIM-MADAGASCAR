@@ -1,6 +1,8 @@
 import {
+  bigint,
   boolean,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -14,7 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { countries, projects, users } from "./schema";
 
-/** Typed mirror of migrations 0060, 0061, 0073 and 0076 (integrations area, owner workflow-reports). */
+/** Typed mirror of migrations 0060, 0061, 0073, 0076 and 0085 (integrations area, owner workflow-reports). */
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -287,6 +289,48 @@ export const exportLedger = pgTable(
   (t) => [primaryKey({ columns: [t.targetId, t.pointKey] })],
 );
 
+/** Partner tokens of the validated data feed (migration 0085, ADR-0029). The token is stored hashed only. */
+export const feedTokens = pgTable(
+  "feed_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    countryId: uuid("country_id").notNull().references(() => countries.id),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    tokenSha256: text("token_sha256").notNull(),
+    tokenHint: text("token_hint").notNull(),
+    scope: jsonb("scope").notNull().default({}),
+    expiresAt: ts("expires_at"),
+    revokedAt: ts("revoked_at"),
+    revokedBy: uuid("revoked_by").references(() => users.id, { onDelete: "set null" }),
+    lastAccessAt: ts("last_access_at"),
+    requestCount: bigint("request_count", { mode: "number" }).notNull().default(0),
+    rowCount: bigint("row_count", { mode: "number" }).notNull().default(0),
+    auditDay: date("audit_day"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("feed_tokens_sha_uq").on(t.tokenSha256), index("feed_tokens_project_idx").on(t.projectId, t.createdAt)],
+);
+
+export const feedAccessLog = pgTable(
+  "feed_access_log",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    tokenId: uuid("token_id").notNull().references(() => feedTokens.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    accessedAt: ts("accessed_at").notNull().defaultNow(),
+    collection: text("collection").notNull(),
+    format: text("format").notNull(),
+    period: jsonb("period"),
+    status: integer("status").notNull(),
+    rowCount: integer("row_count").notNull().default(0),
+    durationMs: integer("duration_ms").notNull().default(0),
+    ip: text("ip"),
+  },
+  (t) => [index("feed_access_log_token_idx").on(t.tokenId, t.accessedAt)],
+);
+
 export type ReportTemplateRow = typeof reportTemplates.$inferSelect;
 export type ReportRow = typeof reports.$inferSelect;
 export type ReportRunRow = typeof reportRuns.$inferSelect;
@@ -297,3 +341,5 @@ export type AiProviderRow = typeof aiProviders.$inferSelect;
 export type ExportTargetRow = typeof exportTargets.$inferSelect;
 export type ExportMappingRow = typeof exportMappings.$inferSelect;
 export type ExportJobRow = typeof exportJobs.$inferSelect;
+export type FeedTokenRow = typeof feedTokens.$inferSelect;
+export type FeedAccessLogRow = typeof feedAccessLog.$inferSelect;

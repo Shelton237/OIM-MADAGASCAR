@@ -37,4 +37,8 @@ export * from "./export/connectors/registry";
 export * from "./export/connectors/types";
 export { dhis2Connector, dhis2ConfigSchema } from "./export/connectors/dhis2";
 export { flatFileConnector, flatFileConfigSchema, toXlsxTable, type XlsxCell } from "./export/connectors/flatfile";
+export * from "./feed/odata";
+export * from "./feed/data";
+export * from "./feed/tokens";
+export * from "./feed/service";
 export * from "./worker";

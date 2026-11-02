@@ -12,7 +12,8 @@
     "nav": {
       "forms": "KoBo forms",
       "overview": "Overview",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "feed": "Validated data feed"
     },
     "errors": {
       "savedLogged": "Change saved and logged"
@@ -698,7 +699,9 @@
       "dryRunStarted": "Dry run started",
       "sendStarted": "Transfer started and logged",
       "confirmSendTitle": "Send to the target?",
-      "confirmSend": "The aggregates of period {period} will be sent to {target}. The transfer is logged."
+      "confirmSend": "The aggregates of period {period} will be sent to {target}. The transfer is logged.",
+      "downloadPayload": "Download JSON",
+      "downloadPayloadLabel": "Download the JSON payload of the dry run of period {period}"
     },
     "settings": {
       "title": "Settings",
@@ -1248,6 +1251,69 @@
       },
       "toast": {
         "mfaReset": "Two-step verification reset, user informed. Change logged."
+      }
+    },
+    "feed": {
+      "title": "Validated data feed",
+      "note": "Read-only endpoint for Power BI, Excel and partner tools (ministry, WHO, clusters): aggregates of validated and published batches only, small cells hidden, no submission and no personal data. Each partner gets its own token.",
+      "needProject": "Choose a project in the context bar to manage its feed tokens.",
+      "urlTitle": "Feed address (OData)",
+      "urlHelp": "Address to enter in Power BI Desktop (Get data › OData feed). Append /Aggregates?format=csv for a CSV file. Procedure: docs/runbooks/power-bi.md.",
+      "copyUrl": "Copy the feed address",
+      "create": "Create a partner token",
+      "createAction": "Create the token",
+      "label": "Partner",
+      "labelHelp": "Name of the organisation or team that will receive this token.",
+      "expiresField": "Expiry",
+      "expiresHelp": "Optional. The token stops working at the end of that day (UTC).",
+      "collectionsField": "Allowed collections",
+      "levelsField": "Allowed levels",
+      "emptyMeansAll": "Nothing ticked: everything is allowed.",
+      "allowUrlKey": "Accept the token as an address parameter (Web API key)",
+      "allowUrlKeyHelp": "For Power BI Service when the Authorization header is not available. The token then appears in intermediary logs: prefer the header when possible.",
+      "issued": "Token created for {label}. Copy it now:",
+      "issuedOnce": "It will never be shown again. If lost, revoke it and create a new one.",
+      "copyToken": "Copy the token",
+      "none": "No feed token for this project.",
+      "hint": "Token prefix",
+      "scope": "Scope",
+      "allCollections": "all collections",
+      "allLevels": "all levels",
+      "urlKeyOn": "address key accepted",
+      "expires": "Expires",
+      "noExpiry": "No expiry",
+      "lastAccess": "Last access",
+      "never": "Never",
+      "volume": "Volume",
+      "volumeValue": "{requests, plural, =0 {# request served} one {# request served} other {# requests served}}, {rows, plural, =0 {# row} one {# row} other {# rows}}",
+      "showLog": "Show last accesses",
+      "hideLog": "Hide accesses",
+      "noAccess": "No access recorded.",
+      "accesses": "Last accesses of token {label}",
+      "served": "Served ({status})",
+      "refusedStatus": "Refused ({status})",
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke the token of {label}",
+      "revokeTitle": "Revoke this token?",
+      "revokeConfirm": "Partner {label} will no longer be able to read the feed with this token. The action is logged and cannot be undone.",
+      "col": {
+        "when": "Date",
+        "collection": "Collection",
+        "period": "Requested period",
+        "rows": "Rows",
+        "status": "Result"
+      },
+      "status": {
+        "active": "Active",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "level": {
+        "country": "Country",
+        "region": "Region",
+        "district": "District",
+        "commune": "Commune",
+        "site": "Monitoring point"
       }
     }
   }

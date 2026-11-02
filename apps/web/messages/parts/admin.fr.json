@@ -12,7 +12,8 @@
     "nav": {
       "forms": "Formulaires KoBo",
       "overview": "Vue d'ensemble",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "feed": "Flux de données validées"
     },
     "errors": {
       "savedLogged": "Modification enregistrée et journalisée"
@@ -698,7 +699,9 @@
       "dryRunStarted": "Essai à blanc lancé",
       "sendStarted": "Envoi lancé et journalisé",
       "confirmSendTitle": "Envoyer vers la cible ?",
-      "confirmSend": "Les agrégats de la période {period} seront transmis à {target}. L'envoi est journalisé."
+      "confirmSend": "Les agrégats de la période {period} seront transmis à {target}. L'envoi est journalisé.",
+      "downloadPayload": "Télécharger le JSON",
+      "downloadPayloadLabel": "Télécharger la charge JSON de l'essai à blanc de la période {period}"
     },
     "settings": {
       "title": "Paramètres",
@@ -1248,6 +1251,69 @@
       },
       "toast": {
         "mfaReset": "Vérification en deux étapes réinitialisée, utilisateur prévenu. Modification journalisée."
+      }
+    },
+    "feed": {
+      "title": "Flux de données validées",
+      "note": "Point d'accès en lecture seule pour Power BI, Excel et les outils des partenaires (ministère, OMS, clusters) : agrégats des lots validés et publiés uniquement, petits effectifs masqués, aucune soumission ni donnée personnelle. Chaque partenaire reçoit son propre jeton.",
+      "needProject": "Choisissez un projet dans la barre de contexte pour gérer ses jetons de flux.",
+      "urlTitle": "Adresse du flux (OData)",
+      "urlHelp": "Adresse à saisir dans Power BI Desktop (Obtenir des données › Flux OData). Ajoutez /Aggregates?format=csv pour un fichier CSV. Procédure : docs/runbooks/power-bi.md.",
+      "copyUrl": "Copier l'adresse du flux",
+      "create": "Créer un jeton partenaire",
+      "createAction": "Créer le jeton",
+      "label": "Partenaire",
+      "labelHelp": "Nom de l'organisation ou de l'équipe qui recevra ce jeton.",
+      "expiresField": "Expiration",
+      "expiresHelp": "Facultatif. Le jeton cesse de fonctionner à la fin de ce jour (UTC).",
+      "collectionsField": "Collections autorisées",
+      "levelsField": "Niveaux autorisés",
+      "emptyMeansAll": "Rien de coché : tout est autorisé.",
+      "allowUrlKey": "Accepter le jeton en paramètre d'adresse (clé Web API)",
+      "allowUrlKeyHelp": "Pour Power BI Service quand l'en-tête Authorization n'est pas disponible. Le jeton figure alors dans les journaux des intermédiaires : préférez l'en-tête quand c'est possible.",
+      "issued": "Jeton créé pour {label}. Copiez-le maintenant :",
+      "issuedOnce": "Il ne sera plus jamais affiché. En cas de perte, révoquez-le et créez-en un nouveau.",
+      "copyToken": "Copier le jeton",
+      "none": "Aucun jeton de flux pour ce projet.",
+      "hint": "Début du jeton",
+      "scope": "Portée",
+      "allCollections": "toutes les collections",
+      "allLevels": "tous les niveaux",
+      "urlKeyOn": "clé en paramètre d'adresse acceptée",
+      "expires": "Expire",
+      "noExpiry": "Sans expiration",
+      "lastAccess": "Dernier accès",
+      "never": "Jamais",
+      "volume": "Volume",
+      "volumeValue": "{requests, plural, =0 {# requête servie} one {# requête servie} other {# requêtes servies}}, {rows, plural, =0 {# ligne} one {# ligne} other {# lignes}}",
+      "showLog": "Voir les derniers accès",
+      "hideLog": "Masquer les accès",
+      "noAccess": "Aucun accès enregistré.",
+      "accesses": "Derniers accès du jeton {label}",
+      "served": "Servi ({status})",
+      "refusedStatus": "Refusé ({status})",
+      "revoke": "Révoquer",
+      "revokeLabel": "Révoquer le jeton de {label}",
+      "revokeTitle": "Révoquer ce jeton ?",
+      "revokeConfirm": "Le partenaire {label} ne pourra plus lire le flux avec ce jeton. L'action est journalisée et irréversible.",
+      "col": {
+        "when": "Date",
+        "collection": "Collection",
+        "period": "Période demandée",
+        "rows": "Lignes",
+        "status": "Résultat"
+      },
+      "status": {
+        "active": "Actif",
+        "expired": "Expiré",
+        "revoked": "Révoqué"
+      },
+      "level": {
+        "country": "Pays",
+        "region": "Région",
+        "district": "District",
+        "commune": "Commune",
+        "site": "Point de suivi"
       }
     }
   }

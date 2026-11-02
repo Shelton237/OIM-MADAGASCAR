@@ -1,6 +1,6 @@
 import type { Action } from "@mdp/shared";
 
-export type SectionKey = "kobo" | "forms" | "geo" | "thresholds" | "export" | "users" | "settings" | "notifications" | "audit";
+export type SectionKey = "kobo" | "forms" | "geo" | "thresholds" | "export" | "feed" | "users" | "settings" | "notifications" | "audit";
 
 export interface AdminSection {
   key: SectionKey;
@@ -19,6 +19,8 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { key: "geo", href: "/admin/geo", anyOf: ["connector:manage", "form:map"] },
   { key: "thresholds", href: "/admin/thresholds", anyOf: ["threshold:manage"] },
   { key: "export", href: "/admin/export", anyOf: ["connector:manage"] },
+  // Validated data feed (ADR-0029): administrators and project managers issue partner tokens for their projects.
+  { key: "feed", href: "/admin/feed", anyOf: ["connector:manage", "project:update"] },
   { key: "users", href: "/admin/users", anyOf: ["user:manage"] },
   { key: "settings", href: "/admin/settings", anyOf: ["settings:manage"] },
   { key: "notifications", href: "/admin/notifications", anyOf: ["settings:manage"] },
