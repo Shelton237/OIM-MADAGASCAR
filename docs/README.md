@@ -14,7 +14,7 @@ Point d'entrée pour tout lecteur. Les agents de développement commencent par `
 | `api/` | Contrats des API par domaine (ingestion, workflow, analytics, integrations, users, settings) | Avant de changer une route ou un écran qui l'appelle |
 | `design/` | Fiches d'écran 00 à 07, charte IOM relevée, captures de la maquette | Avant de construire ou modifier un écran |
 | `ops/` | Développement local, jeu de démonstration, pipeline de déploiement (référence technique de Saturin) | Mise en route, démo, exploitation |
-| `qa/` | Campagne de bout en bout automatisée (`recette-e2e.md`, job CI `e2e`), recettes datées par version (`recettes/`), recettes et tests manuels datés | Après un déploiement, avant de figer une version |
+| `qa/` | Index `qa/README.md` : matrice de couverture du SRS (`matrice-srs.md`, statut et preuve par exigence), modèle de procès-verbal de recette OIM (`pv-recette-modele.md`), campagne de bout en bout automatisée (`recette-e2e.md`, job CI `e2e`), recettes datées par version (`recettes/`), recettes et tests manuels datés | Avant une séance de recette avec l'OIM, après un déploiement, avant de figer une version |
 | `backlog/MDP_Backlog.xlsx` | Backlog historique (sprints 1-2) ; le suivi courant est dans ClickUp | Historique |
 | `TEAM.md`, `SPRINT2.md` | Règles d'équipe historiques (remplacées par `CLAUDE.md`, ADR-0013) | Historique |
 | `../docx/` | Cahier des charges SRS (PDF), maquette `mdp-v2.html` | Référence fonctionnelle et visuelle |

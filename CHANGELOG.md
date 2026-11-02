@@ -6,6 +6,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+### Ajouté
+- Recette contractuelle (audit du 1er nov. 2026, écart B12) : `docs/qa/matrice-srs.md`, inventaire des 97 exigences du SRS MDP-SRS-001 avec statut (livré, à valider par l'OIM, partiel), preuve dans le dépôt et consigne de recette, synthèse des écarts, livrables du §14.1 et état des 18 questions ouvertes du §13 ; `docs/qa/pv-recette-modele.md`, modèle de procès-verbal de recette OIM par processus métier (cas exécutables sur le jeu de démonstration, réserves, décision, signatures) ; index `docs/qa/README.md`. Documentation seule.
+
 ### Modifié
 - ADR-0018 à ADR-0028 passés au statut « accepté » (décisions de Fabrice du 2 nov. 2026 : conservation 24 mois, PDF activé, TOTP, trois niveaux, CSP appliquée, préréglages FMR/FMS) ; les points qui engagent l'OIM restent notés dans chaque ADR.
 
