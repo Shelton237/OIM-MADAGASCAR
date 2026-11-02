@@ -166,7 +166,7 @@ describeDb("validated data feed over synthetic aggregates", () => {
     await agg(entries, "month", "2026-03-01", "district", d1!.id, null, "published", 900, 250);
     await agg(entries, "month", "2026-03-01", "district", d2!.id, null, "published", 12, 3); // small cell (< 5 records)
     await agg(entries, "month", "2026-03-01", "district", d3!.id, null, "published", 288, 100); // hidden too (secondary suppression)
-    await agg(entries, "month", "2026-03-01", "site", site!.id, d1!.id, "published", 900, 250);
+    await agg(entries, "month", "2026-03-01", "site", d1!.id, site!.id, "published", 900, 250);
     // Provisional and under-review rows must never appear.
     await agg(entries, "month", "2026-03-01", "country", null, null, "provisional", 5000, 999);
     await agg(entries, "month", "2026-04-01", "country", null, null, "under_review", 7000, 999);
@@ -422,7 +422,8 @@ describeDb("validated data feed over synthetic aggregates", () => {
     expect((await get("Periods")).status).toBe(200);
     const next = (await w.db.select().from(auditEvents).where(eq(auditEvents.entityId, tokenId))).filter((a) => a.action === "feed.read");
     expect(next).toHaveLength(2);
-    const summary = next.find((a) => (a.newValue as { day: string }).day === "2026-05-01")!.newValue as { requests: number; rows: number; collections: { collection: string; requests: number; refused: number }[] };
+    const summary = next.find((a) => "requests" in (a.newValue as object))!.newValue as { requests: number; rows: number; collections: { collection: string; requests: number; refused: number }[] };
+    expect((next.find((a) => "requests" in (a.newValue as object))!.newValue as { day: string }).day).toBe("2026-05-01");
     expect(summary.requests).toBe(4);
     expect(summary.rows).toBe(7);
     expect(summary.collections.find((c) => c.collection === "Units")).toMatchObject({ requests: 2, refused: 1 });
