@@ -293,7 +293,7 @@ export async function readAggregates(db: Db, p: FeedProject): Promise<Row[]> {
       Level: c.r.level,
       UnitCode: c.r.unit,
       SiteCode: c.r.site,
-      Category: c.r.category === BASE_CATEGORY ? "*" : c.r.category,
+      Category: c.r.category === BASE_CATEGORY || c.r.category === "" ? "*" : c.r.category,
       Value: hidden ? null : c.value,
       Denominator: hidden || c.r.kind !== "ratio" ? null : c.r.denominator === null ? null : Number(c.r.denominator),
       Records: hidden ? null : c.base,

@@ -107,7 +107,8 @@ describeDb("DHIS2 dry run and validated data feed on the demonstration data set"
         calls++;
         throw new Error("the dry run must not reach the network");
       },
-      now: () => new Date("2026-04-05T09:00:00Z"),
+      // The queue compares next_attempt_at (database clock) with this clock: keep it real.
+      now: () => new Date(),
     };
     const target = await createTarget(
       db,
@@ -208,7 +209,7 @@ describeDb("DHIS2 dry run and validated data feed on the demonstration data set"
     const csv = await serveFeed(db, new Request(`https://mdp.example.test/api/integrations/feed/${projectCode}/Sites?format=csv`, { headers: { authorization: `Bearer ${issued.token}` } }), { project: projectCode, collection: "Sites" }, deps);
     expect(csv.status).toBe(200);
     const lines = (await csv.text()).trim().split("\r\n");
-    expect(lines[0]).toBe("﻿Code,Name,Type,UnitCode,Latitude,Longitude,Active,Dhis2OrgUnitId");
+    expect(lines[0]).toBe("Code,Name,Type,UnitCode,Latitude,Longitude,Active,Dhis2OrgUnitId");
     expect(lines.length).toBeGreaterThan(1);
   });
 });

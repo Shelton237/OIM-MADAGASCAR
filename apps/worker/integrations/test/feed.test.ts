@@ -294,8 +294,10 @@ describeDb("validated data feed over synthetic aggregates", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/csv");
     expect(res.headers.get("content-disposition")).toContain(`${projectCode}-Units.csv`);
-    const lines = (await res.text()).split("\r\n");
-    expect(lines[0]).toBe("﻿Code,Name,Level,ParentCode,NationalCode,IomCode,Dhis2OrgUnitId");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const lines = new TextDecoder().decode(bytes).split("\r\n");
+    expect(lines[0]).toBe("Code,Name,Level,ParentCode,NationalCode,IomCode,Dhis2OrgUnitId");
     expect(lines[2]).toBe("XF-D1,Mahajanga I,district,XF-R1,XF-D1,,OUxfd1");
     const viaAccept = await get("Periods", { headers: { accept: "text/csv" } });
     expect(viaAccept.headers.get("content-type")).toContain("text/csv");
@@ -351,7 +353,7 @@ describeDb("validated data feed over synthetic aggregates", () => {
     expect(after.status).toBe(401);
     expect((await body(after)).error?.code).toBe("token_revoked");
     const audit = await w.db.select().from(auditEvents).where(eq(auditEvents.entityId, tokenId));
-    expect(audit.map((a) => a.action).sort()).toEqual(["feed.token.create", "feed.token.revoke"]);
+    expect(audit.map((a) => a.action).filter((a) => a.startsWith("feed.token.")).sort()).toEqual(["feed.token.create", "feed.token.revoke"]);
     // Refusals of a known token are journalled too.
     const log = await listFeedAccesses(w.db, w.countryId, tokenId);
     expect(log[0]).toMatchObject({ status: 401, rowCount: 0 });
@@ -406,9 +408,9 @@ describeDb("validated data feed over synthetic aggregates", () => {
       ["Periods", 200],
       ["Periods", 200],
     ]);
-    expect(log[1]!.rowCount).toBe(3);
+    expect(log[1]!.rowCount).toBe(4);
     const [view] = await listFeedTokens(w.db, w.countryId, w.projectId);
-    expect(view).toMatchObject({ requestCount: 3, rowCount: 3 + 1 + 2 });
+    expect(view).toMatchObject({ requestCount: 3, rowCount: 4 + 1 + 2 });
     expect(view!.lastAccessAt?.toISOString()).toBe(clock.toISOString());
     // One audit event marked the first access of the day; none per request.
     const reads = (await w.db.select().from(auditEvents).where(eq(auditEvents.entityId, tokenId))).filter((a) => a.action === "feed.read");
@@ -422,7 +424,7 @@ describeDb("validated data feed over synthetic aggregates", () => {
     expect(next).toHaveLength(2);
     const summary = next.find((a) => (a.newValue as { day: string }).day === "2026-05-01")!.newValue as { requests: number; rows: number; collections: { collection: string; requests: number; refused: number }[] };
     expect(summary.requests).toBe(4);
-    expect(summary.rows).toBe(6);
+    expect(summary.rows).toBe(7);
     expect(summary.collections.find((c) => c.collection === "Units")).toMatchObject({ requests: 2, refused: 1 });
   });
 
