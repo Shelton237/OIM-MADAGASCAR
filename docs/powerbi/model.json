@@ -1,0 +1,180 @@
+{
+  "$comment": "Modèle sémantique Power BI minimal du flux de données validées MDP (ADR-0029). Description documentée, pas un fichier Power BI : voir README.md pour la construction. Types : text, int64, double, boolean, date, dateTime.",
+  "name": "MDP - Données validées",
+  "source": {
+    "kind": "odata",
+    "url": "{FeedUrl}",
+    "authentication": "Authorization: Bearer {FeedToken} (en-tête) ; ou ?key={FeedToken} si le jeton l'autorise",
+    "refresh": "planifié dans Power BI Service, jusqu'à 8 fois par jour (Pro) ; ETag et Last-Modified côté plateforme"
+  },
+  "parameters": [
+    { "name": "FeedUrl", "type": "text", "description": "Adresse du flux sans collection, ex. https://<hôte>/api/integrations/feed/FMP-2026" },
+    { "name": "FeedToken", "type": "text", "description": "Jeton partenaire mdpf_… (affiché une seule fois par la plateforme)" }
+  ],
+  "tables": [
+    {
+      "name": "Indicators",
+      "role": "dimension",
+      "source": "Indicators",
+      "columns": [
+        { "name": "Code", "type": "text", "key": true },
+        { "name": "LabelFr", "type": "text" },
+        { "name": "LabelEn", "type": "text" },
+        { "name": "UnitFr", "type": "text" },
+        { "name": "UnitEn", "type": "text" },
+        { "name": "Kind", "type": "text", "values": ["count", "sum", "ratio", "breakdown"] },
+        { "name": "Levels", "type": "text", "description": "Niveaux présents, séparés par des virgules" },
+        { "name": "Decimals", "type": "int64" }
+      ]
+    },
+    {
+      "name": "Periods",
+      "role": "dimension",
+      "source": "Periods",
+      "dateTable": { "column": "PeriodStart", "note": "Filtrer sur un Grain avant toute fonction de temps" },
+      "columns": [
+        { "name": "Id", "type": "text", "key": true, "format": "grain:AAAA-MM-JJ" },
+        { "name": "Grain", "type": "text", "values": ["day", "week", "month"] },
+        { "name": "PeriodStart", "type": "date" },
+        { "name": "PeriodEnd", "type": "date" },
+        { "name": "Label", "type": "text", "examples": ["2026-W10", "2026-03", "2026-03-15"] },
+        { "name": "Year", "type": "int64" },
+        { "name": "Month", "type": "int64", "nullable": true },
+        { "name": "Week", "type": "int64", "nullable": true }
+      ],
+      "sortBy": { "Label": "PeriodStart" }
+    },
+    {
+      "name": "Units",
+      "role": "dimension",
+      "source": "Units",
+      "columns": [
+        { "name": "Code", "type": "text", "key": true },
+        { "name": "Name", "type": "text" },
+        { "name": "Level", "type": "text", "values": ["region", "district", "commune"] },
+        { "name": "ParentCode", "type": "text", "nullable": true },
+        { "name": "NationalCode", "type": "text", "nullable": true },
+        { "name": "IomCode", "type": "text", "nullable": true },
+        { "name": "Dhis2OrgUnitId", "type": "text", "nullable": true }
+      ],
+      "calculatedColumns": [
+        { "name": "District", "dax": "IF ( Units[Level] = \"district\", Units[Name], IF ( Units[Level] = \"commune\", LOOKUPVALUE ( Units[Name], Units[Code], Units[ParentCode] ), BLANK () ) )" },
+        { "name": "Region", "dax": "VAR districtCode = IF ( Units[Level] = \"commune\", Units[ParentCode], IF ( Units[Level] = \"district\", Units[Code], BLANK () ) ) RETURN IF ( Units[Level] = \"region\", Units[Name], LOOKUPVALUE ( Units[Name], Units[Code], LOOKUPVALUE ( Units[ParentCode], Units[Code], districtCode ) ) )" }
+      ],
+      "hierarchies": [{ "name": "Géographie", "levels": ["Region", "District", "Name"] }]
+    },
+    {
+      "name": "Sites",
+      "role": "dimension",
+      "source": "Sites",
+      "columns": [
+        { "name": "Code", "type": "text", "key": true },
+        { "name": "Name", "type": "text" },
+        { "name": "Type", "type": "text" },
+        { "name": "UnitCode", "type": "text", "nullable": true },
+        { "name": "Latitude", "type": "double", "dataCategory": "Latitude" },
+        { "name": "Longitude", "type": "double", "dataCategory": "Longitude" },
+        { "name": "Active", "type": "boolean" },
+        { "name": "Dhis2OrgUnitId", "type": "text", "nullable": true }
+      ]
+    },
+    {
+      "name": "Aggregates",
+      "role": "fact",
+      "source": "Aggregates",
+      "columns": [
+        { "name": "Id", "type": "text", "key": true },
+        { "name": "IndicatorCode", "type": "text" },
+        { "name": "Grain", "type": "text" },
+        { "name": "PeriodId", "type": "text" },
+        { "name": "PeriodStart", "type": "date" },
+        { "name": "PeriodEnd", "type": "date" },
+        { "name": "Level", "type": "text", "values": ["country", "region", "district", "commune", "site"] },
+        { "name": "UnitCode", "type": "text", "nullable": true },
+        { "name": "SiteCode", "type": "text", "nullable": true },
+        { "name": "Category", "type": "text", "description": "* = total ; sinon catégorie d'une ventilation" },
+        { "name": "Value", "type": "double", "nullable": true, "description": "Ratios déjà divisés et mis à l'échelle" },
+        { "name": "Denominator", "type": "double", "nullable": true },
+        { "name": "Records", "type": "int64", "nullable": true },
+        { "name": "Suppressed", "type": "boolean", "description": "Cellule masquée (effectif sous le seuil du projet)" },
+        { "name": "State", "type": "text", "values": ["validated", "published"] },
+        { "name": "BatchCodes", "type": "text" },
+        { "name": "BatchDigest", "type": "text", "nullable": true }
+      ]
+    },
+    {
+      "name": "Flows",
+      "role": "fact",
+      "source": "Flows",
+      "note": "Vide tant que le projet ne nomme pas ses indicateurs d'origine / destination (settings.feed.flows)",
+      "columns": [
+        { "name": "Id", "type": "text", "key": true },
+        { "name": "IndicatorCode", "type": "text" },
+        { "name": "Role", "type": "text", "values": ["origin", "destination", "direction"] },
+        { "name": "Grain", "type": "text" },
+        { "name": "PeriodId", "type": "text" },
+        { "name": "PeriodStart", "type": "date" },
+        { "name": "PeriodEnd", "type": "date" },
+        { "name": "Level", "type": "text" },
+        { "name": "UnitCode", "type": "text", "nullable": true },
+        { "name": "SiteCode", "type": "text", "nullable": true },
+        { "name": "Category", "type": "text" },
+        { "name": "CategoryLabelFr", "type": "text" },
+        { "name": "CategoryLabelEn", "type": "text" },
+        { "name": "Value", "type": "double", "nullable": true },
+        { "name": "Records", "type": "int64", "nullable": true },
+        { "name": "Suppressed", "type": "boolean" },
+        { "name": "State", "type": "text" }
+      ]
+    },
+    {
+      "name": "Batches",
+      "role": "traceability",
+      "source": "Batches",
+      "columns": [
+        { "name": "Code", "type": "text", "key": true },
+        { "name": "Name", "type": "text" },
+        { "name": "State", "type": "text" },
+        { "name": "PeriodStart", "type": "date", "nullable": true },
+        { "name": "PeriodEnd", "type": "date", "nullable": true },
+        { "name": "FrozenAt", "type": "dateTime", "nullable": true },
+        { "name": "Sha256", "type": "text", "nullable": true },
+        { "name": "Records", "type": "int64" }
+      ]
+    }
+  ],
+  "relationships": [
+    { "from": { "table": "Aggregates", "column": "IndicatorCode" }, "to": { "table": "Indicators", "column": "Code" }, "cardinality": "manyToOne", "crossFilter": "single" },
+    { "from": { "table": "Aggregates", "column": "PeriodId" }, "to": { "table": "Periods", "column": "Id" }, "cardinality": "manyToOne", "crossFilter": "single" },
+    { "from": { "table": "Aggregates", "column": "UnitCode" }, "to": { "table": "Units", "column": "Code" }, "cardinality": "manyToOne", "crossFilter": "single" },
+    { "from": { "table": "Aggregates", "column": "SiteCode" }, "to": { "table": "Sites", "column": "Code" }, "cardinality": "manyToOne", "crossFilter": "single" },
+    { "from": { "table": "Flows", "column": "IndicatorCode" }, "to": { "table": "Indicators", "column": "Code" }, "cardinality": "manyToOne", "crossFilter": "single" },
+    { "from": { "table": "Flows", "column": "PeriodId" }, "to": { "table": "Periods", "column": "Id" }, "cardinality": "manyToOne", "crossFilter": "single" },
+    { "from": { "table": "Flows", "column": "UnitCode" }, "to": { "table": "Units", "column": "Code" }, "cardinality": "manyToOne", "crossFilter": "single" },
+    { "from": { "table": "Flows", "column": "SiteCode" }, "to": { "table": "Sites", "column": "Code" }, "cardinality": "manyToOne", "crossFilter": "single" }
+  ],
+  "measures": [
+    { "name": "Valeur", "table": "Mesures", "dax": "SUM ( Aggregates[Value] )", "format": "#,0" },
+    { "name": "Effectif", "table": "Mesures", "dax": "SUM ( Aggregates[Records] )", "format": "#,0" },
+    { "name": "Cellules masquées", "table": "Mesures", "dax": "CALCULATE ( COUNTROWS ( Aggregates ), Aggregates[Suppressed] = TRUE () )", "format": "0" },
+    { "name": "Dernière période", "table": "Mesures", "dax": "MAX ( Aggregates[PeriodEnd] )", "format": "yyyy-mm-dd" },
+    { "name": "Lots", "table": "Mesures", "dax": "CONCATENATEX ( VALUES ( Aggregates[BatchCodes] ), Aggregates[BatchCodes], \", \" )" },
+    { "name": "Part", "table": "Mesures", "dax": "VAR total = CALCULATE ( SUM ( Aggregates[Value] ), Aggregates[Category] = \"*\" ) RETURN DIVIDE ( SUM ( Aggregates[Value] ), total )", "format": "0.0 %" },
+    { "name": "Valeur (validé seulement)", "table": "Mesures", "dax": "CALCULATE ( SUM ( Aggregates[Value] ), Aggregates[State] = \"validated\" )", "format": "#,0" },
+    { "name": "Valeur (publié seulement)", "table": "Mesures", "dax": "CALCULATE ( SUM ( Aggregates[Value] ), Aggregates[State] = \"published\" )", "format": "#,0" }
+  ],
+  "pages": [
+    { "name": "Vue d'ensemble", "filters": { "Grain": "week", "Level": "country", "Category": "*" }, "visuals": ["card Valeur par indicateur", "line Valeur × Periods[PeriodStart] légende Indicators[LabelFr]", "card Dernière période", "slicers Year, Month"] },
+    { "name": "Par district", "filters": { "Grain": "month", "Level": "district", "Category": "*" }, "visuals": ["map Units[Name] taille Valeur", "table Units[Name], Valeur, Effectif, Cellules masquées", "slicer Indicators[LabelFr]"] },
+    { "name": "Points de suivi", "filters": { "Grain": "week", "Level": "site", "Category": "*" }, "visuals": ["map Sites[Latitude]/[Longitude] taille Valeur", "matrix Sites[Name] × Periods[Label]"] },
+    { "name": "Profils", "filters": { "Grain": "month", "Level": "country", "Category": "<> *" }, "visuals": ["stacked bars Aggregates[Category] × Periods[Label] par indicateur de ventilation", "label Part"] },
+    { "name": "Flux", "filters": { "Grain": "month" }, "visuals": ["bars Flows[CategoryLabelFr] par Flows[Role]", "table origine / destination"] },
+    { "name": "Traçabilité", "visuals": ["table Batches", "card Lots", "text source et fraîcheur"] }
+  ],
+  "rules": [
+    "Un Grain et un Level par visuel ; Category = * pour les totaux.",
+    "Suppressed = true : cellule masquée, afficher vide, ne pas estimer.",
+    "Ne pas additionner des ratios ; afficher Value ligne à ligne ou recalculer avec Denominator sur une seule période.",
+    "La plateforme fait foi en cas d'écart (ADR-0029)."
+  ]
+}

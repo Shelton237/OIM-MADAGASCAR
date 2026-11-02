@@ -2,7 +2,7 @@
 
 Owner: `backend-integrations`. Requirements: R-RP-1 to R-RP-8, R-IO-1 to R-IO-5, R-DH-1 to R-DH-4, R-VW-4, R-NF-10.
 Conventions (session cookie, CSRF, error format, `x-request-id`) are those of `docs/api/users.md`. Base path `/api/integrations`.
-Code: services in `apps/worker/integrations/src` (package `@mdp/integrations`), routes in `apps/web/app/api/(integrations)/integrations/`, zod schemas in `packages/shared/src/integrations.ts`, tables in `packages/db/src/schema-integrations.ts` (migrations `0060`, `0061`, `0073`, `0076`). Decisions: ADR-0018 (AI providers), ADR-0020 (charts, PDF, scheduled distribution).
+Code: services in `apps/worker/integrations/src` (package `@mdp/integrations`), routes in `apps/web/app/api/(integrations)/integrations/`, zod schemas in `packages/shared/src/integrations.ts`, tables in `packages/db/src/schema-integrations.ts` (migrations `0060`, `0061`, `0073`, `0076`, `0085`). Decisions: ADR-0018 (AI providers), ADR-0020 (charts, PDF, scheduled distribution), ADR-0029 (validated data feed: the platform is the source of truth, Power BI a sharing layer).
 
 ## Errors specific to this area
 
@@ -21,6 +21,10 @@ Same envelope as core; the `code` is specific, the HTTP status comes from the co
 | 422 | `credentials_required` | `PUT /ai/provider` moves the endpoint to another origin (scheme, host or port) without a new `apiKey` (or `apiKey: null`): the stored key is never sent to a new origin (`details.previousOrigin`, `details.origin`) |
 | 500 | `ai_provider_error` | Provider did not answer or answered nothing usable (`details.reason`: `unauthorized`, `not_found`, `bad_request`, `rate_limited`, `provider_unavailable`, `timeout`, `network`, `provider_refused`, `max_tokens`, `empty_answer`, `invalid_answer`); the report is untouched and can be generated without narration. (The core error union has no 502.) |
 | 501 | `provider_unavailable` | The indicator-values or exportable-batches provider is not registered yet |
+| 401 | `token_missing`, `token_invalid`, `token_revoked`, `token_expired` | Validated data feed: no usable partner token (`WWW-Authenticate: Bearer realm="mdp-feed"`) |
+| 403 | `scope_denied` | Feed: the token may not read this collection |
+| 422 | `invalid_filter`, `invalid_query`, `expiry_in_past` | Feed: unsupported `$filter` / query option; token expiry in the past |
+| 429 | `rate_limited` | Feed: requests per token and minute exceeded (`Retry-After`) |
 
 ## Permissions
 
@@ -32,9 +36,11 @@ Same envelope as core; the `code` is specific, the HTTP status comes from the co
 | Read the distribution and the sendings of a report, the field catalogue and the sample template | `project:read` on the project |
 | Save the distribution of a report, send it now | `report:publish` on the project (an automatic send also needs its author to still hold it) |
 | Check a template file (dry run, nothing stored) | `report:draft` on the project |
-| Create export job (dry run or live), list/read jobs, payload, retry, artifact | `export:run` on the project |
+| Create export job (dry run or live), list/read jobs, payload (and its download as a JSON file), retry, artifact | `export:run` on the project |
+| Feed tokens: list, create, read, revoke, access journal | `project:update` on the project (administrator, project manager) |
+| Read the feed itself | A partner token (no session), see "Validated data feed" |
 
-Every write goes through `recordAudit` in the same transaction. Actions: `report_template.upload|update`, `report.create`, `report.generate.request|complete|failed`, `report.download`, `report.distribution.update`, `report.delivery.request|sent|blocked|failed|retry_scheduled` (recipients, period, files with SHA-256, `delivery: "links"` when links replaced the attachments), `report.download.link` (download through a signed link, no actor), `ai.provider.update`, `ai.provider.test`, `ai.project.toggle`, `ai.project.context`, `ai.payload.send`, `ai.draft.accept|reject|edit` (with `unverifiedNumbers`), `export_target.create|update|test`, `export_mapping.replace`, `export_unit_mapping.replace`, `export.dry_run.request`, `export.job.request|complete|retry_scheduled`, `export.artifact.download`. Job completion events carry target, mode, outcome, attempt, `payloadSha256` and row count (R-IO-3). Secrets never appear in audit values.
+Every write goes through `recordAudit` in the same transaction. Actions: `report_template.upload|update`, `report.create`, `report.generate.request|complete|failed`, `report.download`, `report.distribution.update`, `report.delivery.request|sent|blocked|failed|retry_scheduled` (recipients, period, files with SHA-256, `delivery: "links"` when links replaced the attachments), `report.download.link` (download through a signed link, no actor), `ai.provider.update`, `ai.provider.test`, `ai.project.toggle`, `ai.project.context`, `ai.payload.send`, `ai.draft.accept|reject|edit` (with `unverifiedNumbers`), `export_target.create|update|test`, `export_mapping.replace`, `export_unit_mapping.replace`, `export.dry_run.request`, `export.job.request|complete|retry_scheduled`, `export.artifact.download`, `export.payload.download`, `feed.token.create|revoke`, `feed.read` (one event per token and UTC day, see below). Job completion events carry target, mode, outcome, attempt, `payloadSha256` and row count (R-IO-3). Secrets never appear in audit values.
 
 ## Reports (R-RP-1 to R-RP-8)
 
@@ -265,7 +271,7 @@ Eligible states for a job = target `exportableStates` intersected with the proje
 | `POST /export-jobs` | `{ targetId, projectId, period, unitCodes?, mode: dry_run\|live, states?, force? }` -> `202 job` (`200` with `duplicateOf` when an identical job is already queued/running) |
 | `GET /export-jobs?targetId&projectId` | `{ items }` |
 | `GET /export-jobs/:id` | `{ id, status, mode, scope, rowCount, excludedCount, summary, attempts, nextAttemptAt, error, payloadSha256, hasArtifact... }` |
-| `GET /export-jobs/:id/payload` | The secret-free payload and its hash (the audit reference) |
+| `GET /export-jobs/:id/payload` | The secret-free payload and its hash (the audit reference). `?download=1`: the same payload as a JSON file (`export-dry_run-<period>.json`, DHIS2 `dataValueSets`), audited `export.payload.download`; 409 `not_ready` while the job has not built it |
 | `POST /export-jobs/:id/retry` | New job (`retryOf`) from a `failed`/`partial`/`refused` one, full re-send |
 | `GET /export-jobs/:id/artifact` | File produced by file connectors, audited |
 
@@ -285,11 +291,58 @@ Re-sending a period (R-DH-4): the same keys (element, org unit, period, options)
 
 Nothing assumes a real instance (question Q11): tests run against an in-memory DHIS2 stand-in (`test/fake-dhis2.ts`). `liveEnabled` stays false on new targets.
 
+Preparing a real instance (procedure `docs/runbooks/dhis2.md`): a dry run builds the exact `{ dataValues: [...] }` document from the project's mappings (`dataElement`, `categoryOptionCombo` in `targetOptions`), the organisation units (`export_unit_mappings`, else `admin_units.dhis2_org_unit_id`) and the target's period type (`202611`, `2026W44`, `20261102`, `2026Q4`, `2026`), stores it on the job and lets it be downloaded, without any network call. The demonstration data set is covered by `apps/worker/integrations/test/demo-dhis2-feed.test.ts`.
+
 ## Flat file connector
 
 `config`: `{ format: csv\|xlsx, delimiter: , ; tab, fileNamePrefix }`. Columns `element, org_unit, unit_code, indicator, period, value`. CSV is UTF-8 with BOM, RFC 4180 quoting, formula-neutralised cells. Excel files are written with the streaming writer (rows serialised as they are added, inline strings, no styles), then normalised so that two generations are byte-identical. The file is kept on the job (`artifact`) and downloaded from `/export-jobs/:id/artifact`.
 
 Size cap: a transmission of more than `EXPORT_MAX_ROWS` rows (worker environment, default 200,000; never above the Excel limit of 1,048,575 for `xlsx`) is not built: the job fails without retry, `summary = { rows, maxRows, format }`, error `File too large: ...`. Narrow the period, units or indicators, or raise the cap together with `WORKER_MEM_LIMIT`.
+
+## Validated data feed (ADR-0029)
+
+Read-only endpoint for Power BI, Excel and partner tools (ministry, WHO, clusters). The platform remains the source of truth: the feed serves the **pre-computed aggregates** of the project (the rows of the dashboards), restricted to the batches in the project's exportable states intersected with validated and published, with **small cells hidden** like the reports (project `analytics.minCellSize`, secondary suppression per group, breakdowns hidden as a whole when their base is small, country totals never hidden). Never a submission, never a personal field. Code: `apps/worker/integrations/src/feed/` (`odata.ts` contract, `data.ts` readers, `tokens.ts`, `service.ts`); routes `feed/[project]`, `feed/[project]/[collection]`, `feed-tokens`.
+
+Base URL: `/api/integrations/feed/{project}` where `{project}` is the project code or id. No session cookie: a **partner token** in `Authorization: Bearer mdpf_…`, or `?key=mdpf_…` when the token allows the URL key (Power BI Service without custom headers; the key is then visible in intermediary logs). `GET` and `HEAD` only (405 otherwise).
+
+| Path | Result |
+|---|---|
+| `/` | OData service document: `{ "@odata.context": ".../$metadata", value: [{ name, kind: "EntitySet", url }] }`, limited to the collections of the token |
+| `/$metadata` | CSDL XML (`edmx:Edmx` 4.0, namespace `Mdp.Feed`): entity types with keys, one entity set per collection |
+| `/{Collection}` | `{ "@odata.context": ".../$metadata#Collection", "@odata.count"?, value: [...], "@odata.nextLink"? }`. Query options: `$filter` (conjunctions of `Property op literal`, `op` in `eq ne gt ge lt le`; strings quoted, numbers, booleans, dates `2026-03-01` quoted or not; nothing else: `or`, `not`, functions and parentheses answer 422 `invalid_filter`), `$orderby` (`Prop [asc\|desc]`, several), `$top` (capped at the server page size, 5000 by default), `$skip`, `$count=true`, `$select`. Any other `$` option: 422 `invalid_query` |
+| `/{Collection}?format=csv` (or `$format=csv`, or `Accept: text/csv`) | Same rows (after the query options) as RFC 4180 CSV, UTF-8 with BOM, ISO dates, dot decimals, formula-neutralised cells, `Content-Disposition: attachment; filename="<code>-<Collection>.csv"` |
+
+Collections (`FEED_COLLECTIONS`, `packages/shared/src/integrations.ts`; property types in `$metadata`):
+
+| Collection | Key | Properties |
+|---|---|---|
+| `Indicators` | `Code` | `LabelFr`, `LabelEn`, `UnitFr`, `UnitEn`, `Kind` (count, sum, ratio, breakdown), `Levels` (levels present, comma separated), `Decimals` |
+| `Periods` | `Id` (`grain:start`) | `Grain` (day, week, month), `PeriodStart`, `PeriodEnd`, `Label` (`2026-W10`, `2026-03`), `Year`, `Month`, `Week` |
+| `Units` | `Code` | `Name`, `Level`, `ParentCode`, `NationalCode`, `IomCode`, `Dhis2OrgUnitId` |
+| `Sites` | `Code` | `Name`, `Type`, `UnitCode`, `Latitude`, `Longitude`, `Active`, `Dhis2OrgUnitId` |
+| `Aggregates` | `Id` | `IndicatorCode`, `Grain`, `PeriodId`, `PeriodStart`, `PeriodEnd`, `Level` (country, region, district, commune, site), `UnitCode`, `SiteCode`, `Category` (`*` = whole, else the category of a breakdown), `Value` (ratios divided and scaled), `Denominator` (ratios), `Records`, `Suppressed`, `State` (`validated` when any validated row is in the sum, else `published`), `BatchCodes` (batches whose period overlaps the row), `BatchDigest` (sha256 of the sorted composition hashes of those frozen batches) |
+| `Flows` | `Id` | Breakdown indicators the project names in `settings.feed.flows` (`{ "<code>": "origin" \| "destination" \| "direction" }`), one row per category: `IndicatorCode`, `Role`, `Grain`, `PeriodId`, `PeriodStart`, `PeriodEnd`, `Level`, `UnitCode`, `SiteCode`, `Category`, `CategoryLabelFr`, `CategoryLabelEn`, `Value`, `Records`, `Suppressed`, `State`. Empty without that setting (no origin-destination matrix exists in analytics) |
+| `Batches` | `Code` | `Name`, `State`, `PeriodStart`, `PeriodEnd`, `FrozenAt`, `Sha256` (composition), `Records` |
+
+Suppressed rows keep their place with `Value`, `Denominator` and `Records` null and `Suppressed: true`. The reserved category `__missing__` is not served.
+
+Freshness and caching: every collection answer carries `Last-Modified` (latest transition of a batch into an exportable state or latest change of the aggregates, never "now"), a strong `ETag` per representation (project, collection, freshness, token levels, format, query), `Cache-Control: private, max-age=60`, `Vary: Authorization, Accept`; `If-None-Match` answers 304. The server keeps each collection in memory for 60 s per project and freshness stamp (`FEED_CACHE_SECONDS`), so the planned refreshes of Power BI (up to 8 a day) cost one read each.
+
+Tokens (`feed_tokens`, migration 0085): `{ projectId, label (partner), scope: { collections: [] (all), levels: [] (all), allowUrlKey }, expiresAt }`. The token (`mdpf_` + 32 random bytes, base64url) is returned **once** by `POST /feed-tokens` and stored as SHA-256 with a short hint. A token answers only for its own project (another project, even of the same country: 404), only its collections (403 `scope_denied`), only its levels (rows of other levels are filtered; `Sites` is empty without the `site` level). Revoked or expired: 401 at once. Rate limit: `FEED_RATE_LIMIT_PER_MINUTE` requests per token and minute (120 by default; 429 with `Retry-After`).
+
+| Method and path | Result |
+|---|---|
+| `GET /feed-tokens?projectId=` | `{ items: [{ id, projectId, label, tokenHint, scope, expiresAt, revokedAt, lastAccessAt, requestCount, rowCount, createdBy, createdAt, status: active\|expired\|revoked }] }` |
+| `POST /feed-tokens` `{ projectId, label, scope?, expiresAt? }` | `201` the same view plus `token` (clear value, once). 422 `expiry_in_past`. Audited `feed.token.create` (label, scope, hint; never the token) |
+| `GET /feed-tokens/:id` | The view |
+| `DELETE /feed-tokens/:id` | Revokes (idempotent); audited `feed.token.revoke` with the counters |
+| `GET /feed-tokens/:id/accesses?limit=` | `{ items: [{ accessedAt, collection, format, period: { from?, to? } \| null, status, rowCount, durationMs }] }` (newest first, 200 at most) |
+
+Journal: every request of an identified token (served or refused) is a row of `feed_access_log` (collection, format, period bounds of the `$filter` or `from`/`to`, HTTP status, rows, duration, client address). Audit: `feed.read` is written **once per token and UTC day**: the first access of a day records the start of the day and, from the second day on, the summary of the previous day (requests, rows, refused, per collection). Nothing per request.
+
+Environment (all optional, defaults in code): `FEED_RATE_LIMIT_PER_MINUTE` (120), `FEED_PAGE_SIZE` (5000), `FEED_CACHE_SECONDS` (60).
+
+Power BI connection and model: `docs/runbooks/power-bi.md`, `docs/powerbi/`.
 
 ## Interfaces towards other agents
 

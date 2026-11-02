@@ -1,0 +1,23 @@
+/* Validated data feed console: service URL, token issue, scope fieldsets. Prefix feed-. Tokens only (docs/design-system.md). */
+.feed-token {
+  display: inline-block;
+  max-width: 100%;
+  word-break: break-all;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-field);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.feed-fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  margin: 0 0 var(--sp-3);
+  display: grid;
+  gap: var(--sp-1);
+}
+.feed-fieldset legend {
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0 var(--sp-1);
+}

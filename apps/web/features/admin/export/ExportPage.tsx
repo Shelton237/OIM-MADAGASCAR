@@ -13,6 +13,7 @@ import { CheckField, FormError, SelectField, TextField } from "@/features/shell/
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { StatusTag, type Tone } from "@/features/shell/ui/Tags";
 import { useToast } from "@/features/shell/ui/Toast";
+import { apiUrl } from "@/features/shell/lib/api";
 import { useDateTime } from "../common";
 import { adminErrorMessage } from "../errors";
 import { outboundErrorMessage } from "../privacy/outbound";
@@ -157,6 +158,11 @@ function Jobs({ target }: { target: ExportTarget }) {
                   <Button size="sm" aria-label={t("retryLabel", { period: j.periodLabel })} disabled={retry.isPending} onClick={() => retry.mutate(j.id)}>
                     {t("retry")}
                   </Button>
+                ) : null}
+                {j.status === "dry_run" ? (
+                  <a className="ui-btn" data-variant="secondary" data-size="sm" href={apiUrl(`/export-jobs/${j.id}/payload`, { download: 1 }, "integrations")} download aria-label={t("downloadPayloadLabel", { period: j.periodLabel })}>
+                    {t("downloadPayload")}
+                  </a>
                 ) : null}
               </td>
             </tr>
