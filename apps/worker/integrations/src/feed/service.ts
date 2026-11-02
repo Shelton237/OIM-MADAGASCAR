@@ -179,7 +179,9 @@ export async function serveFeed(db: Db, req: Request, params: FeedParams, deps: 
     await log(token, 404, 0, "json");
     return errorResponse(404, "not_found", "Project not found");
   }
-  const baseUrl = `${url.origin}${url.pathname.replace(/\/+$/, "").replace(new RegExp(`/${collectionName.replace(/[$]/g, "\\$")}$`), "")}`;
+  // Root of the service (the project path without the collection), whether or not the client encoded "$".
+  const path = decodeURIComponent(url.pathname).replace(/\/+$/, "");
+  const baseUrl = `${url.origin}${collectionName && path.endsWith(`/${collectionName}`) ? path.slice(0, -collectionName.length - 1) : path}`;
   const collections = allowedCollections(scope);
   const levels = allowedLevels(scope);
 
