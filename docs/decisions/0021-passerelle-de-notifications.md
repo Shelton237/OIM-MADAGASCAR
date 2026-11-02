@@ -1,6 +1,6 @@
 # ADR-0021 — Passerelle de notifications unique (e-mail, Teams/webhook, SMS, WhatsApp)
 
-- Statut : proposé (l'ouverture des canaux payants, leurs fournisseurs et leurs plafonds reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : passerelle et canaux e-mail/Teams/webhook actifs ; SMS et WhatsApp préparés sans fournisseur, choix et plafonds reportés. Proposé initialement (l'ouverture des canaux payants, leurs fournisseurs et leurs plafonds reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
 - Date : 2026-10-14
 
 ## Contexte

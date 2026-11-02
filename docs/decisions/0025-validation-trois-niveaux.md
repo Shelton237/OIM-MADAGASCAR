@@ -1,6 +1,6 @@
 # ADR-0025 — Validation à trois niveaux : mission, équipe régionale, siège
 
-- Statut : proposé (le choix entre validation régionale dans la plateforme et validation dans l'outil régional « Data Validator », ainsi que la composition des rôles côté OIM, reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : trois niveaux et quatre yeux par défaut ; mode régional (plateforme ou Data Validator) à confirmer avec l'OIM. Proposé initialement (le choix entre validation régionale dans la plateforme et validation dans l'outil régional « Data Validator », ainsi que la composition des rôles côté OIM, reviennent à Fabrice avec l'OIM, CLAUDE.md §8)
 - Date : 2026-10-16
 
 ## Contexte

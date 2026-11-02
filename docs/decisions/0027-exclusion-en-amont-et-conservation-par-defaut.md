@@ -1,6 +1,6 @@
 # ADR-0027 — Exclusion des champs personnels dès la réception et durée de conservation par défaut explicite
 
-- Statut : proposé (la durée par défaut de minimisation engage l'OIM : décision de Fabrice, CLAUDE.md §8) ; amende ADR-0011 et ADR-0022
+- Statut : accepté le 2 nov. 2026 (Fabrice) : 24 mois par défaut pour les charges brutes ; exclusion en amont confirmée. Proposé initialement (la durée par défaut de minimisation engage l'OIM : décision de Fabrice, CLAUDE.md §8) ; amende ADR-0011 et ADR-0022
 - Date : 2026-11-01
 
 ## Contexte

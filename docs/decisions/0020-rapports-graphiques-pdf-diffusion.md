@@ -1,6 +1,6 @@
 # ADR-0020 — Rapports automatisés : graphiques Word natifs, PDF par service séparé, diffusion programmée
 
-- Statut : proposé (l'envoi de rapports par e-mail hors de la plateforme engage l'OIM : liste des destinataires et activation à valider par Fabrice avec l'OIM, CLAUDE.md §8)
+- Statut : accepté le 2 nov. 2026 (Fabrice) : convertisseur PDF activé en production (profil `pdf`) ; destinataires des diffusions à valider avec l'OIM. Proposé initialement (l'envoi de rapports par e-mail hors de la plateforme engage l'OIM : liste des destinataires et activation à valider par Fabrice avec l'OIM, CLAUDE.md §8)
 - Date : 2026-10-14
 
 ## Contexte
