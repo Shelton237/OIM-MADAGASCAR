@@ -33,6 +33,7 @@ Une décision structurante = un fichier `NNNN-titre-court.md`, jamais réécrit 
 | [0027](0027-exclusion-en-amont-et-conservation-par-defaut.md) | Exclusion des champs personnels dès la réception (boîte d'attente du webhook) et durée de conservation par défaut explicite (amende 0011 et 0022) | accepté |
 | [0028](0028-second-facteur.md) | Second facteur TOTP sans dépendance, obligation par rôle avec délai de grâce, appareils de confiance, chemin vers un fournisseur OIDC | accepté |
 | [0029](0029-source-de-verite-et-couche-de-partage.md) | MDP source de vérité des données validées ; Power BI couche de partage alimentée par le flux OData/CSV (agrégats validés et publiés, petits effectifs masqués, jetons partenaires) ; DHIS2 préparé par essai à blanc | accepté (2 nov. 2026) |
+| [0030](0030-langue-des-livrables.md) | Langue des livrables : rapports, brouillons IA, catalogue et modèles en français, anglais et malagasy ; interface FR/EN inchangée ; nombres `fr-MG`, dates `mg` | accepté |
 
 ## Modèle
 

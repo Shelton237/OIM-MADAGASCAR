@@ -1004,9 +1004,20 @@
         "noProjects": "No project.",
         "enabled": "Allow AI assistance for this project",
         "enabledHelp": "Users still have to switch it on in the Reports screen; nothing is sent without their confirmation.",
-        "contextHelp": "Drafting context: audience, domain, tone, expected length. It is added to the instructions sent to the provider.",
-        "contextFr": "Drafting context (French)",
-        "contextEn": "Drafting context (English)",
+        "contextHelp": "Drafting context: audience, domain, tone, expected length. It is added to the instructions sent to the provider, in the language of the report (French, English or Malagasy; French otherwise).",
+        "context": {
+          "fr": "Drafting context (French)",
+          "en": "Drafting context (English)",
+          "mg": "Drafting context (Malagasy)"
+        },
+        "examplesTitle": "Style examples (optional)",
+        "examplesHelp": "A paragraph or two in the expected tone, per language, without figures: the provider imitates the style, never the numbers. Useful to match the tone of the DTM dashboards.",
+        "examples": {
+          "fr": "Style example (French)",
+          "en": "Style example (English)",
+          "mg": "Style example (Malagasy)"
+        },
+        "examplesPlaceholder": "Over the period, the flows observed at the monitoring points remained stable…",
         "contextPlaceholder": "Audience: donors and partners. Factual, sober tone. About 150 words per section.",
         "chars": "{count} / {max} characters",
         "privacy": "Do not write personal data or confidential information here: this text leaves the platform with every request."

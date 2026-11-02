@@ -1,6 +1,6 @@
 import PizZip from "pizzip";
 import { NS_A, NS_PKG_REL, NS_R, xmlEscape } from "./chart-xml";
-import type { ReportLocale } from "./i18n";
+import { OFFICE_LANG, toReportLocale, type ReportLocale } from "./i18n";
 import { FIXED_ZIP_DATE, normalizeZip } from "./zip";
 
 /**
@@ -69,7 +69,7 @@ const xfrm = (b: PptxBox) => `<a:xfrm><a:off x="${b.x}" y="${b.y}"/><a:ext cx="$
 
 /** A text box (`p:sp`). Each paragraph may hold several runs: a tag split over runs is a legitimate test case. */
 export function pptxTextBox(o: ShapeOpts & { paragraphs: PptxParagraph[]; locale?: ReportLocale }): string {
-  const lang = o.locale === "en" ? "en-GB" : "fr-FR";
+  const lang = OFFICE_LANG[toReportLocale(o.locale)];
   const size = o.size ?? 1100;
   const fill = o.fill ? `<a:solidFill><a:srgbClr val="${o.fill}"/></a:solidFill>` : "<a:noFill/>";
   return (
@@ -84,7 +84,7 @@ export function pptxTextBox(o: ShapeOpts & { paragraphs: PptxParagraph[]; locale
  * `{#loop}` opened in a cell and closed in another cell of the same row repeats that row (docxtemplater).
  */
 export function pptxTable(o: ShapeOpts & { rows: string[][]; headerFill?: string; locale?: ReportLocale }): string {
-  const lang = o.locale === "en" ? "en-GB" : "fr-FR";
+  const lang = OFFICE_LANG[toReportLocale(o.locale)];
   const size = o.size ?? 900;
   const cols = Math.max(1, ...o.rows.map((r) => r.length));
   const colW = Math.floor(o.cx / cols);
@@ -185,7 +185,7 @@ export function pptxParts(slides: string[][], opts: PptxPackageOptions): Record<
   ]);
   parts["ppt/presentation.xml"] =
     `${XML_DECL}<p:presentation xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}" saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>` +
-    `<p:sldIdLst>${sldIds.join("")}</p:sldIdLst><p:sldSz cx="${size.cx}" cy="${size.cy}"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:defPPr><a:defRPr lang="${opts.locale === "en" ? "en-GB" : "fr-FR"}"/></a:defPPr></p:defaultTextStyle></p:presentation>`;
+    `<p:sldIdLst>${sldIds.join("")}</p:sldIdLst><p:sldSz cx="${size.cx}" cy="${size.cy}"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:defPPr><a:defRPr lang="${OFFICE_LANG[toReportLocale(opts.locale)]}"/></a:defPPr></p:defaultTextStyle></p:presentation>`;
   parts["ppt/_rels/presentation.xml.rels"] = rels(presRels);
   parts["ppt/slideMasters/slideMaster1.xml"] = masterXml();
   parts["ppt/slideMasters/_rels/slideMaster1.xml.rels"] = rels([

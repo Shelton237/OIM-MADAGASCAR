@@ -19,6 +19,7 @@ import {
   DEFAULT_MIN_CELL_SIZE,
   reportParametersSchema,
   type AiContext,
+  type AiContextTexts,
   type AiProtocol,
   type AiProviderInput,
   type ReportParameters,
@@ -141,14 +142,21 @@ export async function putProvider(db: Db, ctx: RequestContext, raw: AiProviderIn
 
 // ------------------------------------------------------------------------------------------------ project settings
 
-function normaliseContext(c: AiContext | null | undefined): { fr: string | null; en: string | null } | null {
-  const fr = c?.fr?.trim() || null;
-  const en = c?.en?.trim() || null;
-  return fr || en ? { fr, en } : null;
+/** Stored shape of the context: one text per deliverable language, plus optional style examples (ADR-0030). */
+export type StoredAiContext = { fr: string | null; en: string | null; mg: string | null; examples: { fr: string | null; en: string | null; mg: string | null } | null };
+
+const trimmedTexts = (t: AiContextTexts | null | undefined) => ({ fr: t?.fr?.trim() || null, en: t?.en?.trim() || null, mg: t?.mg?.trim() || null });
+const anyText = (t: { fr: string | null; en: string | null; mg: string | null }) => Boolean(t.fr || t.en || t.mg);
+
+function normaliseContext(c: AiContext | null | undefined): StoredAiContext | null {
+  const texts = trimmedTexts(c);
+  const examples = trimmedTexts(c?.examples);
+  if (!anyText(texts) && !anyText(examples)) return null;
+  return { ...texts, examples: anyText(examples) ? examples : null };
 }
 
 /** `{ enabled, context }` of a project: AI allowed by the administrator (off by default, R-RP-5) and drafting context. */
-export async function getProjectAi(db: Db, projectId: string): Promise<{ projectId: string; enabled: boolean; context: { fr: string | null; en: string | null } | null }> {
+export async function getProjectAi(db: Db, projectId: string): Promise<{ projectId: string; enabled: boolean; context: StoredAiContext | null }> {
   const [row] = await db.select().from(projectReportSettings).where(eq(projectReportSettings.projectId, projectId));
   return { projectId, enabled: row?.aiEnabled ?? false, context: normaliseContext(row?.aiContext) };
 }

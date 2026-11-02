@@ -3,7 +3,7 @@ import type { Db } from "@mdp/db";
 import { getProviders, type IndicatorCatalogEntry } from "../providers";
 import { parseChartTag } from "./charts";
 import { xmlEscape } from "./chart-xml";
-import type { ReportLocale } from "./i18n";
+import { OFFICE_LANG, type ReportLocale } from "./i18n";
 import { readLayoutOfProject } from "./preview";
 import { pptxPackage, pptxTable, pptxTextBox, SLIDE_A4_PORTRAIT, type PptxParagraph } from "./pptx-package";
 import { classifyTag, LOOP_FIELDS, type Placeholder } from "./template";
@@ -167,6 +167,74 @@ const T = {
       alerts: "Alerts",
       sections: "Narrative sections",
       ai: "Assisted drafting (reviewed drafts)",
+    } as Record<CatalogGroupKey, string>,
+  },
+  /**
+   * Malagasy (administrative register; see i18n.ts). Field descriptions seen by template authors and written in the
+   * sample files; "SITE" and the field names themselves stay as they are.
+   */
+  mg: {
+    projectName: "Anaran'ny tetikasa",
+    projectCode: "Kaodin'ny tetikasa",
+    periodLabel: "Anaran'ny vanim-potoana",
+    periodStart: "Fiandohan'ny vanim-potoana",
+    periodEnd: "Fiafaran'ny vanim-potoana",
+    prevLabel: "Anaran'ny vanim-potoana teo aloha (N-1)",
+    prevStart: "Fiandohan'ny vanim-potoana teo aloha",
+    prevEnd: "Fiafaran'ny vanim-potoana teo aloha",
+    geography: "Faritra voafantina",
+    title: "Lohatenin'ny tatitra",
+    version: "Laharan'ny kinova",
+    states: "Toetry ny angona voarakitra",
+    asOf: "Daty famaranana ny angona",
+    notice: "Fanamarihana « Angona vonjimaika » (foana raha efa voamarina daholo)",
+    periodDays: "Isan'ny andro ao amin'ny vanim-potoana",
+    fig: "Laharan'ny sary mandeha ho azy (1, 2, 3…)",
+    tab: "Laharan'ny tabilao mandeha ho azy",
+    n: (l: string) => `${l} : isa fototra (n)`,
+    perObservedDay: (l: string) => `${l} : salan'isa isan'andro nandinihana`,
+    observedDays: (l: string) => `${l} : isan'ny andro nandinihana`,
+    perDay: (l: string) => `${l} : salan'isa isan'andro araka ny tetiandro`,
+    stacked: (l: string) => `${l} : tsanganana mifanongoa (andiany iray isaky ny tondro)`,
+    pieTotals: (l: string) => `${l} : faribolana amin'ny fitambarany (ampahany iray isaky ny tondro)`,
+    value: (l: string) => `${l} : sanda`,
+    labelOf: (l: string) => `${l} : anarana`,
+    unitOf: (l: string) => `${l} : venty`,
+    raw: (l: string) => `${l} : isa tsy voavolavola (Excel)`,
+    prev: (l: string) => `${l} : sandan'ny vanim-potoana teo aloha`,
+    delta: (l: string) => `${l} : fiovana raha oharina amin'ny vanim-potoana teo aloha`,
+    deltaPct: (l: string) => `${l} : fiovana amin'ny %`,
+    byGeo: (l: string) => `${l} : andalana iray isaky ny faritra`,
+    bySite: (l: string) => `${l} : andalana iray isaky ny toerana fanaraha-maso`,
+    byCat: (l: string) => `${l} : andalana iray isaky ny sokajy, miaraka amin'ny ampahany sy ny isa fototra`,
+    series: (l: string) => `${l} : andalana iray isaky ny fizaran'ny vanim-potoana`,
+    siteTable: "Tabilao : andalana iray isaky ny toerana fanaraha-maso, tondro rehetra",
+    line: (l: string) => `${l} : tsipika isan'andro`,
+    lines: (l: string) => `${l} : tsipika ampitahaina`,
+    lineSite: (l: string) => `${l} : tsipikan'ny toerana fanaraha-maso iray (soloy ny kaodiny ny SITE)`,
+    bar: (l: string) => `${l} : tsanganana`,
+    pie: (l: string) => `${l} : faribolana (ampahany)`,
+    donut: (l: string) => `${l} : peratra (ampahany)`,
+    alerts: "Fampitandremana tamin'ny vanim-potoana : andalana iray isaky ny fampitandremana",
+    alertsCount: "Isan'ny fampitandremana tamin'ny vanim-potoana",
+    sections: "Fizarana fitantarana an'ny tetikasa (lahatsoratra, sary ary kisary)",
+    ai: (t: string) => `Volavola IA efa nojerena ao amin'ny fizarana « ${t} »`,
+    sampleTitle: "Modely ohatra - saha rehetra azo ampiasaina",
+    sampleIntro:
+      "Mitanisa ny saha rehetra azon'ny sehatra fenoina ho an'ity tetikasa ity ity antontan-taratasy ity. Tazony izay ilainao, amboary araka izay tianao (endri-tsoratra, tabilao, loko), fafao ny hafa, dia apetraho ho modely ny rakitra. Ny saha dia soratana anatin'ny fonon-teny, tsy misy elanelana na fiverenana andalana ao anatiny.",
+    sampleSlideIntro: "Ny boaty lahatsoratra na tabilao rehetra dia afaka mitondra saha ; ny endrika tsy misy afa-tsy saha kisary iray dia lasa kisary tena izy mitovy habe.",
+    sampleCover: "Modely ohatra PowerPoint",
+    sampleKeyFigures: "Tarehimarika manan-danja",
+    sampleTableHeader: ["Toerana fanaraha-maso", "Sanda", "Isa (n)"],
+    sampleGroups: {
+      meta: "Fampahalalana ankapobeny",
+      indicators: "Tondro",
+      comparison: "Fampitahana amin'ny vanim-potoana teo aloha",
+      loops: "Tabilao sy lisitra",
+      charts: "Kisary",
+      alerts: "Fampitandremana",
+      sections: "Fizarana fitantarana",
+      ai: "Fanampiana amin'ny fanoratana (volavola efa nojerena)",
     } as Record<CatalogGroupKey, string>,
   },
 };
@@ -365,7 +433,7 @@ export function sampleTemplateDocx(catalog: Catalog): Buffer {
   }
   const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>';
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body.join("")}${sect}</w:body></w:document>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="${catalog.locale === "fr" ? "fr-FR" : "en-GB"}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="120" w:after="200"/></w:pPr><w:rPr><w:b/><w:color w:val="0033A0"/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="0033A0"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style></w:styles>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="${OFFICE_LANG[catalog.locale]}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="120" w:after="200"/></w:pPr><w:rPr><w:b/><w:color w:val="0033A0"/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="0033A0"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style></w:styles>`;
   const zip = new PizZip();
   const add = (name: string, xml: string) => zip.file(name, xml, { date: FIXED_ZIP_DATE, createFolders: false });
   add(
@@ -394,8 +462,13 @@ export interface SampleDeckStyle {
 }
 export const DEFAULT_SAMPLE_DECK_STYLE: SampleDeckStyle = { accent: "0033A0", text: "404040" };
 
-/** "Figure" is the same word in both languages; tables are not. */
-const tableWord = (locale: ReportLocale) => (locale === "fr" ? "Tableau" : "Table");
+/** Words of the sample deck that are not fields: table and figure captions, "per day", alert table header. */
+const DECK_WORDS: Record<ReportLocale, { table: string; day: string; alertHeader: string[] }> = {
+  fr: { table: "Tableau", day: "jour", alertHeader: ["Indicateur", "Cible", "Gravité", "Valeur", "Écart"] },
+  en: { table: "Table", day: "day", alertHeader: ["Indicator", "Target", "Severity", "Value", "Change"] },
+  mg: { table: "Tabilao", day: "andro", alertHeader: ["Tondro", "Tanjona", "Hamafiny", "Sanda", "Fiovana"] },
+};
+const tableWord = (locale: ReportLocale) => DECK_WORDS[locale].table;
 
 /**
  * A .pptx (A4 portrait, like the mission's dashboards) holding every field of the catalogue: a cover, a key-figures
@@ -452,7 +525,7 @@ export function sampleTemplatePptx(catalog: Catalog, style: SampleDeckStyle = DE
         [
           [{ text: `{ind.${ind.code}}`, bold: true, size: 2400, color: style.accent }],
           [{ text: `{ind.${ind.code}.label}`, size: 1000, color: style.text }],
-          [{ text: `n = {ind.${ind.code}.n} - {ind.${ind.code}.perObservedDay} / ${locale === "fr" ? "jour" : "day"} ({ind.${ind.code}.observedDays})`, size: 800, color: style.text }],
+          [{ text: `n = {ind.${ind.code}.n} - {ind.${ind.code}.perObservedDay} / ${DECK_WORDS[locale].day} ({ind.${ind.code}.observedDays})`, size: 800, color: style.text }],
           [{ text: `N-1 : {ind.${ind.code}.prev} ({ind.${ind.code}.deltaPct})`, size: 800, color: style.text }],
         ],
         { fill: "F2F2F2" },
@@ -516,7 +589,7 @@ export function sampleTemplatePptx(catalog: Catalog, style: SampleDeckStyle = DE
       locale,
       headerFill: style.accent,
       rows: [
-        locale === "fr" ? ["Indicateur", "Cible", "Gravité", "Valeur", "Écart"] : ["Indicator", "Target", "Severity", "Value", "Change"],
+        DECK_WORDS[locale].alertHeader,
         ["{#alerts}{alert_indicator}", "{alert_target}", "{alert_severity}", "{alert_value}", "{alert_change}{/alerts}"],
       ],
     }),

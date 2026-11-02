@@ -1,3 +1,4 @@
+import type { AiContext } from "@mdp/shared";
 import {
   bigint,
   boolean,
@@ -48,8 +49,8 @@ export const reportTemplates = pgTable(
 export const projectReportSettings = pgTable("project_report_settings", {
   projectId: uuid("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
   aiEnabled: boolean("ai_enabled").notNull().default(false),
-  /** { fr?, en? }: context appended to the AI system prompt (0073). */
-  aiContext: jsonb("ai_context").$type<{ fr?: string | null; en?: string | null }>(),
+  /** { fr?, en?, mg?, examples? }: context appended to the AI system prompt (0073; Malagasy and examples: ADR-0030, same JSON column). */
+  aiContext: jsonb("ai_context").$type<AiContext>(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });

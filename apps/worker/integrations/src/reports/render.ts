@@ -7,7 +7,7 @@ import { embedCharts } from "./chart-docx";
 import { embedChartsPptx, numberFiguresAndTables, slideOrder, stampDraftPptx } from "./chart-pptx";
 import { CHART_MARKER_RE, type ChartSpec } from "./charts";
 import type { RenderModel } from "./data";
-import { reportMessages } from "./i18n";
+import { OFFICE_LANG, reportMessages, toReportLocale } from "./i18n";
 import { cellText, FIG_MARKER, flatParser, normaliseXlsxTag, TAB_MARKER, TAG_RE } from "./template";
 import { FIXED_ZIP_DATE, normalizeZip } from "./zip";
 
@@ -81,8 +81,8 @@ export function renderPptx(template: Buffer, model: RenderModel): RenderOutput {
   embedChartsPptx(zip, model.charts ?? []);
   numberFiguresAndTables(zip, slideOrder(zip));
   if (model.dataState.provisional) {
-    const locale = model.locale ?? "fr";
-    stampDraftPptx(zip, reportMessages(locale).draftStamp, locale === "en" ? "en-GB" : "fr-FR");
+    const locale = toReportLocale(model.locale);
+    stampDraftPptx(zip, reportMessages(locale).draftStamp, OFFICE_LANG[locale]);
   }
   fixCoreProperties(zip);
   const out = zip.generate({ type: "nodebuffer", compression: "DEFLATE" });

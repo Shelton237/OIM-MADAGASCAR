@@ -22,7 +22,7 @@ import { actorById } from "../audit";
 import { sha256 } from "../crypto";
 import { fail, notFound } from "../errors";
 import { lastCompletePeriod, nextRunAfter } from "../export/periods";
-import { reportMessages } from "./i18n";
+import { mailLocaleOf, mailMessages, REPORT_LANGUAGE_NAMES, toReportLocale } from "./i18n";
 import { linkTtlHours, reportLinkUrl, type LinkFormat } from "./links";
 import { PDF_MIME, pdfServiceUrl } from "./pdf";
 import { countBasisSubmissions, samePeriod } from "./preview";
@@ -677,28 +677,32 @@ async function deliver(db: Db, d: ReportDeliveryRow, deps: DeliveryDeps, now: Da
   }
 
   const parameters = { ...reportParametersSchema.parse(report.parameters), period };
-  const L = reportMessages(parameters.locale);
+  // E-mails stay in French or English (ADR-0030): a Malagasy report is announced in French, with its language stated.
+  const L = mailMessages(parameters.locale);
+  const reportLocale = toReportLocale(parameters.locale);
+  const languageLine = mailLocaleOf(reportLocale) === reportLocale ? [] : [L.fileLanguage(REPORT_LANGUAGE_NAMES[mailLocaleOf(reportLocale)][reportLocale])];
   const submissions = await countBasisSubmissions(db, report, parameters).catch(() => null);
   const asOf = (runs[0]?.dataState as { dataAsOf?: string } | null)?.dataAsOf;
   const fileLines = useLinks
-    ? [L.mail.links((linksExpire as Date).toISOString().slice(0, 10)), ...links.map((l) => `- ${l.name} : ${l.url}`)]
-    : [L.mail.attachments(attachments.map((a) => a.filename).join(", "))];
+    ? [L.links((linksExpire as Date).toISOString().slice(0, 10)), ...links.map((l) => `- ${l.name} : ${l.url}`)]
+    : [L.attachments(attachments.map((a) => a.filename).join(", "))];
   const text = [
-    L.mail.greeting,
+    L.greeting,
     "",
-    useLinks ? L.mail.introLinks(report.title, period.label, period.start, period.end) : L.mail.intro(report.title, period.label, period.start, period.end),
-    ...(provisional ? ["", L.mail.provisional] : []),
-    L.mail.basis(!provisional, submissions),
-    ...(asOf ? [L.mail.asOf(asOf.slice(0, 10))] : []),
+    useLinks ? L.introLinks(report.title, period.label, period.start, period.end) : L.intro(report.title, period.label, period.start, period.end),
+    ...(provisional ? ["", L.provisional] : []),
+    L.basis(!provisional, submissions),
+    ...(asOf ? [L.asOf(asOf.slice(0, 10))] : []),
+    ...languageLine,
     "",
     ...fileLines,
     "",
-    L.mail.footer,
+    L.footer,
   ].join("\n");
   try {
     await deps.mailer.send({
       bcc: recipients,
-      subject: L.mail.subject(report.title, period.label).replace(/[\r\n]+/g, " "),
+      subject: L.subject(report.title, period.label).replace(/[\r\n]+/g, " "),
       text,
       attachments: useLinks ? [] : attachments,
     });

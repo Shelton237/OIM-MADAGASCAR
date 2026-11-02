@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ReportParameters } from "@mdp/shared";
 import type { SeriesResult } from "../providers";
 import { formatNumber, TOTAL_GEOGRAPHY } from "./data";
-import { INTL_LOCALE, reportMessages, type ReportLocale } from "./i18n";
+import { INTL_DATE_LOCALE, reportMessages, type ReportLocale } from "./i18n";
 
 /**
  * Native charts of the generated documents (R-RP-2). A chart placeholder is a plain tag of the template grammar:
@@ -144,23 +144,24 @@ export class ChartRegistry {
 
 /**
  * Number formats carry the locale of the report (LCID prefix: 40C French, 809 English UK), so a French report shows
- * "13 203" and an English one "13,203" whatever the language of the Office installation that opens it.
+ * "13 203" and an English one "13,203" whatever the language of the Office installation that opens it. Office has no
+ * LCID for Malagasy: Malagasy reports use the French one, the convention of the administration (see INTL_NUMBER_LOCALE).
  */
-const LCID: Record<ReportLocale, string> = { fr: "[$-40C]", en: "[$-809]" };
+const LCID: Record<ReportLocale, string> = { fr: "[$-40C]", en: "[$-809]", mg: "[$-40C]" };
 const allIntegers = (values: (number | null)[]) => values.every((v) => v === null || Number.isInteger(v));
 export const countFormat = (values: (number | null)[], locale: ReportLocale) => `${LCID[locale]}${allIntegers(values) ? "#,##0" : "#,##0.0"}`;
 /** Values that already are percentages (38 = 38 %): the sign is literal text, nothing is multiplied. */
 export const literalPercentFormat = (locale: ReportLocale, decimals: number) =>
-  `${LCID[locale]}${decimals > 0 ? `0.${"0".repeat(decimals)}` : "0"}${locale === "fr" ? '" %"' : '"%"'}`;
+  `${LCID[locale]}${decimals > 0 ? `0.${"0".repeat(decimals)}` : "0"}${locale === "en" ? '"%"' : '" %"'}`;
 /** Share computed by the chart (pie labels): the format multiplies by 100. */
-export const sharePercentFormat = (locale: ReportLocale) => `${LCID[locale]}${locale === "fr" ? "0\\ %" : "0%"}`;
+export const sharePercentFormat = (locale: ReportLocale) => `${LCID[locale]}${locale === "en" ? "0%" : "0\\ %"}`;
 
-/** Short date of a category axis: 02/03 (French) or 2 Mar (English); the year is added when the series spans years. */
+/** Short date of a category axis: 02/03 (French, Malagasy) or 2 Mar (English); the year is added when the series spans years. */
 export function axisDates(isoDates: string[], locale: ReportLocale): string[] {
   const years = new Set(isoDates.map((d) => d.slice(0, 4)));
-  const fmt = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-    day: locale === "fr" ? "2-digit" : "numeric",
-    month: locale === "fr" ? "2-digit" : "short",
+  const fmt = new Intl.DateTimeFormat(INTL_DATE_LOCALE[locale], {
+    day: locale === "en" ? "numeric" : "2-digit",
+    month: locale === "en" ? "short" : "2-digit",
     ...(years.size > 1 ? { year: "2-digit" as const } : {}),
     timeZone: "UTC",
   });

@@ -1,4 +1,4 @@
-import { AI_PROTOCOLS, ANTHROPIC_DEFAULT_ENDPOINT, type AiProtocol } from "@mdp/shared";
+import { AI_PROTOCOLS, ANTHROPIC_DEFAULT_ENDPOINT, type AiProtocol, type ReportLocale } from "@mdp/shared";
 import { apiFetch } from "@/features/shell/lib/api";
 
 /** AI provider and per-project AI settings (docs/api/integrations.md, "AI narrative"). The key is write-only. */
@@ -42,10 +42,14 @@ export interface AiProviderTest {
   structured?: boolean;
 }
 
+/** One text per deliverable language (ADR-0030). */
+export type ContextTexts = Record<ReportLocale, string | null>;
+
 export interface ProjectAi {
   projectId: string;
   enabled: boolean;
-  context: { fr: string | null; en: string | null } | null;
+  /** Drafting context per language, with optional style examples per language. */
+  context: (ContextTexts & { examples?: ContextTexts | null }) | null;
 }
 
 export function fetchAiProvider(signal?: AbortSignal) {
@@ -64,7 +68,7 @@ export function fetchProjectAi(projectId: string, signal?: AbortSignal) {
   return apiFetch<ProjectAi>(`/projects/${projectId}/ai`, { zone: "integrations", signal });
 }
 
-export function saveProjectAi(projectId: string, body: { enabled?: boolean; context?: { fr: string | null; en: string | null } }) {
+export function saveProjectAi(projectId: string, body: { enabled?: boolean; context?: ContextTexts & { examples?: ContextTexts | null } }) {
   return apiFetch<ProjectAi>(`/projects/${projectId}/ai`, { zone: "integrations", method: "PUT", body });
 }
 
