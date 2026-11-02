@@ -1,5 +1,6 @@
 import PizZip from "pizzip";
 import type { ChartSpec } from "./charts";
+import { OFFICE_LANG } from "./i18n";
 import { FIXED_ZIP_DATE, normalizeZip } from "./zip";
 
 /**
@@ -50,7 +51,7 @@ const num = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(
 const ref = (col: string, from: number, to?: number) => `${DATA_SHEET}!$${col}$${from}${to !== undefined && to !== from ? `:$${col}$${to}` : ""}`;
 const solid = (hex: string) => `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`;
 const NO_LINE = "<a:ln><a:noFill/></a:ln>";
-const LANG = { fr: "fr-FR", en: "en-GB" } as const;
+const LANG = OFFICE_LANG;
 
 function txPr(spec: ChartSpec, size: number, bold = false): string {
   return `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}"${bold ? ' b="1"' : ""}>${solid(spec.style.text)}</a:defRPr></a:pPr><a:endParaRPr lang="${LANG[spec.locale]}"/></a:p></c:txPr>`;
