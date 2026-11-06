@@ -4,6 +4,30 @@ Exécutant : **Saturin** (mise en place et réception des alertes), Fabrice info
 
 Le plan Prometheus / Alertmanager de l'ADR-0015 reste **proposé** (non décidé : coût et hébergement relèvent de Fabrice). En attendant, la supervision repose sur deux services externes simples et sur les sondes intégrées, décrits ici.
 
+## 0. Mise en place automatique (décision du 2 nov. 2026 : services gratuits)
+
+Services retenus : **UptimeRobot** (plan gratuit : contrôle toutes les 5 min) pour le site, **healthchecks.io** (plan gratuit) pour les signaux de vie des sauvegardes et du worker. Destinataires des alertes : Saturin et Fabrice (contacts d'alerte des deux comptes).
+
+1. Créer les deux comptes (adresse de l'exploitation), ajouter Fabrice et Saturin comme contacts d'alerte (UptimeRobot › *Alert Contacts* ; healthchecks.io › *Integrations* › e-mail).
+2. Récupérer les clés : UptimeRobot › *Integrations & API* › **Main API key** ; healthchecks.io › projet › *Settings* › **API key (read-write)**. Elles ne vont ni dans le dépôt, ni dans ClickUp, ni dans `deploy/.env`.
+3. Sur le serveur, sans Node installé sur l'hôte :
+
+   ```bash
+   r=/opt/oim-madagascar; rel="$r/releases/$(cat $r/current-release)"
+   read -rs UPTIMEROBOT_API_KEY; read -rs HEALTHCHECKS_API_KEY; export UPTIMEROBOT_API_KEY HEALTHCHECKS_API_KEY
+   docker run --rm -e UPTIMEROBOT_API_KEY -e HEALTHCHECKS_API_KEY -v "$rel/deploy/scripts:/s:ro" node:22-alpine \
+     node /s/monitoring-setup.mjs --dry-run      # plan, aucun appel
+   docker run --rm -e UPTIMEROBOT_API_KEY -e HEALTHCHECKS_API_KEY -v "$rel/deploy/scripts:/s:ro" node:22-alpine \
+     node /s/monitoring-setup.mjs
+   unset UPTIMEROBOT_API_KEY HEALTHCHECKS_API_KEY
+   ```
+
+   Le script (`deploy/scripts/monitoring-setup.mjs`, testé par `.github/scripts/monitoring-setup.test.mjs`) crée, s'ils n'existent pas déjà sous le même nom : « MDP - API health » (mot-clé `"status":"ok"` sur `/api/health`, §1), « MDP - Login page » (`/login`), les contrôles healthchecks.io `mdp-backup` (période 1 jour, grâce 2 h, §3) et `mdp-worker` (période 5 min, grâce 10 min, §2 bis). Il peut être relancé sans créer de doublon. `MDP_PUBLIC_URL` change l'adresse surveillée (instance OIM).
+4. Il affiche deux lignes à poser : `BACKUP_HEARTBEAT_URL=…` dans `deploy/backup.env`, `WORKER_HEARTBEAT_URL=…` dans `deploy/.env` ; puis `dc up -d worker`. Ces adresses identifient les contrôles : à garder hors du dépôt et des tickets.
+5. Vérifier : healthchecks.io montre `mdp-worker` « up » en moins de 5 min ; UptimeRobot montre les deux moniteurs « Up » ; provoquer une alerte d'essai (bouton *Test* des contacts) et déposer la capture dans la tâche ClickUp.
+
+Expiration du certificat : selon le plan UptimeRobot, l'alerte d'expiration TLS peut ne pas être incluse ; certbot renouvelle à 30 jours et le moniteur `/login` tombe dès qu'un certificat expiré est servi.
+
 ## 1. Disponibilité du site : `/api/health`
 
 `GET https://oim-madagascar.carebusinessconsulting.com/api/health` est public et ne renvoie aucune information sensible :
@@ -43,6 +67,16 @@ Réponse : `ok`, `db`, `boss`, `latencyMs`, et `details` :
 
 `/health/details` ne répond qu'en boucle locale (commande ci-dessus). Pour l'interroger depuis un autre conteneur, définir `WORKER_HEALTH_TOKEN` dans `deploy/.env` et envoyer `Authorization: Bearer <jeton>` ; ne jamais publier le port 3001 sur l'hôte.
 
+## 2 bis. Worker : signal de vie sortant
+
+Le worker n'est pas joignable depuis Internet : c'est lui qui se signale. Avec `WORKER_HEARTBEAT_URL` (adresse de ping du contrôle `mdp-worker`), il envoie toutes les `WORKER_HEARTBEAT_INTERVAL_SECONDS` (300 par défaut, 60 à 3600) une ligne d'état (`status=ok db=ok boss=started catchup_age_s=… pending_jobs=… failed_jobs=…`, sans adresse ni donnée) :
+
+- vers l'adresse elle-même si la base répond, si pg-boss tourne et si le dernier rattrapage KoBo a moins de `WORKER_CATCHUP_MAX_AGE_SECONDS` (7200 par défaut ; `0` désactive ce contrôle ; aucun connecteur KoBo = pas de contrôle) ;
+- vers `<adresse>/fail` sinon, ce qui déclenche l'alerte immédiatement ;
+- rien du tout si le worker est arrêté ou figé : healthchecks.io alerte après la période et le délai de grâce.
+
+La ligne reçue est visible dans l'historique du contrôle sur healthchecks.io (premier diagnostic sans se connecter au serveur). Une valeur invalide de ces variables empêche le worker de démarrer (erreur visible au déploiement) plutôt que de désactiver l'alerte en silence. Code : `apps/worker/src/heartbeat.ts`.
+
 ## 3. Sauvegardes : signal de vie
 
 `deploy/scripts/backup.sh` (`reprise-apres-sinistre.md` §2) envoie un signal à `BACKUP_HEARTBEAT_URL` : `/start` au début, l'URL seule en cas de succès, `/fail` en cas d'échec. Dans healthchecks.io (ou équivalent), créer un contrôle « mdp-backup » :
@@ -69,5 +103,5 @@ Une sauvegarde silencieusement absente est le scénario le plus dangereux : ce c
 
 ## 6. Ce qui reste à décider (Fabrice)
 
-- Service de surveillance externe et de signal de vie (gratuit ou payant) et destinataires des alertes.
+- ~~Service de surveillance externe~~ : décidé le 2 nov. 2026 (UptimeRobot et healthchecks.io, gratuits ; alertes à Saturin et Fabrice), mise en place §0.
 - Plan Prometheus / Alertmanager (ADR-0015) pour l'instance de production OIM.

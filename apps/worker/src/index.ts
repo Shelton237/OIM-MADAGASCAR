@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { PgBoss } from "pg-boss";
-import { createDb, type Db, type PgPoolClient } from "@mdp/db";
+import { createDb, createGuardedFetch, type Db, type PgPoolClient } from "@mdp/db";
 import { loadRootEnv } from "@mdp/db/env-file";
 import { registerAnalyticsJobs } from "@mdp/analytics/jobs";
 import { registerAnalyticsProviders } from "@mdp/analytics/providers";
@@ -8,7 +8,8 @@ import { startIntegrationsWorker } from "@mdp/integrations";
 import { registerCoreJobs } from "../core";
 import { createReportMailer, smtpConfigFromEnv } from "../core/channels";
 import { registerIngestionJobs } from "@mdp/ingestion";
-import { healthHandler } from "./health";
+import { checkHealth, healthHandler, type HealthProbes } from "./health";
+import { heartbeatConfigFromEnv, startHeartbeat, type HeartbeatDetails } from "./heartbeat";
 import { registerMaintenanceJobs } from "./maintenance";
 
 loadRootEnv();
@@ -76,28 +77,50 @@ const healthPool = createDb(databaseUrl as string, {
   },
 }).$client;
 const healthPort = Number(process.env.WORKER_HEALTH_PORT ?? 3001);
-const handle = healthHandler(
-  {
-    pingDb: async () => {
-      await healthPool.query("SELECT 1");
-    },
-    bossStarted: () => bossStarted && !stopping,
-    details: async () => {
-      // pg-boss 10+ keeps every job in pgboss.job (state enum). Counts of pending work per queue.
-      const queues = await healthPool.query<{ name: string; state: string; n: number }>(
-        `SELECT name, state::text AS state, count(*)::int AS n FROM pgboss.job
-          WHERE state IN ('created', 'retry', 'active', 'failed') GROUP BY name, state ORDER BY name, state`,
-      );
-      const byQueue: Record<string, Record<string, number>> = {};
-      for (const r of queues.rows) (byQueue[r.name] ??= {})[r.state] = r.n;
-      const catchUp = await healthPool.query<{ age_s: number | null }>(
-        "SELECT extract(epoch FROM now() - max(last_catchup_at))::int AS age_s FROM kobo_connectors",
-      );
-      return { queues: byQueue, lastCatchUpAgeSeconds: catchUp.rows[0]?.age_s ?? null, uptimeSeconds: Math.round(process.uptime()) };
-    },
+const probes: HealthProbes = {
+  pingDb: async () => {
+    await healthPool.query("SELECT 1");
   },
-  { token: process.env.WORKER_HEALTH_TOKEN?.trim() || null },
-);
+  bossStarted: () => bossStarted && !stopping,
+  details: async () => {
+    // pg-boss 10+ keeps every job in pgboss.job (state enum). Counts of pending work per queue.
+    const queues = await healthPool.query<{ name: string; state: string; n: number }>(
+      `SELECT name, state::text AS state, count(*)::int AS n FROM pgboss.job
+        WHERE state IN ('created', 'retry', 'active', 'failed') GROUP BY name, state ORDER BY name, state`,
+    );
+    const byQueue: Record<string, Record<string, number>> = {};
+    for (const r of queues.rows) (byQueue[r.name] ??= {})[r.state] = r.n;
+    const catchUp = await healthPool.query<{ age_s: number | null }>(
+      "SELECT extract(epoch FROM now() - max(last_catchup_at))::int AS age_s FROM kobo_connectors",
+    );
+    return { queues: byQueue, lastCatchUpAgeSeconds: catchUp.rows[0]?.age_s ?? null, uptimeSeconds: Math.round(process.uptime()) };
+  },
+};
+const handle = healthHandler(probes, { token: process.env.WORKER_HEALTH_TOKEN?.trim() || null });
+
+// Outbound heartbeat to an external monitor (src/heartbeat.ts, WORKER_HEARTBEAT_URL): optional; an invalid value stops
+// the start so that a typo is visible in the deployment rather than silently disabling the alert.
+let heartbeat: { stop(): void } | null = null;
+try {
+  const hbConfig = heartbeatConfigFromEnv();
+  if (hbConfig) {
+    heartbeat = startHeartbeat({
+      cfg: hbConfig,
+      probe: async () => {
+        const health = await checkHealth(probes, 2000);
+        let details: HeartbeatDetails | null = null;
+        if (health.db === "ok" && probes.details) details = (await probes.details().catch(() => null)) as unknown as HeartbeatDetails | null;
+        return { health, details };
+      },
+      fetch: createGuardedFetch({ label: "Heartbeat" }),
+      log,
+    });
+    log("info", "heartbeat enabled", { intervalSeconds: hbConfig.intervalMs / 1000, catchUpMaxAgeSeconds: hbConfig.catchUpMaxAgeSeconds });
+  }
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
 createServer((req, res) => {
   handle(req, res).catch(() => {
     res.statusCode = 503;
@@ -108,6 +131,7 @@ createServer((req, res) => {
 async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
+  heartbeat?.stop();
   log("info", "worker stopping", { signal });
   await integrations.stop();
   await boss.stop({ graceful: true, timeout: 20_000 });

@@ -190,6 +190,10 @@ services:
       WORKER_HEALTH_PORT: "3001"
       # Optional bearer token for /health/details from another container (loopback callers need none).
       WORKER_HEALTH_TOKEN: ${WORKER_HEALTH_TOKEN:-}
+      # Optional outbound heartbeat to an external monitor (healthchecks.io ping URL), docs/runbooks/supervision.md.
+      WORKER_HEARTBEAT_URL: ${WORKER_HEARTBEAT_URL:-}
+      WORKER_HEARTBEAT_INTERVAL_SECONDS: ${WORKER_HEARTBEAT_INTERVAL_SECONDS:-300}
+      WORKER_CATCHUP_MAX_AGE_SECONDS: ${WORKER_CATCHUP_MAX_AGE_SECONDS:-7200}
       WORKER_STATEMENT_TIMEOUT: ${WORKER_STATEMENT_TIMEOUT:-30min}
       EXPORT_MAX_ROWS: ${EXPORT_MAX_ROWS:-200000}
       # V8 heap about 75 % of WORKER_MEM_LIMIT (256m -> 192, 512m -> 384, 1g -> 768): the process fails with a clear

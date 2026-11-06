@@ -64,7 +64,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - name: Test deployment safeguards
-        run: node --test .github/scripts/deploy.test.mjs .github/scripts/backup.test.mjs
+        run: node --test .github/scripts/deploy.test.mjs .github/scripts/backup.test.mjs .github/scripts/monitoring-setup.test.mjs
       - run: pnpm lint
       - run: pnpm turbo run typecheck
       - name: Apply migrations
