@@ -9,6 +9,9 @@ import type { ExportPoint } from "../points";
  * interface and one line in the registry.
  */
 
+/** Identity of a data point in the target, without its value (retractions). */
+export type ExportKey = Pick<ExportPoint, "element" | "unit" | "period" | "options">;
+
 export interface SendContext<C> {
   config: C;
   /** Decrypted credential, only available while sending. Never logged, never stored in a payload. */
@@ -38,5 +41,12 @@ export interface ExportConnector<C = unknown> {
   /** Secret-free payload, stored for inspection (dry-run) and audit reference. */
   buildPayload(points: ExportPoint[], config: C): unknown;
   send(payload: unknown, ctx: SendContext<C>): Promise<SendResult>;
+  /**
+   * Optional: removes from the target values sent earlier that the platform no longer has (audit DH-03). Connectors
+   * without it (flat files: each file is complete) simply never retract.
+   */
+  /** Payload deleting these points from the target, or null when the target is configured not to retract. */
+  buildRetraction?(points: ExportKey[], config: C): unknown | null;
+  retract?(payload: unknown, ctx: SendContext<C>): Promise<SendResult>;
   testConnection?(ctx: Omit<SendContext<C>, "dryRun">): Promise<{ ok: boolean; detail: string }>;
 }

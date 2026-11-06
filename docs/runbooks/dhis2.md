@@ -36,7 +36,7 @@ Le ministère n'a rien à installer : la plateforme appelle l'API DHIS2 standard
    { "dataValues": [ { "dataElement": "DEentries01", "orgUnit": "OUxxxxxxxxx", "period": "202603", "value": "900", "categoryOptionCombo": "COCxxxxxxxx" } ] }
    ```
 
-   Le résumé de la tâche indique le nombre de points et les exclusions par motif (`no_mapping`, `unit_not_mapped`, `suppressed` pour les petits effectifs, `state_not_exportable`, `no_value`). L'empreinte SHA-256 de la charge est journalisée (`export.dry_run.request`, `export.job.complete`) et le téléchargement aussi (`export.payload.download`).
+   Le résumé de la tâche indique le nombre de points et les exclusions par motif (`no_mapping`, `unit_not_mapped`, `suppressed` pour les petits effectifs, `state_not_exportable`, `no_value`, `target_conflict` quand deux valeurs tomberaient sur la même donnée DHIS2 : aucune n'est envoyée, corriger les correspondances), et `toRetract`, le nombre de valeurs déjà transmises qui seraient supprimées de DHIS2 (voir §5). L'empreinte SHA-256 de la charge est journalisée (`export.dry_run.request`, `export.job.complete`) et le téléchargement aussi (`export.payload.download`).
 3. Transmettre le fichier au ministère pour **validation** : identifiants corrects, périodes au bon format, valeurs plausibles par rapport à leurs propres sources. Le ministère peut l'importer lui-même sur son instance de test avec `dryRun=true` (option standard de DHIS2) et renvoyer le résumé d'import.
 4. Corriger les correspondances et recommencer jusqu'à un fichier accepté. Deux essais sur la même période avec les mêmes correspondances produisent la même charge (déterministe) : comparer les empreintes.
 
@@ -50,6 +50,10 @@ Test automatisé de référence sur le jeu de démonstration : `apps/worker/inte
 4. Passer le déclencheur à *Planifié* (dernière période complète) ou *À la publication d'un lot validé* une fois deux envois manuels réussis. Le registre local (`export_ledger`) ne renvoie que les valeurs qui ont changé ; `force: true` renvoie tout.
 
 ## 5. Vérifications et limites
+
+- **Succès strict** : une tâche n'est « réussie » que si DHIS2 répond explicitement `SUCCESS` (ou `OK`) et que ses compteurs couvrent toutes les valeurs envoyées. Tout autre cas (statut absent ou inconnu, `WARNING`, conflit, compteurs incomplets) donne *Partiel* ou *Échec* avec la raison ; rien n'est alors considéré comme transmis et l'envoi suivant recommence.
+- **Valeurs retirées** : lors d'un export complet d'une période (sans filtre d'unités), les valeurs transmises auparavant que la plateforme ne produit plus (lot rouvert, enregistrement supprimé ou déplacé, cellule désormais masquée) sont **supprimées de DHIS2** (`importStrategy=DELETE`) après l'envoi des valeurs, si leur élément est toujours mis en correspondance. L'essai à blanc en annonce le nombre (`toRetract`). À valider avec le ministère sur l'instance de test **avant** la mise en service ; `retractRemoved: false` dans la configuration de la cible désactive ces suppressions.
+- **Rattrapage** : en mode *Planifié*, chaque exécution met en file toutes les périodes complètes écoulées depuis l'exécution précédente (12 au plus), de la plus ancienne à la plus récente : un arrêt du worker ne laisse pas de trou.
 
 - Seuls les états exportables du projet partent ; un état retiré de la liste après la mise en file est encore refusé à l'exécution (R-VW-4).
 - Les petits effectifs (seuil `analytics.minCellSize` du projet, suppression secondaire) ne sont jamais transmis.

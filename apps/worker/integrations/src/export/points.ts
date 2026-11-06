@@ -28,7 +28,12 @@ export interface ExportPoint {
   valueHash: string;
 }
 
-export type ExcludeReason = "state_not_exportable" | "no_mapping" | "unit_not_mapped" | "no_value" | "period_mismatch" | "suppressed";
+/**
+ * `target_conflict`: two source values (two indicators mapped to the same element and options, or two units mapped to
+ * the same target unit) would land on the same data point. Neither is sent, rather than one silently replacing the
+ * other: the mappings must be corrected.
+ */
+export type ExcludeReason = "state_not_exportable" | "no_mapping" | "unit_not_mapped" | "no_value" | "period_mismatch" | "suppressed" | "target_conflict";
 export interface Excluded {
   indicatorCode: string;
   unitCode: string;
@@ -66,6 +71,7 @@ export function buildPoints(input: BuildInput): { points: ExportPoint[]; exclude
   const period = formatPeriodId(input.period, input.periodType);
   const excluded: Excluded[] = [];
   const byKey = new Map<string, ExportPoint>();
+  const conflicts = new Map<string, ExportPoint[]>();
 
   // Defence in depth: the provider already suppresses; applied again here per indicator (same rule, idempotent).
   const rows = suppressSmallCells(input.rows, input.minCellSize ?? 0, (r) => r.indicatorCode);
@@ -101,8 +107,7 @@ export function buildPoints(input: BuildInput): { points: ExportPoint[]; exclude
     const value = applyTransform(r.value, m.transform);
     const options = Object.fromEntries(Object.entries(m.targetOptions).sort(([a], [b]) => (a < b ? -1 : 1)));
     const pointKey = [m.targetElement, unit, period, JSON.stringify(options)].join("|");
-    // Same key twice (two indicators on one element): the last one in code order wins, deterministically.
-    byKey.set(pointKey, {
+    const point: ExportPoint = {
       indicatorCode: r.indicatorCode,
       unitCode: r.unitCode,
       element: m.targetElement,
@@ -112,7 +117,18 @@ export function buildPoints(input: BuildInput): { points: ExportPoint[]; exclude
       options,
       pointKey,
       valueHash: sha256(String(value)),
-    });
+    };
+    const first = byKey.get(pointKey);
+    if (first) {
+      // Same data point twice: keep both aside, send neither (see ExcludeReason).
+      conflicts.set(pointKey, [...(conflicts.get(pointKey) ?? [first]), point]);
+      continue;
+    }
+    byKey.set(pointKey, point);
+  }
+  for (const [key, colliding] of conflicts) {
+    byKey.delete(key);
+    for (const c of colliding) excluded.push({ indicatorCode: c.indicatorCode, unitCode: c.unitCode, reason: "target_conflict" });
   }
   const points = [...byKey.values()].sort((a, b) => (a.pointKey < b.pointKey ? -1 : a.pointKey > b.pointKey ? 1 : 0));
   excluded.sort((a, b) => a.reason.localeCompare(b.reason) || a.indicatorCode.localeCompare(b.indicatorCode) || a.unitCode.localeCompare(b.unitCode));

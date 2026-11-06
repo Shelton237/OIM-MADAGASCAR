@@ -69,6 +69,19 @@ export const analyticsState = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.key] })],
 );
 
+/** Days a submission left (other day, project or form, or no longer usable), written by a trigger (migration 0087). */
+export const analyticsMovedDays = pgTable(
+  "analytics_moved_days",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedByDefaultAsIdentity(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    formId: uuid("form_id").notNull(),
+    day: date("day").notNull(),
+    movedAt: ts("moved_at").notNull().defaultNow(),
+  },
+  (t) => [index("analytics_moved_days_project_idx").on(t.projectId, t.movedAt)],
+);
+
 export const thresholds = pgTable("thresholds", {
   id: uuid("id").primaryKey().defaultRandom(),
   countryId: uuid("country_id").notNull().references(() => countries.id),

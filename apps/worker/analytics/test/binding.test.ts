@@ -95,4 +95,33 @@ describeDb("production views over the ingestion and workflow tables (0045)", () 
     const ch = await mapChoropleth(c, ind, resolveFilters({}, "month", "2026-03-20"), "2026-03-10", "month", "district");
     expect(ch.items.find((i) => i.unitCode === "D1")).toMatchObject({ value: 6 });
   });
+
+  it("recomputes the day a record left at once, not only at the nightly reconcile (0087)", async () => {
+    const id = (await db.execute(sql`SELECT id FROM indicators WHERE project_id = ${projectId}::uuid AND code = 'subjects'`)).rows[0]!.id as string;
+    const moved = subs[1]!; // 2026-03-03, outside any lot
+    const countryDay = async (day: string) =>
+      (await aggRows(db, id, sql`grain = 'day' AND unit_level = 'country' AND period_start = ${day}::date`)).reduce((a, x) => a + x.value, 0);
+    await refreshProject(db, projectId, { overlapMinutes: 0 });
+    expect(await countryDay("2026-03-03")).toBe(6);
+
+    // A reprocessing corrects the event date: the record leaves 03-03 for 03-05.
+    await db.execute(sql`UPDATE submissions SET event_date = '2026-03-05', normalised_at = now() WHERE id = ${moved}::uuid`);
+    const left = (await db.execute(sql`SELECT day::text AS day FROM analytics_moved_days WHERE project_id = ${projectId}::uuid`)).rows;
+    expect(left).toEqual([{ day: "2026-03-03" }]);
+    await refreshProject(db, projectId, { overlapMinutes: 0 });
+    expect(await countryDay("2026-03-03")).toBe(3);
+    expect(await countryDay("2026-03-05")).toBe(3);
+    const month = await aggRows(db, id, sql`grain = 'month' AND unit_level = 'country'`);
+    expect(month.reduce((a, x) => a + x.value, 0)).toBe(9);
+
+    // The same record stops being usable (normalisation error, normalised_at untouched): its day is emptied too.
+    await db.execute(sql`UPDATE submissions SET normalisation_status = 'error' WHERE id = ${moved}::uuid`);
+    await refreshProject(db, projectId, { overlapMinutes: 0 });
+    expect(await countryDay("2026-03-05")).toBe(0);
+
+    // A change that keeps the day writes nothing.
+    const before = (await db.execute(sql`SELECT count(*)::int AS n FROM analytics_moved_days WHERE project_id = ${projectId}::uuid`)).rows[0]!.n;
+    await db.execute(sql`UPDATE submissions SET event_date = event_date, site_id = site_id WHERE id = ${subs[0]}::uuid`);
+    expect((await db.execute(sql`SELECT count(*)::int AS n FROM analytics_moved_days WHERE project_id = ${projectId}::uuid`)).rows[0]!.n).toBe(before);
+  });
 });

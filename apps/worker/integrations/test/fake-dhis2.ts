@@ -11,6 +11,10 @@ export class FakeDhis2 {
   /** Number of upcoming requests answered with this status before behaving normally. */
   failNext: { status: number; times: number } | null = null;
   networkDown = false;
+  /** Replaces the import status of the next answers (e.g. "UNKNOWN" to test the strict reading, audit DH-01). */
+  statusOverride: string | null = null;
+  /** Drops this many values from the next import counts (an answer that does not account for every value). */
+  uncounted = 0;
   validCredential = "Basic " + Buffer.from("svc:pw-synthetic-0001").toString("base64");
 
   fetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
@@ -28,6 +32,7 @@ export class FakeDhis2 {
     if (url.pathname === "/api/system/info") return Response.json({ version: "2.41.1" });
     if (url.pathname === "/api/dataValueSets" && method === "POST") {
       const dry = url.searchParams.get("dryRun") === "true";
+      const strategy = url.searchParams.get("importStrategy");
       const count = { imported: 0, updated: 0, ignored: 0, deleted: 0 };
       const conflicts: { object: string; value: string }[] = [];
       for (const dv of body.dataValues as Record<string, any>[]) {
@@ -37,13 +42,25 @@ export class FakeDhis2 {
           continue;
         }
         const key = [dv.dataElement, dv.orgUnit, dv.period, dv.categoryOptionCombo ?? "", dv.attributeOptionCombo ?? ""].join("|");
+        if (strategy === "DELETE") {
+          if (this.values.has(key)) {
+            count.deleted++;
+            if (!dry) this.values.delete(key);
+          } else count.ignored++;
+          continue;
+        }
         const prev = this.values.get(key);
         if (prev === undefined) count.imported++;
         else if (prev !== dv.value) count.updated++;
         else count.ignored++;
         if (!dry) this.values.set(key, dv.value);
       }
-      const status = conflicts.length ? "WARNING" : "SUCCESS";
+      for (const bucket of ["imported", "updated", "ignored"] as const) {
+        const take = Math.min(count[bucket], this.uncounted);
+        count[bucket] -= take;
+        this.uncounted -= take;
+      }
+      const status = this.statusOverride ?? (conflicts.length ? "WARNING" : "SUCCESS");
       return Response.json({ httpStatus: "OK", httpStatusCode: 200, status, message: "Import done", response: { responseType: "ImportSummary", status, importCount: count, conflicts } });
     }
     return new Response("{}", { status: 404 });

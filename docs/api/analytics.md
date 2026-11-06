@@ -194,7 +194,7 @@ Recipients (`recipients`, at most 50): `{ kind: "user", userId }` (must be an ac
 ## Data source (contract with ingestion and workflow)
 
 The engine reads three views (migration `0045`) built on the real tables: `analytics_observations` (from `submissions` joined with `forms`, `sites`, `admin_units` and the lot state from `dataset_submissions` / `datasets`; `data` = the raw KoBo payload plus `_subject_count`; `updated_at` moves on re-normalisation **and** on a change of lot state), `analytics_units`, `analytics_sites`. Field paths in indicator definitions are payload keys (flat keys such as `group/field` first, then dotted paths). Test suites use the identical `analytics_feed_*` tables.
-Known limit: a record moved to another day is repaired by the nightly reconcile.
+A record moved to another day (or project, or form), or no longer usable after a reprocessing, has the day it left recomputed by the next one-minute refresh: a trigger on `submissions` writes that day to `analytics_moved_days` (migration 0087), returned by `analytics_dirty_days`; rows older than two days are purged by the refresh. The nightly reconcile stays as a safety net.
 
 ## Providers for reports and exports (backend-integrations)
 

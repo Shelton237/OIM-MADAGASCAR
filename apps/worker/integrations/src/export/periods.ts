@@ -68,6 +68,25 @@ export function lastCompletePeriod(type: "weekly" | "monthly" | "quarterly" | "y
   return { start: `${y - 1}-01-01`, end: `${y - 1}-12-31`, label: String(y - 1), type };
 }
 
+/**
+ * Complete periods to export at a scheduled run, oldest first: every period that ended since the previous run
+ * (`lastRun`), at most `max` (default 12), and at least the last complete period. With no previous run, only the last.
+ */
+export function missedPeriods(type: "weekly" | "monthly" | "quarterly" | "yearly", lastRun: Date | null, now: Date, max = 12): ReportPeriod[] {
+  const latest = lastCompletePeriod(type, now);
+  if (!lastRun) return [latest];
+  const alreadyDone = lastCompletePeriod(type, lastRun).start;
+  const out: ReportPeriod[] = [latest];
+  let p = latest;
+  while (out.length < max) {
+    const prev = lastCompletePeriod(type, parse(p.start));
+    if (prev.start <= alreadyDone) break;
+    out.push(prev);
+    p = prev;
+  }
+  return out.reverse();
+}
+
 /** Next run strictly after `from`, UTC. */
 export function nextRunAfter(s: ExportSchedule, from: Date): Date {
   const at = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), s.hour, s.minute, 0));

@@ -13,8 +13,9 @@ import { dateArray, FEED_SOURCE, PRODUCTION_SOURCE, rel, rows, type SourceRelati
  * are deleted and rewritten from the observations, and the week and month rows that contain them are rebuilt by
  * rolling up the daily rows (all measures are additive, so the roll-up is exact). A page load never computes.
  *
- * Known limit: a record that is moved to another day changes two days but only the new one is detected; the
- * nightly reconcile (rebuildProject) repairs the old one.
+ * A record that moves to another day (or project, or form, or stops being usable) changes two days: the new one is
+ * found from its row, the old one from analytics_moved_days, written by a trigger on submissions (migration 0087) and
+ * returned by analytics_dirty_days. The nightly reconcile (rebuildProject) stays as a safety net.
  */
 
 export interface RefreshOptions {
@@ -155,6 +156,10 @@ async function refreshInTx(tx: Executor, projectId: string, opts: Required<Refre
         changed_at = ${changed ? sql`now()` : sql`indicator_runs.changed_at`}`);
   }
 
+  if (opts.src.dirtyDays) {
+    // Moved days are read through the watermark (minus the overlap): two days of history is ample.
+    await tx.execute(sql`DELETE FROM analytics_moved_days WHERE project_id = ${projectId}::uuid AND moved_at < now() - interval '2 days'`);
+  }
   await tx.execute(sql`
     INSERT INTO analytics_state (project_id, key, value, updated_at) VALUES (${projectId}::uuid, ${WATERMARK_KEY}, ${JSON.stringify({ at: now })}::jsonb, now())
     ON CONFLICT (project_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`);

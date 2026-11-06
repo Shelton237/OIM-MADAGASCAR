@@ -35,8 +35,9 @@ import { minCellSizeOf } from "../ai/service";
 import { getProviders } from "../providers";
 import { assertOutboundUrl, guardedFetchFor, type FetchLike } from "../urls";
 import { getConnector } from "./connectors/registry";
-import { lastCompletePeriod, nextRunAfter } from "./periods";
-import { buildPoints, type MappingConfig } from "./points";
+import { formatPeriodId, missedPeriods, nextRunAfter } from "./periods";
+import { buildPoints, type ExportPoint, type MappingConfig } from "./points";
+import type { ExportConnector, ExportKey, SendContext } from "./connectors/types";
 
 export interface ExportDeps {
   fetch: FetchLike;
@@ -274,6 +275,10 @@ export async function putMappings(db: Db, ctx: RequestContext, targetId: string,
   const target = await loadTarget(db, targetId, ctx.actor.countryId);
   const codes = mappings.map((m) => m.indicatorCode);
   if (new Set(codes).size !== codes.length) throw fail("duplicate_mapping", "validation_failed", "An indicator can be mapped once per target");
+  const targets = mappings.filter((m) => m.enabled !== false).map((m) => targetKeyOf(m.targetElement, m.targetOptions ?? {}));
+  if (new Set(targets).size !== targets.length) {
+    throw fail("duplicate_mapping", "validation_failed", "Two indicators cannot be mapped to the same target element and options");
+  }
   const previous = await getMappings(db, ctx, targetId);
   await db.transaction(async (tx) => {
     await tx.delete(exportMappings).where(eq(exportMappings.targetId, targetId));
@@ -310,9 +315,17 @@ export async function getUnitMappings(db: Db, countryId: string, targetId: strin
   return db.select({ unitCode: exportUnitMappings.unitCode, targetUnit: exportUnitMappings.targetUnit }).from(exportUnitMappings).where(eq(exportUnitMappings.targetId, targetId)).orderBy(exportUnitMappings.unitCode);
 }
 
+/** Identity of a target data element with its options, independent of the order of the options. */
+function targetKeyOf(element: string, options: Record<string, string>): string {
+  return `${element}|${JSON.stringify(Object.entries(options).sort(([a], [b]) => (a < b ? -1 : 1)))}`;
+}
+
 export async function putUnitMappings(db: Db, ctx: RequestContext, targetId: string, items: { unitCode: string; targetUnit: string }[]) {
   const target = await loadTarget(db, targetId, ctx.actor.countryId);
   if (new Set(items.map((i) => i.unitCode)).size !== items.length) throw fail("duplicate_mapping", "validation_failed", "A unit can be mapped once per target");
+  if (new Set(items.map((i) => i.targetUnit)).size !== items.length) {
+    throw fail("duplicate_mapping", "validation_failed", "Two units cannot be mapped to the same target unit");
+  }
   const previousCount = (await getUnitMappings(db, ctx.actor.countryId, targetId)).length;
   await db.transaction(async (tx) => {
     await tx.delete(exportUnitMappings).where(eq(exportUnitMappings.targetId, targetId));
@@ -529,7 +542,7 @@ interface Outcome {
   datasets?: { id: string; code: string; state: string; sha256: string }[];
 }
 
-async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, ledger: { key: string; hash: string }[] = []) {
+async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, ledger: { key: string; hash: string }[] = [], retracted: string[] = []) {
   const now = deps.now();
   await db.transaction(async (tx) => {
     const wait = o.retryWait ? BACKOFF_SECONDS[Math.min(job.attempts - 1, BACKOFF_SECONDS.length - 1)]! : 0;
@@ -552,6 +565,9 @@ async function finish(db: Db, job: ExportJobRow, deps: ExportDeps, o: Outcome, l
         .insert(exportLedger)
         .values({ targetId: job.targetId, pointKey: l.key, valueHash: l.hash, lastJobId: job.id, sentAt: now })
         .onConflictDoUpdate({ target: [exportLedger.targetId, exportLedger.pointKey], set: { valueHash: l.hash, lastJobId: job.id, sentAt: now } });
+    }
+    if (retracted.length) {
+      await tx.delete(exportLedger).where(and(eq(exportLedger.targetId, job.targetId), inArray(exportLedger.pointKey, retracted)));
     }
     const [requester] = job.requestedBy ? await tx.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, job.requestedBy)) : [];
     await recordAudit(tx, {
@@ -629,8 +645,20 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
   const base = { payload, payloadSha256, rowCount: points.length, excludedCount: excluded.length, datasets };
   const excludedSummary = excluded.reduce<Record<string, number>>((acc, e) => ((acc[e.reason] = (acc[e.reason] ?? 0) + 1), acc), {});
 
+  // Values sent earlier for this period that the platform no longer produces (audit DH-03): a lot reopened, a record
+  // deleted or moved, a cell now suppressed. Only a full export of the period can tell (no unit filter).
+  const retractions =
+    connector.buildRetraction && !scope.unitCodes
+      ? await staleLedgerPoints(db, target.id, job.projectId, formatPeriodId(scope.period, connector.periodType(config)), points, mappings)
+      : [];
+  const retractPayload = retractions.length && connector.buildRetraction ? connector.buildRetraction(retractions, config) : null;
+
   if (job.mode === "dry_run") {
-    return finish(db, job, deps, { ...base, status: "dry_run", summary: { dryRun: true, points: points.length, excluded: excludedSummary } });
+    return finish(db, job, deps, {
+      ...base,
+      status: "dry_run",
+      summary: { dryRun: true, points: points.length, excluded: excludedSummary, ...(retractPayload ? { toRetract: retractions.length } : {}) },
+    });
   }
 
   // Send only what changed since the last successful transmission, unless a full re-send is requested (R-DH-4).
@@ -641,15 +669,14 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
     toSend = points.filter((p) => hashes.get(p.pointKey) !== p.valueHash);
   }
   const skipped = points.length - toSend.length;
-  if (toSend.length === 0) {
+  const sendCtx = { config, secret: target.secretEncrypted ? decryptSecret(target.secretEncrypted) : null, fetch: deps.fetch, dryRun: false };
+  if (toSend.length === 0 && !retractPayload) {
     return finish(db, job, deps, { ...base, status: "succeeded", summary: { skippedUnchanged: skipped, excluded: excludedSummary, sent: 0 } });
   }
-  const result = await connector.send(connector.buildPayload(toSend, config), {
-    config,
-    secret: target.secretEncrypted ? decryptSecret(target.secretEncrypted) : null,
-    fetch: deps.fetch,
-    dryRun: false,
-  });
+  if (toSend.length === 0) {
+    return finishRetraction(db, job, deps, base, { skippedUnchanged: skipped, excluded: excludedSummary, sent: 0 }, [], retractions, retractPayload, connector, sendCtx);
+  }
+  const result = await connector.send(connector.buildPayload(toSend, config), sendCtx);
   const summary = { ...(result.summary as object | null), sent: toSend.length, skippedUnchanged: skipped, excluded: excludedSummary };
   if (!result.ok && result.retryable) {
     if (job.attempts < job.maxAttempts) return finish(db, job, deps, { ...base, status: "retry_wait", retryWait: true, error: result.error ?? "Temporary failure", summary });
@@ -659,13 +686,68 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
     const partial = (result.counts?.imported ?? 0) + (result.counts?.updated ?? 0) > 0;
     return finish(db, job, deps, { ...base, status: partial ? "partial" : "failed", error: result.error ?? "Transmission failed", summary, artifact: result.artifact });
   }
-  await finish(
-    db,
-    job,
-    deps,
-    { ...base, status: "succeeded", summary, artifact: result.artifact },
-    toSend.map((p) => ({ key: p.pointKey, hash: p.valueHash })),
-  );
+  const sentLedger = toSend.map((p) => ({ key: p.pointKey, hash: p.valueHash }));
+  if (retractPayload) return finishRetraction(db, job, deps, { ...base, artifact: result.artifact }, summary, sentLedger, retractions, retractPayload, connector, sendCtx);
+  await finish(db, job, deps, { ...base, status: "succeeded", summary, artifact: result.artifact }, sentLedger);
+}
+
+/** Second step of a live export: deletes the stale values from the target, then closes the job (audit DH-03). */
+async function finishRetraction(
+  db: Db,
+  job: ExportJobRow,
+  deps: ExportDeps,
+  base: Omit<Outcome, "status">,
+  summary: Record<string, unknown>,
+  sentLedger: { key: string; hash: string }[],
+  retractions: (ExportKey & { pointKey: string })[],
+  payload: unknown,
+  connector: ExportConnector<unknown>,
+  ctx: SendContext<unknown>,
+): Promise<void> {
+  const result = connector.retract ? await connector.retract(payload, ctx) : { ok: false, retryable: false, summary: null, error: "Retraction not supported" };
+  const full = { ...summary, retracted: { requested: retractions.length, result: result.summary } };
+  if (!result.ok) {
+    // What was sent is recorded; the stale values stay in the ledger and are retracted again by the next full export.
+    const anySent = sentLedger.length > 0;
+    return finish(db, job, deps, { ...base, status: anySent ? "partial" : "failed", error: `Removal of ${retractions.length} outdated value(s) failed: ${result.error ?? "unknown error"}`, summary: full }, sentLedger);
+  }
+  await finish(db, job, deps, { ...base, status: "succeeded", summary: full }, sentLedger, retractions.map((r) => r.pointKey));
+}
+
+/**
+ * Ledger entries of this target and project for the period that the current export no longer contains, restricted to
+ * the elements still mapped (a mapping removed on purpose does not delete history). Keys are `element|unit|period|options`.
+ */
+async function staleLedgerPoints(
+  db: Db,
+  targetId: string,
+  projectId: string,
+  periodId: string,
+  points: ExportPoint[],
+  mappings: MappingConfig[],
+): Promise<(ExportKey & { pointKey: string })[]> {
+  const current = new Set(points.map((p) => p.pointKey));
+  const mapped = new Set(mappings.filter((m) => m.enabled).map((m) => targetKeyOf(m.targetElement, m.targetOptions)));
+  const known = await db
+    .select({ pointKey: exportLedger.pointKey })
+    .from(exportLedger)
+    .innerJoin(exportJobs, eq(exportJobs.id, exportLedger.lastJobId))
+    .where(and(eq(exportLedger.targetId, targetId), eq(exportJobs.projectId, projectId)));
+  const out: (ExportKey & { pointKey: string })[] = [];
+  for (const { pointKey } of known) {
+    if (current.has(pointKey)) continue;
+    const [element, unit, period, ...rest] = pointKey.split("|");
+    if (!element || !unit || period !== periodId) continue;
+    let options: Record<string, string>;
+    try {
+      options = JSON.parse(rest.join("|")) as Record<string, string>;
+    } catch {
+      continue;
+    }
+    if (!mapped.has(targetKeyOf(element, options))) continue;
+    out.push({ element, unit, period, options, pointKey });
+  }
+  return out.sort((a, b) => (a.pointKey < b.pointKey ? -1 : 1));
 }
 
 // ------------------------------------------------------------------ triggers
@@ -690,12 +772,15 @@ export async function enqueueDueScheduledExports(db: Db, deps: ExportDeps = defa
     if (!moved.length || !schedule) continue;
     const projectIds = t.projectId ? [t.projectId] : (await db.select({ id: projects.id }).from(projects).where(and(eq(projects.countryId, t.countryId), eq(projects.status, "active")))).map((p) => p.id);
     for (const projectId of projectIds) {
-      try {
-        const system = await systemContext(db, t);
-        const { job } = await createExportJob(db, system, { targetId: t.id, projectId, period: lastCompletePeriod(schedule.periodType, now), mode: t.liveEnabled ? "live" : "dry_run", force: false }, { trigger: "scheduled" });
-        ids.push(job.id);
-      } catch (err) {
-        console.error(JSON.stringify({ level: "error", msg: "scheduled export not queued", targetId: t.id, projectId, err: (err as Error).message }));
+      // Every complete period since the previous run, oldest first, so that a stopped worker leaves no gap (audit DH-04).
+      for (const period of missedPeriods(schedule.periodType, t.lastScheduledAt ?? null, now)) {
+        try {
+          const system = await systemContext(db, t);
+          const { job } = await createExportJob(db, system, { targetId: t.id, projectId, period, mode: t.liveEnabled ? "live" : "dry_run", force: false }, { trigger: "scheduled" });
+          ids.push(job.id);
+        } catch (err) {
+          console.error(JSON.stringify({ level: "error", msg: "scheduled export not queued", targetId: t.id, projectId, period: period.label, err: (err as Error).message }));
+        }
       }
     }
   }
