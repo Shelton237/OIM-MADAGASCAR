@@ -1,0 +1,3 @@
+# Vulnerabilities accepted in the Docker images (Trivy, CI job "Image (...)"), docs/runbooks/dependances-et-vulnerabilites.md.
+# One identifier per line, preceded by a comment: package, why it is not exploitable or not fixable here, who decided,
+# and the date of the next review. An exception without reason is refused in review.

@@ -95,9 +95,24 @@ Une sauvegarde silencieusement absente est le scénario le plus dangereux : ce c
 - PostgreSQL écrit les requêtes de plus d'une seconde (`PG_LOG_MIN_DURATION`), sans les valeurs des paramètres (`log_parameter_max_length=0` : elles peuvent contenir des données personnelles). Relire chaque semaine `dc logs --since 168h db | grep duration:` ; une même requête lente qui revient = tâche ClickUp pour l'agent de développement (liste `06`), avec le texte de la requête.
 - Erreurs `canceling statement due to statement timeout` : une requête web a dépassé `PG_STATEMENT_TIMEOUT` (60 s) ; à signaler de la même façon.
 
+## 4 bis. Requêtes les plus coûteuses : `pg_stat_statements`
+
+L'extension (migration 0086) compte, pour chaque forme de requête, le nombre d'appels et le temps cumulé ; les constantes sont remplacées par `$1, $2…`, aucune valeur n'est conservée. Elle ne collecte qu'après la recréation du conteneur `db` avec `shared_preload_libraries=pg_stat_statements` (déjà dans `deploy/docker-compose.prod.yml`) : à faire avec l'étape de dimensionnement de la base (sauvegarde manuelle, créneau calme, `dc up -d --force-recreate db`, puis `/api/health`). Avant cela, la requête ci-dessous répond « must be loaded via shared_preload_libraries ».
+
+```bash
+dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT round(total_exec_time) AS total_ms, calls, round(mean_exec_time, 1) AS mean_ms, rows,
+       left(regexp_replace(query, '\s+', ' ', 'g'), 160) AS query
+  FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15;
+SQL
+```
+
+Relire chaque semaine avec les requêtes lentes du §4 ; déposer les 15 lignes dans la tâche ClickUp d'exploitation avant et après un test de charge. Remise à zéro (après une campagne) : `SELECT pg_stat_statements_reset();`. Taille : `PG_STAT_STATEMENTS_MAX` (5000 formes de requêtes).
+
 ## 5. Dépendances
 
 - **Dependabot** (`.github/dependabot.yml`) ouvre chaque lundi des PR groupées (npm, images Docker, actions GitHub). Elles suivent le circuit normal : CI verte, revue de Saturin, fusion avec l'accord de Fabrice (une fusion = une mise en production).
+- **Images Docker : Trivy** (job « Image (…) » de la CI, avant toute publication) : une vulnérabilité **critique corrigible** du système ou des paquets de l'image bloque la fusion ; les **hautes** corrigibles sont listées dans le résumé du job. Exceptions motivées : `security/trivyignore` (`docs/runbooks/dependances-et-vulnerabilites.md` §6).
 - **`pnpm audit --prod --audit-level=high`** s'exécute dans la CI (job « Dependency licenses ») et **bloque** la fusion sur tout avis haut ou critique non excepté : procédure et fichier d'exceptions dans `docs/runbooks/dependances-et-vulnerabilites.md`.
 - **Violations de la Content Security Policy** (ADR-0026) : lignes `"msg":"csp_violation"` dans les journaux du conteneur `web`. Après chaque déploiement, vérifier qu'aucune violation `"disposition":"enforce"` n'apparaît sur un parcours normal (connexion, tableau de bord, carte, rapports) ; celles en `"disposition":"report"` viennent de la politique stricte d'observation (styles en ligne) et se traitent en tâche de fond. Écran cassé par la CSP : `CSP_REPORT_ONLY=true` dans `deploy/.env`, `docker compose up -d web`, tâche ClickUp, puis retour à `false` avec la correction.
 

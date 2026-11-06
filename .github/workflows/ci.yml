@@ -138,6 +138,30 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
         run: echo "name=ghcr.io/${REPOSITORY,,}-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+      # Vulnerability scan of the image before it is published (audit of 6 Nov. 2026). Trivy (Apache-2.0) runs from its
+      # pinned container image. Fixable CRITICAL vulnerabilities block; fixable HIGH ones are listed in the job summary.
+      # Accepted exceptions: security/trivyignore (one CVE per line, with reason and review date).
+      - name: Build image for the vulnerability scan
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/${{ matrix.dockerfile }}.Dockerfile
+          target: ${{ matrix.target }}
+          load: true
+          push: false
+          tags: mdp-scan/${{ matrix.image }}:ci
+          cache-from: type=gha,scope=${{ matrix.image }}
+      - name: Vulnerability scan (Trivy)
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.58.1
+          SCAN_IMAGE: mdp-scan/${{ matrix.image }}:ci
+        run: |
+          trivy() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+            -v "$PWD/security:/security:ro" "$TRIVY_IMAGE" image --scanners vuln --ignore-unfixed \
+            --ignorefile /security/trivyignore "$@" "$SCAN_IMAGE"; }
+          trivy --severity HIGH,CRITICAL --format table --exit-code 0 > trivy-report.txt
+          { echo "### Trivy: ${{ matrix.image }} (HIGH, CRITICAL, fixable)"; echo '```'; cat trivy-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          trivy --severity CRITICAL --exit-code 1 --quiet --skip-db-update
       - name: Log in to GHCR
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3

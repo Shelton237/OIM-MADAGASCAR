@@ -87,6 +87,13 @@ services:
       - log_min_duration_statement=${PG_LOG_MIN_DURATION:-1s}
       - -c
       - log_parameter_max_length=0
+      # Query statistics (pg_stat_statements, migration 0086): constants normalised, no parameter value stored.
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.max=${PG_STAT_STATEMENTS_MAX:-5000}
+      - -c
+      - pg_stat_statements.track=top
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks: [backend]

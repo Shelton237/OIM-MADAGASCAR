@@ -54,5 +54,17 @@ Sans accès au registre npm (environnement isolé), la commande échoue : seule 
 ## 5. Ce que l'audit ne couvre pas
 
 - Les dépendances de développement (`--prod`) : elles ne tournent pas en production, mais une compromission de la chaîne de build reste possible ; les PR Dependabot les concernant sont traitées au fil de l'eau.
-- Les images Docker de base (`postgis/postgis`, `edoburu/pgbouncer`, `node`) : épinglées dans `deploy/` et revues par Saturin à chaque mise à niveau (`docs/ops/production-deployment.md`).
+- Les images Docker de base des services tiers (`postgis/postgis`, `edoburu/pgbouncer`, `gotenberg`) : épinglées dans `deploy/` et revues par Saturin à chaque mise à niveau (`docs/ops/production-deployment.md`). Les images de MDP (`web`, `worker`, `tools`), y compris leur base `node`, sont analysées par Trivy (§6).
 - Les licences : job séparé `check-licenses.mjs` (ADR-0003).
+
+## 6. Images Docker : Trivy
+
+La CI analyse chaque image (`web`, `worker`, `tools`) avec Trivy (Apache-2.0, image `aquasec/trivy` épinglée dans `.github/workflows/ci.yml`) avant de la publier. Seules les vulnérabilités **corrigibles** comptent (`--ignore-unfixed`) :
+
+- **CRITICAL** : le job échoue, l'image n'est pas publiée, rien n'est déployé ;
+- **HIGH** : listées dans le résumé du job (onglet *Summary* de l'exécution), sans bloquer ; à traiter dans la semaine.
+
+Corriger : le plus souvent, mettre à jour l'image de base (`deploy/docker/*.Dockerfile`, PR Dependabot « docker ») ou la dépendance npm en cause. Si la vulnérabilité n'est pas exploitable dans MDP ou qu'aucun correctif n'est publié pour l'image retenue, l'ajouter à `security/trivyignore` : une ligne par identifiant (`CVE-…`), précédée d'un commentaire (paquet, raison, décideur, date de revue). Revue des exceptions à chaque version publiée.
+
+Vérifier en local : `docker build -f deploy/docker/web.Dockerfile --target runtime -t mdp-web:scan . && docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 image --ignore-unfixed --severity HIGH,CRITICAL mdp-web:scan`.
+
