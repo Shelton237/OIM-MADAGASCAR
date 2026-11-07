@@ -6,6 +6,12 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+### Modifié
+- **Second facteur désactivé pour l'instant** (décision de Fabrice du 7 nov. 2026) : `MFA_REQUIRED_ROLES` est vide par défaut, plus aucun rôle n'est obligé (activation toujours possible dans Mon compte › Sécurité). `deploy/docker-compose.prod.yml` utilise `${MFA_REQUIRED_ROLES-}` : une valeur vide posée sur le serveur reste vide, alors que l'ancienne interpolation `:-` la remplaçait par la liste par défaut. ADR-0028 mis à jour.
+
+### Exploitation
+- Second facteur : rien à poser sur la démonstration. **Avant les données réelles OIM**, poser `MFA_REQUIRED_ROLES=administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer` dans `deploy/.env`.
+
 ## [1.5.0] - 2026-11-07
 
 ### Ajouté

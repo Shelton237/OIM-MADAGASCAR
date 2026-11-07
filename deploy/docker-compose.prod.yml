@@ -23,7 +23,9 @@ x-app-env: &app-env
   SECRET_KEY: ${SECRET_KEY:?}
   # Second factor (ADR-0028): issuer shown by authenticator applications, roles that must enrol, grace period.
   MFA_ISSUER: ${MFA_ISSUER:-MDP}
-  MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES:-administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer}
+  # No role is obliged unless the server sets the list (decision of 7 Nov. 2026). "-" and not ":-": an empty value
+  # in deploy/.env stays empty instead of falling back to a default list.
+  MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES-}
   MFA_GRACE_DAYS: ${MFA_GRACE_DAYS:-7}
   MFA_TRUSTED_DEVICE_DAYS: ${MFA_TRUSTED_DEVICE_DAYS:-30}
   KOBO_BASE_URL: ${KOBO_BASE_URL:?}

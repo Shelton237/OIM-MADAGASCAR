@@ -30,3 +30,7 @@ Options pour le facteur : SMS ou e-mail à usage unique (coût récurrent, dépe
 
 Audit du 6 nov. 2026 (SEC-05/SEC-08) : le rôle `country_analyst` lit les données détaillées et lance les exports ; il est ajouté à la liste par défaut, qui devient `administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer` (tous les rôles). Le délai de grâce part de la première connexion qui constate l'obligation : aucun compte existant n'est bloqué sur-le-champ. La démonstration reste exemptée par décision de Fabrice (`MFA_REQUIRED_ROLES=` vide dans `deploy/.env` du serveur de démonstration).
 
+## Mise à jour du 7 novembre 2026
+
+Décision de Fabrice : le second facteur est **désactivé pour l'instant** (aucun rôle obligé). `MFA_REQUIRED_ROLES` est vide par défaut, dans le code comme dans `deploy/docker-compose.prod.yml` (interpolation `${MFA_REQUIRED_ROLES-}` : une valeur vide posée sur le serveur reste vide, ce que `:-` ne garantissait pas). Le second facteur reste disponible pour qui veut l'activer. **Avant toute donnée réelle**, l'exploitant pose `MFA_REQUIRED_ROLES=administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer` (liste du 6 nov.) : c'est une condition de la mise en production OIM.
+

@@ -6,7 +6,7 @@ Qui : chaque utilisateur pour son propre compte ; l'administrateur de la platefo
 
 Après le mot de passe, la plateforme demande un code à 6 chiffres produit par une application d'authentification sur le téléphone (Microsoft Authenticator, Google Authenticator, Aegis, FreeOTP… toute application TOTP). Le code change toutes les 30 secondes et ne sert qu'une fois. Aucun SMS, aucun coût, fonctionne hors ligne.
 
-Rôles pour lesquels c'est **obligatoire** (variable `MFA_REQUIRED_ROLES` du serveur, par défaut administrateur, validateur siège, validateur régional, chef de projet) : à la première connexion après la mise en service, l'utilisateur voit une bannière et dispose de `MFA_GRACE_DAYS` jours (7 par défaut) pour activer la vérification ; ensuite, toute page le renvoie vers l'activation tant qu'elle n'est pas faite. Pour les autres rôles, l'activation est possible et recommandée.
+Rôles pour lesquels c'est **obligatoire** (variable `MFA_REQUIRED_ROLES` du serveur ; **vide par défaut depuis le 7 nov. 2026, décision de Fabrice : personne n'est obligé** ; avant les données réelles, y mettre tous les rôles) : à la première connexion après la mise en service, l'utilisateur voit une bannière et dispose de `MFA_GRACE_DAYS` jours (7 par défaut) pour activer la vérification ; ensuite, toute page le renvoie vers l'activation tant qu'elle n'est pas faite. Pour les autres rôles, l'activation est possible et recommandée.
 
 ## 2. Activer la vérification (utilisateur)
 
@@ -45,7 +45,7 @@ Variables d'environnement du serveur (`deploy/.env`, reprises par `docker-compos
 
 | Variable | Défaut | Effet |
 |---|---|---|
-| `MFA_REQUIRED_ROLES` | `administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer` | Rôles obligés, séparés par des virgules ; un nom inconnu de la version en cours est ignoré ; vide = personne n'est obligé |
+| `MFA_REQUIRED_ROLES` | vide (avant les données réelles : `administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer`) | Rôles obligés, séparés par des virgules ; un nom inconnu de la version en cours est ignoré ; vide = personne n'est obligé |
 | `MFA_GRACE_DAYS` | `7` | Jours entre la première connexion qui constate l'obligation et le blocage ; `0` = blocage immédiat |
 | `MFA_TRUSTED_DEVICE_DAYS` | `30` | Durée d'un appareil mémorisé |
 | `MFA_ISSUER` | `MDP` | Nom affiché dans l'application d'authentification |
