@@ -6,6 +6,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+## [1.5.0] - 2026-11-07
+
 ### Ajouté
 - **Statistiques de requêtes PostgreSQL** (audit du 6 nov. 2026) : extension `pg_stat_statements` (migration 0086, tolérante : simple avis si l'extension n'est pas disponible), préchargée par `deploy/docker-compose.prod.yml` (`shared_preload_libraries`, `PG_STAT_STATEMENTS_MAX`, suivi des requêtes de premier niveau) ; constantes normalisées, aucune valeur de paramètre conservée. Requête de lecture des 15 formes les plus coûteuses dans `docs/runbooks/supervision.md` §4 bis.
 - **Analyse de vulnérabilités des images Docker** (Trivy, Apache-2.0, image épinglée) dans le job CI « Image (…) », avant toute publication : vulnérabilité critique corrigible = échec et aucune image publiée ; hautes corrigibles listées dans le résumé du job ; exceptions motivées dans `security/trivyignore` ; procédure `docs/runbooks/dependances-et-vulnerabilites.md` §6.

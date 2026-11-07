@@ -2,7 +2,7 @@
 
 Ce fichier est lu au début de chaque session de développement. Il suffit, avec les documents qu'il cite, pour reprendre le projet **sans poser de question**, même après des mois ou des années. S'il devient faux, le corriger fait partie de la tâche en cours.
 
-Version courante : voir `CHANGELOG.md` (1.4.0 au 2 nov. 2026). Langue des documents : français. Langue du code et des commentaires : anglais.
+Version courante : voir `CHANGELOG.md` (1.5.0 au 7 nov. 2026). Langue des documents : français. Langue du code et des commentaires : anglais.
 
 ## 1. Le produit en bref
 
