@@ -25,3 +25,8 @@ Options pour le facteur : SMS ou e-mail à usage unique (coût récurrent, dépe
 - Le champ `mfaRequired` de la politique d'authentification (`settings/auth`) reste réservé : la source de l'obligation est l'environnement, ce qui évite qu'un administrateur se retire l'obligation. Le rendre éditable par pays est possible plus tard si Fabrice le décide.
 - Un fournisseur OIDC (Entra ID) s'ajoutera par un module d'authentification séparé qui crée la session (`method: "oidc"`, `mfa_verified_at` renseigné selon la politique du fournisseur) ; l'obligation par rôle pourra alors être levée pour les comptes `auth_provider <> 'local'`. WebAuthn s'ajouterait comme seconde valeur de `SecondFactorMethod` et une table dédiée, la porte de session restant la même.
 - Le QR est rendu en noir sur blanc quel que soit le thème (exigence optique des lecteurs, pas un choix de charte) : à valider par l'agent design-system, qui pourra introduire des jetons `--qr-*` s'il préfère.
+
+## Mise à jour du 6 novembre 2026
+
+Audit du 6 nov. 2026 (SEC-05/SEC-08) : le rôle `country_analyst` lit les données détaillées et lance les exports ; il est ajouté à la liste par défaut, qui devient `administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer` (tous les rôles). Le délai de grâce part de la première connexion qui constate l'obligation : aucun compte existant n'est bloqué sur-le-champ. La démonstration reste exemptée par décision de Fabrice (`MFA_REQUIRED_ROLES=` vide dans `deploy/.env` du serveur de démonstration).
+

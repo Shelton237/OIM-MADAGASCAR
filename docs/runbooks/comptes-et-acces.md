@@ -45,7 +45,7 @@ Variables d'environnement du serveur (`deploy/.env`, reprises par `docker-compos
 
 | Variable | Défaut | Effet |
 |---|---|---|
-| `MFA_REQUIRED_ROLES` | `administrator,hq_reviewer,regional_reviewer,project_manager` | Rôles obligés, séparés par des virgules ; un nom inconnu de la version en cours est ignoré ; vide = personne n'est obligé |
+| `MFA_REQUIRED_ROLES` | `administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer` | Rôles obligés, séparés par des virgules ; un nom inconnu de la version en cours est ignoré ; vide = personne n'est obligé |
 | `MFA_GRACE_DAYS` | `7` | Jours entre la première connexion qui constate l'obligation et le blocage ; `0` = blocage immédiat |
 | `MFA_TRUSTED_DEVICE_DAYS` | `30` | Durée d'un appareil mémorisé |
 | `MFA_ISSUER` | `MDP` | Nom affiché dans l'application d'authentification |

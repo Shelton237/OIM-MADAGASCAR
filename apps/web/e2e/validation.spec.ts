@@ -3,9 +3,10 @@ import { expect, msg, test, type DemoRole } from "./fixtures";
 import { demoProject, listDatasets, type DatasetItem } from "./support/api";
 
 /**
- * Validation workflow, two-level circuit of the current version (R-VW-1..6): the mission submits, headquarters
- * validates, the project manager publishes. The three-level circuit (PR #17) is not covered until it is merged.
- * The scenario moves one real batch of the demo data set; it is therefore kept in one test, step by step.
+ * Validation workflow (R-VW-1..6). The demo project runs the two-level circuit (the mission submits, headquarters
+ * validates, the project manager publishes); the three-level circuit (mission, headquarters, regional DTM team,
+ * publication) is exercised by switching the project to it for one scenario and restoring its configuration after.
+ * Each scenario moves one real batch of the demo data set; the tests run one after the other.
  */
 async function openLot(page: Page, lot: DatasetItem) {
   await page.goto(`/validation?lot=${lot.id}`);
@@ -18,6 +19,23 @@ function stateLabel(state: "provisional" | "under_review" | "validated" | "publi
   const key = state === "under_review" ? "underReview" : state;
   return msg(`state.${key}`);
 }
+
+type Rule = { from: string; to: string; roles: string[]; requireReason: boolean };
+/** Default three-level transitions (packages/shared/src/workflow.ts), with the demo administrator acting as the regional team. */
+const THREE_LEVELS: Rule[] = [
+  { from: "ingested", to: "provisional", roles: ["country_analyst"], requireReason: false },
+  { from: "provisional", to: "under_review", roles: ["country_analyst"], requireReason: false },
+  { from: "under_review", to: "regional_review", roles: ["country_analyst", "hq_reviewer"], requireReason: false },
+  { from: "under_review", to: "rejected", roles: ["country_analyst", "hq_reviewer"], requireReason: true },
+  { from: "regional_review", to: "validated", roles: ["regional_reviewer", "administrator"], requireReason: false },
+  { from: "regional_review", to: "rejected", roles: ["regional_reviewer", "administrator"], requireReason: true },
+  { from: "rejected", to: "provisional", roles: ["country_analyst"], requireReason: false },
+  { from: "validated", to: "published", roles: ["project_manager"], requireReason: false },
+  { from: "validated", to: "under_review", roles: ["country_analyst", "hq_reviewer", "regional_reviewer", "project_manager"], requireReason: true },
+  { from: "published", to: "under_review", roles: ["country_analyst", "hq_reviewer", "regional_reviewer", "project_manager"], requireReason: true },
+];
+
+test.describe.configure({ mode: "serial" });
 
 test.describe("Validation workflow", () => {
   test("submit, comment, validate and publish a batch with the right roles; forbidden moves are refused", async ({ as }) => {
@@ -106,6 +124,84 @@ test.describe("Validation workflow", () => {
       await expect(history.getByRole("listitem").filter({ hasText: `→ ${stateLabel("validated")}` })).toHaveCount(1);
       if (needsSubmit) await expect(history.getByRole("listitem").filter({ hasText: `→ ${stateLabel("under_review")}` })).toHaveCount(1);
     });
+  });
+
+  test("three-level circuit: mission, headquarters, regional team, then publication (R-VW-3)", async ({ as }) => {
+    test.setTimeout(180_000);
+    const admin = await as("administrator");
+    const analyst = await as("country_analyst");
+    const demo = await demoProject(analyst.api);
+    const lot = (await listDatasets(analyst.api, demo.id, "provisional"))[0];
+    test.skip(!lot, "no provisional batch left in the demo project: reset and seed the demo again (docs/qa/recette-e2e.md)");
+    const batch = lot as DatasetItem;
+
+    const previous = (await (await admin.api.get(`/api/core/projects/${demo.id}/workflow`)).json()) as Record<string, unknown>;
+    const restore = {
+      levels: previous.levels,
+      transitions: previous.transitions,
+      exportableStates: previous.exportableStates,
+      blockOnOpenThreads: previous.blockOnOpenThreads,
+      fourEyes: previous.fourEyes,
+      regional: previous.regional,
+      reports: previous.reports,
+    };
+    const switched = await admin.api.put(`/api/core/projects/${demo.id}/workflow`, {
+      data: { ...restore, levels: 3, transitions: THREE_LEVELS, fourEyes: false, regional: { mode: "in_platform" } },
+    });
+    expect(switched.status()).toBe(200);
+    try {
+      await test.step("the mission submits the batch", async () => {
+        const detail = await openLot(analyst.page, batch);
+        await detail.getByRole("group", { name: msg("val.actions.aria") }).getByRole("button", { name: msg("val.action.submit") }).click();
+        await expect(analyst.page.getByText(msg("val.toast.submitted"))).toBeVisible();
+        await expect(detail).toContainText(stateLabel("under_review"));
+      });
+
+      await test.step("headquarters forwards it to the regional team and can no longer validate it alone", async () => {
+        const reviewer = await as("hq_reviewer");
+        const direct = await reviewer.api.post(`/api/core/datasets/${batch.id}/transitions`, { data: { to: "validated" } });
+        expect(direct.status()).toBe(409);
+        const detail = await openLot(reviewer.page, batch);
+        const actions = detail.getByRole("group", { name: msg("val.actions.aria") });
+        await expect(actions.getByRole("button", { name: msg("val.action.validate") })).toHaveCount(0);
+        await actions.getByRole("button", { name: msg("val.action.forward") }).click();
+        const dialog = reviewer.page.getByRole("dialog", { name: msg("val.dialog.forward.title", "fr", { id: batch.code }) });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole("button", { name: msg("val.action.forward") }).click();
+        await expect(reviewer.page.getByText(msg("val.toast.forwarded"))).toBeVisible();
+        await expect(detail).toContainText(msg("state.regionalReview"));
+      });
+
+      await test.step("the regional team validates; nobody else may", async () => {
+        const reviewer = await as("hq_reviewer");
+        const notRegional = await reviewer.api.post(`/api/core/datasets/${batch.id}/transitions`, { data: { to: "validated" } });
+        expect([403, 404]).toContain(notRegional.status());
+        const detail = await openLot(admin.page, batch);
+        await expect(detail).toContainText(msg("state.regionalReview"));
+        await detail.getByRole("group", { name: msg("val.actions.aria") }).getByRole("button", { name: msg("val.action.validate") }).click();
+        const dialog = admin.page.getByRole("dialog", { name: msg("val.dialog.validate.title", "fr", { id: batch.code }) });
+        await dialog.getByRole("button", { name: msg("val.action.validate") }).click();
+        await expect(admin.page.getByText(msg("val.toast.validated"))).toBeVisible();
+        await expect(detail).toContainText(stateLabel("validated"));
+      });
+
+      await test.step("the project manager publishes; the history shows the four steps", async () => {
+        const manager = await as("project_manager");
+        const detail = await openLot(manager.page, batch);
+        await detail.getByRole("group", { name: msg("val.actions.aria") }).getByRole("button", { name: msg("val.action.publish"), exact: true }).click();
+        const dialog = manager.page.getByRole("dialog", { name: msg("val.dialog.publish.title", "fr", { id: batch.code }) });
+        await dialog.getByRole("button", { name: msg("val.action.publish"), exact: true }).click();
+        await expect(manager.page.getByText(msg("val.toast.published"))).toBeVisible();
+        await detail.getByRole("tab", { name: msg("val.tab.history") }).click();
+        const history = detail.getByRole("list", { name: msg("val.history.aria") });
+        for (const label of [stateLabel("under_review"), msg("state.regionalReview"), stateLabel("validated"), stateLabel("published")]) {
+          await expect(history.getByRole("listitem").filter({ hasText: `→ ${label}` })).toHaveCount(1);
+        }
+      });
+    } finally {
+      const back = await admin.api.put(`/api/core/projects/${demo.id}/workflow`, { data: restore });
+      expect(back.status()).toBe(200);
+    }
   });
 
   test("each project role sees the validation screen with the list of batches of its project", async ({ as }) => {

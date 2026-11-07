@@ -158,6 +158,11 @@ export async function readPeriods(db: Db, p: FeedProject): Promise<Row[]> {
   });
 }
 
+/**
+ * The administrative units of the country, whatever the project: a public reference (national, IOM and DHIS2 codes,
+ * names, hierarchy), needed by partners to join the aggregates. Sites, which are operational, are limited to the
+ * project (readSites).
+ */
 export async function readUnits(db: Db, p: FeedProject): Promise<Row[]> {
   const list = await rowsOf<{ code: string; name: string; level: string; parent: string | null; national: string | null; iom: string | null; dhis2: string | null }>(
     db,
@@ -175,7 +180,10 @@ export async function readSites(db: Db, p: FeedProject): Promise<Row[]> {
     db,
     sql`SELECT s.code, s.name, s.type, COALESCE(u.national_code, u.iom_code) AS unit, s.latitude AS lat, s.longitude AS lon, s.active, s.dhis2_org_unit_id AS dhis2
           FROM sites s LEFT JOIN admin_units u ON u.id = s.unit_id
-         WHERE s.country_id = ${p.countryId}::uuid ORDER BY s.code`,
+         WHERE s.country_id = ${p.countryId}::uuid
+           -- Only the sites this project publishes data for (SEC-05): a token of one project does not list the others'.
+           AND EXISTS (SELECT 1 FROM indicator_aggregates a WHERE a.project_id = ${p.id}::uuid AND a.site_id = s.id AND a.state = ANY(${textArray(p.states)}))
+         ORDER BY s.code`,
   );
   return list.map((r) => ({ Code: r.code, Name: r.name, Type: r.type, UnitCode: r.unit, Latitude: Number(r.lat), Longitude: Number(r.lon), Active: Boolean(r.active), Dhis2OrgUnitId: r.dhis2 }));
 }
@@ -227,8 +235,8 @@ interface Cell {
  * Aggregate rows of the project in the exportable states, summed over those states, with ratios divided at read
  * time (the stored measures are additive). Small cells: a cell built on fewer records than the project's minimum is
  * hidden (value null, `Suppressed` true), with one secondary cell per group so that nothing can be derived from the
- * siblings; the categories of a breakdown whose base is small are hidden together; country totals are never hidden
- * (same rules as the screens).
+ * siblings; the categories of a breakdown whose base is small are hidden together, at country level too (as the
+ * reports do); country totals themselves are never hidden (same rule as the screens and the reports).
  */
 async function readAggregateCells(db: Db, p: FeedProject, onlyCodes: readonly string[] | null): Promise<Cell[]> {
   if (!p.states.length) return [];
@@ -260,7 +268,7 @@ async function readAggregateCells(db: Db, p: FeedProject, onlyCodes: readonly st
   // Breakdown bases: the base row of a breakdown below the threshold hides every category of that scope.
   const smallBases = new Set<string>();
   const scopeKey = (c: Cell) => [c.r.code, c.r.grain, c.r.start, c.r.level, c.r.unit ?? "", c.r.site ?? ""].join("|");
-  for (const c of cells) if (c.r.kind === "breakdown" && c.r.category === BASE_CATEGORY && c.r.level !== "country" && c.base !== null && c.base < min) smallBases.add(scopeKey(c));
+  for (const c of cells) if (c.r.kind === "breakdown" && c.r.category === BASE_CATEGORY && c.base !== null && c.base < min) smallBases.add(scopeKey(c));
   const out = suppressSmallCells(cells, min, (c) => (c.r.level === "country" ? null : [c.r.code, c.r.grain, c.r.start, c.r.level, c.r.category].join("|")));
   return out.map((c) => (c.r.kind === "breakdown" && smallBases.has(scopeKey(c)) ? { ...c, value: null, suppressed: true } : c));
 }
@@ -371,6 +379,16 @@ export async function readCollection(db: Db, p: FeedProject, collection: FeedCol
  * Freshness of the exportable data of a project: the latest batch transition into an exportable state or the latest
  * change of the aggregates. Drives `Last-Modified`, `ETag` and the 60 s server cache. Never "now".
  */
+/**
+ * Fingerprint of everything that changes what the feed may show without changing the data (SEC-04): the small-cell
+ * threshold, the exportable states and the configured flows. It is part of the ETag and of the server cache key, so a
+ * stricter threshold is never answered with "304 Not Modified" nor served from the cache.
+ */
+export function feedPolicyOf(p: FeedProject): string {
+  const flows = Object.entries(p.flows).sort(([a], [b]) => (a < b ? -1 : 1));
+  return JSON.stringify({ min: p.minCellSize, states: [...p.states].sort(), flows });
+}
+
 export async function lastModifiedOf(db: Db, p: FeedProject): Promise<Date> {
   const [r] = await rowsOf<{ t: string | Date | null }>(
     db,

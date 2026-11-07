@@ -3,7 +3,7 @@ import { projects, ServiceError, type Db, type FeedTokenRow } from "@mdp/db";
 import type { FeedCollection } from "@mdp/shared";
 import { sha256 } from "../crypto";
 import { fail } from "../errors";
-import { lastModifiedOf, loadFeedProject, readCollection, type FeedProject } from "./data";
+import { feedPolicyOf, lastModifiedOf, loadFeedProject, readCollection, type FeedProject } from "./data";
 import { applyQuery, buildMetadata, buildServiceDocument, ENTITY_SETS, isCollection, parseQueryOptions, feedCsv, feedJson, type Row } from "./odata";
 import { allowedCollections, allowedLevels, authenticateFeedToken, feedRateLimit, recordFeedAccess, type AccessRecord } from "./tokens";
 
@@ -19,7 +19,7 @@ export interface FeedDeps {
   rateLimitPerMinute: number;
   /** Rows per page (default 5000, `FEED_PAGE_SIZE`): `$top` above it is capped and a `@odata.nextLink` is added. */
   pageSize: number;
-  /** Seconds a collection is kept in memory per project and freshness stamp (default 60, `FEED_CACHE_SECONDS`). */
+  /** Seconds a collection is kept in memory per project and stamp (data freshness + policy; default 60, `FEED_CACHE_SECONDS`). */
   cacheSeconds: number;
 }
 
@@ -205,7 +205,8 @@ export async function serveFeed(db: Db, req: Request, params: FeedParams, deps: 
     const period = periodOf(options.filter, url);
 
     const lastModified = await lastModifiedOf(db, project);
-    const stamp = lastModified.toISOString();
+    // Data freshness and confidentiality policy (SEC-04): either one changing gives a new ETag and a cache miss.
+    const stamp = `${lastModified.toISOString()}|${sha256(feedPolicyOf(project)).slice(0, 16)}`;
     const variant = sha256([project.id, collectionName, stamp, levels.join(","), csv ? "csv" : "json", url.search].join("|")).slice(0, 32);
     const etag = `"${variant}"`;
     const common = {

@@ -44,7 +44,7 @@ export const serverEnvSchema = dataProtectionEnvSchema.extend({
    * Roles that must enrol a second factor, comma separated. Unknown names are ignored at read time (parseMfaRequiredRoles),
    * so a role that only exists in a later version can be listed in advance. Empty string: nobody is forced.
    */
-  MFA_REQUIRED_ROLES: z.string().default("administrator,hq_reviewer,regional_reviewer,project_manager"),
+  MFA_REQUIRED_ROLES: z.string().default("administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer"),
   /** Days a user holding a required role may sign in without a second factor before being blocked. */
   MFA_GRACE_DAYS: z.coerce.number().int().min(0).max(365).default(7),
   /** Validity of a "remember this device" cookie, in days. */

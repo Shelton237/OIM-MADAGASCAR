@@ -331,6 +331,34 @@ describeDb("validated data feed over synthetic aggregates", () => {
     expect((await get("Aggregates?$top=1")).headers.get("etag")).not.toBe(etag);
   });
 
+  it("never answers 304 nor serves the cache after a stricter small-cell threshold (SEC-04)", async () => {
+    const w = world();
+    const path = "Aggregates?$filter=IndicatorCode eq 'entries' and Level eq 'district' and UnitCode eq 'XF-D1'";
+    const first = await get(path);
+    const etag = first.headers.get("etag") as string;
+    expect((await body(first)).value.map((r) => [r.Value, r.Suppressed])).toEqual([[900, false]]);
+    const settings = { analytics: { minCellSize: 5 }, feed: { flows: { origin_regions: "origin" } } };
+    try {
+      // The data do not change, only the threshold (cache still warm, same Last-Modified).
+      await w.db.update(projects).set({ settings: { ...settings, analytics: { minCellSize: 300 } } }).where(eq(projects.id, w.projectId));
+      const after = await get(path, { headers: { "if-none-match": etag } });
+      expect(after.status).toBe(200);
+      expect(after.headers.get("etag")).not.toBe(etag);
+      expect(after.headers.get("last-modified")).toBe(first.headers.get("last-modified"));
+      // 250 records, below the new threshold: hidden at once.
+      expect((await body(after)).value.map((r) => [r.Value, r.Suppressed])).toEqual([[null, true]]);
+    } finally {
+      await w.db.update(projects).set({ settings }).where(eq(projects.id, w.projectId));
+    }
+  });
+
+  it("lists only the sites the project publishes data for (SEC-05)", async () => {
+    const w = world();
+    await rawQuery(w.db, sql`INSERT INTO sites (country_id, code, name, name_key, type, latitude, longitude) VALUES (${w.countryId}, 'XF-S9', 'Other project site', 'other-project-site', 'point_of_entry', -12.3, 49.3) ON CONFLICT DO NOTHING`);
+    const sites = (await body(await get("Sites"))).value;
+    expect(sites.map((r) => r.Code)).toEqual(["XF-S1"]);
+  });
+
   it("refuses missing, unknown, revoked and expired tokens with 401 and a challenge", async () => {
     const w = world();
     const missing = await get("Aggregates", { token: null });
