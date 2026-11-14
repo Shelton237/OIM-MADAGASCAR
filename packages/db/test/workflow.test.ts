@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyCorrectionRule,
@@ -75,7 +75,8 @@ describeDb("validation workflow", () => {
     if (target === "validated") return;
     await move(manager, id, "published");
   }
-  const audit = (id: string) => db.select().from(auditEvents).where(eq(auditEvents.entityId, id));
+  // Identity order: rows written in one transaction share occurred_at, and a heap scan has no stable order.
+  const audit = (id: string) => db.select().from(auditEvents).where(eq(auditEvents.entityId, id)).orderBy(asc(auditEvents.id));
 
   describe("datasets", () => {
     it("creates a dataset in the Ingested state, audited, with the country of the project", async () => {
