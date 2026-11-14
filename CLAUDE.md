@@ -125,3 +125,14 @@ Environnement : `.env.example` (local) et `deploy/.env.example` (serveur). Tests
 | Reprise par une autre équipe, règles de contribution | `docs/transfert/`, `CONTRIBUTING.md` |
 | Procédures réutilisables (méthode en 6 étapes, nouvelle migration, publier une version, prise en main) | `.claude/skills/` |
 | Index complet de la documentation | `docs/README.md` |
+
+## 11. Programme MDP–DHIS2 : équipe spécialisée pré-ateliers (novembre 2026)
+
+Pour préparer le module d'interopérabilité DHIS2 **sans accès au ministère ni données réelles**, la session Claude Code principale peut orchestrer une équipe de **20 agents** : les 7 agents historiques (§7) et 13 experts complémentaires (`delivery-lead`, `business-analyst`, `solution-architect`, `dhis2-specialist`, `dtm-data-governance`, `devops-sre`, `security-engineer`, `privacy-officer`, `ux-product-designer`, `integration-qa`, `performance-engineer`, `documentation-trainer`, `release-manager`).
+
+**Mode d'emploi** : `docs/mission-dhis2/TEAM.md` (rôles et responsabilités), `BOARD.md` (tâches MDH-xx), `DECISIONS.md` (décisions externes), `MEETING-PACK.md`. Depuis Claude Code, invoquer le skill `/mdp-dhis2-team` (source : `.claude/skills/mdp-dhis2-team/SKILL.md`) après l'avoir chargé dans la branche de travail.
+
+- Le **Claude Code principal** organise la délégation; un sous-agent ne se suppose pas capable de lancer les autres ni de travailler sans session active. La simple création de ces fichiers ne planifie aucune exécution.
+- La propriété des fichiers du §7 demeure prioritaire pour les changements de code. Les nouveaux agents sont responsables du cadrage spécialisé, des propositions, tests ciblés et revues, pas d'une seconde implémentation concurrente.
+- **Saturin reste responsable de l'exploitation**, les déploiements et réglages du serveur. La DG garde l'accord de fusion, tout engagement envers l'OIM et tout envoi réel vers DHIS2 national.
+- Pas de `main`, pas de changement de configuration nationale, pas de données réelles, pas d'activation de suppression distante et aucun déploiement automatique en phase pré-ateliers.
