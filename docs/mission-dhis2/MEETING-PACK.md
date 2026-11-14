@@ -33,3 +33,12 @@
 ## Critère de réussite
 
 À la fin de la réunion, chaque décision bloquante possède un responsable, un délai et une référence écrite; aucun engagement technique nouveau n'est considéré accepté sur la seule base d'une hypothèse.
+
+## Constats du laboratoire DHIS2 2.41.1 (14 nov. 2026, PR #58, run 43566989537)
+
+À présenter à l'équipe DHIS2 du ministère :
+
+1. Après tout import de métadonnées, DHIS2 refuse les valeurs (`E7644`) tant que son cache n'est pas vidé : à intégrer dans leur procédure de création des éléments destinés à MDP.
+2. Import des métadonnées par type et dans l'ordre (unités, éléments, rôles/utilisateurs/groupes, jeux de données).
+3. Compte de service : droits minimaux `F_DATAVALUE_ADD` (+ `F_DATAVALUE_DELETE` seulement si la rétractation est décidée, EXT-08), partage du jeu de données en écriture de données, unités assignées.
+4. Une période close est bien refusée côté DHIS2, et un élément inconnu rejeté : MDP le signale comme échec, sans inscrire de valeur transmise.
