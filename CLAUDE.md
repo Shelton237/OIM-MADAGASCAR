@@ -60,11 +60,11 @@ Architecture détaillée : `docs/architecture.md`.
 - Ne pas modifier le périmètre d'un autre agent sans le dire (voir §7).
 - Ne pas renuméroter une migration existante ; ne jamais modifier une migration déjà appliquée en production : en écrire une nouvelle.
 - **Migrations « expand / contract »** : les migrations s'exécutent pendant que l'ancienne version de `web` et `worker` tourne encore (`deploy.sh`), et un retour arrière redémarre l'ancien code sur le nouveau schéma. Une migration ne fait donc qu'**ajouter** (colonne nullable ou avec défaut, table, index, vue compatible) ; renommer, supprimer, rendre `NOT NULL` ou changer un type se fait en deux versions : (1) ajouter et écrire des deux côtés, (2) une version plus tard, quand plus aucun code déployé ne lit l'ancien élément, le retirer. Chaque transaction de migration a `lock_timeout` 5 s et `statement_timeout` 15 min (`MIGRATION_LOCK_TIMEOUT`, `MIGRATION_STATEMENT_TIMEOUT`) : une réécriture de grosse table (`ALTER ... TYPE`, colonne générée stockée) se signale dans la PR et le CHANGELOG (créneau calme).
-- Ne pas mentionner d'outil d'IA dans le code ou les commentaires (les fichiers de consignes `CLAUDE.md` et `.claude/agents/` sont l'exception, ADR-0013).
+- Ne pas mentionner d'outil d'IA dans le code ou les commentaires (les fichiers de consignes `CLAUDE.md`, `.claude/agents/` et `.claude/skills/` sont l'exception, ADR-0013).
 
 ## 6. Façon de travailler (chaque tâche)
 
-1. Lire ce fichier, puis la fiche de l'agent concerné (`.claude/agents/`), puis les docs du domaine.
+1. Lire ce fichier, puis la fiche de l'agent concerné (`.claude/agents/`), puis les docs du domaine. Toute modification suit la méthode en 6 étapes (`.claude/skills/methode-6-etapes/SKILL.md`, résumée dans `CONTRIBUTING.md`).
 2. Branche : `feature/<sujet>` ou `fix/<sujet>` depuis `main` à jour.
 3. Code **+ tests + docs (`docs/api/`, runbooks si l'exploitation change) + entrée `CHANGELOG.md` (section « Non publié »)** dans la même PR.
 4. Commits en anglais, impératif, une ligne de titre explicite. Terminer par les lignes d'attribution demandées par la session.
@@ -122,4 +122,6 @@ Environnement : `.env.example` (local) et `deploy/.env.example` (serveur). Tests
 | Ce qui a changé et pourquoi | `CHANGELOG.md` |
 | Recettes et tests manuels | `docs/qa/` |
 | Backlog historique | `docs/backlog/MDP_Backlog.xlsx` |
+| Reprise par une autre équipe, règles de contribution | `docs/transfert/`, `CONTRIBUTING.md` |
+| Procédures réutilisables (méthode en 6 étapes, nouvelle migration, publier une version, prise en main) | `.claude/skills/` |
 | Index complet de la documentation | `docs/README.md` |

@@ -11,6 +11,7 @@ Prepared by Care Business Consulting (CBC) / Thara Services.
 
 - **Agents de développement et développeurs** : lire `CLAUDE.md` (consignes), puis `docs/architecture.md`.
 - **Exploitation** : `docs/runbooks/` ; ce qui change à chaque version : `CHANGELOG.md`.
+- **Équipe qui reprend le projet** : `docs/transfert/README.md` (guide de reprise), puis `CONTRIBUTING.md`.
 - **Index de toute la documentation** : `docs/README.md`.
 
 Version courante : **1.5.0** (voir `CHANGELOG.md`).

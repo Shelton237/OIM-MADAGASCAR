@@ -1,11 +1,11 @@
-# Développement local (sans Docker)
+# Développement local
 
-Docker est réservé à la production. Le développement se fait directement avec pnpm.
+Le développement se fait directement avec pnpm. Docker ne sert en local qu'à fournir, si on le souhaite, la base PostgreSQL + PostGIS (`pnpm dev:db`). Guide de reprise complet : `docs/transfert/README.md`.
 
 ## Prérequis
 
 - Node.js 22 LTS et pnpm (version indiquée par le champ `packageManager` du `package.json` ; `corepack enable` suffit).
-- Un PostgreSQL 16 avec l'extension PostGIS, local ou distant, accessible par `DATABASE_URL`. Créer une base vide et activer l'extension : `CREATE EXTENSION IF NOT EXISTS postgis;`.
+- Un PostgreSQL 16 avec l'extension PostGIS, accessible par `DATABASE_URL`. Le plus simple : `pnpm dev:db` (Docker, `deploy/dev/postgis.compose.yml`) crée les bases `mdp` et `mdp_test` avec PostGIS, adresses dans `.env.example` ; `pnpm dev:db:stop` l'arrête (données conservées). Sinon, créer une base vide et activer l'extension : `CREATE EXTENSION IF NOT EXISTS postgis;`.
 
 ## Démarrage
 

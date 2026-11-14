@@ -6,6 +6,11 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 
 ## [Non publié]
 
+### Ajouté
+- **Dossier de transfert** (audits du 6 nov. 2026, CODE-08 et CODE-09 ; demande de Fabrice du 7 nov. : pouvoir remettre un code propre que l'OIM ou un prestataire suive et fasse évoluer seul) : `CONTRIBUTING.md` (méthode en 6 étapes, branches, PR, règles, versions) ; `docs/transfert/` : guide de reprise (installation en 30 minutes, carte du code, ce qui se configure sans code), recettes de modification courantes, inventaire des accès à transférer (sans aucune valeur, avec ce qui doit être changé après remise), exercice de reprise à froid avec critères et compte rendu.
+- **Base locale en une commande** : `pnpm dev:db` / `pnpm dev:db:stop` (`deploy/dev/postgis.compose.yml`, même image PostGIS que la CI, bases `mdp` et `mdp_test`) ; adresses dans `.env.example`.
+- **Procédures réutilisables** `.claude/skills/` : méthode en 6 étapes, nouvelle migration, publier une version, prise en main (lisibles telles quelles par une équipe sans assistant).
+
 ### Modifié
 - **Second facteur désactivé pour l'instant** (décision de Fabrice du 7 nov. 2026) : `MFA_REQUIRED_ROLES` est vide par défaut, plus aucun rôle n'est obligé (activation toujours possible dans Mon compte › Sécurité). `deploy/docker-compose.prod.yml` utilise `${MFA_REQUIRED_ROLES-}` : une valeur vide posée sur le serveur reste vide, alors que l'ancienne interpolation `:-` la remplaçait par la liste par défaut. ADR-0028 mis à jour.
 

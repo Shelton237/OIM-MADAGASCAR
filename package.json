@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "turbo run dev --parallel",
+    "dev:db": "docker compose -f deploy/dev/postgis.compose.yml up -d --wait",
+    "dev:db:stop": "docker compose -f deploy/dev/postgis.compose.yml stop",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "test": "turbo run test",

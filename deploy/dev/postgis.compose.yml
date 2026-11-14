@@ -1,0 +1,23 @@
+# Local development database only (PostgreSQL 16 + PostGIS, same image as the CI and production).
+# Usage: `pnpm dev:db` (start), `pnpm dev:db:stop` (stop, data kept in the volume). Never used in production.
+# Two databases are created: mdp (development) and mdp_test (integration tests, wiped on every run).
+name: mdp-dev
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: mdp
+      POSTGRES_PASSWORD: mdp-local-only
+      POSTGRES_DB: mdp
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - mdp-dev-db:/var/lib/postgresql/data
+      - ./init-test-db.sql:/docker-entrypoint-initdb.d/20-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mdp -d mdp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  mdp-dev-db:
