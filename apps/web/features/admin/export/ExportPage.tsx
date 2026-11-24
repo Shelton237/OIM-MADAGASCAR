@@ -17,7 +17,7 @@ import { apiUrl } from "@/features/shell/lib/api";
 import { useDateTime } from "../common";
 import { adminErrorMessage } from "../errors";
 import { outboundErrorMessage } from "../privacy/outbound";
-import { createJob, fetchJobs, fetchMappings, fetchTargets, retryJob, saveMappings, updateTarget, type ExportJob, type ExportTarget } from "./api";
+import { createJob, fetchJobs, fetchMappings, fetchTargets, jobPeriodLabel, readImportSummary, retryJob, saveMappings, updateTarget, type ExportJob, type ExportTarget } from "./api";
 
 const JOB_TONE: Record<ExportJob["status"], Tone> = {
   queued: "neutral",
@@ -29,6 +29,28 @@ const JOB_TONE: Record<ExportJob["status"], Tone> = {
   retry_wait: "warning",
   refused: "danger",
 };
+
+/** DHIS2 import summary of a job (R-DH-3), then its error when there is one. */
+function JobSummary({ job }: { job: ExportJob }) {
+  const t = useTranslations("adm.export");
+  const view = readImportSummary(job.summary);
+  let text: string | null = null;
+  if (view?.kind === "counts") {
+    text = t("summary.counts", { imported: view.imported, updated: view.updated, ignored: view.ignored, deleted: view.deleted });
+    if (view.conflicts > 0) text = `${text} · ${t("summary.conflicts", { count: view.conflicts })}`;
+  } else if (view?.kind === "dryRun") {
+    text = t("summary.dryRun", { count: view.points });
+  } else if (view?.kind === "unchanged") {
+    text = t("summary.unchanged", { count: view.count });
+  }
+  if (!text && !job.error) return <>-</>;
+  return (
+    <>
+      {text ? <div>{text}</div> : null}
+      {job.error ? <div className="tiny">{job.error}</div> : null}
+    </>
+  );
+}
 
 function MappingEditor({ target }: { target: ExportTarget }) {
   const t = useTranslations("adm.export");
@@ -143,30 +165,35 @@ function Jobs({ target }: { target: ExportTarget }) {
           </tr>
         </thead>
         <tbody>
-          {jobs.data.items.map((j) => (
-            <tr key={j.id}>
-              <td>{dt(j.createdAt)}</td>
-              <td>{j.periodLabel}</td>
-              <td>{t(`mode.${j.mode}`)}</td>
-              <td>
-                <StatusTag tone={JOB_TONE[j.status]}>{t(`jobStatus.${j.status}`)}</StatusTag>
-                {j.rowCount !== null ? <div className="tiny">{t("rows", { count: j.rowCount })}</div> : null}
-              </td>
-              <td className="hide-narrow">{j.error ?? j.importSummary ?? "-"}</td>
-              <td>
-                {j.status === "failed" || j.status === "partial" ? (
-                  <Button size="sm" aria-label={t("retryLabel", { period: j.periodLabel })} disabled={retry.isPending} onClick={() => retry.mutate(j.id)}>
-                    {t("retry")}
-                  </Button>
-                ) : null}
-                {j.status === "dry_run" ? (
-                  <a className="ui-btn" data-variant="secondary" data-size="sm" href={apiUrl(`/export-jobs/${j.id}/payload`, { download: 1 }, "integrations")} download aria-label={t("downloadPayloadLabel", { period: j.periodLabel })}>
-                    {t("downloadPayload")}
-                  </a>
-                ) : null}
-              </td>
-            </tr>
-          ))}
+          {jobs.data.items.map((j) => {
+            const period = jobPeriodLabel(j);
+            return (
+              <tr key={j.id}>
+                <td>{dt(j.createdAt)}</td>
+                <td>{period || "-"}</td>
+                <td>{t(`mode.${j.mode}`)}</td>
+                <td>
+                  <StatusTag tone={JOB_TONE[j.status]}>{t(`jobStatus.${j.status}`)}</StatusTag>
+                  {j.rowCount !== null ? <div className="tiny">{t("rows", { count: j.rowCount })}</div> : null}
+                </td>
+                <td className="hide-narrow">
+                  <JobSummary job={j} />
+                </td>
+                <td>
+                  {j.status === "failed" || j.status === "partial" ? (
+                    <Button size="sm" aria-label={t("retryLabel", { period })} disabled={retry.isPending} onClick={() => retry.mutate(j.id)}>
+                      {t("retry")}
+                    </Button>
+                  ) : null}
+                  {j.status === "dry_run" ? (
+                    <a className="ui-btn" data-variant="secondary" data-size="sm" href={apiUrl(`/export-jobs/${j.id}/payload`, { download: 1 }, "integrations")} download aria-label={t("downloadPayloadLabel", { period })}>
+                      {t("downloadPayload")}
+                    </a>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -222,7 +249,7 @@ function TargetCard({ target }: { target: ExportTarget }) {
         <dt>{t("states")}</dt>
         <dd>{target.exportableStates.map((s) => ts(STATE_LABEL_KEY[s])).join(", ")}</dd>
         <dt>{t("secret")}</dt>
-        <dd>{target.secretLast4 ? t("secretSaved", { last4: target.secretLast4 }) : t("secretNone")}</dd>
+        <dd>{target.secretSet ? (target.secretHint ? t("secretSaved", { last4: target.secretHint }) : t("secretSavedNoHint")) : t("secretNone")}</dd>
       </dl>
       <div className="adm-inline-form">
         <SelectField label={t("trigger")} value={target.trigger} disabled={patch.isPending} onChange={(e) => patch.mutate({ trigger: e.target.value as ExportTrigger })}>

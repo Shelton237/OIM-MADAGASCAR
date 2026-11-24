@@ -650,6 +650,12 @@
         "actions": "Actions"
       },
       "importSummary": "Résumé d'import",
+      "summary": {
+        "counts": "Importés : {imported} · mis à jour : {updated} · ignorés : {ignored} · supprimés : {deleted}",
+        "conflicts": "{count, plural, one {# conflit signalé par DHIS2} other {# conflits signalés par DHIS2}}",
+        "dryRun": "{count, plural, one {# valeur préparée, rien n'est envoyé} other {# valeurs préparées, rien n'est envoyé}}",
+        "unchanged": "{count, plural, one {# valeur inchangée, rien à envoyer} other {# valeurs inchangées, rien à envoyer}}"
+      },
       "mode": {
         "dry_run": "Essai à blanc",
         "live": "Envoi réel"
@@ -679,6 +685,7 @@
       "states": "États exportables",
       "secret": "Identifiants",
       "secretSaved": "Enregistrés · se terminent par {last4}",
+      "secretSavedNoHint": "Enregistrés · secret court, aucun indice affiché",
       "secretNone": "Aucun identifiant enregistré",
       "trigger": "Déclencheur",
       "triggerOption": {

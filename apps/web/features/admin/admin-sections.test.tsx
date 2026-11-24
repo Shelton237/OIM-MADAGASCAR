@@ -2,12 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { jobView, targetView } from "@mdp/integrations";
 import { mockContext, PROJECT } from "@/test-utils/fixtures";
 import { ADMIN, ANALYST, renderWithProviders } from "@/test-utils/render";
 import { server } from "@/test-utils/server";
 import type { ClientUser } from "@/features/shell/types";
 import { AdminOverview } from "./AdminOverview";
 import { ExportPage } from "./export/ExportPage";
+import type { ExportJob, ExportTarget } from "./export/api";
 import { GeoPage } from "./geo/GeoPage";
 import { FormsPage } from "./kobo/FormsPage";
 import { KoboPage } from "./kobo/KoboPage";
@@ -392,32 +394,128 @@ describe("Thresholds and alerts", () => {
   });
 });
 
-describe("Export", () => {
-  const target = { id: "x1", name: "DHIS2 national", kind: "dhis2", projectId: null, config: {}, secretLast4: null, exportableStates: ["validated", "published"], trigger: "manual", enabled: true, liveEnabled: false };
+/** API views as they travel in JSON (dates become strings). */
+type Json<T> = T extends Date ? string : T extends (infer U)[] ? Json<U>[] : T extends object ? { [K in keyof T]: Json<T[K]> } : T;
+type ApiTarget = Json<ReturnType<typeof targetView>>;
+type ApiJob = Json<ReturnType<typeof jobView>>;
 
-  it("allows a dry run, keeps the live transfer disabled with the reason, and shows jobs", async () => {
-    const jobs: Record<string, unknown>[] = [];
+describe("Export", () => {
+  // Fixtures typed with the server views: a renamed or invented field fails the typecheck.
+  const target: ApiTarget = {
+    id: "x1",
+    name: "DHIS2 national",
+    kind: "dhis2",
+    projectId: null,
+    config: { baseUrl: "https://dhis2.example.org" },
+    secretSet: true,
+    secretHint: "7f3a",
+    exportableStates: ["validated", "published"],
+    trigger: "manual",
+    schedule: null,
+    nextRunAt: null,
+    enabled: true,
+    liveEnabled: false,
+    mappingCount: 0,
+    createdAt: "2026-03-01T09:00:00.000Z",
+    updatedAt: "2026-03-01T09:00:00.000Z",
+  };
+  const job = (id: string, label: string, over: Partial<ApiJob>): ApiJob => ({
+    id,
+    targetId: "x1",
+    projectId: PROJECT.id,
+    trigger: "manual",
+    mode: "live",
+    scope: { period: { start: "2026-03-02", end: "2026-03-08", label, type: "custom" }, unitCodes: null, states: ["validated", "published"], force: false },
+    status: "succeeded",
+    retryOf: null,
+    payloadSha256: "ab".repeat(32),
+    rowCount: 12,
+    excludedCount: 0,
+    summary: null,
+    hasArtifact: false,
+    artifactName: null,
+    attempts: 1,
+    maxAttempts: 5,
+    nextAttemptAt: "2026-03-01T10:00:00.000Z",
+    error: null,
+    requestedBy: null,
+    createdAt: "2026-03-01T10:00:00.000Z",
+    startedAt: "2026-03-01T10:00:01.000Z",
+    finishedAt: "2026-03-01T10:00:02.000Z",
+    ...over,
+  });
+  const jobs: ApiJob[] = [
+    job("j1", "S10", { mode: "dry_run", status: "dry_run", summary: { dryRun: true, points: 12, excluded: {} } }),
+    job("j2", "S09", {
+      summary: { httpStatus: 200, status: "SUCCESS", counts: { imported: 10, updated: 2, ignored: 0, deleted: 0 }, conflicts: [], message: "", expected: 12, sent: 12, skippedUnchanged: 0, excluded: {} },
+    }),
+    job("j3", "S08", {
+      status: "partial",
+      error: "1 conflict(s) reported by DHIS2",
+      summary: { httpStatus: 200, status: "WARNING", counts: { imported: 11, updated: 0, ignored: 0, deleted: 0 }, conflicts: [{ object: "OU1", value: "invalid" }], message: "", expected: 12, sent: 12 },
+    }),
+  ];
+
+  it("reads only fields that the API views provide", () => {
+    const targetFields: [Exclude<keyof ExportTarget, keyof ApiTarget>] extends [never] ? true : false = true;
+    const jobFields: [Exclude<keyof ExportJob, keyof ApiJob>] extends [never] ? true : false = true;
+    expect([targetFields, jobFields]).toEqual([true, true]);
+  });
+
+  it("shows the secret hint, never a secret, and says when a short secret has no hint", async () => {
+    server.use(
+      http.get("*/api/integrations/export-targets", () =>
+        HttpResponse.json({ items: [target, { ...target, id: "x2", name: "DHIS2 test", secretHint: null }, { ...target, id: "x3", name: "Fichier", kind: "flatfile", secretSet: false, secretHint: null }] }),
+      ),
+      http.get("*/api/integrations/export-targets/:id/mappings", () => HttpResponse.json({ mappings: [] })),
+      http.get("*/api/integrations/export-jobs", () => HttpResponse.json({ items: [] })),
+    );
+    renderWithProviders(<ExportPage />, { user: ADMIN, withContext: true });
+    const first = await screen.findByRole("region", { name: "DHIS2 national" });
+    expect(within(first).getByText("Enregistrés · se terminent par 7f3a")).toBeInTheDocument();
+    expect(within(first).queryByText("Aucun identifiant enregistré")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "DHIS2 test" })).getByText("Enregistrés · secret court, aucun indice affiché")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Fichier" })).getByText("Aucun identifiant enregistré")).toBeInTheDocument();
+  });
+
+  it("allows a dry run, keeps the live transfer disabled with the reason, and shows jobs with period and import summary", async () => {
+    const posts: Record<string, unknown>[] = [];
     server.use(
       http.get("*/api/integrations/export-targets", () => HttpResponse.json({ items: [target] })),
       http.get("*/api/integrations/export-targets/x1/mappings", () => HttpResponse.json({ mappings: [] })),
-      http.get("*/api/integrations/export-jobs", () => HttpResponse.json({ items: [{ id: "j1", targetId: "x1", mode: "dry_run", status: "dry_run", periodLabel: "S10", createdAt: "2026-03-01T10:00:00Z", rowCount: 12, importSummary: null, error: null }] })),
+      http.get("*/api/integrations/export-jobs", () => HttpResponse.json({ items: jobs })),
       http.post("*/api/integrations/export-jobs", async ({ request }) => {
-        jobs.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ id: "j2" }, { status: 201 });
+        posts.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ ...jobs[0], id: "j4", duplicateOf: null }, { status: 202 });
       }),
     );
     renderWithProviders(<ExportPage />, { user: ADMIN, withContext: true });
     expect(await screen.findByText("DHIS2 national")).toBeInTheDocument();
     expect(screen.getByText("Instance de test en attente")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Envoyer maintenant" })).toBeDisabled();
-    expect(await screen.findByText("12 lignes")).toBeInTheDocument();
-    await screen.findByLabelText("Période");
+
+    const table = await screen.findByRole("table", { name: "Envois" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(3);
+    const dryRow = rows[0] as HTMLElement;
+    const liveRow = rows[1] as HTMLElement;
+    const partialRow = rows[2] as HTMLElement;
+    expect(within(dryRow).getByText("S10")).toBeInTheDocument();
+    expect(within(dryRow).getByText("12 lignes")).toBeInTheDocument();
+    expect(within(dryRow).getByText("12 valeurs préparées, rien n'est envoyé")).toBeInTheDocument();
+    expect(within(dryRow).getByRole("link", { name: "Télécharger la charge JSON de l'essai à blanc de la période S10" })).toBeInTheDocument();
+    expect(within(liveRow).getByText("S09")).toBeInTheDocument();
+    expect(within(liveRow).getByText("Importés : 10 · mis à jour : 2 · ignorés : 0 · supprimés : 0")).toBeInTheDocument();
+    expect(within(partialRow).getByText("Importés : 11 · mis à jour : 0 · ignorés : 0 · supprimés : 0 · 1 conflit signalé par DHIS2")).toBeInTheDocument();
+    expect(within(partialRow).getByText("1 conflict(s) reported by DHIS2")).toBeInTheDocument();
+    expect(within(partialRow).getByRole("button", { name: "Réessayer l'envoi de la période S08" })).toBeInTheDocument();
+
     await userEvent.type(screen.getByLabelText("Période"), "S11");
     await userEvent.type(screen.getByLabelText("Début"), "2026-03-09");
     await userEvent.type(screen.getByLabelText("Fin"), "2026-03-15");
     await userEvent.click(screen.getByRole("button", { name: "Essai à blanc" }));
-    await waitFor(() => expect(jobs).toHaveLength(1));
-    expect(jobs[0]).toMatchObject({ targetId: "x1", projectId: PROJECT.id, mode: "dry_run", period: { label: "S11" } });
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ targetId: "x1", projectId: PROJECT.id, mode: "dry_run", period: { label: "S11" } });
   });
 });
 

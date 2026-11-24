@@ -650,6 +650,12 @@
         "actions": "Actions"
       },
       "importSummary": "Import summary",
+      "summary": {
+        "counts": "Imported: {imported} · updated: {updated} · ignored: {ignored} · deleted: {deleted}",
+        "conflicts": "{count, plural, one {# conflict reported by DHIS2} other {# conflicts reported by DHIS2}}",
+        "dryRun": "{count, plural, one {# value prepared, nothing sent} other {# values prepared, nothing sent}}",
+        "unchanged": "{count, plural, one {# unchanged value, nothing to send} other {# unchanged values, nothing to send}}"
+      },
       "mode": {
         "dry_run": "Dry run",
         "live": "Live transfer"
@@ -679,6 +685,7 @@
       "states": "Exportable states",
       "secret": "Credentials",
       "secretSaved": "Saved · end with {last4}",
+      "secretSavedNoHint": "Saved · short secret, no hint shown",
       "secretNone": "No credentials saved",
       "trigger": "Trigger",
       "triggerOption": {
