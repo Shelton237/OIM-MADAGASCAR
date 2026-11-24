@@ -1,0 +1,229 @@
+# Optional monitoring stack (docs/runbooks/supervision.md §7, alerts: docs/runbooks/alertes.md).
+#
+# Nothing here starts unless the "monitoring" profile is requested explicitly: every service carries
+# `profiles: ["monitoring"]`, and this file is never read by deploy/scripts/deploy.sh (which only uses
+# deploy/docker-compose.prod.yml). It runs as its own Compose project ("mdp-monitoring") attached to the existing
+# networks of the production project as *external* networks, so that `... --profile monitoring down` can only remove
+# the monitoring containers and the "monitoring" network: never a production container, volume or network.
+#
+# Licences (permissive only, ADR-0003): Prometheus, Alertmanager, node-exporter, postgres-exporter, blackbox-exporter,
+# cAdvisor, Fluent Bit, VictoriaLogs: Apache-2.0. Grafana and Loki (AGPL) are excluded.
+#
+# Images are pinned by version. Before (re)creating a service on the server, verify the tag still resolves and, if
+# possible, pin the digest (docs/runbooks/supervision.md §7.2). Every host port is bound to 127.0.0.1 only.
+# Memory budget (mem_limit, total 800 MiB, target <= 1 GiB): prometheus 256, victorialogs 192, cadvisor 128,
+# fluent-bit 64, alertmanager 48, postgres-exporter 48, node-exporter 32, blackbox-exporter 32.
+#
+# Usage (from the deploy/monitoring directory of the current release, see the runbook for the full command):
+#   docker compose --project-name mdp-monitoring --env-file <root>/deploy/.env --env-file <root>/deploy/monitoring.env \
+#     -f docker-compose.monitoring.yml --profile monitoring up -d
+name: mdp-monitoring
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: "${LOG_MAX_FILE:-5}"
+
+services:
+  prometheus:
+    image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.5.0}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    # The public URL of the site is injected at start (render.sh); everything else is static configuration.
+    entrypoint: ["/bin/sh", "/etc/mdp/prometheus-entrypoint.sh"]
+    environment:
+      MDP_PUBLIC_URL: ${MDP_PUBLIC_URL:?MDP_PUBLIC_URL is required (https://...)}
+      PROMETHEUS_RETENTION_TIME: ${PROMETHEUS_RETENTION_TIME:-15d}
+      PROMETHEUS_RETENTION_SIZE: ${PROMETHEUS_RETENTION_SIZE:-2GB}
+    volumes:
+      - ./render.sh:/etc/mdp/render.sh:ro
+      - ./prometheus/entrypoint.sh:/etc/mdp/prometheus-entrypoint.sh:ro
+      - ./prometheus/prometheus.yml.tmpl:/etc/mdp/prometheus.yml.tmpl:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/rules/alerts.yml:ro
+      - prometheus-data:/prometheus
+    tmpfs:
+      - /tmp:size=1m,mode=1777
+    ports:
+      - "127.0.0.1:${MON_PROMETHEUS_PORT:-9090}:9090"
+    mem_limit: ${MON_PROMETHEUS_MEM_LIMIT:-256m}
+    cpus: ${MON_PROMETHEUS_CPUS:-0.5}
+    networks: [monitoring]
+    depends_on: [alertmanager]
+
+  alertmanager:
+    image: ${ALERTMANAGER_IMAGE:-prom/alertmanager:v0.28.1}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    # The configuration is generated at start from the variables below (alertmanager/entrypoint.sh). Without
+    # ALERT_SMTP_SMARTHOST or SMTP_HOST (empty on the server on 14 Nov. 2026), every alert goes to a "null" receiver
+    # and a warning is printed: alerts are then only visible in the Prometheus and Alertmanager pages.
+    entrypoint: ["/bin/sh", "/etc/mdp/alertmanager-entrypoint.sh"]
+    environment:
+      # ALERT_SMTP_* override the platform's SMTP_* settings (deploy/.env); the choice is made in entrypoint.sh.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      # Passwords are written to a private tmpfs file at start (smtp_auth_password_file), never in the configuration.
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERT_SMTP_SMARTHOST: ${ALERT_SMTP_SMARTHOST:-}
+      ALERT_SMTP_FROM: ${ALERT_SMTP_FROM:-}
+      ALERT_SMTP_USER: ${ALERT_SMTP_USER:-}
+      ALERT_SMTP_PASSWORD: ${ALERT_SMTP_PASSWORD:-}
+      ALERT_SMTP_REQUIRE_TLS: ${ALERT_SMTP_REQUIRE_TLS:-true}
+      ALERT_EMAIL_CRITICAL: ${ALERT_EMAIL_CRITICAL:-}
+      ALERT_EMAIL_MAJOR: ${ALERT_EMAIL_MAJOR:-}
+      ALERT_EMAIL_MINOR: ${ALERT_EMAIL_MINOR:-}
+      ALERTMANAGER_EXTERNAL_URL: ${ALERTMANAGER_EXTERNAL_URL:-http://127.0.0.1:9093}
+    volumes:
+      - ./render.sh:/etc/mdp/render.sh:ro
+      - ./alertmanager/entrypoint.sh:/etc/mdp/alertmanager-entrypoint.sh:ro
+      - alertmanager-data:/alertmanager
+    tmpfs:
+      - /tmp:size=1m,mode=1777
+    ports:
+      - "127.0.0.1:${MON_ALERTMANAGER_PORT:-9093}:9093"
+    mem_limit: ${MON_ALERTMANAGER_MEM_LIMIT:-48m}
+    cpus: ${MON_ALERTMANAGER_CPUS:-0.2}
+    networks: [monitoring]
+
+  node-exporter:
+    image: ${NODE_EXPORTER_IMAGE:-prom/node-exporter:v1.9.1}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|var/lib/containerd/.+)($|/)
+      - --no-collector.wifi
+      - --no-collector.hwmon
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    mem_limit: ${MON_NODE_EXPORTER_MEM_LIMIT:-32m}
+    cpus: ${MON_NODE_EXPORTER_CPUS:-0.2}
+    networks: [monitoring]
+
+  cadvisor:
+    image: ${CADVISOR_IMAGE:-gcr.io/cadvisor/cadvisor:v0.52.1}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    # Docker containers only, 30 s housekeeping, only the metric families used by the alert rules, and only the two
+    # Compose labels (project, service) instead of every container label: keeps memory and series count low.
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --max_housekeeping_interval=60s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      - --enable_metrics=cpu,memory,process
+      - --allow_dynamic_housekeeping=true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - ${DOCKER_DATA_ROOT:-/var/lib/docker}:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    mem_limit: ${MON_CADVISOR_MEM_LIMIT:-128m}
+    cpus: ${MON_CADVISOR_CPUS:-0.3}
+    networks: [monitoring]
+
+  postgres-exporter:
+    image: ${POSTGRES_EXPORTER_IMAGE:-prometheuscommunity/postgres-exporter:v0.17.1}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    # Dedicated read-only role (deploy/monitoring/postgres-exporter/create-monitoring-role.sql), direct connection to
+    # db (not PgBouncer). The password is read from a file outside the repository (MONITORING_SECRETS_DIR, mode 600).
+    command:
+      - --extend.query-path=/etc/postgres-exporter/queries.yaml
+      - --no-collector.stat_user_tables
+      - --no-collector.statio_user_tables
+      - --no-collector.statio_user_indexes
+      - --no-collector.stat_statements
+    environment:
+      DATA_SOURCE_URI: db:5432/${POSTGRES_DB:?}?sslmode=disable&application_name=mdp-monitoring
+      DATA_SOURCE_USER: ${MONITORING_DB_USER:-mdp_monitoring}
+      DATA_SOURCE_PASS_FILE: /run/mdp-secrets/postgres-exporter-password
+    volumes:
+      - ./postgres-exporter/queries.yaml:/etc/postgres-exporter/queries.yaml:ro
+      - ${MONITORING_SECRETS_DIR:?MONITORING_SECRETS_DIR is required}/postgres-exporter-password:/run/mdp-secrets/postgres-exporter-password:ro
+    mem_limit: ${MON_POSTGRES_EXPORTER_MEM_LIMIT:-48m}
+    cpus: ${MON_POSTGRES_EXPORTER_CPUS:-0.2}
+    networks: [monitoring, mdp_backend]
+
+  blackbox-exporter:
+    image: ${BLACKBOX_EXPORTER_IMAGE:-prom/blackbox-exporter:v0.27.0}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    mem_limit: ${MON_BLACKBOX_MEM_LIMIT:-32m}
+    cpus: ${MON_BLACKBOX_CPUS:-0.1}
+    # "monitoring" gives outbound access (public URL through the host Apache, TLS expiry); "mdp_frontend" reaches the
+    # web and worker containers directly (http://web:3000, http://worker:3001/health) to tell Apache from application.
+    networks: [monitoring, mdp_frontend]
+
+  victorialogs:
+    image: ${VICTORIALOGS_IMAGE:-victoriametrics/victoria-logs:v1.24.0-victorialogs}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - -storageDataPath=/vlogs
+      - -retentionPeriod=${VLOGS_RETENTION:-30d}
+      # Stop accepting logs (instead of filling the shared disk) when free space falls below this value.
+      - -storage.minFreeDiskSpaceBytes=${VLOGS_MIN_FREE_DISK:-10GiB}
+      - -httpListenAddr=:9428
+      - -loggerLevel=WARN
+    volumes:
+      - victorialogs-data:/vlogs
+    ports:
+      - "127.0.0.1:${MON_VICTORIALOGS_PORT:-9428}:9428"
+    mem_limit: ${MON_VICTORIALOGS_MEM_LIMIT:-192m}
+    cpus: ${MON_VICTORIALOGS_CPUS:-0.3}
+    networks: [monitoring]
+
+  fluent-bit:
+    image: ${FLUENT_BIT_IMAGE:-fluent/fluent-bit:4.0.3}
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["/fluent-bit/bin/fluent-bit", "-c", "/fluent-bit/etc/mdp/fluent-bit.conf"]
+    environment:
+      # Compose projects whose containers are collected (other applications of the shared host are ignored).
+      LOG_PROJECTS: ${LOG_PROJECTS:-mdp,mdp-monitoring}
+      LOG_MAX_FIELD_LENGTH: ${LOG_MAX_FIELD_LENGTH:-2048}
+    volumes:
+      - ./fluent-bit:/fluent-bit/etc/mdp:ro
+      - ${DOCKER_DATA_ROOT:-/var/lib/docker}/containers:/var/lib/docker/containers:ro
+      - fluent-bit-state:/fluent-bit/state
+    mem_limit: ${MON_FLUENT_BIT_MEM_LIMIT:-64m}
+    cpus: ${MON_FLUENT_BIT_CPUS:-0.2}
+    networks: [monitoring]
+    depends_on: [victorialogs]
+
+networks:
+  monitoring: {}
+  # Networks of the production project (deploy/docker-compose.prod.yml, project "mdp"): joined, never created or
+  # removed by this file.
+  mdp_backend:
+    external: true
+    name: ${MDP_COMPOSE_PROJECT:-mdp}_backend
+  mdp_frontend:
+    external: true
+    name: ${MDP_COMPOSE_PROJECT:-mdp}_frontend
+
+volumes:
+  prometheus-data:
+  alertmanager-data:
+  victorialogs-data:
+  fluent-bit-state:

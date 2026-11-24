@@ -10,6 +10,7 @@ Procédures pas à pas, écrites pour être suivies sans contexte. Chaque runboo
 | [import-referentiel-geo.md](import-referentiel-geo.md) | administrateur de la plateforme | Charger unités, frontières COD-AB et sites |
 | [reprise-apres-sinistre.md](reprise-apres-sinistre.md) | Saturin | Sauvegardes (`deploy/scripts/backup.sh`, cron), test de restauration (`restore-test.sh`), perte du serveur, fuite de secret |
 | [supervision.md](supervision.md) | Saturin | Surveillance externe de `/api/health`, santé du worker, signal de vie des sauvegardes, journaux, dépendances |
+| [alertes.md](alertes.md) | Saturin (escalade Fabrice) | Une alerte de la pile Prometheus optionnelle (ou d'UptimeRobot / healthchecks.io) arrive : niveau, délai, diagnostic, correction |
 | [test-de-charge.md](test-de-charge.md) | Saturin (copie de test) | Avant la production OIM et après tout changement du chemin de lecture : un million de soumissions synthétiques, `scripts/loadtest/` |
 | [carte-contexte.md](carte-contexte.md) | agent de développement (fichier), administrateur (configuration) | Remplacer le contexte géographique de la carte par Natural Earth ; formes des points d'entrée ; flux vers l'étranger |
 | [reprise-apres-sinistre.md](reprise-apres-sinistre.md) | Saturin | Sauvegardes, test de restauration, perte du serveur, fuite de secret |

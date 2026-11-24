@@ -1,0 +1,3 @@
+{"log": "{\"level\": \"info\", \"msg\": \"heartbeat enabled\", \"time\": \"2026-11-14T08:00:00.000Z\", \"intervalSeconds\": 300}\n", "stream": "stdout", "time": "2026-11-14T08:00:00.123456789Z"}
+{"log": "{\"level\": \"warn\", \"msg\": \"export failed\", \"time\": \"2026-11-14T08:00:01.000Z\", \"err\": \"401 from https://user:synthetic-Secret-Value-123@dhis2.example.org\", \"password\": \"synthetic-Secret-Value-123\", \"payload\": {\"dataValues\": [{\"value\": \"1\"}]}}\n", "stream": "stdout", "time": "2026-11-14T08:00:00.123456789Z"}
+{"log": "plain line Authorization: Bearer synthetic-Secret-Value-123 for synthetic.user@example.org\n", "stream": "stderr", "time": "2026-11-14T08:00:02.123456789Z"}

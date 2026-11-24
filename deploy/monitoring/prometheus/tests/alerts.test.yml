@@ -1,0 +1,325 @@
+# Unit tests of the alert rules (CI job "monitoring-config"):
+#   promtool test rules deploy/monitoring/prometheus/tests/alerts.test.yml
+# Synthetic series only. Each group checks when an alert fires and resolves, its labels (severity, family) and its
+# rendered annotations (summary, description, owner, response_time, runbook_url). After changing an annotation of
+# alerts.yml, update the expected text here.
+rule_files:
+- ../alerts.yml
+evaluation_interval: 1m
+tests:
+- interval: 1m
+  input_series:
+  - series: probe_success{job="blackbox-public", probe="api-health", instance="https://mdp.example.org/api/health"}
+    values: 1 1 0 0 0 0 0 0 1 1
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: MdpPublicHealthDown
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: MdpPublicHealthDown
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        family: availability
+        job: blackbox-public
+        probe: api-health
+        instance: https://mdp.example.org/api/health
+      exp_annotations:
+        description: La sonde publique https://mdp.example.org/api/health échoue (HTTP, TLS, délai ou base « degraded »).
+          Comparer avec la sonde interne web-internal pour séparer Apache/TLS de l'application.
+        owner: Saturin (exploitation), escalade Fabrice
+        response_time: Prise en compte 30 min, rétablissement visé 2 h
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppublichealthdown
+        summary: 'Site MDP indisponible : /api/health en échec depuis 3 min'
+  - eval_time: 9m
+    alertname: MdpPublicHealthDown
+    exp_alerts: []
+  name: 'Public health probe: fires after 3 minutes of failure, not before; recovers.'
+- interval: 1m
+  input_series:
+  - series: node_filesystem_size_bytes{instance="node-exporter:9100", job="node", mountpoint="/", fstype="ext4", device="/dev/vda1"}
+    values: 100x40
+  - series: node_filesystem_avail_bytes{instance="node-exporter:9100", job="node", mountpoint="/", fstype="ext4", device="/dev/vda1"}
+    values: 15x20 5x20
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: MdpDiskSpaceHigh
+    exp_alerts:
+    - exp_labels:
+        severity: major
+        family: disk
+        instance: node-exporter:9100
+        job: node
+        mountpoint: /
+        fstype: ext4
+        device: /dev/vda1
+      exp_annotations:
+        description: 'Occupation : 85 %. Purger images et cache de build, vérifier sauvegardes et journaux.'
+        owner: Saturin (exploitation)
+        response_time: 4 h ouvrées
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdiskspace
+        summary: Disque / plein à plus de 80 %
+  - eval_time: 16m
+    alertname: MdpDiskSpaceCritical
+    exp_alerts: []
+  - eval_time: 27m
+    alertname: MdpDiskSpaceCritical
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        family: disk
+        instance: node-exporter:9100
+        job: node
+        mountpoint: /
+        fstype: ext4
+        device: /dev/vda1
+      exp_annotations:
+        description: 'Occupation : 95 %. Au-delà, PostgreSQL, les sauvegardes et les déploiements échouent (incident du 7
+          nov. 2026 : 99 %).'
+        owner: Saturin (exploitation), escalade Fabrice
+        response_time: Prise en compte 30 min, place libérée le jour même
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdiskspace
+        summary: Disque / plein à plus de 90 %
+  name: 'Disk: 85 % gives the major alert only; 95 % gives both (the critical one inhibits the major in Alertmanager).'
+- interval: 1m
+  input_series:
+  - series: mdp_pgboss_pending_oldest_age_seconds{instance="postgres-exporter:9187", job="postgres", queue="ingestion.webhook"}
+    values: 2400+60x20
+  - series: mdp_pgboss_pending_oldest_age_seconds{instance="postgres-exporter:9187", job="postgres", queue="analytics.tick"}
+    values: 9000+60x20
+  - series: mdp_pgboss_pending_oldest_age_seconds{instance="postgres-exporter:9187", job="postgres", queue="reports.render"}
+    values: 120x20
+  alert_rule_test:
+  - eval_time: 11m
+    alertname: MdpPgBossQueueStalled
+    exp_alerts:
+    - exp_labels:
+        severity: major
+        family: pgboss
+        instance: postgres-exporter:9187
+        job: postgres
+        queue: ingestion.webhook
+      exp_annotations:
+        description: La plus ancienne tâche due attend depuis 51m 0s.
+        owner: Saturin (exploitation)
+        response_time: 4 h ouvrées
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppgbossqueuestalled
+        summary: File ingestion.webhook en retard (plus de 30 min)
+    - exp_labels:
+        severity: major
+        family: pgboss
+        instance: postgres-exporter:9187
+        job: postgres
+        queue: analytics.tick
+      exp_annotations:
+        description: La plus ancienne tâche due attend depuis 2h 41m 0s.
+        owner: Saturin (exploitation)
+        response_time: 4 h ouvrées
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppgbossqueuestalled
+        summary: File analytics.tick en retard (plus de 30 min)
+  - eval_time: 11m
+    alertname: MdpPgBossQueueStalledCritical
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        family: pgboss
+        instance: postgres-exporter:9187
+        job: postgres
+        queue: analytics.tick
+      exp_annotations:
+        description: La plus ancienne tâche due attend depuis 2h 41m 0s.
+        owner: Saturin (exploitation), escalade Fabrice
+        response_time: Prise en compte 30 min
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppgbossqueuestalled
+        summary: File analytics.tick bloquée depuis plus de 2 h
+  name: 'pg-boss: a due job waiting 40 minutes -> major only; 2 h 30 -> critical too.'
+- interval: 1m
+  input_series:
+  - series: mdp_kobo_catchup_age_seconds{instance="postgres-exporter:9187", job="postgres", country="MG"}
+    values: 3000+60x30
+  - series: mdp_kobo_catchup_interval_seconds{instance="postgres-exporter:9187", job="postgres", country="MG"}
+    values: 900x30
+  - series: mdp_kobo_catchup_age_seconds{instance="postgres-exporter:9187", job="postgres", country="KM"}
+    values: NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN
+      NaN NaN NaN
+  - series: mdp_kobo_catchup_interval_seconds{instance="postgres-exporter:9187", job="postgres", country="KM"}
+    values: 900x30
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: MdpKoboCatchUpLate
+    exp_alerts: []
+  - eval_time: 16m
+    alertname: MdpKoboCatchUpLate
+    exp_alerts:
+    - exp_labels:
+        severity: major
+        family: kobo
+        instance: postgres-exporter:9187
+        job: postgres
+        country: MG
+      exp_annotations:
+        description: Dernier rattrapage réussi il y a 1h 6m 0s, plus de 3 fois l'intervalle configuré.
+        owner: Saturin (exploitation)
+        response_time: 4 h ouvrées
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpkobocatchuplate
+        summary: Rattrapage KoBo en retard (MG)
+  - eval_time: 16m
+    alertname: MdpKoboCatchUpStalledCritical
+    exp_alerts: []
+  name: 'KoBo: catch-up every 15 min; 50 min late (> 3x, > 30 min) -> major; an unconfigured connector (NaN) never alerts.'
+- interval: 1m
+  input_series:
+  - series: mdp_dhis2_export_last_timestamp_seconds{instance="postgres-exporter:9187", job="postgres", status="failed"}
+    values: 0x19 1200x120
+  - series: mdp_dhis2_export_last_timestamp_seconds{instance="postgres-exporter:9187", job="postgres", status="partial"}
+    values: '0x140'
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: MdpDhis2ExportFailed
+    exp_alerts: []
+  - eval_time: 30m
+    alertname: MdpDhis2ExportPartial
+    exp_alerts: []
+  - eval_time: 30m
+    alertname: MdpDhis2ExportFailed
+    exp_alerts:
+    - exp_labels:
+        severity: major
+        family: dhis2
+        instance: postgres-exporter:9187
+        job: postgres
+        status: failed
+      exp_annotations:
+        description: 'Un export vers DHIS2 a échoué ou a été refusé par le serveur cible. Détail : Console › Exports (résumé
+          d''import).'
+        owner: Saturin (exploitation), escalade Fabrice (relation ministère / OIM)
+        response_time: 4 h ouvrées
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdhis2exportfailed
+        summary: Export DHIS2 terminé en « failed » dans la dernière heure
+  - eval_time: 2h
+    alertname: MdpDhis2ExportFailed
+    exp_alerts: []
+  name: 'DHIS2 (promtool starts at Unix time 0): "never" (0) does not alert; a failure at t=1200 s evaluated at 30 min (age
+    600 s) -> major; at 2 h (age > 1 h) -> resolved. A partial export that never happened (0) stays silent.'
+- interval: 1m
+  input_series:
+  - series: up{job="cadvisor", instance="cadvisor:8080"}
+    values: 1x10 0x10
+  - series: container_last_seen{container_label_com_docker_compose_project="mdp", container_label_com_docker_compose_service="web"}
+    values: 1x20
+  - series: container_last_seen{container_label_com_docker_compose_project="mdp", container_label_com_docker_compose_service="db"}
+    values: 1x20
+  - series: container_last_seen{container_label_com_docker_compose_project="mdp", container_label_com_docker_compose_service="pgbouncer"}
+    values: 1x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: MdpContainerMissing
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        family: container
+        container_label_com_docker_compose_project: mdp
+        container_label_com_docker_compose_service: worker
+      exp_annotations:
+        description: cAdvisor ne voit plus le conteneur worker du projet mdp depuis 3 min.
+        owner: Saturin (exploitation), escalade Fabrice
+        response_time: Prise en compte 30 min, rétablissement visé 2 h
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpcontainermissing
+        summary: Conteneur worker absent (arrêté ou supprimé)
+  - eval_time: 18m
+    alertname: MdpContainerMissing
+    exp_alerts: []
+  name: 'Missing container: worker absent while cAdvisor is up -> critical with the service label; cAdvisor down -> silent.'
+- interval: 1m
+  input_series:
+  - series: probe_ssl_earliest_cert_expiry{job="blackbox-public", probe="login", instance="https://mdp.example.org/login"}
+    values: 1296000x80
+  - series: probe_ssl_earliest_cert_expiry{job="blackbox-public", probe="api-health", instance="https://mdp.example.org/api/health"}
+    values: 432000x80
+  alert_rule_test:
+  - eval_time: 1h10m
+    alertname: MdpTlsCertificateExpiring
+    exp_alerts:
+    - exp_labels:
+        severity: major
+        family: tls
+        job: blackbox-public
+        probe: login
+        instance: https://mdp.example.org/login
+      exp_annotations:
+        description: Le certificat servi pour https://mdp.example.org/login expire dans 15.0 jours (certbot renouvelle normalement
+          à 30 jours).
+        owner: Saturin (exploitation)
+        response_time: 4 h ouvrées
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdptlscertificateexpiring
+        summary: Certificat TLS expirant dans moins de 21 jours
+    - exp_labels:
+        severity: major
+        family: tls
+        job: blackbox-public
+        probe: api-health
+        instance: https://mdp.example.org/api/health
+      exp_annotations:
+        description: Le certificat servi pour https://mdp.example.org/api/health expire dans 5.0 jours (certbot renouvelle
+          normalement à 30 jours).
+        owner: Saturin (exploitation)
+        response_time: 4 h ouvrées
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdptlscertificateexpiring
+        summary: Certificat TLS expirant dans moins de 21 jours
+  - eval_time: 1h10m
+    alertname: MdpTlsCertificateExpiryCritical
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        family: tls
+        job: blackbox-public
+        probe: api-health
+        instance: https://mdp.example.org/api/health
+      exp_annotations:
+        description: 'Le certificat servi pour https://mdp.example.org/api/health expire dans 5.0 jours : certbot n''a pas
+          renouvelé.'
+        owner: Saturin (exploitation)
+        response_time: Prise en compte 30 min, renouvellement le jour même
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdptlscertificateexpiring
+        summary: Certificat TLS expirant dans moins de 7 jours
+  name: 'TLS: 15 days left -> major after 1 h; 5 days left -> critical as well.'
+- interval: 1m
+  input_series:
+  - series: mdp_auth_events_last_hour{instance="postgres-exporter:9187", job="postgres", action="auth.login_failed"}
+    values: 25x3
+  - series: mdp_auth_events_last_hour{instance="postgres-exporter:9187", job="postgres", action="auth.account_locked"}
+    values: '0x3'
+  alert_rule_test:
+  - eval_time: 1m
+    alertname: MdpLoginFailuresHigh
+    exp_alerts:
+    - exp_labels:
+        severity: minor
+        family: security
+        instance: postgres-exporter:9187
+        job: postgres
+        action: auth.login_failed
+      exp_annotations:
+        description: Essais de mots de passe possibles. Les comptes sont verrouillés automatiquement ; vérifier les adresses
+          IP dans Console › Journal d'audit.
+        owner: Saturin (exploitation), escalade Fabrice
+        response_time: Le jour même
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdploginfailureshigh
+        summary: 'Échecs de connexion anormaux (auth.login_failed : 25 en 1 h)'
+  name: 'Authentication failures: 25 failures in the last hour -> minor.'
+- interval: 1m
+  alert_rule_test:
+  - eval_time: 1m
+    alertname: MdpWatchdog
+    exp_alerts:
+    - exp_labels:
+        severity: none
+        family: monitoring
+      exp_annotations:
+        description: Cette alerte est toujours active ; son absence dans Alertmanager signifie que Prometheus n'évalue plus
+          les règles ou ne joint plus Alertmanager.
+        owner: Saturin (exploitation)
+        response_time: Sans objet
+        runbook_url: https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpwatchdog
+        summary: Chaîne d'alerte active (alerte permanente, non envoyée)
+  name: Watchdog always fires.

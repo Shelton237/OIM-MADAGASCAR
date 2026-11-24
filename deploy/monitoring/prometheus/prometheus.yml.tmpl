@@ -1,0 +1,81 @@
+# Prometheus configuration of the MDP monitoring stack (deploy/monitoring/docker-compose.monitoring.yml).
+# Template: ${MDP_PUBLIC_URL} is replaced at start by render.sh (prometheus/entrypoint.sh). No secret here.
+global:
+  scrape_interval: 60s
+  scrape_timeout: 15s
+  evaluation_interval: 60s
+  external_labels:
+    platform: mdp
+
+rule_files:
+  - /etc/prometheus/rules/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  - job_name: cadvisor
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    # Keep only the containers of the platform and of this stack: the host is shared with other applications.
+    metric_relabel_configs:
+      - source_labels: [container_label_com_docker_compose_project]
+        regex: "mdp|mdp-monitoring"
+        action: keep
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: victorialogs
+    static_configs:
+      - targets: ["victorialogs:9428"]
+
+  - job_name: fluent-bit
+    metrics_path: /api/v2/metrics/prometheus
+    static_configs:
+      - targets: ["fluent-bit:2020"]
+
+  # Public probes through the host Apache: application, Apache, TLS chain and certificate expiry.
+  - job_name: blackbox-public
+    metrics_path: /probe
+    static_configs:
+      - targets: ["${MDP_PUBLIC_URL}/api/health"]
+        labels: { probe: api-health, module: http_health }
+      - targets: ["${MDP_PUBLIC_URL}/login"]
+        labels: { probe: login, module: http_page }
+    relabel_configs: &blackbox-relabel
+      - source_labels: [module]
+        target_label: __param_module
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Internal probes on the production network: tell an Apache or TLS problem from an application one, and watch the
+  # worker, which is not reachable from the internet (GET /health answers "ok" without exposing details).
+  - job_name: blackbox-internal
+    metrics_path: /probe
+    static_configs:
+      - targets: ["http://web:3000/api/health"]
+        labels: { probe: web-internal, module: http_health }
+      - targets: ["http://worker:3001/health"]
+        labels: { probe: worker, module: http_page }
+    relabel_configs: *blackbox-relabel

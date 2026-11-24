@@ -1,0 +1,432 @@
+# Alert rules of the MDP platform. Procedure for every alert: docs/runbooks/alertes.md (anchor = alert name, lower case).
+#
+# Labels:   severity = critical | major | minor | none (routing, alertmanager/entrypoint.sh)
+#           family   = groups the levels of one problem: a critical alert inhibits the major/minor ones of its family.
+# Annotations (all mandatory, checked by .github/scripts/monitoring-config.test.mjs):
+#           summary, description, owner (responsable), response_time (délai de traitement), runbook_url.
+# Response times: critical = acknowledged within 30 min, 24/7 during a data collection campaign; major = within 4 working
+# hours; minor = within 2 working days. Escalation: Saturin, then Fabrice (docs/runbooks/alertes.md §1).
+#
+# Not covered here, on purpose:
+#   - missing or failed backup: healthchecks.io check "mdp-backup" (docs/runbooks/supervision.md §3), not duplicated;
+#   - HTTP request rate and latency of the application: no application metrics exist yet (ADR-0015, /api/metrics not
+#     implemented). 5xx are only seen through the probes (MdpHttpServerErrors).
+
+groups:
+  - name: mdp-availability
+    rules:
+      - alert: MdpPublicHealthDown
+        expr: probe_success{job="blackbox-public", probe="api-health"} == 0
+        for: 3m
+        labels: { severity: critical, family: availability }
+        annotations:
+          summary: "Site MDP indisponible : /api/health en échec depuis 3 min"
+          description: "La sonde publique {{ $labels.instance }} échoue (HTTP, TLS, délai ou base « degraded »). Comparer avec la sonde interne web-internal pour séparer Apache/TLS de l'application."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Prise en compte 30 min, rétablissement visé 2 h"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppublichealthdown"
+
+      - alert: MdpLoginPageDown
+        expr: probe_success{job="blackbox-public", probe="login"} == 0
+        for: 5m
+        labels: { severity: major, family: availability }
+        annotations:
+          summary: "Page /login injoignable depuis 5 min"
+          description: "La page de connexion {{ $labels.instance }} ne répond pas 200 : Apache, certificat ou application."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdploginpagedown"
+
+      - alert: MdpHttpServerErrors
+        # No request metrics in the application yet: count the probe samples that returned 5xx over 15 minutes.
+        expr: count_over_time((probe_http_status_code{job=~"blackbox-.*"} >= 500)[15m:1m]) >= 3
+        labels: { severity: major, family: availability }
+        annotations:
+          summary: "Réponses 5xx répétées sur {{ $labels.probe }}"
+          description: "{{ $value }} réponses 5xx des sondes en 15 min sur {{ $labels.instance }}. Mesure limitée aux sondes (pas de métriques HTTP applicatives)."
+          owner: "Saturin (exploitation), correction : agent de développement via ClickUp"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdphttpservererrors"
+
+      - alert: MdpSlowHealthResponse
+        expr: probe_duration_seconds{job="blackbox-public", probe="api-health"} > 3
+        for: 15m
+        labels: { severity: minor, family: availability }
+        annotations:
+          summary: "/api/health répond en plus de 3 s depuis 15 min"
+          description: "Durée de la sonde : {{ $value | humanizeDuration }}. Base lente, hôte saturé ou réseau."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpslowhealthresponse"
+
+      - alert: MdpTlsCertificateExpiryCritical
+        expr: (probe_ssl_earliest_cert_expiry{job="blackbox-public"} - time()) / 86400 < 7
+        for: 10m
+        labels: { severity: critical, family: tls }
+        annotations:
+          summary: "Certificat TLS expirant dans moins de 7 jours"
+          description: "Le certificat servi pour {{ $labels.instance }} expire dans {{ $value | printf \"%.1f\" }} jours : certbot n'a pas renouvelé."
+          owner: "Saturin (exploitation)"
+          response_time: "Prise en compte 30 min, renouvellement le jour même"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdptlscertificateexpiring"
+
+      - alert: MdpTlsCertificateExpiring
+        expr: (probe_ssl_earliest_cert_expiry{job="blackbox-public"} - time()) / 86400 < 21
+        for: 1h
+        labels: { severity: major, family: tls }
+        annotations:
+          summary: "Certificat TLS expirant dans moins de 21 jours"
+          description: "Le certificat servi pour {{ $labels.instance }} expire dans {{ $value | printf \"%.1f\" }} jours (certbot renouvelle normalement à 30 jours)."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdptlscertificateexpiring"
+
+  - name: mdp-containers
+    rules:
+      - alert: MdpWorkerDown
+        expr: probe_success{job="blackbox-internal", probe="worker"} == 0
+        for: 5m
+        labels: { severity: critical, family: worker }
+        annotations:
+          summary: "Worker MDP en échec : ingestion, calculs et exports arrêtés"
+          description: "GET http://worker:3001/health échoue depuis 5 min (base ou pg-boss indisponible, processus arrêté)."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Prise en compte 30 min, rétablissement visé 2 h"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpworkerdown"
+
+      - alert: MdpContainerMissing
+        # Only meaningful while cAdvisor itself is scraped (otherwise MdpMonitoringTargetDown fires).
+        expr: |
+          (
+              absent(container_last_seen{container_label_com_docker_compose_project="mdp", container_label_com_docker_compose_service="web"})
+           or absent(container_last_seen{container_label_com_docker_compose_project="mdp", container_label_com_docker_compose_service="worker"})
+           or absent(container_last_seen{container_label_com_docker_compose_project="mdp", container_label_com_docker_compose_service="db"})
+           or absent(container_last_seen{container_label_com_docker_compose_project="mdp", container_label_com_docker_compose_service="pgbouncer"})
+          ) and on() (up{job="cadvisor"} == 1)
+        for: 3m
+        labels: { severity: critical, family: container }
+        annotations:
+          summary: "Conteneur {{ $labels.container_label_com_docker_compose_service }} absent (arrêté ou supprimé)"
+          description: "cAdvisor ne voit plus le conteneur {{ $labels.container_label_com_docker_compose_service }} du projet mdp depuis 3 min."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Prise en compte 30 min, rétablissement visé 2 h"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpcontainermissing"
+
+      - alert: MdpContainerRestarting
+        expr: changes(container_start_time_seconds{container_label_com_docker_compose_project="mdp"}[30m]) >= 3
+        labels: { severity: major, family: container }
+        annotations:
+          summary: "Conteneur {{ $labels.container_label_com_docker_compose_service }} en boucle de redémarrage"
+          description: "{{ $value }} redémarrages en 30 min (plantage, mémoire insuffisante, configuration)."
+          owner: "Saturin (exploitation), correction : agent de développement via ClickUp"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpcontainerrestarting"
+
+      - alert: MdpContainerRestarted
+        expr: changes(container_start_time_seconds{container_label_com_docker_compose_project="mdp"}[15m]) > 0
+        labels: { severity: minor, family: container }
+        annotations:
+          summary: "Conteneur {{ $labels.container_label_com_docker_compose_service }} redémarré"
+          description: "Redémarrage observé dans les 15 dernières minutes (hors recréation par un déploiement, qui crée un nouveau conteneur)."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpcontainerrestarting"
+
+      - alert: MdpContainerMemoryNearLimit
+        expr: |
+          container_memory_working_set_bytes{container_label_com_docker_compose_project="mdp"}
+            / (container_spec_memory_limit_bytes{container_label_com_docker_compose_project="mdp"} > 0) > 0.9
+        for: 15m
+        labels: { severity: minor, family: container }
+        annotations:
+          summary: "Conteneur {{ $labels.container_label_com_docker_compose_service }} à plus de 90 % de sa limite mémoire"
+          description: "Risque d'arrêt par manque de mémoire (OOM). Limites : *_MEM_LIMIT de deploy/.env."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpcontainermemorynearlimit"
+
+  - name: mdp-host
+    rules:
+      - alert: MdpDiskSpaceCritical
+        expr: 100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|fuse.*"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|fuse.*"}) > 90
+        for: 5m
+        labels: { severity: critical, family: disk }
+        annotations:
+          summary: "Disque {{ $labels.mountpoint }} plein à plus de 90 %"
+          description: "Occupation : {{ $value | printf \"%.0f\" }} %. Au-delà, PostgreSQL, les sauvegardes et les déploiements échouent (incident du 7 nov. 2026 : 99 %)."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Prise en compte 30 min, place libérée le jour même"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdiskspace"
+
+      - alert: MdpDiskSpaceHigh
+        expr: 100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|fuse.*"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|fuse.*"}) > 80
+        for: 15m
+        labels: { severity: major, family: disk }
+        annotations:
+          summary: "Disque {{ $labels.mountpoint }} plein à plus de 80 %"
+          description: "Occupation : {{ $value | printf \"%.0f\" }} %. Purger images et cache de build, vérifier sauvegardes et journaux."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdiskspace"
+
+      - alert: MdpDiskWillFillIn24h
+        expr: predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|fuse.*"}[6h], 24 * 3600) < 0
+        for: 1h
+        labels: { severity: minor, family: disk }
+        annotations:
+          summary: "Disque {{ $labels.mountpoint }} plein dans moins de 24 h au rythme actuel"
+          description: "Tendance sur 6 h : l'espace libre sera épuisé en moins de 24 h."
+          owner: "Saturin (exploitation)"
+          response_time: "Le jour même"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdiskspace"
+
+      - alert: MdpMemoryCritical
+        expr: 100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 5
+        for: 5m
+        labels: { severity: critical, family: memory }
+        annotations:
+          summary: "Mémoire de l'hôte presque épuisée (moins de 5 % disponible)"
+          description: "Disponible : {{ $value | printf \"%.1f\" }} %. Le noyau va arrêter des processus (OOM killer). Hôte partagé : vérifier aussi les autres applications."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Prise en compte 30 min"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpmemory"
+
+      - alert: MdpMemoryLow
+        expr: 100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 10
+        for: 15m
+        labels: { severity: major, family: memory }
+        annotations:
+          summary: "Mémoire de l'hôte basse (moins de 10 % disponible depuis 15 min)"
+          description: "Disponible : {{ $value | printf \"%.1f\" }} %."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpmemory"
+
+      - alert: MdpCpuSaturated
+        expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 95
+        for: 15m
+        labels: { severity: major, family: cpu }
+        annotations:
+          summary: "Processeur de l'hôte saturé (plus de 95 % depuis 15 min)"
+          description: "Utilisation : {{ $value | printf \"%.0f\" }} %."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpcpu"
+
+      - alert: MdpCpuHigh
+        expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 85
+        for: 30m
+        labels: { severity: minor, family: cpu }
+        annotations:
+          summary: "Processeur de l'hôte chargé (plus de 85 % depuis 30 min)"
+          description: "Utilisation : {{ $value | printf \"%.0f\" }} %."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpcpu"
+
+  - name: mdp-postgres
+    rules:
+      - alert: MdpPostgresDown
+        expr: pg_up == 0
+        for: 2m
+        labels: { severity: critical, family: postgres }
+        annotations:
+          summary: "PostgreSQL injoignable"
+          description: "postgres-exporter ne peut plus se connecter à db:5432 depuis 2 min (base arrêtée, saturée ou mot de passe du rôle mdp_monitoring changé)."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Prise en compte 30 min, rétablissement visé 2 h"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppostgresdown"
+
+      - alert: MdpPostgresConnectionsHigh
+        expr: sum by (instance) (pg_stat_database_numbackends) / on (instance) max by (instance) (pg_settings_max_connections) > 0.8
+        for: 10m
+        labels: { severity: major, family: postgres }
+        annotations:
+          summary: "Connexions PostgreSQL à plus de 80 % du maximum"
+          description: "{{ $value | humanizePercentage }} de max_connections utilisées : risque de refus de connexion (web via PgBouncer, worker en direct)."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppostgresconnectionshigh"
+
+  - name: mdp-pgboss
+    rules:
+      - alert: MdpPgBossQueueStalledCritical
+        expr: mdp_pgboss_pending_oldest_age_seconds > 7200
+        for: 10m
+        labels: { severity: critical, family: pgboss }
+        annotations:
+          summary: "File {{ $labels.queue }} bloquée depuis plus de 2 h"
+          description: "La plus ancienne tâche due attend depuis {{ $value | humanizeDuration }}."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Prise en compte 30 min"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppgbossqueuestalled"
+
+      - alert: MdpPgBossQueueStalled
+        expr: mdp_pgboss_pending_oldest_age_seconds > 1800
+        for: 10m
+        labels: { severity: major, family: pgboss }
+        annotations:
+          summary: "File {{ $labels.queue }} en retard (plus de 30 min)"
+          description: "La plus ancienne tâche due attend depuis {{ $value | humanizeDuration }}."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppgbossqueuestalled"
+
+      - alert: MdpPgBossJobsFailingMajor
+        expr: mdp_pgboss_failed_last_hour_jobs >= 10
+        for: 5m
+        labels: { severity: major, family: pgboss }
+        annotations:
+          summary: "{{ $value }} tâches en échec définitif dans la file {{ $labels.queue }} en 1 h"
+          description: "Tentatives épuisées : lire les journaux du worker pour cette file."
+          owner: "Saturin (exploitation), correction : agent de développement via ClickUp"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppgbossjobsfailing"
+
+      - alert: MdpPgBossJobsFailing
+        expr: mdp_pgboss_failed_last_hour_jobs >= 1
+        for: 5m
+        labels: { severity: minor, family: pgboss }
+        annotations:
+          summary: "Tâches en échec définitif dans la file {{ $labels.queue }}"
+          description: "{{ $value }} tâche(s) en échec sur la dernière heure."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdppgbossjobsfailing"
+
+  - name: mdp-kobo
+    rules:
+      - alert: MdpKoboCatchUpStalledCritical
+        expr: mdp_kobo_catchup_age_seconds > 21600
+        for: 15m
+        labels: { severity: critical, family: kobo }
+        annotations:
+          summary: "Aucun rattrapage KoBo réussi depuis plus de 6 h ({{ $labels.country }})"
+          description: "Dernier rattrapage il y a {{ $value | humanizeDuration }} : les soumissions n'arrivent plus que par webhook, ou plus du tout."
+          owner: "Saturin (exploitation), escalade Fabrice (relation OIM)"
+          response_time: "Prise en compte 30 min pendant une campagne, sinon 4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpkobocatchuplate"
+
+      - alert: MdpKoboCatchUpLate
+        expr: mdp_kobo_catchup_age_seconds > 3 * mdp_kobo_catchup_interval_seconds and mdp_kobo_catchup_age_seconds > 1800
+        for: 15m
+        labels: { severity: major, family: kobo }
+        annotations:
+          summary: "Rattrapage KoBo en retard ({{ $labels.country }})"
+          description: "Dernier rattrapage réussi il y a {{ $value | humanizeDuration }}, plus de 3 fois l'intervalle configuré."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpkobocatchuplate"
+
+      - alert: MdpKoboAuthFailing
+        expr: mdp_kobo_auth_ok == 0 and mdp_kobo_configured == 1
+        for: 15m
+        labels: { severity: major, family: kobo }
+        annotations:
+          summary: "Connecteur KoBo en erreur d'authentification ({{ $labels.country }})"
+          description: "auth_status différent de ok : jeton KoBo expiré, révoqué ou URL incorrecte."
+          owner: "Saturin (exploitation), escalade Fabrice (jeton fourni par l'OIM)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpkoboauthfailing"
+
+      - alert: MdpKoboFormsFailing
+        expr: mdp_kobo_forms_failing > 0
+        for: 1h
+        labels: { severity: minor, family: kobo }
+        annotations:
+          summary: "{{ $value }} formulaire(s) KoBo en échec de rattrapage ({{ $labels.country }})"
+          description: "Voir Console › Connecteur KoBo, colonne erreur de chaque formulaire."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpkoboformsfailing"
+
+  - name: mdp-dhis2
+    rules:
+      - alert: MdpDhis2ExportFailed
+        expr: (time() - mdp_dhis2_export_last_timestamp_seconds{status=~"failed|refused"} < 3600) and mdp_dhis2_export_last_timestamp_seconds > 0
+        labels: { severity: major, family: dhis2 }
+        annotations:
+          summary: "Export DHIS2 terminé en « {{ $labels.status }} » dans la dernière heure"
+          description: "Un export vers DHIS2 a échoué ou a été refusé par le serveur cible. Détail : Console › Exports (résumé d'import)."
+          owner: "Saturin (exploitation), escalade Fabrice (relation ministère / OIM)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdhis2exportfailed"
+
+      - alert: MdpDhis2ExportPartial
+        expr: (time() - mdp_dhis2_export_last_timestamp_seconds{status="partial"} < 3600) and mdp_dhis2_export_last_timestamp_seconds > 0
+        labels: { severity: minor, family: dhis2 }
+        annotations:
+          summary: "Export DHIS2 partiel dans la dernière heure"
+          description: "DHIS2 a accepté une partie des valeurs seulement (conflits ou valeurs ignorées)."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdhis2exportfailed"
+
+      - alert: MdpDhis2ExportBacklog
+        expr: mdp_dhis2_export_queue_overdue_jobs > 0 or mdp_dhis2_export_queue_stuck_running_jobs > 0
+        for: 15m
+        labels: { severity: major, family: dhis2 }
+        annotations:
+          summary: "Exports DHIS2 en attente ou bloqués"
+          description: "Tâches d'export en retard de plus de 30 min ou en cours depuis plus d'1 h."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpdhis2exportbacklog"
+
+  - name: mdp-security
+    rules:
+      - alert: MdpLoginFailuresHigh
+        expr: mdp_auth_events_last_hour{action="auth.login_failed"} > 20 or mdp_auth_events_last_hour{action="auth.account_locked"} >= 3
+        labels: { severity: minor, family: security }
+        annotations:
+          summary: "Échecs de connexion anormaux ({{ $labels.action }} : {{ $value }} en 1 h)"
+          description: "Essais de mots de passe possibles. Les comptes sont verrouillés automatiquement ; vérifier les adresses IP dans Console › Journal d'audit."
+          owner: "Saturin (exploitation), escalade Fabrice"
+          response_time: "Le jour même"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdploginfailureshigh"
+
+  - name: mdp-monitoring
+    rules:
+      - alert: MdpMonitoringTargetDown
+        expr: up == 0
+        for: 10m
+        labels: { severity: major, family: monitoring }
+        annotations:
+          summary: "Cible de supervision {{ $labels.job }} injoignable"
+          description: "Prometheus ne collecte plus {{ $labels.instance }} : les alertes qui en dépendent sont aveugles."
+          owner: "Saturin (exploitation)"
+          response_time: "4 h ouvrées"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpmonitoringtargetdown"
+
+      - alert: MdpMonitoringQueriesFailing
+        expr: pg_exporter_last_scrape_error == 1 or absent(mdp_pgboss_summary_due_jobs)
+        for: 15m
+        labels: { severity: minor, family: monitoring }
+        annotations:
+          summary: "Requêtes métier de supervision en erreur"
+          description: "Une requête de deploy/monitoring/postgres-exporter/queries.yaml échoue (droits du rôle mdp_monitoring, schéma modifié) : alertes pg-boss, KoBo, DHIS2 ou connexion aveugles."
+          owner: "Saturin (exploitation), correction : agent de développement via ClickUp"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpmonitoringqueriesfailing"
+
+      - alert: MdpLogShippingErrors
+        expr: increase(fluentbit_output_retries_failed_total[30m]) > 0 or increase(fluentbit_output_errors_total[30m]) > 10
+        labels: { severity: minor, family: monitoring }
+        annotations:
+          summary: "Envoi des journaux vers VictoriaLogs en erreur"
+          description: "Fluent Bit n'arrive pas à écrire dans VictoriaLogs (service arrêté, disque sous VLOGS_MIN_FREE_DISK)."
+          owner: "Saturin (exploitation)"
+          response_time: "2 jours ouvrés"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdplogshippingerrors"
+
+      - alert: MdpWatchdog
+        # Always firing: proves that rules are evaluated and delivered to Alertmanager (routed to the "null" receiver).
+        # A dead man's switch (e.g. a healthchecks.io check fed by an Alertmanager webhook) can be plugged on it later.
+        expr: vector(1)
+        labels: { severity: none, family: monitoring }
+        annotations:
+          summary: "Chaîne d'alerte active (alerte permanente, non envoyée)"
+          description: "Cette alerte est toujours active ; son absence dans Alertmanager signifie que Prometheus n'évalue plus les règles ou ne joint plus Alertmanager."
+          owner: "Saturin (exploitation)"
+          response_time: "Sans objet"
+          runbook_url: "https://github.com/CARE-BUSINESS-CONSULTING/oim-madagascar/blob/main/docs/runbooks/alertes.md#mdpwatchdog"

@@ -1,0 +1,138 @@
+# Business metrics of the platform, read by postgres-exporter (--extend.query-path) with the read-only role
+# mdp_monitoring (create-monitoring-role.sql: column-level grants, no payload, no personal data).
+# Metric name = <block name>_<column>. Tables and columns: packages/db/migrations (0001, 0021, 0061, 0070) and
+# pg-boss (schema "pgboss", table "job", as already read by apps/worker/src/index.ts). Every query is cheap and cached
+# for 60 s; an error in one block sets pg_exporter_last_scrape_error and raises the MdpMonitoringQueriesFailing alert.
+
+# --- pg-boss queues -------------------------------------------------------------------------------------------------
+mdp_pgboss_queue:
+  query: |
+    SELECT name AS queue, state::text AS state, count(*)::float8 AS jobs
+      FROM pgboss.job
+     WHERE state IN ('created', 'retry', 'active')
+     GROUP BY name, state
+  cache_seconds: 60
+  metrics:
+    - queue: { usage: LABEL, description: "pg-boss queue name" }
+    - state: { usage: LABEL, description: "pg-boss job state (created, retry, active)" }
+    - jobs: { usage: GAUGE, description: "Jobs of the queue in this state" }
+
+# Age of the oldest job that is due (start_after in the past) and still waiting. Scheduled future jobs are ignored.
+mdp_pgboss_pending:
+  query: |
+    SELECT name AS queue, extract(epoch FROM now() - min(start_after))::float8 AS oldest_age_seconds
+      FROM pgboss.job
+     WHERE state IN ('created', 'retry') AND start_after <= now()
+     GROUP BY name
+  cache_seconds: 60
+  metrics:
+    - queue: { usage: LABEL, description: "pg-boss queue name" }
+    - oldest_age_seconds: { usage: GAUGE, description: "Age in seconds of the oldest due job still waiting" }
+
+mdp_pgboss_failed:
+  query: |
+    SELECT name AS queue, count(*)::float8 AS last_hour_jobs
+      FROM pgboss.job
+     WHERE state = 'failed' AND completed_on > now() - interval '1 hour'
+     GROUP BY name
+  cache_seconds: 60
+  metrics:
+    - queue: { usage: LABEL, description: "pg-boss queue name" }
+    - last_hour_jobs: { usage: GAUGE, description: "Jobs that failed (retries exhausted) during the last hour" }
+
+# Always one row: its absence means the custom queries do not run (permissions, schema change).
+mdp_pgboss_summary:
+  query: |
+    SELECT count(*) FILTER (WHERE state IN ('created', 'retry') AND start_after <= now())::float8 AS due_jobs,
+           count(*) FILTER (WHERE state = 'active')::float8 AS active_jobs
+      FROM pgboss.job
+     WHERE state IN ('created', 'retry', 'active')
+  cache_seconds: 60
+  metrics:
+    - due_jobs: { usage: GAUGE, description: "Due jobs waiting in every queue" }
+    - active_jobs: { usage: GAUGE, description: "Jobs being processed in every queue" }
+
+# --- DHIS2 exports (export_jobs of export_targets.kind = 'dhis2') ----------------------------------------------------
+mdp_dhis2_export:
+  query: |
+    SELECT j.status, j.mode, count(*)::float8 AS jobs_24h
+      FROM export_jobs j JOIN export_targets t ON t.id = j.target_id
+     WHERE t.kind = 'dhis2' AND j.created_at > now() - interval '24 hours'
+     GROUP BY j.status, j.mode
+  cache_seconds: 60
+  metrics:
+    - status: { usage: LABEL, description: "Export status (queued, running, succeeded, partial, failed, dry_run, retry_wait, refused)" }
+    - mode: { usage: LABEL, description: "dry_run or live" }
+    - jobs_24h: { usage: GAUGE, description: "DHIS2 export jobs created during the last 24 hours" }
+
+# Last time (Unix seconds, 0 = never) a DHIS2 export ended in each status.
+mdp_dhis2_export_last:
+  query: |
+    SELECT s.status, COALESCE(extract(epoch FROM max(COALESCE(j.finished_at, j.created_at))), 0)::float8 AS timestamp_seconds
+      FROM unnest(ARRAY['succeeded', 'partial', 'failed', 'refused']) AS s(status)
+      LEFT JOIN (export_jobs j JOIN export_targets t ON t.id = j.target_id AND t.kind = 'dhis2') ON j.status = s.status
+     GROUP BY s.status
+  cache_seconds: 60
+  metrics:
+    - status: { usage: LABEL, description: "Final export status" }
+    - timestamp_seconds: { usage: GAUGE, description: "Unix time of the last DHIS2 export in this status (0 = never)" }
+
+# Always one row. Overdue: queued or waiting for a retry 30 min after its due time. Stuck: running for more than 1 h.
+mdp_dhis2_export_queue:
+  query: |
+    SELECT count(*) FILTER (WHERE j.status IN ('queued', 'retry_wait') AND j.next_attempt_at < now() - interval '30 minutes')::float8 AS overdue_jobs,
+           count(*) FILTER (WHERE j.status = 'running' AND j.started_at < now() - interval '1 hour')::float8 AS stuck_running_jobs
+      FROM export_jobs j JOIN export_targets t ON t.id = j.target_id
+     WHERE t.kind = 'dhis2' AND j.status IN ('queued', 'retry_wait', 'running')
+  cache_seconds: 60
+  metrics:
+    - overdue_jobs: { usage: GAUGE, description: "DHIS2 export jobs waiting 30 minutes past their due time" }
+    - stuck_running_jobs: { usage: GAUGE, description: "DHIS2 export jobs running for more than one hour" }
+
+# --- KoBo connector (one row per country with a connector) -----------------------------------------------------------
+# Ages are NULL (NaN) for an unconfigured connector. A configured connector that never caught up counts from its
+# last configuration change.
+mdp_kobo:
+  query: |
+    SELECT c.code AS country,
+           (k.auth_status <> 'unconfigured')::int::float8 AS configured,
+           (k.auth_status = 'ok')::int::float8 AS auth_ok,
+           (k.catch_up_interval_min * 60)::float8 AS catchup_interval_seconds,
+           CASE WHEN k.auth_status <> 'unconfigured'
+                THEN extract(epoch FROM now() - COALESCE(k.last_catchup_at, k.updated_at)) END::float8 AS catchup_age_seconds,
+           extract(epoch FROM now() - k.last_webhook_at)::float8 AS webhook_age_seconds,
+           k.consecutive_failures::float8 AS consecutive_failures
+      FROM kobo_connectors k JOIN countries c ON c.id = k.country_id
+  cache_seconds: 60
+  metrics:
+    - country: { usage: LABEL, description: "ISO 3166-1 alpha-2 code of the country" }
+    - configured: { usage: GAUGE, description: "1 when the connector is configured" }
+    - auth_ok: { usage: GAUGE, description: "1 when the last KoBo authentication check succeeded" }
+    - catchup_interval_seconds: { usage: GAUGE, description: "Configured catch-up interval" }
+    - catchup_age_seconds: { usage: GAUGE, description: "Seconds since the last successful catch-up" }
+    - webhook_age_seconds: { usage: GAUGE, description: "Seconds since the last webhook received (NaN = never)" }
+    - consecutive_failures: { usage: GAUGE, description: "Consecutive failures of the connector" }
+
+mdp_kobo_forms:
+  query: |
+    SELECT c.code AS country, count(*) FILTER (WHERE f.consecutive_failures > 0)::float8 AS failing,
+           count(*)::float8 AS total
+      FROM forms f JOIN countries c ON c.id = f.country_id
+     GROUP BY c.code
+  cache_seconds: 60
+  metrics:
+    - country: { usage: LABEL, description: "ISO 3166-1 alpha-2 code of the country" }
+    - failing: { usage: GAUGE, description: "Forms whose last catch-up failed" }
+    - total: { usage: GAUGE, description: "Forms known to the platform" }
+
+# --- Authentication (audit_events, action and time only) -------------------------------------------------------------
+mdp_auth:
+  query: |
+    SELECT a.action, count(e.id)::float8 AS events_last_hour
+      FROM unnest(ARRAY['auth.login_failed', 'auth.account_locked', 'auth.mfa_failed']) AS a(action)
+      LEFT JOIN audit_events e ON e.action = a.action AND e.occurred_at > now() - interval '1 hour'
+     GROUP BY a.action
+  cache_seconds: 60
+  metrics:
+    - action: { usage: LABEL, description: "Audit action" }
+    - events_last_hour: { usage: GAUGE, description: "Audit events of this action during the last hour" }

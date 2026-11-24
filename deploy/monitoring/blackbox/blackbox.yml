@@ -1,0 +1,23 @@
+# blackbox-exporter modules used by prometheus/prometheus.yml.tmpl. No credential is sent by any probe.
+modules:
+  # /api/health: HTTP 200 and the body must say the database is up ('"status":"ok"', docs/runbooks/supervision.md §1).
+  http_health:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_body_not_matches_regexp:
+        - '"status":"ok"'
+
+  # Pages that only need to answer 200 (login page, worker /health).
+  http_page:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4

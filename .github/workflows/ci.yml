@@ -377,3 +377,108 @@ jobs:
             ${{ runner.temp }}/logs/
           retention-days: 14
           if-no-files-found: warn
+
+  # Optional monitoring stack (deploy/monitoring/, docs/runbooks/supervision.md §7): validates every configuration with
+  # the pinned images themselves, the alert rules with their unit tests, the generated Alertmanager configuration and
+  # the log redaction. Nothing is deployed: the stack only runs where Saturin starts the "monitoring" profile.
+  monitoring-config:
+    name: Monitoring configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Synthetic values for the checks only.
+      MDP_PUBLIC_URL: https://mdp.example.org
+      POSTGRES_DB: mdp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Static checks (ports, limits, pinned images, annotations, start-up scripts)
+        run: node --test .github/scripts/monitoring-config.test.mjs
+      - name: Log redaction unit tests (Lua 5.1, as LuaJIT in Fluent Bit)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends lua5.1 > /dev/null
+          LOG_CONTAINERS_DIR=deploy/monitoring/fluent-bit/test/containers/ LOG_PROJECTS=mdp \
+            lua5.1 deploy/monitoring/fluent-bit/test/redact_test.lua
+      - name: Compose file and pinned images
+        id: images
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/secrets"
+          printf 'synthetic' > "$RUNNER_TEMP/secrets/postgres-exporter-password"
+          export MONITORING_SECRETS_DIR="$RUNNER_TEMP/secrets"
+          mc=(docker compose --project-name mdp-monitoring -f deploy/monitoring/docker-compose.monitoring.yml --profile monitoring)
+          "${mc[@]}" config -q
+          "${mc[@]}" config --format json > "$RUNNER_TEMP/compose.json"
+          for s in prometheus alertmanager blackbox-exporter fluent-bit; do
+            echo "${s//-/_}=$(jq -r --arg s "$s" '.services[$s].image' "$RUNNER_TEMP/compose.json")" >> "$GITHUB_OUTPUT"
+          done
+          # Every pinned tag must exist: a pull fails otherwise.
+          jq -r '.services[].image' "$RUNNER_TEMP/compose.json" | sort -u | while read -r image; do
+            echo "::group::pull $image"; docker pull -q "$image"; echo "::endgroup::"
+          done
+      - name: promtool check config, check rules, test rules
+        env:
+          IMAGE: ${{ steps.images.outputs.prometheus }}
+        run: |
+          set -euo pipefail
+          m=deploy/monitoring
+          sh $m/render.sh $m/prometheus/prometheus.yml.tmpl "$RUNNER_TEMP/prometheus.yml" MDP_PUBLIC_URL
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/$m/prometheus/alerts.yml:/etc/prometheus/rules/alerts.yml:ro" \
+            -v "$RUNNER_TEMP/prometheus.yml:/work/prometheus.yml:ro" "$IMAGE" check config /work/prometheus.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/$m/prometheus:/work:ro" "$IMAGE" check rules /work/alerts.yml
+          docker run --rm --entrypoint /bin/promtool -w /work/tests -v "$PWD/$m/prometheus:/work:ro" "$IMAGE" \
+            test rules alerts.test.yml
+      - name: amtool check-config and routing (with and without SMTP)
+        env:
+          IMAGE: ${{ steps.images.outputs.alertmanager }}
+        run: |
+          set -euo pipefail
+          m="$PWD/deploy/monitoring"
+          for case in nosmtp smtp; do
+            out="$RUNNER_TEMP/am-$case"
+            install -d -m 777 "$out"
+            extra=(-e NO_SMTP=1)
+            if [ "$case" = smtp ]; then
+              extra=(-e SMTP_HOST=smtp.example.org -e SMTP_PORT=587 -e SMTP_USER=alerts@example.org -e SMTP_PASSWORD=synthetic
+                     -e ALERT_EMAIL_CRITICAL=ops@example.org,dg@example.org -e ALERT_EMAIL_MINOR=ops@example.org)
+            fi
+            docker run --rm --entrypoint /bin/sh -e ALERTMANAGER_CONFIG_ONLY=1 -e OUT_DIR=/out "${extra[@]}" \
+              -v "$m/render.sh:/etc/mdp/render.sh:ro" -v "$m/alertmanager/entrypoint.sh:/etc/mdp/alertmanager-entrypoint.sh:ro" \
+              -v "$out:/out" "$IMAGE" /etc/mdp/alertmanager-entrypoint.sh
+            amtool() { docker run --rm --entrypoint /bin/amtool -v "$out:/out:ro" "$IMAGE" "$@"; }
+            amtool check-config /out/alertmanager.yml
+            for level in critical major minor; do
+              amtool config routes test --config.file=/out/alertmanager.yml --verify.receivers="$level" severity="$level" alertname=Test
+            done
+            amtool config routes test --config.file=/out/alertmanager.yml --verify.receivers=null severity=none alertname=MdpWatchdog
+          done
+          # The SMTP password stays in its own file, never in the generated configuration (files owned by the image user).
+          sudo test -s "$RUNNER_TEMP/am-smtp/alertmanager.yml"
+          if sudo grep -q synthetic "$RUNNER_TEMP/am-smtp/alertmanager.yml"; then echo "::error::password in config"; exit 1; fi
+      - name: blackbox-exporter configuration
+        env:
+          IMAGE: ${{ steps.images.outputs.blackbox_exporter }}
+        run: |
+          docker run --rm -v "$PWD/deploy/monitoring/blackbox:/etc/blackbox:ro" "$IMAGE" \
+            --config.file=/etc/blackbox/blackbox.yml --config.check
+      - name: Fluent Bit dry run and end-to-end redaction on synthetic Docker logs
+        env:
+          IMAGE: ${{ steps.images.outputs.fluent_bit }}
+        run: |
+          set -euo pipefail
+          fb="$PWD/deploy/monitoring/fluent-bit"
+          docker run --rm -v "$fb:/fluent-bit/etc/mdp:ro" "$IMAGE" \
+            /fluent-bit/bin/fluent-bit --dry-run -c /fluent-bit/etc/mdp/fluent-bit.conf
+          out="$RUNNER_TEMP/fluent-bit.out"
+          timeout 120 docker run --rm -e LOG_PROJECTS=mdp -v "$fb:/fluent-bit/etc/mdp:ro" \
+            -v "$fb/test/containers:/var/lib/docker/containers:ro" "$IMAGE" \
+            /fluent-bit/bin/fluent-bit -c /fluent-bit/etc/mdp/test/fluent-bit-test.conf > "$out" 2>&1 || true
+          { echo '### Fluent Bit test output'; echo '```'; tail -40 "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '"service":"worker"' "$out"
+          grep -q 'heartbeat enabled' "$out"
+          grep -q 'REDACTED' "$out"
+          for leaked in 'synthetic-Secret-Value-123' 'OTHER-APP-MARKER' 'synthetic.user@example.org'; do
+            if grep -qF "$leaked" "$out"; then echo "::error::'$leaked' reached the log output"; exit 1; fi
+          done

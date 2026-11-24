@@ -1,0 +1,1 @@
+{"ID":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Name":"/mdp-worker-1","Config":{"Labels":{"com.docker.compose.project":"mdp","com.docker.compose.service":"worker"}}}
