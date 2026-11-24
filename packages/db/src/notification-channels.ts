@@ -52,7 +52,7 @@ function settingsOf(provider: ConfigurableProvider, raw: unknown): Record<string
 
 /** Origin the secrets are sent to (null when the URL is itself the secret, as for Teams). */
 function endpointOrigin(provider: ConfigurableProvider, settings: Record<string, unknown>): string | null {
-  const url = provider === "twilio" ? settings.baseUrl : provider === "webhook_hmac" || provider === "http_json" ? settings.url : provider === "meta_cloud" ? "https://graph.facebook.com" : null;
+  const url = provider === "twilio" || provider === "befiana" ? settings.baseUrl : provider === "webhook_hmac" || provider === "http_json" ? settings.url : provider === "meta_cloud" ? "https://graph.facebook.com" : null;
   if (typeof url !== "string") return null;
   try {
     return new URL(url).origin;

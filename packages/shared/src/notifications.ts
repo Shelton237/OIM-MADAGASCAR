@@ -30,7 +30,7 @@ export type ConfigurableChannel = (typeof CONFIGURABLE_CHANNELS)[number];
 export const CHANNEL_PROVIDERS = {
   teams: ["teams_workflow"],
   webhook: ["webhook_hmac"],
-  sms: ["twilio", "http_json"],
+  sms: ["twilio", "http_json", "befiana"],
   whatsapp: ["meta_cloud"],
 } as const satisfies Record<ConfigurableChannel, readonly string[]>;
 export type ChannelProvider = (typeof CHANNEL_PROVIDERS)[ConfigurableChannel][number] | "smtp";
@@ -310,6 +310,29 @@ export const httpJsonSettingsSchema = z.object({
   messageIdPath: z.string().max(200).optional(),
   unitCost: z.number().positive().max(1000).default(1),
 });
+/** BEFIANA (Madagascar), API key of the "smsko" v1 API: the key is the only secret, the sender name is the account's. */
+export const befianaSettingsSchema = z.object({
+  baseUrl: httpsUrl.default("https://api.befiana.cloud"),
+  /** Cost units counted per SMS segment (monthly cap). */
+  unitCost: z.number().positive().max(1000).default(1),
+});
+
+/**
+ * National number expected by BEFIANA: nine digits starting with 3, without the country code or the leading zero
+ * ("+261 32 12 345 67" and "032 12 345 67" both give "321234567"). Null for any other number: BEFIANA only routes
+ * to Madagascar, and a foreign number must fail clearly instead of reaching someone else's phone.
+ */
+export function befianaLocalNumber(phone: string | null | undefined): string | null {
+  const raw = (phone ?? "").trim();
+  const digits = raw.replace(/\D/g, "");
+  let national: string;
+  if (digits.startsWith("261")) national = digits.slice(3);
+  else if (raw.startsWith("+") || raw.startsWith("00")) return null;
+  else national = digits;
+  national = national.replace(/^0+/, "");
+  return /^3\d{8}$/.test(national) ? national : null;
+}
+
 export const whatsappTemplateSchema = z.object({
   name: z.string().regex(/^[a-z0-9_]{1,512}$/),
   /** Language code of the approved template ("fr", "en_US"); "auto" follows the user's language. */
@@ -334,6 +357,7 @@ export const PROVIDER_SECRETS = {
   webhook_hmac: ["signingSecret"],
   twilio: ["authToken"],
   http_json: ["secret"],
+  befiana: ["apiKey"],
   meta_cloud: ["accessToken", "appSecret", "verifyToken"],
 } as const;
 export type ConfigurableProvider = keyof typeof PROVIDER_SECRETS;
@@ -343,6 +367,7 @@ export const PROVIDER_SETTINGS = {
   webhook_hmac: webhookSettingsSchema,
   twilio: twilioSettingsSchema,
   http_json: httpJsonSettingsSchema,
+  befiana: befianaSettingsSchema,
   meta_cloud: whatsappSettingsSchema,
 } as const;
 
@@ -353,7 +378,7 @@ export function providerChannel(provider: ConfigurableProvider): ConfigurableCha
 const secretValue = z.string().min(1).max(4000).nullable();
 
 export const channelInputSchema = z.object({
-  provider: z.enum(["teams_workflow", "webhook_hmac", "twilio", "http_json", "meta_cloud"]),
+  provider: z.enum(["teams_workflow", "webhook_hmac", "twilio", "http_json", "befiana", "meta_cloud"]),
   name: z.string().trim().min(1).max(100),
   enabled: z.boolean().default(false),
   settings: z.record(z.string(), z.unknown()).default({}),

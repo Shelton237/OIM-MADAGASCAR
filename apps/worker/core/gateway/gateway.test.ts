@@ -10,7 +10,7 @@ import {
   type DispatchChannelConfig,
   type OutboundMessage,
 } from "@mdp/db";
-import { EmailAdapter, HttpJsonSmsAdapter, TeamsAdapter, TwilioSmsAdapter, WebhookAdapter, WhatsAppCloudAdapter, whatsappPayload } from "./adapters";
+import { BefianaSmsAdapter, EmailAdapter, HttpJsonSmsAdapter, TeamsAdapter, TwilioSmsAdapter, WebhookAdapter, WhatsAppCloudAdapter, whatsappPayload } from "./adapters";
 import type { FetchLike } from "./http";
 import { renderEmail, shortText, templateVariables } from "./render";
 
@@ -187,6 +187,39 @@ describe("HTTP JSON SMS adapter (local aggregator)", () => {
     expect(body).toMatchObject({ to: "+261320000043", from: "MDP" });
     expect(body.message).toContain('Quote " and \\ backslash');
     expect(r.providerMessageId).toBe("m-9");
+  });
+});
+
+describe("BEFIANA SMS adapter", () => {
+  const cfg = config({ provider: "befiana", settings: { baseUrl: "https://api.befiana.cloud", unitCost: 1 }, secrets: { apiKey: "bef-key" } });
+  it("posts the national number and the text with the raw key, and reads the message id", async () => {
+    const f = fakeFetch(200, { id: "befiana-123" });
+    const r = await new BefianaSmsAdapter(f.fn).send(message(), cfg);
+    const call = f.calls[0]!;
+    expect(call.url).toBe("https://api.befiana.cloud/api/smsko/v1/send/");
+    expect(call.headers.authorization).toBe("bef-key");
+    const body = JSON.parse(call.body!);
+    expect(body.phone_number).toBe("320000043");
+    expect(typeof body.message).toBe("string");
+    expect(body.message.length).toBeGreaterThan(0);
+    expect(r.providerMessageId).toBe("befiana-123");
+  });
+  it("refuses a number outside Madagascar before calling the provider", async () => {
+    const f = fakeFetch(200, {});
+    const m = message();
+    const err = await new BefianaSmsAdapter(f.fn).send({ ...m, recipient: { ...m.recipient, phone: "+33612345678" } }, cfg).catch((e: unknown) => e);
+    expect(err).toMatchObject({ permanent: true, code: "befiana_unsupported_number" });
+    expect(f.calls).toHaveLength(0);
+  });
+  it("treats an error member or a missing key as a permanent failure, without echoing the provider text", async () => {
+    const rejected = await new BefianaSmsAdapter(fakeFetch(200, { error: "Failed to send SMS.", meta: "0320000043" }).fn).send(message(), cfg).catch((e: unknown) => e);
+    expect(rejected).toMatchObject({ permanent: true, code: "befiana_rejected" });
+    expect((rejected as Error).message).not.toContain("0320000043");
+    const noKey = await new BefianaSmsAdapter(fakeFetch(200).fn).send(message(), config({ provider: "befiana", settings: {}, secrets: {} })).catch((e: unknown) => e);
+    expect(noKey).toMatchObject({ permanent: true });
+    const unauthorised = await new BefianaSmsAdapter(fakeFetch(401, { error: "Invalid API key." }).fn).send(message(), cfg).catch((e: unknown) => e);
+    expect(unauthorised).toBeInstanceOf(DeliveryError);
+    expect(unauthorised).toMatchObject({ permanent: true });
   });
 });
 

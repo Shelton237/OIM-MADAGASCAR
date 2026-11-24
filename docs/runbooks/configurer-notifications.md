@@ -31,7 +31,15 @@ Un seul fournisseur SMS actif par pays.
 2. Console › fournisseur « SMS – API compatible Twilio » : URL de l'API (par défaut `https://api.twilio.com`, à changer pour un fournisseur compatible), Account SID, expéditeur, coût par segment (unités), secret « Auth token ».
 3. Accusés de livraison : le worker indique à chaque envoi l'URL `https://<plateforme>/api/core/notifications/webhooks/twilio/<id du canal>` ; la signature `X-Twilio-Signature` est vérifiée avec l'Auth Token sur cette URL publique (`APP_BASE_URL` doit être exacte).
 
-### 4b. Agrégateur local (HTTP JSON)
+### 4b. BEFIANA (Madagascar)
+Le plus simple pour Madagascar : une seule valeur à saisir.
+1. Dans le compte BEFIANA (sms.mg) : copier la **clé API**. C'est la même clé que celle d'une intégration existante de l'API « smsko » v1.
+2. Console › **Ajouter un canal** › fournisseur « SMS – BEFIANA (Madagascar) ». Laisser l'URL de l'API (`https://api.befiana.cloud`), indiquer le coût par segment (en ariary, d'après le tarif du compte) pour que le plafond mensuel ait un sens, coller la clé dans le secret « Clé API BEFIANA », cocher **Canal actif**.
+3. **Tester** : le SMS arrive sur le numéro vérifié de l'administrateur.
+
+À savoir : seuls les numéros de Madagascar (`+261 3x …`) sont acceptés, tout autre numéro échoue avec `befiana_unsupported_number` sans appeler le fournisseur ; l'expéditeur affiché est celui approuvé pour le compte BEFIANA (un nom propre à l'OIM ou au ministère se demande à BEFIANA, avec leur propre compte) ; il n'y a pas d'accusé de livraison, le journal indique seulement que BEFIANA a accepté le message ; un texte accentué coûte plus de segments.
+
+### 4c. Agrégateur local (HTTP JSON)
 Pour un agrégateur malgache (Orange, Telma, Airtel ou un intermédiaire) sans écrire de code :
 - **URL** `https://…` et méthode `POST` ou `PUT` ;
 - **En-têtes** (JSON), par exemple `{"Authorization": "Bearer {{secret}}"}` ; `Host`, `Cookie` et `X-Forwarded-*` sont refusés à l'envoi ;
@@ -74,6 +82,8 @@ Pour un agrégateur malgache (Orange, Telma, Airtel ou un intermédiaire) sans �
 |---|---|---|
 | Journal : `channel_not_configured` | canal désactivé ou supprimé | réactiver, ou ignorer (les critiques sont passés à l'e-mail) |
 | `http_401` / `http_403` | jeton ou secret invalide, expiré | ressaisir le secret |
+| `befiana_unsupported_number` | numéro hors de Madagascar | rien : le repli vers l'e-mail s'applique aux critiques |
+| `befiana_rejected` | BEFIANA a refusé le message (crédit épuisé, numéro refusé) | vérifier le solde du compte BEFIANA |
 | `outbound_refused (private_address)` | l'URL (ou le nom résolu) désigne une adresse privée, locale ou réservée | utiliser l'adresse publique du fournisseur ; un agrégateur interne doit être listé par Saturin dans `OUTBOUND_ALLOWED_PRIVATE_HOSTS` |
 | `outbound_refused (redirect)` | le fournisseur répond par une redirection (3xx), jamais suivie | saisir l'URL finale indiquée par le fournisseur |
 | `outbound_refused (dns_failed)` / `(insecure_scheme)` | nom introuvable, ou URL en `http` | corriger l'URL (HTTPS obligatoire) |

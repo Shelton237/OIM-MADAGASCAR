@@ -28,7 +28,7 @@ import { createChannel, deleteChannel, fetchChannels, fetchDeliveries, fetchSett
  * hours, monthly caps and usage, escalation delay, digest hour, test messages and the delivery log (metadata only).
  */
 
-const PROVIDERS: ConfigurableProvider[] = ["teams_workflow", "webhook_hmac", "twilio", "http_json", "meta_cloud"];
+const PROVIDERS: ConfigurableProvider[] = ["teams_workflow", "webhook_hmac", "twilio", "befiana", "http_json", "meta_cloud"];
 
 type FieldKind = "text" | "number" | "json" | "textarea" | "events";
 const FIELDS: Record<ConfigurableProvider, { key: string; kind: FieldKind }[]> = {
@@ -50,6 +50,10 @@ const FIELDS: Record<ConfigurableProvider, { key: string; kind: FieldKind }[]> =
     { key: "bodyTemplate", kind: "textarea" },
     { key: "from", kind: "text" },
     { key: "messageIdPath", kind: "text" },
+    { key: "unitCost", kind: "number" },
+  ],
+  befiana: [
+    { key: "baseUrl", kind: "text" },
     { key: "unitCost", kind: "number" },
   ],
   meta_cloud: [

@@ -1049,6 +1049,7 @@
         "webhook_hmac": "Signed webhook (HMAC)",
         "twilio": "SMS – Twilio-compatible API",
         "http_json": "SMS – HTTP JSON aggregator",
+        "befiana": "SMS – BEFIANA (Madagascar)",
         "meta_cloud": "WhatsApp Cloud API (Meta)"
       },
       "providerHelp": {
@@ -1056,6 +1057,7 @@
         "webhook_hmac": "Signed JSON POST: X-MDP-Timestamp and X-MDP-Signature (HMAC-SHA256) headers.",
         "twilio": "Twilio-compatible Messages API (form, Basic authentication). Cost counted per SMS segment.",
         "http_json": "Local aggregator: URL, headers and JSON body configurable, no code.",
+        "befiana": "Malagasy provider: only the API key of your BEFIANA account is needed. Madagascar numbers only; the sender shown is the one approved for the account.",
         "meta_cloud": "WhatsApp Business account, phone number ID, permanent token and approved templates per event."
       },
       "name": "Name",
@@ -1104,6 +1106,7 @@
         "signingSecret": "Signing secret",
         "authToken": "Auth token",
         "secret": "API key",
+        "apiKey": "BEFIANA API key",
         "accessToken": "Permanent access token",
         "appSecret": "App secret (webhook signature)",
         "verifyToken": "Webhook verify token"

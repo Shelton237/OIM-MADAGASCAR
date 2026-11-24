@@ -154,6 +154,16 @@ describeDb("notification gateway", () => {
         createChannel(db, ctxOf(admin), { provider: "http_json", name: "bad-json", enabled: false, settings: { url: "https://sms.example.test", bodyTemplate: "{not json" }, secrets: {}, monthlyCapUnits: null, quietHours: null }),
       ).rejects.toMatchObject({ code: "validation_failed" });
     });
+
+    it("accepts BEFIANA as an SMS provider (migration 0088), with its default API address and write-only key", async () => {
+      await expect(
+        createChannel(db, ctxOf(admin), { provider: "befiana", name: "befiana-no-key", enabled: true, settings: {}, secrets: {}, monthlyCapUnits: null, quietHours: null }),
+      ).rejects.toMatchObject({ message: "credentials_required" });
+      const ch = await createChannel(db, ctxOf(admin), { provider: "befiana", name: "befiana", enabled: false, settings: {}, secrets: { apiKey: "befiana-api-key-0001" }, monthlyCapUnits: null, quietHours: null });
+      expect(ch).toMatchObject({ channel: "sms", provider: "befiana", enabled: false });
+      expect(ch.settings).toMatchObject({ baseUrl: "https://api.befiana.cloud", unitCost: 1 });
+      expect(JSON.stringify(ch)).not.toContain("befiana-api-key-0001");
+    });
   });
 
   describe("contacts, consent and verification", () => {

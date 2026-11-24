@@ -3,6 +3,7 @@ import { createThresholdSchema } from "./analytics";
 import {
   channelInputSchema,
   digestWindowEnd,
+  befianaLocalNumber,
   fillTemplate,
   httpJsonSettingsSchema,
   isEmailRecipient,
@@ -118,6 +119,9 @@ describe("channel configuration schemas", () => {
   it("maps providers to channels and validates their settings", () => {
     expect(providerChannel("twilio")).toBe("sms");
     expect(providerChannel("http_json")).toBe("sms");
+    expect(providerChannel("befiana")).toBe("sms");
+    expect(PROVIDER_SETTINGS.befiana.parse({})).toEqual({ baseUrl: "https://api.befiana.cloud", unitCost: 1 });
+    expect(PROVIDER_SETTINGS.befiana.safeParse({ baseUrl: "http://api.befiana.cloud" }).success).toBe(false);
     expect(providerChannel("meta_cloud")).toBe("whatsapp");
     expect(providerChannel("teams_workflow")).toBe("teams");
     expect(PROVIDER_SETTINGS.webhook_hmac.safeParse({ url: "http://insecure.test" }).success).toBe(false);
@@ -126,5 +130,24 @@ describe("channel configuration schemas", () => {
     expect(wa.templates.alert_raised).toEqual({ name: "mdp_alert", language: "auto", params: ["title", "link"], codeButton: false });
     expect(whatsappSettingsSchema.safeParse({ phoneNumberId: "1234567", templates: { alert_raised: { name: "Bad Name" } } }).success).toBe(false);
     expect(channelInputSchema.parse({ provider: "twilio", name: "SMS" })).toMatchObject({ enabled: false, secrets: {}, monthlyCapUnits: null, quietHours: null });
+  });
+});
+
+describe("BEFIANA national number", () => {
+  it("keeps the nine national digits of a Malagasy number, whatever the way it was typed", () => {
+    expect(befianaLocalNumber("+261321234567")).toBe("321234567");
+    expect(befianaLocalNumber("+261 32 12 345 67")).toBe("321234567");
+    expect(befianaLocalNumber("261341234567")).toBe("341234567");
+    expect(befianaLocalNumber("0321234567")).toBe("321234567");
+    expect(befianaLocalNumber("321234567")).toBe("321234567");
+  });
+  it("refuses any number BEFIANA does not route", () => {
+    expect(befianaLocalNumber("+33612345678")).toBeNull();
+    expect(befianaLocalNumber("+237677000000")).toBeNull();
+    expect(befianaLocalNumber("0033321234567")).toBeNull();
+    expect(befianaLocalNumber("+26132123456")).toBeNull();
+    expect(befianaLocalNumber("+261201234567")).toBeNull();
+    expect(befianaLocalNumber("")).toBeNull();
+    expect(befianaLocalNumber(null)).toBeNull();
   });
 });

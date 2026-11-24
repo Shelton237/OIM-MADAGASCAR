@@ -9,7 +9,7 @@ import {
   type OutboundMessage,
   type SendResult,
 } from "@mdp/db";
-import { fillTemplate, pickPath, smsSegments, whatsappTemplateSchema, type WhatsappTemplate } from "@mdp/shared";
+import { befianaLocalNumber, fillTemplate, pickPath, smsSegments, whatsappTemplateSchema, type WhatsappTemplate } from "@mdp/shared";
 import type { EmailSender } from "../channels";
 import { send, type FetchLike } from "./http";
 import { oneLine, renderEmail, shortText, shortTitle, templateVariables } from "./render";
@@ -203,6 +203,38 @@ export class HttpJsonSmsAdapter implements ChannelAdapter {
   }
 }
 
+// ---------------------------------------------------------------- SMS: BEFIANA (Madagascar)
+
+/**
+ * BEFIANA "smsko" v1 API: POST /api/smsko/v1/send/ with the raw API key in Authorization (no "Bearer") and
+ * { phone_number, message }, the number being national (nine digits, no country code, no leading zero).
+ * The sender name is the one approved for the BEFIANA account; it is not chosen per message.
+ */
+export class BefianaSmsAdapter implements ChannelAdapter {
+  readonly channel = "sms" as const;
+  readonly providers = ["befiana"] as const;
+  constructor(private readonly fetchImpl: FetchLike) {}
+  estimateCost(m: OutboundMessage, config: DispatchChannelConfig): number {
+    return smsSegments(shortText(m)) * unitCost(config);
+  }
+  async send(m: OutboundMessage, config: DispatchChannelConfig): Promise<SendResult> {
+    const key = config.secrets.apiKey;
+    if (!key) throw new DeliveryError("befiana_not_configured", true);
+    if (!m.recipient.phone) throw new DeliveryError("no_verified_contact", true);
+    const number = befianaLocalNumber(m.recipient.phone);
+    if (!number) throw new DeliveryError("befiana_unsupported_number", true, "befiana_unsupported_number");
+    const base = String(config.settings.baseUrl ?? "https://api.befiana.cloud").replace(/\/+$/, "");
+    const res = await send(this.fetchImpl, `${base}/api/smsko/v1/send/`, {
+      headers: { "content-type": "application/json", authorization: key },
+      body: JSON.stringify({ phone_number: number, message: shortText(m) }),
+    });
+    // BEFIANA may answer 200 with an "error" member: never a success, and never echoed (it may repeat the number).
+    if (res.json && typeof res.json === "object" && "error" in res.json && (res.json as { error?: unknown }).error)
+      throw new DeliveryError("befiana_rejected", true, "befiana_rejected");
+    return { providerMessageId: pickPath(res.json, "id") ?? pickPath(res.json, "message_id") ?? undefined, costUnits: this.estimateCost(m, config) };
+  }
+}
+
 // ---------------------------------------------------------------- WhatsApp Cloud API (Meta)
 
 /** WhatsApp template parameters: no line break, no tab, at most 4 consecutive spaces, bounded length. */
@@ -267,7 +299,7 @@ export interface AdapterDeps {
 /** Every adapter; the dispatcher only uses one when its channel is configured (and e-mail when SMTP_HOST is set). */
 export function buildAdapters(deps: AdapterDeps): ChannelAdapter[] {
   const f: FetchLike = deps.fetchImpl ?? createGuardedFetch({ label: CHANNEL_URL_LABEL, lookup: deps.lookup, env: deps.env });
-  const list: ChannelAdapter[] = [new TeamsAdapter(f), new WebhookAdapter(f), new TwilioSmsAdapter(f, deps.baseUrl), new HttpJsonSmsAdapter(f), new WhatsAppCloudAdapter(f)];
+  const list: ChannelAdapter[] = [new TeamsAdapter(f), new WebhookAdapter(f), new TwilioSmsAdapter(f, deps.baseUrl), new HttpJsonSmsAdapter(f), new BefianaSmsAdapter(f), new WhatsAppCloudAdapter(f)];
   if (deps.email) list.unshift(new EmailAdapter(deps.email, deps.baseUrl));
   return list;
 }

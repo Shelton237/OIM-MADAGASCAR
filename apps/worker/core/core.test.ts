@@ -119,7 +119,7 @@ describe("ingestion failure alerts", () => {
 
 describe("channel adapters from the environment", () => {
   it("adds e-mail only when SMTP_HOST is set, HTTP channels always (inert until configured)", () => {
-    expect(buildChannelAdapters({}).map((a) => a.channel)).toEqual(["teams", "webhook", "sms", "sms", "whatsapp"]);
+    expect(buildChannelAdapters({}).map((a) => a.channel)).toEqual(["teams", "webhook", "sms", "sms", "sms", "whatsapp"]);
     expect(buildChannelAdapters({ SMTP_HOST: "smtp.example.test" }).map((a) => a.channel)[0]).toBe("email");
   });
 });
