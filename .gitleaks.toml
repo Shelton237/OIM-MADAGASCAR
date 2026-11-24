@@ -1,0 +1,30 @@
+# Secret detection (gitleaks, MIT): CI job "secrets", docs/runbooks/dependances-et-vulnerabilites.md §7.
+# The default gitleaks rule set applies in full. The only exceptions below are synthetic values used by tests, and an
+# exception holds only when BOTH the path and the exact value match (condition AND): the same value anywhere else in
+# the repository, or any other value in a test file, is still reported.
+# Adding an exception: same form (one exact, anchored value pattern + the narrowest path), one comment per value,
+# reviewed like any other change. Never allow a whole directory or a whole rule.
+
+title = "MDP gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# Only the allowlist is added here: the detection regex, keywords and entropy of the default rule are kept.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Synthetic credentials of the integration-export tests (apps/*/**/test/)"
+condition = "AND"
+# Test directories of the applications only (apps/<app>/.../test/...), relative to the repository root.
+paths = ['''^apps/[^/]+/(?:[^/]+/)*test/[^/]+\.ts$''']
+regexTarget = "secret"
+regexes = [
+  # DHIS2 target password/secret in export.test.ts (PASSWORD, secret: ...): fake value, never a real account.
+  '''^pw-synthetic-\d{4}$''',
+  # Fake report-AI API key in routes.test.ts: the provider is mocked, the key is never sent anywhere.
+  '''^sk-route-synthetic-key-\d{8}$''',
+  # Fixed SECRET_KEY of the integration test database helper (db-helpers.ts); same placeholder style as CI.
+  '''^test-secret-key-test-secret-key-0123456789$''',
+]

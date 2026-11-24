@@ -109,9 +109,58 @@ jobs:
             audit.json
           if-no-files-found: warn
 
+  # Secret detection on the whole history (docs/runbooks/dependances-et-vulnerabilites.md §7). gitleaks (MIT) is a
+  # pinned release binary whose SHA-256 is checked against the official checksums file of that release before use.
+  # Blocking: any finding fails the job, so no image is published and nothing is deployed. Findings are redacted in the
+  # log. Exceptions (synthetic test values only, path AND exact value): .gitleaks.toml.
+  secrets:
+    name: Secret detection (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.21.2"
+      # sha256 of gitleaks_8.21.2_linux_x64.tar.gz, from gitleaks_8.21.2_checksums.txt of the GitHub release.
+      GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: a secret removed by a later commit is still exposed in the repository.
+          fetch-depth: 0
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict -
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          "$RUNNER_TEMP/gitleaks/gitleaks" version
+      - name: Scan the full git history
+        run: |
+          set +e
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --redact --no-banner --no-color --config .gitleaks.toml \
+            --report-format json --report-path "$RUNNER_TEMP/gitleaks.json" .
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "### gitleaks: no leaks found (full history)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Redacted report: rule, file, line and commit only, never the matched value.
+          {
+            echo "### gitleaks: possible secrets found (values redacted)"
+            echo '| Rule | File | Line | Commit |'
+            echo '|---|---|---|---|'
+            jq -r '.[] | "| \(.RuleID) | \(.File) | \(.StartLine) | \(.Commit[0:12]) |"' "$RUNNER_TEMP/gitleaks.json" || true
+            echo
+            echo 'Procedure: docs/runbooks/dependances-et-vulnerabilites.md §7.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::gitleaks found possible secrets (exit $status), see the job summary"
+          exit 1
+
   docker:
     name: Image (${{ matrix.image }})
-    needs: [quality, licenses]
+    needs: [quality, licenses, secrets]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -151,6 +200,42 @@ jobs:
           push: false
           tags: mdp-scan/${{ matrix.image }}:ci
           cache-from: type=gha,scope=${{ matrix.image }}
+      # Software bill of materials of the scanned image (CycloneDX JSON), produced by the same pinned Trivy image and
+      # kept 90 days as a run artifact (docs/runbooks/dependances-et-vulnerabilites.md §8). Generated before the
+      # blocking scan so the inventory exists even when a critical vulnerability stops the job.
+      - name: Software bill of materials (Trivy, CycloneDX)
+        id: sbom
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.58.1
+          SCAN_IMAGE: mdp-scan/${{ matrix.image }}:ci
+        run: |
+          mkdir -p sbom
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+            -v "$PWD/sbom:/out" "$TRIVY_IMAGE" image --format cyclonedx \
+            --output "/out/mdp-${{ matrix.image }}.cdx.json" "$SCAN_IMAGE"
+          echo "SBOM: $(jq '.components | length' "sbom/mdp-${{ matrix.image }}.cdx.json") components (artifact sbom-${{ matrix.image }})" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the SBOM
+        if: always() && steps.sbom.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom/mdp-${{ matrix.image }}.cdx.json
+          retention-days: 90
+          if-no-files-found: error
+      # Configuration scan of deploy/ (Dockerfiles; compose files have no built-in Trivy check): report only, never
+      # blocking. Run once, on the web leg of the matrix, since the scanned files do not depend on the image.
+      - name: Configuration scan (Trivy, report only)
+        if: matrix.image == 'web'
+        continue-on-error: true
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.58.1
+        run: |
+          set +e
+          docker run --rm -v trivy-cache:/root/.cache -v "$PWD/deploy:/src/deploy:ro" "$TRIVY_IMAGE" config \
+            --exit-code 0 --format table /src/deploy > trivy-config.txt 2>&1
+          status=$?
+          set -e
+          { echo "### Trivy config: deploy/ (report only, not blocking; exit ${status})"; echo '```'; cat trivy-config.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Vulnerability scan (Trivy)
         env:
           TRIVY_IMAGE: aquasec/trivy:0.58.1
