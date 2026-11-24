@@ -152,6 +152,9 @@ Carte « Mise en route » en tête de la vue d'ensemble, tant qu'une étape rest
 
 La configuration SMTP n'est exposée par aucune API : pas d'étape (à ajouter quand une route la publiera). « Masquer la liste » la cache pour cet utilisateur dans ce navigateur (`localStorage`, clé `mdp_setup_dismissed:<id>`). Le lien `/admin?create=project` (écrans vides d'un administrateur) ouvre directement la boîte « Nouveau projet ».
 
+### 5.11 Projets (vue d'ensemble)
+Carte « Projets » pleine largeur, au-dessus de « Utilisateurs et rôles », visible avec le droit `project:create`. Tableau nom / code (`GET /api/core/projects`), compteur dans l'en-tête, et bouton « Nouveau projet » **toujours présent** (même boîte que l'étape « Créer un projet » de la mise en route, qui disparaît dès qu'un projet existe). Le projet créé devient le projet en cours de la barre de contexte. Modification et archivage : pas encore d'écran.
+
 ## 6. Responsive et accessibilité
 
 **Responsive.**

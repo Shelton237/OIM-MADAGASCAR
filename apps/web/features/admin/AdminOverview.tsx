@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { recipientLabel, type ThresholdView } from "@mdp/shared";
@@ -16,6 +16,7 @@ import { useDateTime } from "./common";
 import { fetchMappings, fetchTargets, type ExportTarget } from "./export/api";
 import { CONNECTOR_TONE, connectorStatus, fetchConnector, fetchForms, fetchQuarantine, type ConnectorState } from "./kobo/api";
 import { fetchThresholds } from "./thresholds/api";
+import { CreateProjectDialog } from "./start/CreateProjectDialog";
 import { GettingStarted } from "./start/GettingStarted";
 
 const ROWS = 6;
@@ -276,6 +277,57 @@ function ThresholdsCard() {
   );
 }
 
+/**
+ * Projects of the instance and the way to add one. The getting-started checklist only offers "create a project" while
+ * none exists; this card keeps the action reachable afterwards (a second programme, a new disease).
+ */
+export function ProjectsCard() {
+  const t = useTranslations("adm.overview");
+  const [creating, setCreating] = useState(false);
+  const projects = useQuery({ queryKey: ["admin", "overview", "projects"], queryFn: ({ signal }) => fetchProjects(signal), retry: false });
+  const items = projects.data?.items ?? [];
+  return (
+    <Card id="adm-projects" title={t("projects.title")} note={projects.data ? t("projects.count", { count: items.length }) : null}>
+      <p className="small adm-intro">{t("projects.intro")}</p>
+      {projects.isPending ? (
+        <Loading />
+      ) : projects.isError ? (
+        <Failed onRetry={() => projects.refetch()} />
+      ) : items.length === 0 ? (
+        <p className="small">{t("projects.none")}</p>
+      ) : (
+        <div className="ui-tablewrap">
+          <table className="ui-table">
+            <caption className="sr-only">{t("projects.title")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("projects.name")}</th>
+                <th scope="col">{t("projects.code")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.name}</td>
+                  <td>
+                    <code>{p.code}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p>
+        <button type="button" className="adm-card-link" onClick={() => setCreating(true)}>
+          {t("projects.create")}
+        </button>
+      </p>
+      {creating ? <CreateProjectDialog onClose={() => setCreating(false)} /> : null}
+    </Card>
+  );
+}
+
 function UsersCard() {
   const t = useTranslations("adm.overview");
   const tr = useTranslations("adm.role");
@@ -358,6 +410,7 @@ export function AdminOverview() {
   const geo = canAnyOf(user, ["connector:manage", "form:map"]);
   const thresholds = canAnyOf(user, ["threshold:manage"]);
   const users = useCan("user:manage");
+  const projects = useCan("project:create");
   const audit = useCan("audit:read_all");
   return (
     <div className="adm-stack">
@@ -371,6 +424,7 @@ export function AdminOverview() {
         {geo ? <GeoCard /> : null}
         {thresholds ? <ThresholdsCard /> : null}
       </div>
+      {projects ? <ProjectsCard /> : null}
       <div className="adm-grid2">
         {users ? <UsersCard /> : null}
         {audit ? <AuditCard /> : null}

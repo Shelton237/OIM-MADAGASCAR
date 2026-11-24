@@ -788,6 +788,15 @@
         "title": "Journal d'audit",
         "note": "Lecture seule",
         "none": "Aucun événement."
+      },
+      "projects": {
+        "title": "Projets",
+        "intro": "Un projet regroupe des formulaires, des tableaux de bord et des lots de validation. Créez-en un par programme ou par maladie suivie.",
+        "none": "Pas encore de projet.",
+        "name": "Nom",
+        "code": "Code",
+        "count": "{count, plural, one {# projet} other {# projets}}",
+        "create": "Nouveau projet"
       }
     },
     "audit": {

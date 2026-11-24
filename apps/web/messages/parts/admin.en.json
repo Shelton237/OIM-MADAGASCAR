@@ -788,6 +788,15 @@
         "title": "Audit log",
         "note": "Read only",
         "none": "No event."
+      },
+      "projects": {
+        "title": "Projects",
+        "intro": "A project groups forms, dashboards and validation batches. Create one per programme or per disease monitored.",
+        "none": "No project yet.",
+        "name": "Name",
+        "code": "Code",
+        "count": "{count, plural, one {# project} other {# projects}}",
+        "create": "New project"
       }
     },
     "audit": {
