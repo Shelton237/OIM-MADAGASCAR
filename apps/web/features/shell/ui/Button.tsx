@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "secondary" | "primary" | "danger" | "ghost";
+  variant?: "secondary" | "primary" | "success" | "danger" | "ghost";
   size?: "md" | "sm";
 }
 

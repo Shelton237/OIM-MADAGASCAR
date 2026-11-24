@@ -202,13 +202,18 @@ Bouton 40×40 sur la barre bleue : bordure `rgba(255,255,255,.55)`, survol `rgba
 ### 5.3 Boutons
 | Variante | Style |
 |---|---|
-| Primaire | fond `--brand`, texte `--on-solid` 700, survol `--brand` à 90 % de luminosité (`filter: brightness(.92)` en clair, `1.1` en sombre) |
-| Secondaire (défaut) | fond `--surface`, bordure `--brand` 1 px, texte `--brand` 700 (charte : « boutons en bleu IOM ») |
-| Danger | texte `--danger-ink`, bordure `--danger`, confirmation obligatoire |
+| Primaire | fond `--brand`, texte `--on-solid` 600, survol `--brand` à 90 % de luminosité (`filter: brightness(.92)` en clair, `1.1` en sombre). **Une seule action pleine par groupe.** |
+| Succès (`success`) | fond `--ok`, texte `--on-solid` : l'action qui valide ou approuve |
+| Secondaire (défaut) | fond `--surface`, bordure `--field-border` 1 px, texte `--ink` 600 ; survol : bordure et texte `--brand`, fond `--brand-soft`. Neutre depuis le 24 nov. 2026 (décision de Fabrice : hiérarchie des boutons trop faible quand tout est bleu) ; le bleu IOM reste celui de l'action principale |
+| Danger | texte `--danger-ink`, bordure `--danger`, survol `--danger-soft` ; **plein** (`--danger`, texte `--on-solid`) dans le pied d'une boîte de dialogue, où il est la décision demandée. Confirmation obligatoire |
+| Discret (`ghost`) | sans bordure ni fond, texte `--brand` |
 | `sm` | 32 px de haut, 13 px |
 | Désactivé | opacité 0,5 ; la raison est donnée en texte adjacent |
 | Sur topbar | contour blanc, texte blanc (voir §5.2) |
 Hauteur 40 px, rayon 8, icône + texte avec gap 8.
+
+### 5.3 bis Champs et formulaires
+Libellé 13 px, 600, `--ink` ; astérisque `--danger-ink` ajouté par la feuille de style quand le champ porte `required`. Champ 40 px, bordure `--field-border` ; survol `--ink-2` ; focus : contour `--brand` 2 px et halo de 4 px (`--brand` à 22 %). Zone de texte : hauteur libre (96 px au moins), redimensionnable en hauteur. Largeur : un champ ne dépasse pas 560 px (720 px pour une zone de texte) et un formulaire en carte 760 px, pour qu'un formulaire ne s'étire pas sur toute la page ; dans une boîte de dialogue le champ prend toute la largeur. Boîte de dialogue : bandeau de titre séparé par un filet `--line`, pied d'actions séparé de même.
 
 ### 5.4 Chip
 Pilule 34 px, `aria-pressed`. Normal : fond `--surface`, bordure `--field-border`, texte `--ink-2`. Pressé : fond `--brand`, texte `--on-solid`. Groupe exclusif : `role="group"` avec libellé. Au-delà de 6 éléments : liste déroulante.
