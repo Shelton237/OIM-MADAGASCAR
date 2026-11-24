@@ -16,6 +16,7 @@ import {
 } from "@mdp/shared";
 import { ApiError } from "@/features/shell/lib/api";
 import { Button } from "@/features/shell/ui/Button";
+import { CheckGlyph, EditGlyph, PlusGlyph, SendGlyph, TrashGlyph } from "@/features/shell/ui/Glyph";
 import { CheckField, FormError, SelectField, TextField } from "@/features/shell/ui/Fields";
 import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { Banner, StatusTag } from "@/features/shell/ui/Tags";
@@ -30,7 +31,8 @@ import { createChannel, deleteChannel, fetchChannels, fetchDeliveries, fetchSett
 
 const PROVIDERS: ConfigurableProvider[] = ["teams_workflow", "webhook_hmac", "twilio", "befiana", "http_json", "meta_cloud"];
 
-type FieldKind = "text" | "number" | "json" | "textarea" | "events";
+/** "guided" fields exist only in the form: they are turned into the WhatsApp templates map when saving. */
+type FieldKind = "text" | "number" | "json" | "textarea" | "events" | "guided";
 const FIELDS: Record<ConfigurableProvider, { key: string; kind: FieldKind }[]> = {
   teams_workflow: [{ key: "events", kind: "events" }],
   webhook_hmac: [
@@ -59,10 +61,43 @@ const FIELDS: Record<ConfigurableProvider, { key: string; kind: FieldKind }[]> =
   meta_cloud: [
     { key: "apiVersion", kind: "text" },
     { key: "phoneNumberId", kind: "text" },
+    { key: "waAlertTemplate", kind: "guided" },
+    { key: "waLanguage", kind: "guided" },
+    { key: "waCodeTemplate", kind: "guided" },
     { key: "templates", kind: "json" },
     { key: "unitCost", kind: "number" },
   ],
 };
+
+/** Events served by the single "alerts" template of the guided WhatsApp fields (body: title, then link). */
+const WA_ALERT_EVENTS = ["alert_raised", "alert_repeated", "alert_escalated", "channel_test"] as const;
+type WaTemplate = { name?: string; language?: string; params?: string[]; codeButton?: boolean };
+
+/** Templates map built from the guided fields: one approved template for the alerts, one optional for the code. */
+export function guidedWhatsappTemplates(alert: string, language: string, code: string): Record<string, WaTemplate> {
+  const lang = language.trim() || "fr";
+  const out: Record<string, WaTemplate> = {};
+  if (alert.trim()) for (const ev of WA_ALERT_EVENTS) out[ev] = { name: alert.trim(), language: lang, params: ["title", "link"] };
+  if (code.trim()) out.contact_verification = { name: code.trim(), language: lang, params: ["code"], codeButton: true };
+  return out;
+}
+
+function sameTemplate(a: WaTemplate | undefined, b: WaTemplate | undefined): boolean {
+  if (!a || !b) return false;
+  return a.name === b.name && (a.language ?? "auto") === (b.language ?? "auto") && (a.params ?? []).join() === (b.params ?? []).join() && Boolean(a.codeButton) === Boolean(b.codeButton);
+}
+
+/** Stored templates split into the guided values and what they do not cover (kept as JSON under "advanced"). */
+export function splitWhatsappTemplates(stored: Record<string, WaTemplate> | undefined): { alert: string; language: string; code: string; extra: Record<string, WaTemplate> } {
+  const all = stored ?? {};
+  const alert = all.alert_raised?.name ?? "";
+  const code = all.contact_verification?.codeButton ? (all.contact_verification.name ?? "") : "";
+  const language = (alert ? all.alert_raised?.language : all.contact_verification?.language) ?? "fr";
+  const guided = guidedWhatsappTemplates(alert, language, code);
+  const extra: Record<string, WaTemplate> = {};
+  for (const [ev, tpl] of Object.entries(all)) if (!sameTemplate(guided[ev], tpl)) extra[ev] = tpl;
+  return { alert, language, code, extra };
+}
 
 interface FormState {
   provider: ConfigurableProvider;
@@ -82,8 +117,15 @@ function initialForm(c: ChannelView | null, provider: ConfigurableProvider = "te
   const fields: Record<string, string> = {};
   for (const f of FIELDS[p]) {
     const v = c?.settings[f.key];
-    if (f.kind === "events") continue;
+    if (f.kind === "events" || f.kind === "guided") continue;
     fields[f.key] = v === undefined || v === null ? "" : f.kind === "json" ? JSON.stringify(v, null, 2) : String(v);
+  }
+  if (p === "meta_cloud") {
+    const split = splitWhatsappTemplates(c?.settings.templates as Record<string, WaTemplate> | undefined);
+    fields.waAlertTemplate = split.alert;
+    fields.waLanguage = split.language;
+    fields.waCodeTemplate = split.code;
+    fields.templates = Object.keys(split.extra).length > 0 ? JSON.stringify(split.extra, null, 2) : "";
   }
   return {
     provider: p,
@@ -103,12 +145,16 @@ function toBody(f: FormState): ChannelInput {
   const settings: Record<string, unknown> = {};
   for (const spec of FIELDS[f.provider]) {
     if (spec.kind === "events") settings.events = f.events;
+    else if (spec.kind === "guided") continue;
     else {
       const raw = f.fields[spec.key]?.trim() ?? "";
       if (!raw) continue;
       settings[spec.key] = spec.kind === "number" ? Number(raw.replace(",", ".")) : spec.kind === "json" ? JSON.parse(raw) : raw;
     }
   }
+  // WhatsApp: the guided fields give the usual templates; the advanced JSON adds or overrides single events.
+  if (f.provider === "meta_cloud")
+    settings.templates = { ...guidedWhatsappTemplates(f.fields.waAlertTemplate ?? "", f.fields.waLanguage ?? "", f.fields.waCodeTemplate ?? ""), ...((settings.templates as Record<string, WaTemplate> | undefined) ?? {}) };
   const secrets: Record<string, string> = {};
   for (const [k, v] of Object.entries(f.secrets)) if (v.trim()) secrets[k] = v.trim();
   return {
@@ -189,6 +235,37 @@ function ChannelForm({ channel, onDone }: { channel: ChannelView | null; onDone:
               />
             ))}
           </fieldset>
+        ) : f.kind === "guided" ? (
+          <TextField
+            key={f.key}
+            label={t(`fields.${f.key}`)}
+            help={t(`fieldHelp.${f.key}`)}
+            autoComplete="off"
+            spellCheck={false}
+            value={form.fields[f.key] ?? ""}
+            onChange={(e) => set({ fields: { ...form.fields, [f.key]: e.target.value } })}
+          />
+        ) : f.key === "templates" ? (
+          <details key={f.key} className="ui-details">
+            <summary>{t("advanced")}</summary>
+            <div className="ui-field">
+              <label className="ui-label" htmlFor={`notif-${f.key}`}>
+                {t(`fields.${f.key}`)}
+              </label>
+              <textarea
+                id={`notif-${f.key}`}
+                className="ui-input"
+                rows={6}
+                spellCheck={false}
+                value={form.fields[f.key] ?? ""}
+                aria-describedby={`notif-${f.key}-help`}
+                onChange={(e) => set({ fields: { ...form.fields, [f.key]: e.target.value } })}
+              />
+              <span id={`notif-${f.key}-help`} className="ui-help">
+                {t(`fieldHelp.${f.key}`)}
+              </span>
+            </div>
+          </details>
         ) : f.kind === "json" || f.kind === "textarea" ? (
           <div key={f.key} className="ui-field">
             <label className="ui-label" htmlFor={`notif-${f.key}`}>
@@ -238,13 +315,16 @@ function ChannelForm({ channel, onDone }: { channel: ChannelView | null; onDone:
       <fieldset className="ui-field">
         <legend className="ui-label">{t("quietTitle")}</legend>
         <p className="small">{t("quietHelp")}</p>
-        <TextField label={t("quietStart")} type="time" value={form.quietStart} onChange={(e) => set({ quietStart: e.target.value })} />
-        <TextField label={t("quietEnd")} type="time" value={form.quietEnd} onChange={(e) => set({ quietEnd: e.target.value })} />
-        <TextField label={t("timezone")} value={form.quietTz} onChange={(e) => set({ quietTz: e.target.value })} />
+        <div className="ui-form-grid">
+          <TextField label={t("quietStart")} type="time" value={form.quietStart} onChange={(e) => set({ quietStart: e.target.value })} />
+          <TextField label={t("quietEnd")} type="time" value={form.quietEnd} onChange={(e) => set({ quietEnd: e.target.value })} />
+          <TextField label={t("timezone")} value={form.quietTz} onChange={(e) => set({ quietTz: e.target.value })} />
+        </div>
       </fieldset>
       {channel?.provider === "meta_cloud" ? <p className="small">{t("whatsappWebhook", { url: `${typeof window !== "undefined" ? window.location.origin : ""}/api/core/notifications/webhooks/whatsapp/${channel.id}` })}</p> : null}
       <div className="notif-actions">
         <Button type="submit" variant="primary" disabled={!form.name.trim() || save.isPending}>
+          <CheckGlyph />
           {t("save")}
         </Button>
         <Button onClick={onDone}>{t("cancel")}</Button>
@@ -368,12 +448,15 @@ function ChannelsCard() {
                   <td>
                     <div className="notif-actions">
                       <Button size="sm" onClick={() => setEditing(c)} aria-label={t("editLabel", { name: c.name })}>
+                        <EditGlyph />
                         {t("edit")}
                       </Button>
                       <Button size="sm" onClick={() => test.mutate(c.id)} disabled={!c.enabled || test.isPending} aria-label={t("testLabel", { name: c.name })}>
+                        <SendGlyph />
                         {t("test")}
                       </Button>
                       <Button size="sm" variant="danger" onClick={() => remove.mutate(c.id)} disabled={remove.isPending} aria-label={t("deleteLabel", { name: c.name })}>
+                        <TrashGlyph />
                         {t("delete")}
                       </Button>
                     </div>
@@ -385,6 +468,7 @@ function ChannelsCard() {
         </div>
       )}
       <Button variant="primary" onClick={() => setEditing("new")}>
+        <PlusGlyph />
         {t("add")}
       </Button>
     </section>

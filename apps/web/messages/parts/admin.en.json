@@ -1075,9 +1075,15 @@
         "messageIdPath": "Path of the message id in the response",
         "apiVersion": "Graph API version",
         "phoneNumberId": "Phone number ID",
-        "templates": "Templates per event (JSON)"
+        "templates": "Templates per event (JSON)",
+        "waAlertTemplate": "Approved template for alerts",
+        "waLanguage": "Template language",
+        "waCodeTemplate": "Verification code template (optional)"
       },
       "fieldHelp": {
+        "waAlertTemplate": "Name of the template approved by Meta, Utility category, with two variables: the title then the link. Used for alerts and the test message.",
+        "waLanguage": "Language code of the template at Meta, for example fr; auto follows each user's language.",
+        "waCodeTemplate": "Authentication category template, with a copy-code button.",
         "headers": "Object name to value; the secret variable between double braces inserts the secret.",
         "bodyTemplate": "Variables between double braces: to, from, text, title, link, secret. Values are escaped.",
         "templates": "For each event: name, language (auto or a code), params (title, text, link, code, project, severity), codeButton."
@@ -1099,6 +1105,7 @@
         "channel_test": "Test message",
         "mfa_reset": "Second factor reset"
       },
+      "advanced": "Advanced settings",
       "secretsTitle": "Secrets",
       "secretsHelp": "Leave empty to keep the stored value. A new provider URL requires entering the secrets again.",
       "secrets": {

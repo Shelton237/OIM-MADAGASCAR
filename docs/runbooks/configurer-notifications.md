@@ -52,15 +52,12 @@ Pour un agrégateur malgache (Orange, Telma, Airtel ou un intermédiaire) sans �
 1. **Compte** : Meta Business vérifié, application « WhatsApp » dans developers.facebook.com, numéro de téléphone ajouté (noter son **Phone number ID**).
 2. **Jeton permanent** : utilisateur système dans Business Settings avec les droits `whatsapp_business_messaging` et `whatsapp_business_management` ; générer un jeton sans expiration. Noter l'**App secret** (Paramètres de l'application › De base).
 3. **Modèles** : les messages envoyés à l'initiative de la plateforme doivent utiliser des **modèles approuvés** (catégorie « Utility » pour les alertes et le workflow, « Authentication » pour le code de vérification). Exemple `mdp_alerte` (fr) : « MDP : {{1}}. Détails : {{2}} ». Attendre l'approbation avant d'activer.
-4. Console › fournisseur « WhatsApp Cloud API (Meta) » : version de l'API (`v21.0`), Phone number ID, secrets (jeton d'accès, App secret, jeton de vérification choisi librement), et **Modèles par événement** (JSON) :
-   ```json
-   {
-     "alert_raised": { "name": "mdp_alerte", "language": "fr", "params": ["title", "link"] },
-     "alert_escalated": { "name": "mdp_alerte", "language": "fr", "params": ["title", "link"] },
-     "contact_verification": { "name": "mdp_code", "language": "fr", "params": ["code"], "codeButton": true }
-   }
-   ```
-   `language: "auto"` suit la langue de l'utilisateur (il faut alors un modèle approuvé dans chaque langue sous le même nom). Paramètres possibles : `title`, `text`, `link`, `code`, `project`, `severity`, `event`, `name`. Un événement sans modèle échoue (et passe au canal suivant s'il est critique).
+4. Console › fournisseur « WhatsApp Cloud API (Meta) » : version de l'API (`v21.0`), Phone number ID, secrets (jeton d'accès, App secret, jeton de vérification choisi librement), puis les **modèles**, sans écrire de JSON :
+   - **Modèle approuvé pour les alertes** : le nom du modèle (par exemple `mdp_alerte`). Il sert aux alertes déclenchées, rappelées et escaladées, et au message de test. Il doit avoir deux variables, le titre puis le lien : « MDP : {{1}}. Détails : {{2}} ».
+   - **Langue du modèle** : `fr` (ou `auto` pour suivre la langue de chaque utilisateur, avec un modèle approuvé par langue sous le même nom).
+   - **Modèle du code de vérification** (facultatif) : modèle « Authentication » avec bouton de copie.
+   - **Réglages avancés** (repliés) : un JSON par événement pour ajouter un modèle à un autre événement ou remplacer celui d'un événement précis, par exemple `{ "report_ready": { "name": "mdp_rapport", "language": "fr", "params": ["title", "link"] } }`. Paramètres possibles : `title`, `text`, `link`, `code`, `project`, `severity`, `event`, `name`. Ce qui est saisi ici l'emporte sur les champs guidés.
+   Un événement sans modèle échoue (et passe au canal suivant s'il est critique).
 5. **Webhook des statuts** : dans l'application Meta › WhatsApp › Configuration, URL de rappel `https://<plateforme>/api/core/notifications/webhooks/whatsapp/<id du canal>` (affichée dans la fiche du canal), jeton de vérification = celui saisi ; s'abonner au champ `messages`. Les requêtes sont vérifiées par `X-Hub-Signature-256` (App secret). Seuls les statuts de livraison sont lus ; les réponses des utilisateurs sont ignorées.
 
 ## 6. Coûts, plafonds, heures calmes, escalade

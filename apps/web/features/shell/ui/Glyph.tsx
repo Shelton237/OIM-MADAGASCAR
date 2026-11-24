@@ -95,3 +95,38 @@ export function PauseGlyph(props: { size?: number }) {
     </Svg>
   );
 }
+
+export function PlusGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+export function EditGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z" />
+      <path d="M13.5 8.5l3 3" />
+    </Svg>
+  );
+}
+
+export function TrashGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5" />
+      <path d="M10 11v5M14 11v5" />
+    </Svg>
+  );
+}
+
+export function SendGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <path d="M20.5 3.5L3.5 10.5l6.5 3 3 6.5z" />
+      <path d="M10 13.5l4-4" />
+    </Svg>
+  );
+}

@@ -759,6 +759,46 @@ textarea.ui-input {
 .ui-form-error {
   margin-bottom: var(--sp-4);
 }
+/* A group of fields: a quiet frame instead of the browser's default groove. */
+fieldset.ui-field {
+  max-width: 720px;
+  min-width: 0;
+  margin-inline: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+}
+fieldset.ui-field > legend {
+  padding: 0 var(--sp-2);
+}
+/* Short fields side by side from 720 px (dates, hours, codes); one column below. */
+.ui-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  column-gap: var(--sp-5);
+  max-width: 720px;
+}
+/* Rarely needed settings, folded by default. */
+.ui-details {
+  max-width: 720px;
+  margin-bottom: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+  padding: var(--sp-2) var(--sp-3);
+}
+.ui-details > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand);
+  min-height: 24px;
+}
+.ui-details[open] > summary {
+  margin-bottom: var(--sp-3);
+}
+.ui-details > .ui-field:last-child {
+  margin-bottom: var(--sp-2);
+}
 .ui-check {
   display: flex;
   align-items: center;

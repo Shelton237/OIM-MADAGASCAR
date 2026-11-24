@@ -215,6 +215,8 @@ Hauteur 40 px, rayon 8, icône + texte avec gap 8.
 ### 5.3 bis Champs et formulaires
 Libellé 13 px, 600, `--ink` ; astérisque `--danger-ink` ajouté par la feuille de style quand le champ porte `required`. Champ 40 px, bordure `--field-border` ; survol `--ink-2` ; focus : contour `--brand` 2 px et halo de 4 px (`--brand` à 22 %). Zone de texte : hauteur libre (96 px au moins), redimensionnable en hauteur. Largeur : un champ ne dépasse pas 560 px (720 px pour une zone de texte) et un formulaire en carte 760 px, pour qu'un formulaire ne s'étire pas sur toute la page ; dans une boîte de dialogue le champ prend toute la largeur. Boîte de dialogue : bandeau de titre séparé par un filet `--line`, pied d'actions séparé de même.
 
+Groupes : `fieldset.ui-field` a un cadre `--line` (plus le relief du navigateur) ; `.ui-form-grid` place côte à côte des champs courts (heures, codes) ; `.ui-details` replie les réglages rarement utiles sous « Réglages avancés ». Icônes de bouton : `ui/Glyph.tsx` (`PlusGlyph`, `EditGlyph`, `TrashGlyph`, `SendGlyph`, `CheckGlyph`), toujours avec le texte.
+
 ### 5.4 Chip
 Pilule 34 px, `aria-pressed`. Normal : fond `--surface`, bordure `--field-border`, texte `--ink-2`. Pressé : fond `--brand`, texte `--on-solid`. Groupe exclusif : `role="group"` avec libellé. Au-delà de 6 éléments : liste déroulante.
 

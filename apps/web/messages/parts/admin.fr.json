@@ -1075,9 +1075,15 @@
         "messageIdPath": "Chemin de l'identifiant du message dans la réponse",
         "apiVersion": "Version de l'API Graph",
         "phoneNumberId": "Identifiant du numéro (phone number ID)",
-        "templates": "Modèles par événement (JSON)"
+        "templates": "Modèles par événement (JSON)",
+        "waAlertTemplate": "Modèle approuvé pour les alertes",
+        "waLanguage": "Langue du modèle",
+        "waCodeTemplate": "Modèle du code de vérification (facultatif)"
       },
       "fieldHelp": {
+        "waAlertTemplate": "Nom du modèle approuvé par Meta, catégorie Utility, avec deux variables : le titre puis le lien. Sert aux alertes et au message de test.",
+        "waLanguage": "Code de langue du modèle chez Meta, par exemple fr ; auto suit la langue de chaque utilisateur.",
+        "waCodeTemplate": "Modèle de catégorie Authentication, avec bouton de copie du code.",
         "headers": "Objet nom vers valeur ; la variable secret entre doubles accolades insère le secret.",
         "bodyTemplate": "Variables entre doubles accolades : to, from, text, title, link, secret. Les valeurs sont échappées.",
         "templates": "Pour chaque événement : name, language (auto ou code), params (title, text, link, code, project, severity), codeButton."
@@ -1099,6 +1105,7 @@
         "channel_test": "Message de test",
         "mfa_reset": "Second facteur réinitialisé"
       },
+      "advanced": "Réglages avancés",
       "secretsTitle": "Secrets",
       "secretsHelp": "Laisser vide pour conserver la valeur enregistrée. Une nouvelle URL de fournisseur exige de ressaisir les secrets.",
       "secrets": {
