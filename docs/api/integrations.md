@@ -14,6 +14,9 @@ Same envelope as core; the `code` is specific, the HTTP status comes from the co
 | 409 | `live_disabled` | Live transmission not enabled on the target (set `liveEnabled` once the instance is validated); dry-run still works |
 | 409 | `target_disabled`, `template_inactive`, `not_retryable`, `not_ready` | State conflicts |
 | 422 | `invalid_template`, `unsupported_format`, `render_failed`, `invalid_config`, `duplicate_mapping`, `schedule_required`, `unknown_connector`, `unknown_section`, `no_narrative_section`, `payload_not_aggregate`, `wrong_project` | Invalid input |
+| 422 | `period_mismatch_target` | `POST /export-jobs`: the period is not exactly one period of the target's `periodType` (one day, ISO week Monday-Sunday, calendar month, quarter or year); `details.periodType`, `details.period` (audit AUD-02) |
+| 422 | `schedule_period_mismatch` | Target create/update: a scheduled target whose `schedule.periodType` differs from the connector `periodType` (`details.schedulePeriodType`, `details.periodType`) (P-OFF-07) |
+| 422 | `invalid_mapping` | `PUT .../mappings` or `.../unit-mappings`: a value the target would reject; `details` lists `{ index, field, value, code: invalid_uid\|unknown_option, message }` (DHIS2: AUD-05, AUD-06) |
 | 409 | `ai_disabled`, `ai_not_configured` | AI not enabled for the project / no provider configured |
 | 409 | `pdf_unavailable`, `mail_not_configured`, `distribution_not_configured` | No PDF conversion service (`PDF_CONVERTER_URL`), no SMTP (`SMTP_HOST`), no saved recipients for a manual send |
 | 422 | `provisional_not_allowed`, `trigger_required`, `recipients_required`, `unknown_recipient`, `annex_template_required`, `annex_template_invalid`, `annex_single_format` | Distribution settings refused: report states other than validated/published without `allowProvisional`, no schedule nor publication trigger, no recipient, a user recipient unknown in the country, no (valid) template for the other office format, two other office formats at once |
@@ -283,21 +286,83 @@ Triggers: `manual`; `scheduled` (`schedule: { frequency: daily\|weekly\|monthly,
 
 Outbound rules (ADR-0022, shared with KoBo and the AI provider): `https` only (plain `http` with `ALLOW_INSECURE_OUTBOUND=true`), no credentials in the URL, no private, loopback, link-local, CGNAT, multicast or reserved address after DNS resolution unless the host is in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`, redirects never followed (a 3xx answer fails the call, without retry). Small cells (fewer records than the project's `minCellSize`, plus one secondary cell when a single one of an indicator is hidden) are never transmitted: excluded with the reason `suppressed` in `summary.excluded`.
 
-`config`: `{ baseUrl (https), authType: basic\|token, username?, importStrategy (CREATE_AND_UPDATE), periodType (weekly...), dataSet?, timeoutSeconds, retractRemoved (true) }`; the secret is the password or the API token. Values are sent as `POST {baseUrl}/api/dataValueSets?importStrategy=...&dryRun=false` with `{ dataValues: [{ dataElement, orgUnit, period, value, categoryOptionCombo?, attributeOptionCombo? }] }`. Periods use DHIS2 identifiers (`2026W2`, `202601`, `2026Q1`, `2026`, `20260105`) from the target's `periodType`.
+`config`:
+
+| Field | Default | Rule |
+|---|---|---|
+| `baseUrl` | | `https`, see the outbound rules above |
+| `authType` | `basic` | `basic` (user name + password) or `token` (personal access token, `Authorization: ApiToken …`) |
+| `username` | | **required with `basic`** (AUD-13): 422 `invalid_config` otherwise |
+| `importStrategy` | `CREATE_AND_UPDATE` | **only value accepted** (AUD-10): after a timeout DHIS2 may have applied the import, and only this strategy makes the retry harmless. `DELETE` is used internally by the retraction. |
+| `periodType` | `weekly` | `daily`, `weekly` (ISO, Monday), `monthly`, `quarterly`, `yearly` |
+| `dataSet` | | optional, DHIS2 UID |
+| `timeoutSeconds` | 60 | 5 to 300 |
+| `maxValuesPerRequest` | 5000 | 1 to 50,000: larger sends are split (AUD-10) |
+| `retractRemoved` | **`false`** | remote deletion of withdrawn values (AUD-01, see below) |
+| `retractDecisionRef` | | reference of the decision authorising remote deletion (EXT-08) |
+| `instance` | | `fictitious`, `laboratory` or `national` (mapping template "mode"): identifiers prefixed `FICT` go only to a `fictitious` target (P-OFF-20) |
+
+The secret is the password or the API token. Values are sent as `POST {baseUrl}/api/dataValueSets?importStrategy=CREATE_AND_UPDATE&dryRun=false&async=false` with `{ dataValues: [{ dataElement, orgUnit, period, value, categoryOptionCombo?, attributeOptionCombo? }] }`. Periods use DHIS2 identifiers (`2026W2`, `202601`, `2026Q1`, `2026`, `20260105`) from the target's `periodType`.
+
+A stored configuration is read again with these rules at every run and connection test: a target saved before them with `CREATE`/`UPDATE`, basic authentication without user name or a malformed `dataSet` is `refused` with the reason in `error` (and `summary.preflight`), and `POST /export-jobs` answers 422 `invalid_config`; nothing is sent.
+
+Identifiers (AUD-05, AUD-06): DHIS2 UIDs are 11 characters, a letter first, then letters or digits (`^[A-Za-z][A-Za-z0-9]{10}$`). `PUT .../mappings` refuses (422 `invalid_mapping`) a `targetElement` or a combo that is not a UID and any `targetOptions` key other than `categoryOptionCombo` and `attributeOptionCombo` (a free key would make two mappings of the same DHIS2 value look different). `PUT .../unit-mappings` refuses a `targetUnit` that is not a UID. Values stored earlier and org units of the geographic reference (`admin_units.dhis2_org_unit_id`) are checked by the preflight (P-OFF-03).
+
+Periods (AUD-02): the job period must be exactly one period of the target's `periodType`. `POST /export-jobs` answers 422 `period_mismatch_target` (no job created); a queued job whose target changed its period type is `refused` when it runs. A week is never sent under the identifier of its month, nor a month under that of its first week. A scheduled target must have `schedule.periodType` equal to `config.periodType` (422 `schedule_period_mismatch`).
+
+Large sends (AUD-10): above `maxValuesPerRequest` values the send is split into consecutive requests. `summary.counts` and `summary.conflicts` add up the requests, `summary.expected` is the total, `summary.requests` lists `{ index, sent, ok, httpStatus, status, counts, conflicts, error }`. Requests stop at the first network, credential, redirect or rejected-request failure (the job is then retried or failed as a whole: values already applied are ignored by DHIS2 the next time); a request answered with conflicts does not stop the following ones. The job succeeds only if every request succeeded; `error` names the first failing request (`Request 2 of 3: …`). A retraction is split the same way.
+
+Redirects (AUD-14): a redirect to the DHIS2 login page (`dhis-web-commons/security`, `dhis-web-login`, `/login`) gives `Authentication refused by DHIS2 (redirected to its login page)…`, in the job error and the connection test; any other redirect still asks to configure the final URL. Neither is retried.
+
+### Offline preflight (MDH-06)
+
+Before every send, the worker runs the offline checks of `docs/mission-dhis2/dhis2/preflight.md` (pure function `preflightOffline`, `apps/worker/integrations/src/export/preflight.ts`; no network). The result is stored in **`summary.preflight`** of dry runs, live jobs and refusals:
+
+```json
+{ "level": "offline", "checkedAt": "2026-01-12T08:00:00.000Z", "blocking": 1, "warnings": 0,
+  "checks": [{ "code": "P-OFF-03", "severity": "blocking", "messageKey": "adm.export.preflight.P-OFF-03",
+               "params": { "count": 1, "value": "DE-legacy" }, "message": "1 invalid DHIS2 identifier(s)…", "detail": ["dataElement:DE-legacy"] }] }
+```
+
+`severity`: `blocking` (a live job is `refused`, error `Preflight: n blocking check(s) (codes): nothing was sent`, no network call), `warning`, `info`. A dry run is never refused by the preflight: it reports the list. `messageKey` is the key of the console catalogue (`adm.export.preflight.<code>`, to be added in FR and EN by the console), `params` its ICU parameters, `message` an English wording for logs and API clients; `detail` lists at most 20 objects (identifiers, unit or indicator codes), never a data value.
+
+| Code | Severity | Check |
+|---|---|---|
+| `P-OFF-00`, `-01`, `-02`, `-03`, `-15` | blocking | stored configuration rejected by the connector schema (field in `params.field`) |
+| `P-OFF-02` | blocking | DHIS2 target without stored credential |
+| `P-OFF-03` | blocking | malformed UID: data element, combo, org unit of a value, data set (`params.count`, `params.value`) |
+| `P-OFF-04` | blocking | mapping option other than `categoryOptionCombo` / `attributeOptionCombo` |
+| `P-OFF-05` | blocking | values excluded as `target_conflict` (`params.count`) |
+| `P-OFF-06` | blocking | period not exactly one period of the target's type (`start`, `end`, `periodType`) |
+| `P-OFF-07` | blocking | scheduled target whose schedule period type differs (`schedulePeriodType`, `periodType`) |
+| `P-OFF-09` | blocking | `liveEnabled` false (only dry runs are possible) |
+| `P-OFF-10` | warning | indicators without mapping (`count`) |
+| `P-OFF-11` | warning, blocking when no value is left | units without DHIS2 identifier (`count`) |
+| `P-OFF-12` | info | small-cell values hidden (`count`) |
+| `P-OFF-13` | blocking when a deletion is pending, warning otherwise | `retractRemoved: true` without `retractDecisionRef` (`count`) |
+| `P-OFF-14` | warning | values that will be deleted, with the decision (`count`, `decision`) |
+| `P-OFF-17` | warning | DHIS2 target shared by every project (`projectId` null) |
+| `P-OFF-18` | warning | values written in exponent notation (`count`) |
+| `P-OFF-19` | info | send split into several requests (`count`, `requests`) |
+| `P-OFF-20` | blocking | identifiers prefixed `FICT` towards a target whose `instance` is not `fictitious` (`count`) |
+
+Not covered offline (they need a migration or an API change, see the CHANGELOG): P-OFF-16 (ledger bound to the instance, AUD-03), the inter-project collision detection behind P-OFF-17 (AUD-04), the acknowledgement of warnings before a live send. The online checks (P-ON-xx) are not implemented.
 
 The import summary (HTTP status, status, counts imported/updated/ignored/deleted, conflicts, message) is stored on the job (`summary`) and returned by the job endpoints. Both the legacy flat summary and the 2.38+ envelope are read.
 
-Strict reading (audit DH-01): a transmission is `succeeded` only when DHIS2 answers an explicit `SUCCESS` (import summary) or `OK` (envelope) **and** `imported + updated + ignored + deleted` equals the number of values sent (`summary.expected`). A missing or unknown status, a `WARNING`, a conflict or counts that do not add up give `partial` (some values imported or updated) or `failed`, with the reason in `error`; nothing is then recorded in the ledger, so the next export sends the values again.
+Strict reading (audit DH-01): a transmission is `succeeded` only when DHIS2 answers an explicit `SUCCESS` (import summary) or `OK` (envelope) **and** `imported + updated + ignored + deleted` equals the number of values sent (`summary.expected`). A missing or unknown status, a `WARNING`, a conflict, a 409 or counts that do not add up give `partial` (some values imported or updated) or `failed`, with the reason in `error`; nothing is then recorded in the ledger, so the next export sends the values again.
+
+Ignored values (audit AUD-09): DHIS2 counts as `ignored` a value identical to the stored one, but may also ignore a value it cannot store. Ignored values are accepted as transmitted only when explained: the same value already in the ledger (forced re-send) or a previous attempt of the same send (automatic retry after a timeout or 5xx, or a job created by `POST /export-jobs/:id/retry`). `summary.ignoredIdentical` and `summary.ignoredUnexplained` give the split. With unexplained ignored values the job is `partial`, `error` = `n value(s) ignored by DHIS2 without a conflict and not known as already stored: check them in DHIS2 (nothing recorded as transmitted)`, and nothing enters the ledger. After checking the values in DHIS2, "Retry" acknowledges them.
 
 Collisions (audit DH-02): two enabled mappings of one target cannot share an element and its options, and two units cannot share a target unit (`PUT .../mappings`, `PUT .../unit-mappings`: 422 `duplicate_mapping`). If the reference data still make two values land on one data point (two units with the same `dhis2_org_unit_id`), neither is sent: both are excluded with the reason `target_conflict`.
 
-Withdrawn values (audit DH-03): a full export of a period (no `unitCodes`) compares the ledger of the target and project with the values the platform has now. Values sent earlier and no longer produced (lot reopened, record deleted or moved, cell now suppressed), for elements that are still mapped, are deleted from DHIS2 by a second request `POST /api/dataValueSets?importStrategy=DELETE` after the values themselves, then removed from the ledger; `summary.retracted` gives the number and the DHIS2 answer. A dry run reports the number in `summary.toRetract` without calling anything. `retractRemoved: false` in the target configuration disables the deletion. A mapping removed on purpose deletes nothing.
+Withdrawn values (audit DH-03): a full export of a period (no `unitCodes`) compares the ledger of the target and project with the values the platform has now. Values sent earlier and no longer produced (lot reopened, record deleted or moved, cell now suppressed), for elements that are still mapped, are deleted from DHIS2 by a second request `POST /api/dataValueSets?importStrategy=DELETE` after the values themselves, then removed from the ledger; `summary.retracted` gives the number and the DHIS2 answer. A dry run reports the number in `summary.toRetract` without calling anything. **Off by default** (`retractRemoved: false`, AUD-01): a new target, or a configuration saved without the field, never deletes. With `retractRemoved: true`, a live job that would delete values is refused by the preflight (P-OFF-13) until `retractDecisionRef` records the decision (EXT-08). A mapping removed on purpose deletes nothing.
 
 Scheduled exports (audit DH-04): at each run, every complete period that ended since the previous run is queued, oldest first (at most 12), so that a stopped worker leaves no gap; an unchanged period costs nothing thanks to the ledger.
 
 Re-sending a period (R-DH-4): the same keys (element, org unit, period, options) are upserted by DHIS2, so nothing is duplicated; additionally a local ledger (`export_ledger`) skips values unchanged since the last successful transmission (`summary.skippedUnchanged`); `force: true` re-sends everything (DHIS2 then reports them as ignored/updated). A corrected value is sent as an update.
 
-Nothing assumes a real instance (question Q11): tests run against an in-memory DHIS2 stand-in (`test/fake-dhis2.ts`). `liveEnabled` stays false on new targets.
+Nothing assumes a real instance (question Q11): tests run against an in-memory DHIS2 stand-in (`test/fake-dhis2.ts`; opt-in behaviours: locked periods, org units not assigned to the data set, 409 on conflicts, silently ignored values, redirect to the login page). A success against the stand-in is not a proof of interoperability. `liveEnabled` stays false on new targets.
 
 Preparing a real instance (procedure `docs/runbooks/dhis2.md`): a dry run builds the exact `{ dataValues: [...] }` document from the project's mappings (`dataElement`, `categoryOptionCombo` in `targetOptions`), the organisation units (`export_unit_mappings`, else `admin_units.dhis2_org_unit_id`) and the target's period type (`202611`, `2026W44`, `20261102`, `2026Q4`, `2026`), stores it on the job and lets it be downloaded, without any network call. The demonstration data set is covered by `apps/worker/integrations/test/demo-dhis2-feed.test.ts`.
 

@@ -35,8 +35,10 @@ import { minCellSizeOf } from "../ai/service";
 import { getProviders } from "../providers";
 import { assertOutboundUrl, guardedFetchFor, type FetchLike } from "../urls";
 import { getConnector } from "./connectors/registry";
-import { formatPeriodId, missedPeriods, nextRunAfter } from "./periods";
+import { formatPeriodId, missedPeriods, nextRunAfter, periodMatchesType } from "./periods";
 import { buildPoints, type ExportPoint, type MappingConfig } from "./points";
+import { preflightFromConfigIssues, preflightOffline, preflightRefusal } from "./preflight";
+import type { Dhis2Config } from "./connectors/dhis2";
 import type { ExportConnector, ExportKey, SendContext } from "./connectors/types";
 
 export interface ExportDeps {
@@ -111,6 +113,36 @@ function validateTargetConfig(kind: string, config: unknown) {
   return { data: parsed.data as Record<string, unknown>, url };
 }
 
+type ConfigIssue = { path: PropertyKey[]; message: string };
+
+/** Stored configuration read again with the current connector schema; never throws. */
+export function parseTargetConfig(connector: ExportConnector<unknown>, config: unknown): { ok: true; data: unknown } | { ok: false; issues: ConfigIssue[] } {
+  const parsed = connector.configSchema.safeParse(config);
+  if (parsed.success) return { ok: true, data: parsed.data };
+  return { ok: false, issues: parsed.error.issues.map((i) => ({ path: i.path, message: i.message })) };
+}
+
+const describeIssues = (issues: ConfigIssue[]) => issues.map((i) => `${i.path.map(String).join(".") || "config"}: ${i.message}`).join("; ");
+
+/**
+ * A scheduled target exports the last complete period of the schedule's type: it must be the target's own period type
+ * (P-OFF-07), otherwise every scheduled job would be refused for a period mismatch (AUD-02).
+ */
+function checkSchedulePeriod(kind: string, config: unknown, trigger: string, schedule: ExportSchedule | null) {
+  if (trigger !== "scheduled" || !schedule) return;
+  const connector = getConnector(kind);
+  const parsed = parseTargetConfig(connector, config);
+  if (!parsed.ok) return;
+  const expected = connector.periodType(parsed.data);
+  const scheduled = exportScheduleSchema.parse(schedule).periodType;
+  if (expected && expected !== scheduled) {
+    throw fail("schedule_period_mismatch", "validation_failed", `The schedule exports ${scheduled} periods but the target expects ${expected} periods`, {
+      schedulePeriodType: scheduled,
+      periodType: expected,
+    });
+  }
+}
+
 /** Scheme, host and port of a target URL, null when the connector has none (flat file). */
 export function targetOrigin(config: unknown): string | null {
   const url = (config as { baseUrl?: unknown } | null)?.baseUrl;
@@ -156,6 +188,7 @@ export async function createTarget(db: Db, ctx: RequestContext, raw: TargetInput
   const input = createExportTargetSchema.parse(raw);
   const { data: config } = validateTargetConfig(input.kind, input.config);
   checkTrigger(input.trigger, input.schedule);
+  checkSchedulePeriod(input.kind, config, input.trigger, input.schedule);
   await assertProjectOfCountry(db, ctx.actor.countryId, input.projectId);
   try {
     return await db.transaction(async (tx) => {
@@ -237,6 +270,9 @@ export async function updateTarget(db: Db, ctx: RequestContext, id: string, inpu
   const schedule = (patch.schedule !== undefined ? patch.schedule : current.schedule) as ExportSchedule | null;
   checkTrigger(trigger, schedule);
   if (schedule) exportScheduleSchema.parse(schedule);
+  if (input.trigger !== undefined || input.schedule !== undefined || input.config !== undefined) {
+    checkSchedulePeriod(current.kind, patch.config ?? current.config, trigger, schedule);
+  }
   patch.nextRunAt = initialNextRun(trigger, schedule, deps.now());
   return db.transaction(async (tx) => {
     const [row] = await tx.update(exportTargets).set(patch).where(eq(exportTargets.id, id)).returning();
@@ -275,6 +311,9 @@ export async function putMappings(db: Db, ctx: RequestContext, targetId: string,
   const target = await loadTarget(db, targetId, ctx.actor.countryId);
   const codes = mappings.map((m) => m.indicatorCode);
   if (new Set(codes).size !== codes.length) throw fail("duplicate_mapping", "validation_failed", "An indicator can be mapped once per target");
+  // AUD-05 / AUD-06: identifiers the target would reject and free option keys (which would hide a duplicate) are refused.
+  const mappingIssues = getConnector(target.kind).checkMappings?.(mappings) ?? [];
+  if (mappingIssues.length) throw fail("invalid_mapping", "validation_failed", `${mappingIssues.length} mapping value(s) the target would reject`, mappingIssues);
   const targets = mappings.filter((m) => m.enabled !== false).map((m) => targetKeyOf(m.targetElement, m.targetOptions ?? {}));
   if (new Set(targets).size !== targets.length) {
     throw fail("duplicate_mapping", "validation_failed", "Two indicators cannot be mapped to the same target element and options");
@@ -326,6 +365,8 @@ export async function putUnitMappings(db: Db, ctx: RequestContext, targetId: str
   if (new Set(items.map((i) => i.targetUnit)).size !== items.length) {
     throw fail("duplicate_mapping", "validation_failed", "Two units cannot be mapped to the same target unit");
   }
+  const unitIssues = getConnector(target.kind).checkUnitMappings?.(items) ?? [];
+  if (unitIssues.length) throw fail("invalid_mapping", "validation_failed", `${unitIssues.length} unit identifier(s) the target would reject`, unitIssues);
   const previousCount = (await getUnitMappings(db, ctx.actor.countryId, targetId)).length;
   await db.transaction(async (tx) => {
     await tx.delete(exportUnitMappings).where(eq(exportUnitMappings.targetId, targetId));
@@ -350,7 +391,9 @@ export async function testTargetConnection(db: Db, ctx: RequestContext, targetId
   const target = await loadTarget(db, targetId, ctx.actor.countryId);
   const connector = getConnector(target.kind);
   if (!connector.testConnection) return { ok: true, detail: "No connection test for this connector" };
-  const config = connector.configSchema.parse(target.config);
+  const parsed = parseTargetConfig(connector, target.config);
+  if (!parsed.ok) return { ok: false, detail: `Invalid connector configuration: ${describeIssues(parsed.issues)}` };
+  const config = parsed.data;
   const result = await connector.testConnection({
     config,
     secret: target.secretEncrypted ? decryptSecret(target.secretEncrypted) : null,
@@ -409,6 +452,17 @@ export async function createExportJob(
   if (!target.enabled) throw fail("target_disabled", "conflict", "The export target is disabled");
   if (input.mode === "live" && !target.liveEnabled) {
     throw fail("live_disabled", "conflict", "Live transmission is not enabled for this target; run a dry-run");
+  }
+  const connector = getConnector(target.kind);
+  const parsedConfig = parseTargetConfig(connector, target.config);
+  if (!parsedConfig.ok) throw fail("invalid_config", "validation_failed", "Invalid connector configuration", parsedConfig.issues);
+  // AUD-02: a period that is not exactly one period of the target's type is refused, never relabelled.
+  const targetPeriodType = connector.periodType(parsedConfig.data);
+  if (targetPeriodType && !periodMatchesType(input.period, targetPeriodType)) {
+    throw fail("period_mismatch_target", "validation_failed", `The period ${input.period.start} to ${input.period.end} is not exactly one ${targetPeriodType} period, as the target expects`, {
+      periodType: targetPeriodType,
+      period: { start: input.period.start, end: input.period.end },
+    });
   }
   const allowed = await effectiveStates(db, target, input.projectId);
   const states = input.states ?? allowed;
@@ -596,7 +650,15 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
   if (!target) return finish(db, job, deps, { status: "failed", error: "Target no longer exists" });
   const scope = job.scope as { period: ReportPeriod; unitCodes: string[] | null; states: DatasetState[]; force?: boolean };
   const connector = getConnector(target.kind);
-  const config = connector.configSchema.parse(target.config);
+  const parsedConfig = parseTargetConfig(connector, target.config);
+  if (!parsedConfig.ok) {
+    return finish(db, job, deps, {
+      status: "refused",
+      error: `Invalid connector configuration: ${describeIssues(parsedConfig.issues)}`.slice(0, 500),
+      summary: { preflight: preflightFromConfigIssues(parsedConfig.issues, deps.now()) },
+    });
+  }
+  const config = parsedConfig.data;
 
   if (!target.enabled) return finish(db, job, deps, { status: "refused", error: "Target is disabled" });
   if (job.mode === "live" && !target.liveEnabled) return finish(db, job, deps, { status: "refused", error: "Live transmission is not enabled for this target" });
@@ -605,6 +667,11 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
   const allowed = await effectiveStates(db, target, job.projectId);
   const states = scope.states.filter((s) => allowed.includes(s));
   if (states.length === 0) return finish(db, job, deps, { status: "refused", error: "No data state of this job is exportable any more" });
+  // AUD-02, checked again: the target's period type may have changed since the job was queued.
+  const targetPeriodType = connector.periodType(config);
+  if (targetPeriodType && !periodMatchesType(scope.period, targetPeriodType)) {
+    return finish(db, job, deps, { status: "refused", error: `The period ${scope.period.start} to ${scope.period.end} is not exactly one ${targetPeriodType} period, as the target expects` });
+  }
 
   const mapRows = await db.select().from(exportMappings).where(eq(exportMappings.targetId, target.id));
   const mappings: MappingConfig[] = mapRows.map((m) => ({
@@ -629,7 +696,7 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
     mappings,
     unitMap,
     period: scope.period,
-    periodType: connector.periodType(config),
+    periodType: targetPeriodType,
     exportableStates: states,
     // Small cells never leave the platform (R-NF-15): same threshold as the dashboards.
     minCellSize: await minCellSizeOf(db, job.projectId),
@@ -649,35 +716,52 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
   // deleted or moved, a cell now suppressed. Only a full export of the period can tell (no unit filter).
   const retractions =
     connector.buildRetraction && !scope.unitCodes
-      ? await staleLedgerPoints(db, target.id, job.projectId, formatPeriodId(scope.period, connector.periodType(config)), points, mappings)
+      ? await staleLedgerPoints(db, target.id, job.projectId, formatPeriodId(scope.period, targetPeriodType), points, mappings)
       : [];
   const retractPayload = retractions.length && connector.buildRetraction ? connector.buildRetraction(retractions, config) : null;
+
+  // MDH-06: offline preflight before anything leaves the platform; blocking checks refuse the live send.
+  const preflight = preflightOffline({
+    period: scope.period,
+    periodType: targetPeriodType,
+    trigger: target.trigger,
+    schedule: target.schedule as ExportSchedule | null,
+    liveEnabled: target.liveEnabled,
+    projectScoped: target.projectId !== null,
+    secretSet: Boolean(target.secretEncrypted),
+    mappings,
+    points,
+    excluded,
+    toRetract: retractPayload ? retractions.length : 0,
+    ...(target.kind === "dhis2" ? { dhis2: config as Dhis2Config } : {}),
+    now: deps.now(),
+  });
 
   if (job.mode === "dry_run") {
     return finish(db, job, deps, {
       ...base,
       status: "dry_run",
-      summary: { dryRun: true, points: points.length, excluded: excludedSummary, ...(retractPayload ? { toRetract: retractions.length } : {}) },
+      summary: { dryRun: true, points: points.length, excluded: excludedSummary, ...(retractPayload ? { toRetract: retractions.length } : {}), preflight },
     });
+  }
+  if (preflight.blocking > 0) {
+    return finish(db, job, deps, { ...base, status: "refused", error: preflightRefusal(preflight), summary: { sent: 0, excluded: excludedSummary, ...(retractPayload ? { toRetract: retractions.length } : {}), preflight } });
   }
 
   // Send only what changed since the last successful transmission, unless a full re-send is requested (R-DH-4).
-  let toSend = points;
-  if (!scope.force) {
-    const known = await db.select().from(exportLedger).where(eq(exportLedger.targetId, target.id));
-    const hashes = new Map(known.map((k) => [k.pointKey, k.valueHash]));
-    toSend = points.filter((p) => hashes.get(p.pointKey) !== p.valueHash);
-  }
+  const known = await db.select().from(exportLedger).where(eq(exportLedger.targetId, target.id));
+  const hashes = new Map(known.map((k) => [k.pointKey, k.valueHash]));
+  const toSend = scope.force ? points : points.filter((p) => hashes.get(p.pointKey) !== p.valueHash);
   const skipped = points.length - toSend.length;
   const sendCtx = { config, secret: target.secretEncrypted ? decryptSecret(target.secretEncrypted) : null, fetch: deps.fetch, dryRun: false };
   if (toSend.length === 0 && !retractPayload) {
-    return finish(db, job, deps, { ...base, status: "succeeded", summary: { skippedUnchanged: skipped, excluded: excludedSummary, sent: 0 } });
+    return finish(db, job, deps, { ...base, status: "succeeded", summary: { skippedUnchanged: skipped, excluded: excludedSummary, sent: 0, preflight } });
   }
   if (toSend.length === 0) {
-    return finishRetraction(db, job, deps, base, { skippedUnchanged: skipped, excluded: excludedSummary, sent: 0 }, [], retractions, retractPayload, connector, sendCtx);
+    return finishRetraction(db, job, deps, base, { skippedUnchanged: skipped, excluded: excludedSummary, sent: 0, preflight }, [], retractions, retractPayload, connector, sendCtx);
   }
   const result = await connector.send(connector.buildPayload(toSend, config), sendCtx);
-  const summary = { ...(result.summary as object | null), sent: toSend.length, skippedUnchanged: skipped, excluded: excludedSummary };
+  const summary: Record<string, unknown> = { ...(result.summary as object | null), sent: toSend.length, skippedUnchanged: skipped, excluded: excludedSummary, preflight };
   if (!result.ok && result.retryable) {
     if (job.attempts < job.maxAttempts) return finish(db, job, deps, { ...base, status: "retry_wait", retryWait: true, error: result.error ?? "Temporary failure", summary });
     return finish(db, job, deps, { ...base, status: "failed", error: `${result.error ?? "Temporary failure"} (attempts exhausted)`, summary });
@@ -685,6 +769,28 @@ async function executeJob(db: Db, job: ExportJobRow, deps: ExportDeps): Promise<
   if (!result.ok) {
     const partial = (result.counts?.imported ?? 0) + (result.counts?.updated ?? 0) > 0;
     return finish(db, job, deps, { ...base, status: partial ? "partial" : "failed", error: result.error ?? "Transmission failed", summary, artifact: result.artifact });
+  }
+  // AUD-09: DHIS2 "ignores" a value identical to the stored one, but may also ignore a value it cannot store. Ignored
+  // values are accepted as transmitted only when they are explained: the same value already in the ledger (forced
+  // re-send), or a previous attempt of this send whose outcome is unknown (timeout, manual retry). Otherwise the job is
+  // partial and nothing is recorded as transmitted: the next export sends the values again (harmless with
+  // CREATE_AND_UPDATE).
+  const ignored = result.counts?.ignored ?? 0;
+  if (ignored > 0) {
+    const previousAttempt = job.attempts > 1 || job.retryOf !== null;
+    const identical = previousAttempt ? toSend.length : toSend.filter((p) => hashes.get(p.pointKey) === p.valueHash).length;
+    const unexplained = Math.max(0, ignored - identical);
+    summary.ignoredIdentical = ignored - unexplained;
+    summary.ignoredUnexplained = unexplained;
+    if (unexplained > 0) {
+      return finish(db, job, deps, {
+        ...base,
+        status: "partial",
+        error: `${unexplained} value(s) ignored by DHIS2 without a conflict and not known as already stored: check them in DHIS2 (nothing recorded as transmitted)`,
+        summary,
+        artifact: result.artifact,
+      });
+    }
   }
   const sentLedger = toSend.map((p) => ({ key: p.pointKey, hash: p.valueHash }));
   if (retractPayload) return finishRetraction(db, job, deps, { ...base, artifact: result.artifact }, summary, sentLedger, retractions, retractPayload, connector, sendCtx);

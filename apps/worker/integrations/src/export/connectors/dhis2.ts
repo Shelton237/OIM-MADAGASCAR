@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { OutboundRefusedError } from "@mdp/db";
 import { assertOutboundUrl } from "../../urls";
-import type { ExportConnector, ExportKey, SendContext, SendResult } from "./types";
+import type { ExportConnector, ExportKey, MappingIssue, SendContext, SendResult } from "./types";
 
 /**
  * DHIS2 connector (R-DH-1..4). Aggregate values go through the data value set endpoint
@@ -10,21 +10,48 @@ import type { ExportConnector, ExportKey, SendContext, SendResult } from "./type
  * version and credentials are configuration (open question Q11).
  */
 
+/** DHIS2 identifier (UID): 11 characters, a letter first, then letters or digits (audit AUD-05, P-OFF-03). */
+export const DHIS2_UID_PATTERN = /^[A-Za-z][A-Za-z0-9]{10}$/;
+export const isDhis2Uid = (value: unknown): value is string => typeof value === "string" && DHIS2_UID_PATTERN.test(value);
+/** The only extra dimensions a DHIS2 data value carries (audit AUD-06, P-OFF-04). */
+export const DHIS2_OPTION_KEYS = ["categoryOptionCombo", "attributeOptionCombo"] as const;
+export const DEFAULT_MAX_VALUES_PER_REQUEST = 5000;
+const UID_MESSAGE = "Invalid DHIS2 identifier: 11 characters, starting with a letter, letters and digits only";
+
 export const dhis2ConfigSchema = z.object({
   baseUrl: z.url().max(500),
   /** "basic": username + secret as password. "token": secret is a personal access token. */
   authType: z.enum(["basic", "token"]).default("basic"),
   username: z.string().max(200).optional(),
-  importStrategy: z.enum(["CREATE_AND_UPDATE", "CREATE", "UPDATE"]).default("CREATE_AND_UPDATE"),
+  /**
+   * Only CREATE_AND_UPDATE (audit AUD-10, P-OFF-15): after a timeout DHIS2 may have applied the import, and only this
+   * strategy makes the retry harmless (identical values are ignored). DELETE is used internally by the retraction.
+   */
+  importStrategy: z
+    .literal("CREATE_AND_UPDATE", { error: "Only the CREATE_AND_UPDATE import strategy is allowed (a retried send must stay harmless)" })
+    .default("CREATE_AND_UPDATE"),
   periodType: z.enum(["daily", "weekly", "monthly", "quarterly", "yearly"]).default("weekly"),
   /** Optional data set to attach the values to. */
-  dataSet: z.string().max(100).optional(),
+  dataSet: z.string().regex(DHIS2_UID_PATTERN, UID_MESSAGE).optional(),
   timeoutSeconds: z.number().int().min(5).max(300).default(60),
+  /** Larger sends are split into several requests of at most this many values; the summaries are added up (AUD-10). */
+  maxValuesPerRequest: z.number().int().min(1).max(50_000).default(DEFAULT_MAX_VALUES_PER_REQUEST),
   /**
    * Values previously sent for a period that the platform no longer has (lot reopened, record deleted or corrected,
    * cell now suppressed) are deleted from DHIS2 by the next full export of that period (importStrategy=DELETE).
+   * Off unless chosen explicitly (audit AUD-01): remote deletion waits for the deletion policy (EXT-08). A stored
+   * configuration keeps the value it was saved with (the API always stores the parsed configuration, field included).
    */
-  retractRemoved: z.boolean().default(true),
+  retractRemoved: z.boolean().default(false),
+  /** Reference of the decision authorising remote deletion (EXT-08); without it, a pending deletion blocks a live send. */
+  retractDecisionRef: z.string().trim().min(1).max(200).optional(),
+  /** Kind of instance (mapping template "mode"): identifiers prefixed FICT go only to a "fictitious" target (P-OFF-20). */
+  instance: z.enum(["fictitious", "laboratory", "national"]).optional(),
+}).superRefine((c, ctx) => {
+  // AUD-13: "Basic base64(':secret')" is never sent; basic authentication needs a user name.
+  if (c.authType === "basic" && !c.username?.trim()) {
+    ctx.addIssue({ code: "custom", path: ["username"], message: "A user name is required with basic authentication" });
+  }
 });
 export type Dhis2Config = z.infer<typeof dhis2ConfigSchema>;
 
@@ -43,9 +70,17 @@ function authHeader(c: Dhis2Config, secret: string | null): Record<string, strin
   return { authorization: `Basic ${Buffer.from(`${c.username ?? ""}:${secret}`).toString("base64")}` };
 }
 
-/** Redirects are never followed with the credentials (ADR-0022): the final URL must be configured. */
-function redirectError(status: number): string {
-  return `DHIS2 answered with a redirect (HTTP ${status}): configure the final URL of the instance`;
+/** Where DHIS2 sends an unauthenticated client (2.3x security pages, 2.41+ login app). */
+const LOGIN_LOCATION = /(dhis-web-commons\/security|dhis-web-login|login\.action|\/login(\/|$|\?|#))/i;
+
+/**
+ * Redirects are never followed with the credentials (ADR-0022): the final URL must be configured. A redirect to the
+ * login page means the credentials were not accepted (AUD-14), not that the URL is wrong.
+ */
+function redirectError(res: Response): string {
+  const location = res.headers.get("location") ?? "";
+  if (LOGIN_LOCATION.test(location)) return "Authentication refused by DHIS2 (redirected to its login page): check the user name and the password or token";
+  return `DHIS2 answered with a redirect (HTTP ${res.status}): configure the final URL of the instance`;
 }
 
 const endpoint = (c: Dhis2Config, path: string) => `${assertOutboundUrl(c.baseUrl, "DHIS2 URL").toString().replace(/\/+$/, "")}${path}`;
@@ -107,17 +142,40 @@ function toDataValue(p: ExportKey, value: string): Dhis2DataValue {
   };
 }
 
+/** Data elements and combos of mappings: DHIS2 UIDs, and no option outside categoryOptionCombo / attributeOptionCombo. */
+export function dhis2MappingIssues(mappings: { targetElement: string; targetOptions?: Record<string, string> }[]): MappingIssue[] {
+  const issues: MappingIssue[] = [];
+  mappings.forEach((m, index) => {
+    if (!isDhis2Uid(m.targetElement)) issues.push({ index, field: "targetElement", value: m.targetElement, code: "invalid_uid", message: UID_MESSAGE });
+    for (const [key, value] of Object.entries(m.targetOptions ?? {})) {
+      if (!(DHIS2_OPTION_KEYS as readonly string[]).includes(key)) {
+        issues.push({ index, field: `targetOptions.${key}`, value: key, code: "unknown_option", message: `Unknown mapping option "${key}": only ${DHIS2_OPTION_KEYS.join(" and ")} are allowed` });
+      } else if (!isDhis2Uid(value)) {
+        issues.push({ index, field: `targetOptions.${key}`, value, code: "invalid_uid", message: UID_MESSAGE });
+      }
+    }
+  });
+  return issues;
+}
+
+/** Organisation units of unit mappings: DHIS2 UIDs. */
+export function dhis2UnitIssues(units: { unitCode: string; targetUnit: string }[]): MappingIssue[] {
+  return units.flatMap((u, index): MappingIssue[] => (isDhis2Uid(u.targetUnit) ? [] : [{ index, field: "targetUnit", value: u.targetUnit, code: "invalid_uid", message: UID_MESSAGE }]));
+}
+
 export const dhis2Connector: ExportConnector<Dhis2Config> = {
   kind: "dhis2",
   configSchema: dhis2ConfigSchema,
   periodType: (c) => c.periodType,
+  checkMappings: dhis2MappingIssues,
+  checkUnitMappings: dhis2UnitIssues,
 
   buildPayload(points) {
     return { dataValues: points.map((p) => toDataValue(p, String(p.value))) };
   },
 
   async send(payload, ctx: SendContext<Dhis2Config>): Promise<SendResult> {
-    return postDataValues(payload as { dataValues: Dhis2DataValue[] }, ctx, ctx.config.importStrategy);
+    return postInRequests((payload as { dataValues: Dhis2DataValue[] }).dataValues, ctx, "CREATE_AND_UPDATE");
   },
 
   buildRetraction(points, config) {
@@ -127,7 +185,7 @@ export const dhis2Connector: ExportConnector<Dhis2Config> = {
   },
 
   async retract(payload, ctx: SendContext<Dhis2Config>): Promise<SendResult> {
-    return postDataValues(payload as { dataValues: Dhis2DataValue[] }, ctx, "DELETE");
+    return postInRequests((payload as { dataValues: Dhis2DataValue[] }).dataValues, ctx, "DELETE");
   },
 
   async testConnection(ctx) {
@@ -139,7 +197,7 @@ export const dhis2Connector: ExportConnector<Dhis2Config> = {
       });
       if (res.status >= 300 && res.status < 400) {
         await res.body?.cancel().catch(() => undefined);
-        return { ok: false, detail: redirectError(res.status) };
+        return { ok: false, detail: redirectError(res) };
       }
       if (!res.ok) return { ok: false, detail: `HTTP ${res.status}` };
       const info = (await res.json()) as { version?: string };
@@ -151,8 +209,75 @@ export const dhis2Connector: ExportConnector<Dhis2Config> = {
   },
 };
 
-/** POST /api/dataValueSets with the given import strategy (CREATE_AND_UPDATE... or DELETE). */
-async function postDataValues(payload: { dataValues: Dhis2DataValue[] }, ctx: SendContext<Dhis2Config>, strategy: string): Promise<SendResult> {
+type Strategy = "CREATE_AND_UPDATE" | "DELETE";
+
+/** Consecutive slices of at most `size` values, in order. */
+export function splitValues<T>(values: T[], size: number): T[][] {
+  const step = Math.max(1, Math.floor(size));
+  const out: T[][] = [];
+  for (let i = 0; i < values.length; i += step) out.push(values.slice(i, i + step));
+  return out;
+}
+
+/** A request whose failure makes the next ones pointless: transport, credentials, redirect, rejected request. */
+function stopsTheSend(r: SendResult): boolean {
+  if (r.ok) return false;
+  const http = (r.summary as { httpStatus?: number } | null)?.httpStatus;
+  return r.retryable || !r.counts || (http !== undefined && http >= 400 && http !== 409);
+}
+
+/**
+ * One result for a send split into several requests (AUD-10). Counts and conflicts are added up; the send succeeds
+ * only if every request was made and succeeded. Requests stop at the first transport, credential or rejected-request
+ * failure (retryable as a whole: with CREATE_AND_UPDATE the values already applied are ignored the next time); an
+ * import answered with conflicts does not stop the following requests, as DHIS2 would have imported the rest of a
+ * single request.
+ */
+export function aggregateResults(results: SendResult[], sizes: number[]): SendResult {
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const withCounts = results.filter((r) => r.counts);
+  const counts = withCounts.length
+    ? withCounts.reduce(
+        (acc, r) => ({ imported: acc.imported + r.counts!.imported, updated: acc.updated + r.counts!.updated, ignored: acc.ignored + r.counts!.ignored, deleted: acc.deleted + r.counts!.deleted }),
+        { imported: 0, updated: 0, ignored: 0, deleted: 0 },
+      )
+    : undefined;
+  const conflictList = results.flatMap((r) => ((r.summary as { conflicts?: unknown[] } | null)?.conflicts ?? []));
+  const complete = results.length === sizes.length;
+  const ok = complete && results.every((r) => r.ok);
+  const failedAt = results.findIndex((r) => !r.ok);
+  const last = results.at(-1);
+  const requests = results.map((r, i) => {
+    const sum = (r.summary ?? {}) as { httpStatus?: number; status?: string };
+    return { index: i + 1, sent: sizes[i]!, ok: r.ok, httpStatus: sum.httpStatus ?? null, status: sum.status ?? null, counts: r.counts ?? null, conflicts: r.conflicts ?? 0, error: r.error ?? null };
+  });
+  const failed = failedAt >= 0 ? results[failedAt]! : null;
+  const status = ok ? "SUCCESS" : ((failed?.summary as { status?: string } | null)?.status ?? "ERROR");
+  return {
+    ok,
+    retryable: !ok && Boolean(last && !last.ok && last.retryable),
+    summary: { status, counts: counts ?? null, conflicts: conflictList, expected: total, requests },
+    ...(counts ? { counts } : {}),
+    conflicts: results.reduce((n, r) => n + (r.conflicts ?? 0), 0),
+    ...(failed ? { error: `Request ${failedAt + 1} of ${sizes.length}: ${failed.error ?? "failed"}${complete ? "" : ` (${sizes.length - results.length} request(s) not sent)`}` } : {}),
+  };
+}
+
+/** Sends the values in requests of at most `maxValuesPerRequest`, one after the other. */
+async function postInRequests(values: Dhis2DataValue[], ctx: SendContext<Dhis2Config>, strategy: Strategy): Promise<SendResult> {
+  const slices = splitValues(values, ctx.config.maxValuesPerRequest);
+  if (slices.length <= 1) return postDataValues({ dataValues: values }, ctx, strategy);
+  const results: SendResult[] = [];
+  for (const slice of slices) {
+    const r = await postDataValues({ dataValues: slice }, ctx, strategy);
+    results.push(r);
+    if (stopsTheSend(r)) break;
+  }
+  return aggregateResults(results, slices.map((x) => x.length));
+}
+
+/** POST /api/dataValueSets with the given import strategy (CREATE_AND_UPDATE or DELETE). */
+async function postDataValues(payload: { dataValues: Dhis2DataValue[] }, ctx: SendContext<Dhis2Config>, strategy: Strategy): Promise<SendResult> {
   const c = ctx.config;
   const qs = new URLSearchParams({ importStrategy: strategy, dryRun: String(ctx.dryRun), async: "false" });
   if (c.dataSet) qs.set("dataSet", c.dataSet);
@@ -161,7 +286,9 @@ async function postDataValues(payload: { dataValues: Dhis2DataValue[] }, ctx: Se
     res = await ctx.fetch(endpoint(c, `/api/dataValueSets?${qs}`), {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", ...authHeader(c, ctx.secret) },
-      body: JSON.stringify(payload),
+      // The data set goes in the body as well, as the DHIS2 data value set format documents it for JSON (the query
+      // parameter is the CSV form, kept for compatibility): DHIS2 then checks that data set's periods and assignments.
+      body: JSON.stringify(c.dataSet ? { dataSet: c.dataSet, ...payload } : payload),
       signal: AbortSignal.timeout(c.timeoutSeconds * 1000),
       redirect: "manual",
     });
@@ -171,7 +298,7 @@ async function postDataValues(payload: { dataValues: Dhis2DataValue[] }, ctx: Se
   }
   if (res.status >= 300 && res.status < 400) {
     await res.body?.cancel().catch(() => undefined);
-    return { ok: false, retryable: false, summary: { httpStatus: res.status }, error: redirectError(res.status) };
+    return { ok: false, retryable: false, summary: { httpStatus: res.status }, error: redirectError(res) };
   }
   let body: unknown = null;
   try {

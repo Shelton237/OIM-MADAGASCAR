@@ -1,11 +1,12 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { auditEvents, exportJobs, exportTargets } from "@mdp/db";
+import { auditEvents, exportJobs, exportMappings, exportTargets } from "@mdp/db";
 import {
   createExportJob,
   createTarget,
   enqueueDueScheduledExports,
   getJob,
+  getMappings,
   processNextExportJob,
   putMappings,
   putUnitMappings,
@@ -47,12 +48,12 @@ describeDb("export layer and DHIS2 connector", () => {
     targetId = t.id;
     await putMappings(w.db, w.admin, targetId, [
       { indicatorCode: "arrivals", targetElement: "DEarrivals1", targetOptions: {}, transform: { scale: 1, integer: true }, enabled: true },
-      { indicatorCode: "share_women", targetElement: "DEwomen001", targetOptions: { categoryOptionCombo: "COC1" }, transform: { scale: 1, integer: false }, enabled: true },
+      { indicatorCode: "share_women", targetElement: "DEwomen0001", targetOptions: { categoryOptionCombo: "COCwomen001" }, transform: { scale: 1, integer: false }, enabled: true },
     ]);
     await putUnitMappings(w.db, w.admin, targetId, [
-      { unitCode: "MG-ANA", targetUnit: "OUanalamanga" },
+      { unitCode: "MG-ANA", targetUnit: "OUanalaman1" },
       { unitCode: "MG-ATS", targetUnit: "OUatsimo001" },
-      { unitCode: "MG-VAK", targetUnit: "OUvakinank01" },
+      { unitCode: "MG-VAK", targetUnit: "OUvakinan01" },
     ]);
   });
 
@@ -112,6 +113,34 @@ describeDb("export layer and DHIS2 connector", () => {
     expect(inits.every((i) => i.redirect === "manual")).toBe(true);
   });
 
+  it("reports a redirect to the DHIS2 login page as refused authentication, without retrying (audit AUD-14)", async () => {
+    const w = world();
+    dhis2.loginRedirect = true;
+    expect(await testTargetConnection(w.db, w.admin, targetId, deps)).toMatchObject({ ok: false, detail: expect.stringContaining("Authentication refused by DHIS2") });
+    const { job: j } = await job();
+    await processNextExportJob(w.db, deps);
+    const row = await getJob(w.db, w.countryId, j.id);
+    expect(row.status).toBe("failed");
+    expect(row.attempts).toBe(1);
+    expect(row.error).toContain("Authentication refused by DHIS2");
+    expect(row.error).not.toContain("configure the final URL");
+  });
+
+  it("refuses basic authentication without a user name (audit AUD-13)", async () => {
+    const w = world();
+    await expect(updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test" } })).rejects.toMatchObject({
+      code: "invalid_config",
+      details: [{ path: ["username"] }],
+    });
+    await expect(updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test", authType: "basic", username: "  " } })).rejects.toMatchObject({ code: "invalid_config" });
+    // A personal access token needs no user name.
+    await expect(updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test", authType: "token" } })).resolves.toMatchObject({ config: { authType: "token" } });
+    // A target stored before the rule is refused when it runs, never sent with "Basic base64(':secret')".
+    await w.db.update(exportTargets).set({ config: { baseUrl: "https://dhis2.example.test", authType: "basic" } }).where(eq(exportTargets.id, targetId));
+    expect(await testTargetConnection(w.db, w.admin, targetId, deps)).toMatchObject({ ok: false, detail: expect.stringContaining("username") });
+    expect(dhis2.requests).toHaveLength(0);
+  });
+
   it("never transmits a small cell, nor the cell that would reveal it (R-NF-15)", async () => {
     const w = world();
     const base: Record<string, number> = { "arrivals|MG-ANA": 2, "arrivals|MG-ATS": 40, "arrivals|MG-VAK": 100, "share_women|MG-ANA": 60 };
@@ -123,14 +152,14 @@ describeDb("export layer and DHIS2 connector", () => {
     const payload = done.payload as { dataValues: { dataElement: string; orgUnit: string }[] };
     // MG-ANA rests on 2 records; MG-ATS is suppressed too, otherwise the total would give it away.
     expect(payload.dataValues.filter((d) => d.dataElement === "DEarrivals1")).toEqual([]);
-    expect(payload.dataValues).toEqual([expect.objectContaining({ dataElement: "DEwomen001", orgUnit: "OUanalamanga" })]);
+    expect(payload.dataValues).toEqual([expect.objectContaining({ dataElement: "DEwomen0001", orgUnit: "OUanalaman1" })]);
     expect((done.summary as { excluded: Record<string, number> }).excluded).toMatchObject({ suppressed: 2 });
     // A provider that already flagged a cell is obeyed even without a base.
     w.batches.rows = (await import("./fixtures")).defaultRows().map((r) => (r.indicatorCode === "share_women" ? { ...r, value: null, suppressed: true } : r));
     const { job: j2 } = await job({ mode: "dry_run" });
     await processNextExportJob(w.db, deps);
     const second = await getJob(w.db, w.countryId, j2.id);
-    expect((second.payload as { dataValues: { dataElement: string }[] }).dataValues.some((d) => d.dataElement === "DEwomen001")).toBe(false);
+    expect((second.payload as { dataValues: { dataElement: string }[] }).dataValues.some((d) => d.dataElement === "DEwomen0001")).toBe(false);
   });
 
   it("tests the connection with the decrypted credential", async () => {
@@ -148,12 +177,51 @@ describeDb("export layer and DHIS2 connector", () => {
     const payload = done.payload as { dataValues: Record<string, string>[] };
     expect(payload.dataValues).toEqual(
       expect.arrayContaining([
-        { dataElement: "DEarrivals1", orgUnit: "OUanalamanga", period: "2026W2", value: "600" },
-        { dataElement: "DEwomen001", orgUnit: "OUanalamanga", period: "2026W2", value: "52", categoryOptionCombo: "COC1" },
+        { dataElement: "DEarrivals1", orgUnit: "OUanalaman1", period: "2026W2", value: "600" },
+        { dataElement: "DEwomen0001", orgUnit: "OUanalaman1", period: "2026W2", value: "52", categoryOptionCombo: "COCwomen001" },
       ]),
     );
     expect(done.payloadSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(dhis2.values.size).toBe(0);
+    // MDH-06: the offline preflight is part of the dry run result.
+    expect(done.summary).toMatchObject({ preflight: { level: "offline", blocking: 0, checks: [] } });
+  });
+
+  it("refuses a live send blocked by the offline preflight and reports it in the dry run (MDH-06)", async () => {
+    const w = world();
+    // A mapping stored before identifiers were checked (AUD-05): the dry run lists it, the live send is refused.
+    await w.db.update(exportMappings).set({ targetElement: "DE-legacy" }).where(and(eq(exportMappings.targetId, targetId), eq(exportMappings.indicatorCode, "arrivals")));
+    const dry = await job({ mode: "dry_run" });
+    await processNextExportJob(w.db, deps);
+    const d = await getJob(w.db, w.countryId, dry.job.id);
+    expect(d.status).toBe("dry_run");
+    expect(d.summary).toMatchObject({
+      preflight: { blocking: 1, checks: [{ code: "P-OFF-03", severity: "blocking", messageKey: "adm.export.preflight.P-OFF-03", detail: ["dataElement:DE-legacy"] }] },
+    });
+    const live = await job();
+    await processNextExportJob(w.db, deps);
+    const l = await getJob(w.db, w.countryId, live.job.id);
+    expect(l.status).toBe("refused");
+    expect(l.error).toBe("Preflight: 1 blocking check(s) (P-OFF-03): nothing was sent");
+    expect(dhis2.requests).toHaveLength(0);
+  });
+
+  it("never deletes remotely without a recorded deletion decision (AUD-01, P-OFF-13)", async () => {
+    const w = world();
+    await updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test", username: "svc", retractRemoved: true } });
+    const first = await job();
+    await processNextExportJob(w.db, deps);
+    expect((await getJob(w.db, w.countryId, first.job.id)).status).toBe("succeeded");
+    w.batches.rows = w.batches.rows.map((r) => (r.unitCode === "MG-ATS" ? { ...r, dataState: "under_review" as const } : r));
+    const before = dhis2.requests.length;
+    const second = await job();
+    await processNextExportJob(w.db, deps);
+    const j2 = await getJob(w.db, w.countryId, second.job.id);
+    expect(j2.status).toBe("refused");
+    expect(j2.error).toContain("P-OFF-13");
+    expect(j2.summary).toMatchObject({ toRetract: 1, preflight: { checks: [{ code: "P-OFF-13", severity: "blocking", params: { count: 1 } }] } });
+    expect(dhis2.requests.length).toBe(before);
+    expect(dhis2.values.has("DEarrivals1|OUatsimo001|2026W2||")).toBe(true);
   });
 
   it("refuses a state that is not exportable and never transmits it (R-VW-4)", async () => {
@@ -165,7 +233,7 @@ describeDb("export layer and DHIS2 connector", () => {
     await processNextExportJob(world().db, deps);
     expect(world().batches.calls[0]!.states.sort()).toEqual(["published", "validated"]);
     const done = await getJob(world().db, world().countryId, j.id);
-    expect(JSON.stringify(done.payload)).not.toContain("OUvakinank01");
+    expect(JSON.stringify(done.payload)).not.toContain("OUvakinan01");
   });
 
   it("excludes rows whose state is outside the list even when a provider ignores the filter", async () => {
@@ -177,7 +245,7 @@ describeDb("export layer and DHIS2 connector", () => {
       const { job: j } = await job({ mode: "dry_run" });
       await processNextExportJob(w.db, deps);
       const done = await getJob(w.db, w.countryId, j.id);
-      expect(JSON.stringify(done.payload)).not.toContain("OUvakinank01");
+      expect(JSON.stringify(done.payload)).not.toContain("OUvakinan01");
       expect(done.excludedCount).toBeGreaterThan(0);
     } finally {
       registerProviders({ batches: w.batches });
@@ -225,7 +293,41 @@ describeDb("export layer and DHIS2 connector", () => {
     const j4 = await getJob(w.db, w.countryId, fourth.job.id);
     expect((j4.summary as { counts: { updated: number } }).counts.updated).toBe(1);
     expect(dhis2.values.size).toBe(3);
-    expect(dhis2.values.get("DEarrivals1|OUanalamanga|2026W2||")).toBe("650");
+    expect(dhis2.values.get("DEarrivals1|OUanalaman1|2026W2||")).toBe("650");
+  });
+
+  it("splits a large send into several requests and adds up the DHIS2 summaries (audit AUD-10)", async () => {
+    const w = world();
+    await updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test", username: "svc", maxValuesPerRequest: 2 } });
+    const first = await job();
+    await processNextExportJob(w.db, deps);
+    const j1 = await getJob(w.db, w.countryId, first.job.id);
+    expect(j1.status).toBe("succeeded");
+    const posts = dhis2.requests.filter((r) => r.method === "POST");
+    expect(posts.map((r) => r.body.dataValues.length)).toEqual([2, 1]);
+    expect(posts.every((r) => r.url.includes("importStrategy=CREATE_AND_UPDATE"))).toBe(true);
+    expect(j1.summary).toMatchObject({ counts: { imported: 3 }, expected: 3, sent: 3, requests: [{ index: 1, sent: 2, ok: true }, { index: 2, sent: 1, ok: true }] });
+    expect(dhis2.values.size).toBe(3);
+
+    // Conflicts in both requests (unknown organisation unit): the other value is updated, the job is partial, the
+    // conflicts of every request are kept and the first failing request is named.
+    dhis2.knownOrgUnits = new Set(["OUatsimo001"]);
+    w.batches.rows = w.batches.rows.map((r) => (r.indicatorCode === "arrivals" ? { ...r, value: (r.value ?? 0) + 1 } : r));
+    const second = await job({ force: true });
+    await processNextExportJob(w.db, deps);
+    const j2 = await getJob(w.db, w.countryId, second.job.id);
+    expect(j2.status).toBe("partial");
+    expect(j2.error).toMatch(/^Request 1 of 2: 1 conflict/);
+    expect(j2.summary).toMatchObject({ counts: { updated: 1, ignored: 2 }, conflicts: [expect.anything(), expect.anything()] });
+    // The stored configuration of an older target asking for CREATE is refused when it runs, never sent.
+    const third = await job({ force: true });
+    await w.db.update(exportTargets).set({ config: { baseUrl: "https://dhis2.example.test", username: "svc", importStrategy: "CREATE" } }).where(eq(exportTargets.id, targetId));
+    const before = dhis2.requests.length;
+    await processNextExportJob(w.db, deps);
+    const j3 = await getJob(w.db, w.countryId, third.job.id);
+    expect(j3.status).toBe("refused");
+    expect(j3.error).toContain("importStrategy");
+    expect(dhis2.requests.length).toBe(before);
   });
 
   it("does not queue a second identical job while one is in flight", async () => {
@@ -288,7 +390,7 @@ describeDb("export layer and DHIS2 connector", () => {
 
   it("stores the import summary with DHIS2 conflicts (R-DH-3)", async () => {
     const w = world();
-    dhis2.knownOrgUnits = new Set(["OUanalamanga", "OUatsimo001"]);
+    dhis2.knownOrgUnits = new Set(["OUanalaman1", "OUatsimo001"]);
     w.batches.rows = (await import("./fixtures")).defaultRows().map((r) => (r.unitCode === "MG-VAK" ? { ...r, dataState: "validated" as const } : r));
     const { job: j } = await job();
     await processNextExportJob(w.db, deps);
@@ -296,6 +398,42 @@ describeDb("export layer and DHIS2 connector", () => {
     expect(row.status).toBe("partial");
     expect((row.summary as { conflicts: unknown[] }).conflicts).toHaveLength(1);
     expect(row.error).toContain("conflict");
+  });
+
+  it("reads locked periods, unassigned org units and 409 answers as failures, never as transmitted (audit AUD-12)", async () => {
+    const w = world();
+    // Period closed in DHIS2, 409 as DHIS2 2.38+ answers a failed import: failed, nothing recorded, not retried.
+    dhis2.lockedPeriods = new Set(["2026W2"]);
+    dhis2.conflictHttpStatus = 409;
+    const a = await job();
+    await processNextExportJob(w.db, deps);
+    const ja = await getJob(w.db, w.countryId, a.job.id);
+    expect(ja.status).toBe("failed");
+    expect(ja.attempts).toBe(1);
+    expect(ja.error).toContain("3 conflict(s)");
+    expect(ja.summary).toMatchObject({ httpStatus: 409, status: "ERROR", counts: { imported: 0, ignored: 3 } });
+    expect(dhis2.values.size).toBe(0);
+    // One org unit not assigned to the data set: the others are imported, the job is partial.
+    dhis2.lockedPeriods = null;
+    dhis2.assignedOrgUnits = new Set(["OUanalaman1"]);
+    const b = await job();
+    await processNextExportJob(w.db, deps);
+    const jb = await getJob(w.db, w.countryId, b.job.id);
+    expect(jb.status).toBe("partial");
+    expect(jb.summary).toMatchObject({ counts: { imported: 2, ignored: 1 }, conflicts: [{ object: "OUatsimo001" }] });
+    // Nothing entered the ledger: once the org unit is assigned, the whole period is sent again.
+    dhis2.assignedOrgUnits = null;
+    const c = await job();
+    await processNextExportJob(w.db, deps);
+    const jc = await getJob(w.db, w.countryId, c.job.id);
+    expect(jc.summary).toMatchObject({ sent: 3, counts: { imported: 1, ignored: 2 }, ignoredUnexplained: 2 });
+    // The two values already stored are ignored by DHIS2; without a previous attempt nothing explains it (AUD-09).
+    expect(jc.status).toBe("partial");
+    // A WARNING without conflicts is not a success either.
+    dhis2.statusOverride = "WARNING";
+    const d = await job({ force: true });
+    await processNextExportJob(w.db, deps);
+    expect((await getJob(w.db, w.countryId, d.job.id)).status).not.toBe("succeeded");
   });
 
   it("never reports a transmission as successful without an explicit status and complete counts (audit DH-01)", async () => {
@@ -314,17 +452,80 @@ describeDb("export layer and DHIS2 connector", () => {
     const jb = await getJob(w.db, w.countryId, b.job.id);
     expect(jb.status).not.toBe("succeeded");
     expect(jb.error).toContain("3 value(s) sent, 2 accounted");
-    const c = await job({ force: true });
+    // A manual retry: DHIS2 already holds the values (identical, ignored), which the previous attempt explains.
+    const c = await retryExportJob(w.db, w.analyst, b.job.id);
     await processNextExportJob(w.db, deps);
-    expect((await getJob(w.db, w.countryId, c.job.id)).status).toBe("succeeded");
+    const jc = await getJob(w.db, w.countryId, c.id);
+    expect(jc.status).toBe("succeeded");
+    expect(jc.summary).toMatchObject({ counts: { ignored: 3 }, ignoredIdentical: 3, ignoredUnexplained: 0 });
+  });
+
+  it("never records as transmitted a value DHIS2 ignored without explanation (audit AUD-09)", async () => {
+    const w = world();
+    dhis2.silentlyIgnoredOrgUnits = new Set(["OUatsimo001"]);
+    const a = await job();
+    await processNextExportJob(w.db, deps);
+    const ja = await getJob(w.db, w.countryId, a.job.id);
+    expect(ja.status).toBe("partial");
+    expect(ja.error).toContain("1 value(s) ignored by DHIS2 without a conflict");
+    expect(ja.summary).toMatchObject({ counts: { imported: 2, ignored: 1 }, ignoredIdentical: 0, ignoredUnexplained: 1 });
+    // Nothing entered the ledger: the next export sends the three values again, and the two values DHIS2 now ignores
+    // as identical are still unexplained without a previous attempt: partial again, visible.
+    dhis2.silentlyIgnoredOrgUnits = null;
+    const b = await job();
+    await processNextExportJob(w.db, deps);
+    const jb = await getJob(w.db, w.countryId, b.job.id);
+    expect(jb.status).toBe("partial");
+    expect(jb.summary).toMatchObject({ sent: 3, counts: { imported: 1, ignored: 2 }, ignoredUnexplained: 2 });
+    // After checking DHIS2, "Retry" acknowledges them: the values enter the ledger and the next export sends nothing.
+    const c = await retryExportJob(w.db, w.analyst, b.job.id);
+    await processNextExportJob(w.db, deps);
+    const jc = await getJob(w.db, w.countryId, c.id);
+    expect(jc.status).toBe("succeeded");
+    expect(jc.summary).toMatchObject({ sent: 3, counts: { ignored: 3 }, ignoredIdentical: 3 });
+    const before = dhis2.requests.length;
+    await job();
+    await processNextExportJob(w.db, deps);
+    expect(dhis2.requests.length).toBe(before);
+  });
+
+  it("refuses malformed DHIS2 identifiers and free option keys in mappings (audit AUD-05, AUD-06)", async () => {
+    const w = world();
+    const m = (targetElement: string, targetOptions: Record<string, string> = {}) => ({ indicatorCode: "arrivals", targetElement, targetOptions, transform: { scale: 1, integer: true }, enabled: true });
+    for (const bad of ["DE1", "1DEarrivals", "DEarrivals12", "DE-arrivals", "DEarrivals_"]) {
+      await expect(putMappings(w.db, w.admin, targetId, [m(bad)])).rejects.toMatchObject({ code: "invalid_mapping", status: 422, details: [{ field: "targetElement", value: bad, code: "invalid_uid" }] });
+    }
+    await expect(putMappings(w.db, w.admin, targetId, [m("DEarrivals1", { categoryOptionCombo: "C1" })])).rejects.toMatchObject({
+      code: "invalid_mapping",
+      details: [{ field: "targetOptions.categoryOptionCombo", code: "invalid_uid" }],
+    });
+    // A free key would make two mappings of the same DHIS2 data value look different: refused.
+    await expect(
+      putMappings(w.db, w.admin, targetId, [
+        m("DEsame00001", { categoryOptionCombo: "COCsame0001" }),
+        { ...m("DEsame00001", { categoryOptionCombo: "COCsame0001", note: "a" }), indicatorCode: "share_women" },
+      ]),
+    ).rejects.toMatchObject({ code: "invalid_mapping", details: [{ index: 1, field: "targetOptions.note", code: "unknown_option" }] });
+    await expect(putUnitMappings(w.db, w.admin, targetId, [{ unitCode: "MG-ANA", targetUnit: "OU-1" }])).rejects.toMatchObject({
+      code: "invalid_mapping",
+      details: [{ index: 0, field: "targetUnit", value: "OU-1" }],
+    });
+    await expect(updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test", username: "svc", dataSet: "ds1" } })).rejects.toMatchObject({
+      code: "invalid_config",
+    });
+    await expect(updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test", username: "svc", dataSet: "DSmonthly01" } })).resolves.toMatchObject({
+      config: { dataSet: "DSmonthly01" },
+    });
+    // Nothing was replaced by the refused calls.
+    expect((await getMappings(w.db, w.admin, targetId)).map((x) => x.targetElement).sort()).toEqual(["DEarrivals1", "DEwomen0001"]);
   });
 
   it("refuses two indicators on the same target element and never lets one value replace another (audit DH-02)", async () => {
     const w = world();
     await expect(
       putMappings(w.db, w.admin, targetId, [
-        { indicatorCode: "arrivals", targetElement: "DEsame00001", targetOptions: { categoryOptionCombo: "C1" }, transform: { scale: 1, integer: true }, enabled: true },
-        { indicatorCode: "share_women", targetElement: "DEsame00001", targetOptions: { categoryOptionCombo: "C1" }, transform: { scale: 1, integer: false }, enabled: true },
+        { indicatorCode: "arrivals", targetElement: "DEsame00001", targetOptions: { categoryOptionCombo: "COCsame0001" }, transform: { scale: 1, integer: true }, enabled: true },
+        { indicatorCode: "share_women", targetElement: "DEsame00001", targetOptions: { categoryOptionCombo: "COCsame0001" }, transform: { scale: 1, integer: false }, enabled: true },
       ]),
     ).rejects.toMatchObject({ code: "duplicate_mapping" });
     await expect(
@@ -335,16 +536,38 @@ describeDb("export layer and DHIS2 connector", () => {
     ).rejects.toMatchObject({ code: "duplicate_mapping" });
     // The reference data can still make two units meet on one target unit: neither value is sent.
     await putUnitMappings(w.db, w.admin, targetId, []);
-    w.batches.rows = w.batches.rows.map((r) => (r.indicatorCode === "arrivals" && r.unitCode !== "MG-VAK" ? { ...r, externalUnitId: "OUshared0001" } : r));
+    w.batches.rows = w.batches.rows.map((r) => (r.indicatorCode === "arrivals" && r.unitCode !== "MG-VAK" ? { ...r, externalUnitId: "OUshared001" } : r));
     const { job: j } = await job({ mode: "dry_run" });
     await processNextExportJob(w.db, deps);
     const row = await getJob(w.db, w.countryId, j.id);
     expect((row.summary as { excluded: Record<string, number> }).excluded.target_conflict).toBe(2);
-    expect(JSON.stringify(row.payload)).not.toContain("OUshared0001");
+    expect(JSON.stringify(row.payload)).not.toContain("OUshared001");
+  });
+
+  it("creates new targets without remote deletion unless chosen explicitly (audit AUD-01)", async () => {
+    const w = world();
+    const [stored] = await rawQuery<{ config: { retractRemoved?: boolean } }>(w.db, sql`SELECT config FROM export_targets WHERE id = ${targetId}`);
+    expect(stored!.config.retractRemoved).toBe(false);
+    const first = await job();
+    await processNextExportJob(w.db, deps);
+    expect((await getJob(w.db, w.countryId, first.job.id)).status).toBe("succeeded");
+    // The lot of Atsimo-Andrefana is reopened: nothing is deleted from DHIS2, nothing is even announced.
+    w.batches.rows = w.batches.rows.map((r) => (r.unitCode === "MG-ATS" ? { ...r, dataState: "under_review" as const } : r));
+    const dry = await job({ mode: "dry_run" });
+    await processNextExportJob(w.db, deps);
+    expect((await getJob(w.db, w.countryId, dry.job.id)).summary).not.toHaveProperty("toRetract");
+    await job();
+    await processNextExportJob(w.db, deps);
+    expect(dhis2.requests.some((r) => r.url.includes("importStrategy=DELETE"))).toBe(false);
+    expect(dhis2.values.has("DEarrivals1|OUatsimo001|2026W2||")).toBe(true);
   });
 
   it("removes from DHIS2 the values the platform no longer has, at the next full export (audit DH-03)", async () => {
     const w = world();
+    // Remote deletion is an explicit choice of the target, backed by a decision reference (AUD-01, P-OFF-13).
+    await updateTarget(w.db, w.admin, targetId, {
+      config: { baseUrl: "https://dhis2.example.test", username: "svc", retractRemoved: true, retractDecisionRef: "EXT-08 synthetic test decision" },
+    });
     const first = await job();
     await processNextExportJob(w.db, deps);
     expect((await getJob(w.db, w.countryId, first.job.id)).status).toBe("succeeded");
@@ -413,6 +636,34 @@ describeDb("export layer and DHIS2 connector", () => {
     expect(queued.trigger).toBe("scheduled");
   });
 
+  it("refuses a period that does not match the target's period type, at creation and at run time (audit AUD-02)", async () => {
+    const w = world();
+    const month = { start: "2026-01-01", end: "2026-01-31", label: "2026-01", type: "monthly" as const };
+    await expect(job({ period: month })).rejects.toMatchObject({ code: "period_mismatch_target", status: 422, details: { periodType: "weekly" } });
+    await expect(job({ period: month, mode: "dry_run" })).rejects.toMatchObject({ code: "period_mismatch_target" });
+    expect(await w.db.select().from(exportJobs).where(eq(exportJobs.targetId, targetId))).toHaveLength(0);
+    // A job queued for a week, then the target switched to monthly: refused when it runs, nothing is sent.
+    const { job: queued } = await job();
+    await updateTarget(w.db, w.admin, targetId, { config: { baseUrl: "https://dhis2.example.test", username: "svc", periodType: "monthly" } });
+    await processNextExportJob(w.db, deps);
+    const row = await getJob(w.db, w.countryId, queued.id);
+    expect(row.status).toBe("refused");
+    expect(row.error).toContain("not exactly one monthly period");
+    expect(dhis2.requests).toHaveLength(0);
+  });
+
+  it("refuses a schedule whose period type differs from the target's (P-OFF-07)", async () => {
+    const w = world();
+    const schedule = { frequency: "weekly" as const, weekday: 1, hour: 2, minute: 0, periodType: "monthly" as const };
+    await expect(updateTarget(w.db, w.admin, targetId, { trigger: "scheduled", schedule }, deps)).rejects.toMatchObject({ code: "schedule_period_mismatch", status: 422 });
+    await expect(
+      createTarget(w.db, w.admin, { name: `sched ${++seq}`, kind: "dhis2", config: { baseUrl: "https://dhis2.example.test", username: "svc", periodType: "weekly" }, trigger: "scheduled", schedule }, deps),
+    ).rejects.toMatchObject({ code: "schedule_period_mismatch" });
+    await expect(
+      updateTarget(w.db, w.admin, targetId, { trigger: "scheduled", schedule, config: { baseUrl: "https://dhis2.example.test", username: "svc", periodType: "monthly" } }, deps),
+    ).resolves.toMatchObject({ trigger: "scheduled" });
+  });
+
   it("flat file connector produces a downloadable CSV", async () => {
     const w = world();
     const t = await createTarget(w.db, w.admin, { name: `csv ${++seq}`, kind: "flatfile", projectId: w.projectId, config: { format: "csv", delimiter: ";" }, liveEnabled: true });
@@ -431,14 +682,34 @@ describeDb("export layer and DHIS2 connector", () => {
 
 describe("export period helpers", () => {
   it("formats DHIS2 period ids", async () => {
-    const { formatPeriodId, lastCompletePeriod, nextRunAfter } = await import("../src/export/periods");
+    const { formatPeriodId, lastCompletePeriod, nextRunAfter, PeriodMismatchError } = await import("../src/export/periods");
     expect(formatPeriodId({ start: "2026-01-05", end: "2026-01-11", label: "x", type: "weekly" })).toBe("2026W2");
     expect(formatPeriodId({ start: "2026-01-01", end: "2026-01-31", label: "x", type: "monthly" })).toBe("202601");
     expect(formatPeriodId({ start: "2026-04-01", end: "2026-06-30", label: "x", type: "quarterly" })).toBe("2026Q2");
-    expect(formatPeriodId({ start: "2026-01-05", end: "2026-01-11", label: "x", type: "weekly" }, "monthly")).toBe("202601");
+    // AUD-02: a week is never written under the identifier of its month, nor a month under that of a week.
+    expect(() => formatPeriodId({ start: "2026-01-05", end: "2026-01-11", label: "x", type: "weekly" }, "monthly")).toThrow(PeriodMismatchError);
+    expect(() => formatPeriodId({ start: "2026-03-01", end: "2026-03-31", label: "x", type: "monthly" }, "weekly")).toThrow(/not exactly one weekly period/);
+    expect(formatPeriodId({ start: "2026-01-05", end: "2026-01-11", label: "x", type: "custom" }, "weekly")).toBe("2026W2");
     expect(lastCompletePeriod("weekly", new Date("2026-01-14T00:00:00Z"))).toMatchObject({ start: "2026-01-05", end: "2026-01-11", label: "2026-W02" });
     expect(lastCompletePeriod("monthly", new Date("2026-01-14T00:00:00Z"))).toMatchObject({ start: "2025-12-01", end: "2025-12-31" });
     expect(nextRunAfter({ frequency: "daily", hour: 2, minute: 0, periodType: "weekly" }, new Date("2026-01-12T03:00:00Z")).toISOString()).toBe("2026-01-13T02:00:00.000Z");
+  });
+
+  it("tells whether a range is exactly one period of a type (audit AUD-02)", async () => {
+    const { periodMatchesType } = await import("../src/export/periods");
+    const p = (start: string, end: string) => ({ start, end });
+    expect(periodMatchesType(p("2026-01-05", "2026-01-11"), "weekly")).toBe(true);
+    expect(periodMatchesType(p("2026-01-06", "2026-01-12"), "weekly")).toBe(false); // Tuesday to Monday
+    expect(periodMatchesType(p("2026-01-05", "2026-01-12"), "weekly")).toBe(false);
+    expect(periodMatchesType(p("2026-02-01", "2026-02-28"), "monthly")).toBe(true);
+    expect(periodMatchesType(p("2028-02-01", "2028-02-28"), "monthly")).toBe(false); // leap year
+    expect(periodMatchesType(p("2026-01-05", "2026-01-11"), "monthly")).toBe(false);
+    expect(periodMatchesType(p("2026-04-01", "2026-06-30"), "quarterly")).toBe(true);
+    expect(periodMatchesType(p("2026-02-01", "2026-04-30"), "quarterly")).toBe(false);
+    expect(periodMatchesType(p("2026-01-01", "2026-12-31"), "yearly")).toBe(true);
+    expect(periodMatchesType(p("2026-03-03", "2026-03-03"), "daily")).toBe(true);
+    expect(periodMatchesType(p("2026-03-03", "2026-03-04"), "daily")).toBe(false);
+    expect(periodMatchesType(p("2026-02-30", "2026-03-01"), "custom")).toBe(false); // not a calendar date
   });
 
   it("lists the periods missed since the previous scheduled run", async () => {

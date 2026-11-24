@@ -32,6 +32,16 @@ export interface SendResult {
   artifact?: { name: string; type: string; data: Buffer };
 }
 
+/** A mapping the target would reject (DHIS2: malformed UID, unknown option), reported before anything is stored. */
+export interface MappingIssue {
+  /** Position in the submitted list. */
+  index: number;
+  field: string;
+  value: string;
+  code: "invalid_uid" | "unknown_option";
+  message: string;
+}
+
 export interface ExportConnector<C = unknown> {
   kind: string;
   /** Validates the non secret configuration of a target. */
@@ -48,5 +58,8 @@ export interface ExportConnector<C = unknown> {
   /** Payload deleting these points from the target, or null when the target is configured not to retract. */
   buildRetraction?(points: ExportKey[], config: C): unknown | null;
   retract?(payload: unknown, ctx: SendContext<C>): Promise<SendResult>;
+  /** Optional: identifiers and options the target would reject (checked when mappings are saved and before a send). */
+  checkMappings?(mappings: { targetElement: string; targetOptions?: Record<string, string> }[]): MappingIssue[];
+  checkUnitMappings?(units: { unitCode: string; targetUnit: string }[]): MappingIssue[];
   testConnection?(ctx: Omit<SendContext<C>, "dryRun">): Promise<{ ok: boolean; detail: string }>;
 }

@@ -9,6 +9,7 @@ import {
   createTarget,
   formatPeriodId,
   getJob,
+  PeriodMismatchError,
   processNextExportJob,
   putMappings,
   registerProviders,
@@ -83,8 +84,9 @@ describeDb("DHIS2 dry run and validated data feed on the demonstration data set"
     expect(formatPeriodId({ start: "2026-11-02", end: "2026-11-02", label: "", type: "daily" })).toBe("20261102");
     expect(formatPeriodId({ start: "2026-10-01", end: "2026-12-31", label: "", type: "quarterly" })).toBe("2026Q4");
     expect(formatPeriodId({ start: "2026-01-01", end: "2026-12-31", label: "", type: "yearly" })).toBe("2026");
-    // The target's period type wins over the one carried by the period.
-    expect(formatPeriodId(MARCH, "weekly")).toBe("2026W9");
+    // The target imposes its period type: a month is never sent under the identifier of its first week (AUD-02).
+    expect(() => formatPeriodId(MARCH, "weekly")).toThrow(PeriodMismatchError);
+    expect(formatPeriodId(MARCH, "monthly")).toBe("202603");
   });
 
   it("builds the dataValueSets of a month without sending anything, with orgUnits from the geographic reference", async () => {
@@ -99,7 +101,7 @@ describeDb("DHIS2 dry run and validated data feed on the demonstration data set"
     );
     expect(districts.length).toBeGreaterThanOrEqual(2);
     const mapped = districts.slice(0, 2);
-    for (const [i, d] of mapped.entries()) await rawQuery(db, sql`UPDATE admin_units SET dhis2_org_unit_id = ${`OUdemo${i + 1}`} WHERE id = ${d.id}`);
+    for (const [i, d] of mapped.entries()) await rawQuery(db, sql`UPDATE admin_units SET dhis2_org_unit_id = ${`OUdemo0000${i + 1}`} WHERE id = ${d.id}`);
 
     let calls = 0;
     const deps: ExportDeps = {
@@ -128,6 +130,11 @@ describeDb("DHIS2 dry run and validated data feed on the demonstration data set"
       { indicatorCode: "exits", targetElement: "DEexits0001", targetOptions: { categoryOptionCombo: "COCdefault1" }, transform: { scale: 1, integer: true }, enabled: true },
     ]);
 
+    // A week sent to this monthly target is refused, never relabelled as the month (AUD-02).
+    const week = { start: "2026-03-02", end: "2026-03-08", label: "2026-W10", type: "weekly" as const };
+    await expect(createExportJob(db, ctx(analyst), { targetId: target.id, projectId: seed.projectId, period: week, mode: "dry_run", force: false })).rejects.toMatchObject({
+      code: "period_mismatch_target",
+    });
     const { job } = await createExportJob(db, ctx(analyst), { targetId: target.id, projectId: seed.projectId, period: MARCH, mode: "dry_run", force: false });
     expect(await processNextExportJob(db, deps)).toBe(job.id);
     const done = await getJob(db, cid, job.id);
@@ -139,7 +146,7 @@ describeDb("DHIS2 dry run and validated data feed on the demonstration data set"
     for (const v of payload.dataValues) {
       expect(v.period).toBe("202603");
       expect(["DEentries01", "DEexits0001"]).toContain(v.dataElement);
-      expect(["OUdemo1", "OUdemo2"]).toContain(v.orgUnit);
+      expect(["OUdemo00001", "OUdemo00002"]).toContain(v.orgUnit);
       expect(v.value).toMatch(/^\d+$/);
       if (v.dataElement === "DEexits0001") expect(v.categoryOptionCombo).toBe("COCdefault1");
     }
@@ -152,6 +159,10 @@ describeDb("DHIS2 dry run and validated data feed on the demonstration data set"
     // Traceability: the batches behind the figures, all in exportable states.
     expect(summary.datasets.length).toBeGreaterThan(0);
     expect(summary.datasets.every((d) => d.state === "validated" || d.state === "published")).toBe(true);
+    // Offline preflight (MDH-06): valid identifiers; a live send would still be refused until the target is validated.
+    const preflight = (done.summary as { preflight: { checks: { code: string; severity: string }[] } }).preflight;
+    expect(preflight.checks.map((c) => c.code)).not.toContain("P-OFF-03");
+    expect(preflight.checks).toContainEqual(expect.objectContaining({ code: "P-OFF-09", severity: "blocking" }));
     // The payload holds nothing but aggregates and identifiers.
     expect(JSON.stringify(payload)).not.toMatch(/password|secret|enumerator|phone/i);
     expect(done.payloadSha256).toMatch(/^[0-9a-f]{64}$/);

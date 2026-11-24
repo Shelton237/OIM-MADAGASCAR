@@ -16,11 +16,53 @@ export function isoWeek(d: Date): { year: number; week: number } {
   return { year: t.getUTCFullYear(), week: Math.ceil(((t.getTime() - yearStart) / 86_400_000 + 1) / 7) };
 }
 
+const DAY = 86_400_000;
+
 /**
- * Platform period to the target's period identifier (DHIS2 format: 20260105, 2026W02, 202601, 2026Q1, 2026).
- * The period type of the target wins over the type carried by the period (R-DH-2).
+ * True when [start, end] is exactly one period of this type: one day, one ISO week (Monday to Sunday), one calendar
+ * month, quarter or year. "custom" accepts any valid range.
+ */
+export function periodMatchesType(period: Pick<ReportPeriod, "start" | "end">, type: PeriodType): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(period.start) || !/^\d{4}-\d{2}-\d{2}$/.test(period.end)) return false;
+  const s = parse(period.start);
+  const e = parse(period.end);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || iso(s) !== period.start || iso(e) !== period.end) return false;
+  const y = s.getUTCFullYear();
+  const m = s.getUTCMonth();
+  switch (type) {
+    case "daily":
+      return period.start === period.end;
+    case "weekly":
+      return (s.getUTCDay() || 7) === 1 && e.getTime() - s.getTime() === 6 * DAY;
+    case "monthly":
+      return s.getUTCDate() === 1 && iso(e) === iso(new Date(Date.UTC(y, m + 1, 0)));
+    case "quarterly":
+      return s.getUTCDate() === 1 && m % 3 === 0 && iso(e) === iso(new Date(Date.UTC(y, m + 3, 0)));
+    case "yearly":
+      return period.start === `${y}-01-01` && period.end === `${y}-12-31`;
+    default:
+      return e.getTime() >= s.getTime();
+  }
+}
+
+/** A period that is not exactly one period of the target's type (audit AUD-02): never sent under another identifier. */
+export class PeriodMismatchError extends Error {
+  constructor(
+    readonly period: Pick<ReportPeriod, "start" | "end">,
+    readonly periodType: PeriodType,
+  ) {
+    super(`The period ${period.start} to ${period.end} is not exactly one ${periodType} period of the target`);
+    this.name = "PeriodMismatchError";
+  }
+}
+
+/**
+ * Platform period to the target's period identifier (DHIS2 format: 20260105, 2026W2, 202601, 2026Q1, 2026).
+ * When the target imposes its period type (R-DH-2), the period must be exactly one period of that type: a week is
+ * never written under the identifier of its month, nor a month under that of its first week (PeriodMismatchError).
  */
 export function formatPeriodId(period: ReportPeriod, type: PeriodType | undefined = undefined): string {
+  if (type && !periodMatchesType(period, type)) throw new PeriodMismatchError(period, type);
   const t = type ?? period.type;
   const s = parse(period.start);
   switch (t) {

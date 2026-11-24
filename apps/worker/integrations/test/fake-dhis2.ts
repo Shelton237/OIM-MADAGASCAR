@@ -15,6 +15,22 @@ export class FakeDhis2 {
   statusOverride: string | null = null;
   /** Drops this many values from the next import counts (an answer that does not account for every value). */
   uncounted = 0;
+  /**
+   * Opt-in: values of these org units are counted "ignored" with no conflict and a SUCCESS status (a value DHIS2 could
+   * not store without saying why; audit AUD-09).
+   */
+  silentlyIgnoredOrgUnits: Set<string> | null = null;
+  /** Opt-in: periods closed for data entry (expiry days passed, no lock exception): their values are conflicts. */
+  lockedPeriods: Set<string> | null = null;
+  /** Opt-in: org units assigned to the data set; any other org unit is a conflict (P-ON-08 seen from the import). */
+  assignedOrgUnits: Set<string> | null = null;
+  /**
+   * Opt-in: HTTP status of an answer with conflicts. DHIS2 2.38+ answers 409 when the import fails; with 409 and nothing
+   * applied the status is ERROR, otherwise WARNING. Default 200, the historical behaviour of this stand-in.
+   */
+  conflictHttpStatus: 200 | 409 = 200;
+  /** Opt-in: answers every request with a redirect to the login page, as DHIS2 does for a refused session (AUD-14). */
+  loginRedirect = false;
   validCredential = "Basic " + Buffer.from("svc:pw-synthetic-0001").toString("base64");
 
   fetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
@@ -28,6 +44,7 @@ export class FakeDhis2 {
       this.failNext.times--;
       return new Response("{}", { status: this.failNext.status });
     }
+    if (this.loginRedirect) return new Response(null, { status: 302, headers: { location: `${url.origin}/dhis-web-commons/security/login.action` } });
     if (auth !== this.validCredential) return new Response("{}", { status: 401 });
     if (url.pathname === "/api/system/info") return Response.json({ version: "2.41.1" });
     if (url.pathname === "/api/dataValueSets" && method === "POST") {
@@ -38,6 +55,20 @@ export class FakeDhis2 {
       for (const dv of body.dataValues as Record<string, any>[]) {
         if (this.knownOrgUnits && !this.knownOrgUnits.has(dv.orgUnit)) {
           conflicts.push({ object: dv.orgUnit, value: "Organisation unit not found" });
+          count.ignored++;
+          continue;
+        }
+        if (this.assignedOrgUnits && !this.assignedOrgUnits.has(dv.orgUnit)) {
+          conflicts.push({ object: dv.orgUnit, value: "Organisation unit is not assigned to the data set" });
+          count.ignored++;
+          continue;
+        }
+        if (this.lockedPeriods?.has(dv.period)) {
+          conflicts.push({ object: dv.period, value: "Period is locked for data entry" });
+          count.ignored++;
+          continue;
+        }
+        if (this.silentlyIgnoredOrgUnits?.has(dv.orgUnit)) {
           count.ignored++;
           continue;
         }
@@ -60,8 +91,13 @@ export class FakeDhis2 {
         count[bucket] -= take;
         this.uncounted -= take;
       }
-      const status = this.statusOverride ?? (conflicts.length ? "WARNING" : "SUCCESS");
-      return Response.json({ httpStatus: "OK", httpStatusCode: 200, status, message: "Import done", response: { responseType: "ImportSummary", status, importCount: count, conflicts } });
+      const applied = count.imported + count.updated + count.deleted;
+      const http = conflicts.length ? this.conflictHttpStatus : 200;
+      const status = this.statusOverride ?? (conflicts.length ? (http === 409 && applied === 0 ? "ERROR" : "WARNING") : "SUCCESS");
+      return Response.json(
+        { httpStatus: http === 409 ? "Conflict" : "OK", httpStatusCode: http, status: http === 409 ? "ERROR" : "OK", message: "Import done", response: { responseType: "ImportSummary", status, importCount: count, conflicts } },
+        { status: http },
+      );
     }
     return new Response("{}", { status: 404 });
   };
