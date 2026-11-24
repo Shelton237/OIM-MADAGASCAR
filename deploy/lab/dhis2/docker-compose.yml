@@ -1,0 +1,81 @@
+# DHIS2 LABORATORY - synthetic data only, never connected to a national or partner instance.
+#
+#   node deploy/lab/dhis2/seed/init-env.mjs                      # once: random lab passwords in deploy/lab/dhis2/.env
+#   docker compose -f deploy/lab/dhis2/docker-compose.yml up -d
+#   node deploy/lab/dhis2/seed/wait.mjs && node deploy/lab/dhis2/seed/seed.mjs
+#
+# See README.md (resources, reset, what the laboratory proves). Requires Docker Compose 2.23.1+ (configs "content").
+# Licences: DHIS2 core BSD-3-Clause; PostgreSQL (PostgreSQL licence) with PostGIS (GPL-2.0) runs as a separate service,
+# as in the platform's own CI and production database (no linking, nothing redistributed by the platform).
+
+name: mdp-dhis2-lab
+
+services:
+  db:
+    # Same image as the platform's CI database. DHIS2 needs PostGIS, pg_trgm and btree_gin.
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: dhis
+      POSTGRES_USER: dhis
+      POSTGRES_PASSWORD: ${DHIS2_LAB_DB_PASSWORD:?run seed/init-env.mjs or export DHIS2_LAB_DB_PASSWORD}
+    configs:
+      - source: dhis2_extensions
+        target: /docker-entrypoint-initdb.d/20_dhis2_extensions.sql
+    volumes:
+      - dhis2-lab-db:/var/lib/postgresql/data
+    networks: [lab-internal]
+    # No published port: only the DHIS2 container reaches the database.
+    mem_limit: 1g
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dhis -d dhis"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    restart: "no"
+
+  dhis2:
+    # Official image, pinned. Change the tag only with a CHANGELOG entry and a laboratory run (docs/runbooks/dhis2.md).
+    image: ${DHIS2_LAB_IMAGE:-dhis2/core:2.41.1}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Heap bounded below the container limit (about 4 GB in total for the laboratory with the database).
+      JAVA_OPTS: "-Xms512m -Xmx2g -XX:+ExitOnOutOfMemoryError"
+    configs:
+      - source: dhis_conf
+        target: /opt/dhis2/dhis.conf
+    ports:
+      # Loopback only: the laboratory is never exposed on the network.
+      - "127.0.0.1:${DHIS2_LAB_PORT:-8080}:8080"
+    networks: [lab-internal, lab-edge]
+    mem_limit: 3g
+    cpus: 2.0
+    restart: "no"
+
+configs:
+  # No real secret: the database password is the laboratory value of DHIS2_LAB_DB_PASSWORD, interpolated at start-up.
+  dhis_conf:
+    content: |
+      connection.dialect = org.hibernate.dialect.PostgreSQLDialect
+      connection.driver_class = org.postgresql.Driver
+      connection.url = jdbc:postgresql://db:5432/dhis
+      connection.username = dhis
+      connection.password = ${DHIS2_LAB_DB_PASSWORD}
+      server.base.url = http://127.0.0.1:${DHIS2_LAB_PORT:-8080}
+  dhis2_extensions:
+    content: |
+      CREATE EXTENSION IF NOT EXISTS postgis;
+      CREATE EXTENSION IF NOT EXISTS pg_trgm;
+      CREATE EXTENSION IF NOT EXISTS btree_gin;
+
+volumes:
+  dhis2-lab-db:
+
+networks:
+  # Database network without any route outside the host.
+  lab-internal:
+    internal: true
+  # Only used to publish the DHIS2 port on 127.0.0.1.
+  lab-edge: {}

@@ -85,3 +85,24 @@ Test automatisé de référence sur le jeu de démonstration : `apps/worker/inte
 - Les petits effectifs (seuil `analytics.minCellSize` du projet, suppression secondaire) ne sont jamais transmis.
 - Les redirections ne sont jamais suivies, les adresses privées sont refusées sauf liste blanche, le secret n'apparaît ni dans les charges, ni dans les journaux, ni dans l'audit (ADR-0022, R-NF-10).
 - Le flux Power BI (`docs/runbooks/power-bi.md`) et DHIS2 lisent les mêmes agrégats : un chiffre validé est le même dans les deux canaux.
+
+## 6. Laboratoire DHIS2 et niveaux de preuve
+
+Trois niveaux de test, qui ne prouvent pas la même chose. Un résultat se cite **toujours avec son niveau**.
+
+| Niveau | Où | Ce qui est prouvé | Ce qui n'est PAS prouvé |
+|---|---|---|---|
+| **Faux serveur** (« mock ») | `apps/worker/integrations/test/fake-dhis2.ts`, `export.test.ts`, `demo-dhis2-feed.test.ts` ; CI ordinaire de chaque PR | logique de la plateforme : correspondances, exclusions, petits effectifs, registre local, rejeu, lecture stricte du résumé d'import, reprises 5xx/réseau, refus 401, suppressions demandées | que DHIS2 accepte réellement la charge, ses codes de conflit, ses règles de verrouillage, de partage et de droits |
+| **Laboratoire** (« lab ») | `deploy/lab/dhis2/` (image officielle `dhis2/core` épinglée, métadonnées **synthétiques**, identifiants **fictifs**) ; tests `apps/worker/integrations/test/lab/` ; workflow manuel « DHIS2 lab (manual) » | sur une vraie instance DHIS2 de la version épinglée : connexion avec un compte à droits minimaux, essai à blanc validé par DHIS2 (`dryRun=true`), envoi réel puis **relecture** (`GET /api/dataValueSets`), rejeu sans doublon, mise à jour d'une valeur modifiée, **rétractation** (`importStrategy=DELETE`), rejet d'un élément inconnu (partiel ou échec, jamais réussi), période verrouillée refusée, mauvais secret (401) | les identifiants, droits, version, calendrier, verrouillages et règles de validation **du ministère** ; le réseau réel (TLS, proxy, pare-feu) ; les volumes réels |
+| **National** | instance de test puis de production du ministère | la mise en service (§4) | - ; **aucun test automatisé ne l'atteint** : décision et accès Fabrice/OIM/ministère, envoi réel activé par Fabrice seulement |
+
+### Lancer une campagne « lab »
+
+1. GitHub › Actions › **DHIS2 lab (manual)** › *Run workflow* (branche voulue ; champ facultatif pour une autre image `dhis2/core:<tag>`). Déclenchement **manuel uniquement** (minutes de CI facturées, décision de la DG) ; compter 15 à 25 minutes.
+2. Le job démarre le labo sur le runner (port `127.0.0.1` seulement, mots de passe aléatoires masqués, valables pour ce seul run), attend la santé (15 min au plus), importe les métadonnées **deux fois** (la seconde ne doit rien créer), applique les migrations de la plateforme, puis lance `vitest run test/lab` : le fichier de test charge lui-même le jeu de démonstration dans la base de test (après la remise à zéro des tests d'intégration).
+3. Résultat : résumé du job (tests réussis/en échec, version DHIS2, commit, preuves par scénario) et artefact `dhis2-lab-evidence-<run>` (rapport vitest JSON, `evidence.json` sans secret ni charge, journaux du seed, fin du journal DHIS2). **Seul ce résultat fait foi** : un run absent ou rouge ne se décrit jamais comme vert. Reporter le lien du run, le commit et la version dans la PR ou le dossier de preuves.
+4. Un échec n'est pas forcément un défaut de la plateforme : le labo sert justement à découvrir le comportement réel de DHIS2 (codes de conflit, verrouillage, droits). Lire le scénario dans `evidence.json` et le journal avant de corriger.
+
+En local (machine de développement avec Docker, ≈ 4 Go de RAM libres) : `deploy/lab/dhis2/README.md`. Sans `DHIS2_LAB_URL`, les tests « lab » sont ignorés avec un message.
+
+Limites connues : la version épinglée (`dhis2/core:2.41.1`) n'est pas forcément celle du ministère (à demander, §1) ; le labo ne crée pas de catégories de ventilation (le connecteur n'en exporte pas aujourd'hui) ; les identifiants du labo sont fictifs et ne doivent jamais être recopiés dans une cible réelle.

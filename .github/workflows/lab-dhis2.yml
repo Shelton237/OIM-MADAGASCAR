@@ -1,0 +1,145 @@
+# DHIS2 laboratory run (proof level "lab"): official DHIS2 image + synthetic metadata, the platform's connector fed by
+# the demonstration data set, values read back from DHIS2. Manual trigger ONLY (decision of the management: CI minutes
+# are paid, a run takes about 15 to 25 minutes). Never reaches a national or partner instance: everything runs on the
+# runner, DHIS2 is published on 127.0.0.1 only. Procedure and meaning of the result: docs/runbooks/dhis2.md §6.
+name: DHIS2 lab (manual)
+
+on:
+  # Second trigger: adding the label "lab-dhis2" to a pull request runs the laboratory on that branch. A manual
+  # dispatch only works once this file is on the default branch, and merging to main deploys to production.
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      dhis2_image:
+        description: "DHIS2 image (empty = the tag pinned in deploy/lab/dhis2/docker-compose.yml)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-dhis2-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  lab:
+    name: DHIS2 laboratory (synthetic)
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'lab-dhis2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      # Platform test database (same as the quality job of ci.yml). The DHIS2 database is a separate container of the
+      # laboratory compose file, not published.
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: mdp_test
+          POSTGRES_USER: mdp
+          # Ephemeral CI container, not reachable from outside the runner: no password.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mdp -d mdp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://mdp@localhost:5432/mdp_test
+      DATABASE_DIRECT_URL: postgresql://mdp@localhost:5432/mdp_test
+      DATABASE_URL_TEST: postgresql://mdp@localhost:5432/mdp_test
+      # Non-secret placeholder for the test run only.
+      SECRET_KEY: ci-only-placeholder-key-at-least-32-characters
+      APP_BASE_URL: http://localhost:3000
+      DHIS2_LAB_URL: http://127.0.0.1:8080
+      # The laboratory is plain HTTP on the loopback: allowed for this job only (never in production, ADR-0022).
+      ALLOW_INSECURE_OUTBOUND: "true"
+      OUTBOUND_ALLOWED_PRIVATE_HOSTS: 127.0.0.1
+      LAB_OUT: ${{ github.workspace }}/lab-out
+      DHIS2_LAB_EVIDENCE_FILE: ${{ github.workspace }}/lab-out/evidence.json
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Laboratory passwords (random, masked, this run only)
+        run: |
+          db_pw="Lab-$(openssl rand -hex 16)-7aZ!"
+          svc_pw="Lab-$(openssl rand -hex 16)-7aZ!"
+          echo "::add-mask::$db_pw"
+          echo "::add-mask::$svc_pw"
+          {
+            echo "DHIS2_LAB_DB_PASSWORD=$db_pw"
+            echo "DHIS2_LAB_SERVICE_PASSWORD=$svc_pw"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$LAB_OUT"
+
+      - name: Offline checks of the laboratory scripts and metadata
+        run: |
+          node deploy/lab/dhis2/seed/generate-metadata.mjs --check
+          node --test deploy/lab/dhis2/seed/lib.test.mjs
+
+      - name: Start the DHIS2 laboratory (in the background)
+        env:
+          DHIS2_LAB_IMAGE: ${{ inputs.dhis2_image }}
+        run: |
+          docker compose version
+          # An empty input keeps the pinned tag of the compose file.
+          if [ -z "$DHIS2_LAB_IMAGE" ]; then unset DHIS2_LAB_IMAGE; fi
+          docker compose -f deploy/lab/dhis2/docker-compose.yml config --images | tee "$LAB_OUT/images.txt"
+          docker compose -f deploy/lab/dhis2/docker-compose.yml up -d
+
+      # Installed while DHIS2 runs its first-start database migrations.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # The lab test file seeds the demonstration data set itself (seedDemo), after the integration global setup has
+      # reset this database: a separate db:seed-demo step would be wiped. This step proves the migrations apply.
+      - name: Apply the platform migrations (test database)
+        run: pnpm db:migrate
+
+      - name: Wait for DHIS2 (timeout 15 min)
+        env:
+          DHIS2_LAB_WAIT_SECONDS: "900"
+        run: node deploy/lab/dhis2/seed/wait.mjs
+
+      - name: Seed the synthetic metadata, twice (idempotence)
+        run: |
+          set -o pipefail
+          node deploy/lab/dhis2/seed/seed.mjs | tee "$LAB_OUT/seed-1.txt"
+          node deploy/lab/dhis2/seed/seed.mjs --expect-no-create | tee "$LAB_OUT/seed-2.txt"
+
+      - name: Laboratory tests (level "lab")
+        run: |
+          export DHIS2_LAB_IMAGE="$(grep -m1 dhis2/core "$LAB_OUT/images.txt" || true)"
+          pnpm --filter @mdp/integrations exec vitest run test/lab \
+            --reporter=default --reporter=json --outputFile="$LAB_OUT/vitest.json"
+
+      - name: Summary
+        if: always()
+        run: node deploy/lab/dhis2/summary.mjs "$LAB_OUT/vitest.json" "$LAB_OUT/evidence.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: DHIS2 logs (last lines)
+        if: always()
+        run: docker compose -f deploy/lab/dhis2/docker-compose.yml logs --no-color --tail 400 dhis2 > "$LAB_OUT/dhis2-tail.log" 2>&1 || true
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dhis2-lab-evidence-${{ github.run_id }}
+          path: lab-out/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Stop and remove the laboratory
+        if: always()
+        run: docker compose -f deploy/lab/dhis2/docker-compose.yml down -v || true
