@@ -676,6 +676,12 @@ label.shell-sel:focus-within {
   font-size: 13px;
   padding: 0 var(--sp-3);
 }
+.ui-btn[data-icon-only] {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+  flex: none;
+}
 .ui-btn:disabled,
 .ui-btn[aria-disabled="true"] {
   opacity: 0.5;
@@ -777,6 +783,15 @@ fieldset.ui-field > legend {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   column-gap: var(--sp-5);
   max-width: 720px;
+}
+/* Lists of checkboxes: several columns instead of one tall stack. */
+.ui-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  column-gap: var(--sp-5);
+}
+.ui-check-grid .ui-check {
+  margin-bottom: 0;
 }
 /* Rarely needed settings, folded by default. */
 .ui-details {

@@ -45,6 +45,28 @@
 .adm-nav li:last-child {
   border-right: 0;
 }
+/* Wide screens: every section stays visible, on two rows if needed, instead of hiding the last ones behind a scroll. */
+@media (min-width: 960px) {
+  .adm-nav {
+    overflow-x: visible;
+  }
+  .adm-nav ul {
+    flex-wrap: wrap;
+    width: auto;
+    overflow: hidden;
+  }
+  .adm-nav li,
+  .adm-nav li:last-child {
+    flex: 1 0 auto;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    margin: 0 -1px -1px 0;
+  }
+  .adm-nav a {
+    width: 100%;
+    justify-content: center;
+  }
+}
 .adm-nav a {
   display: inline-flex;
   align-items: center;

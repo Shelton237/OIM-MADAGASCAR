@@ -5,7 +5,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession, useCan } from "@/features/shell/auth/SessionProvider";
 import { ROLE_LABEL_KEY } from "@/features/shell/lib/roles";
-import { Button } from "@/features/shell/ui/Button";
+import { Button, IconButton } from "@/features/shell/ui/Button";
+import { EditGlyph, KeyGlyph, LockGlyph, PauseGlyph, PlayGlyph, ShieldGlyph } from "@/features/shell/ui/Glyph";
 import { ConfirmDialog } from "@/features/shell/ui/ConfirmDialog";
 import { SelectField, TextField } from "@/features/shell/ui/Fields";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
@@ -267,57 +268,53 @@ export function UsersPage() {
                       </td>
                       <td>
                         <div className="actions">
-                          <Button size="sm" aria-label={t("actions.edit", { name: u.name })} onClick={() => setEditing(u)}>
-                            {t("actions.editShort")}
-                          </Button>
-                          <Button size="sm" aria-label={t("actions.memberships", { name: u.name })} onClick={() => setMembershipsFor(u.id)}>
-                            {t("actions.membershipsShort")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            aria-label={t("actions.reset", { name: u.name })}
+                          <IconButton label={t("actions.edit", { name: u.name })} onClick={() => setEditing(u)}>
+                            <EditGlyph size={16} />
+                          </IconButton>
+                          <IconButton label={t("actions.memberships", { name: u.name })} onClick={() => setMembershipsFor(u.id)}>
+                            <ShieldGlyph size={16} />
+                          </IconButton>
+                          <IconButton
+                            label={t("actions.reset", { name: u.name })}
                             onClick={() => {
                               setPendingError(null);
                               setPending({ kind: "reset", user: u });
                             }}
                           >
-                            {t("actions.resetShort")}
-                          </Button>
+                            <KeyGlyph size={16} />
+                          </IconButton>
                           {u.mfaEnabled ? (
-                            <Button
-                              size="sm"
-                              aria-label={t("actions.resetMfa", { name: u.name })}
+                            <IconButton
+                              label={t("actions.resetMfa", { name: u.name })}
                               onClick={() => {
                                 setPendingError(null);
                                 setPending({ kind: "resetMfa", user: u });
                               }}
                             >
-                              {t("actions.resetMfaShort")}
-                            </Button>
+                              <LockGlyph size={16} />
+                            </IconButton>
                           ) : null}
                           {u.status === "active" ? (
-                            <Button
-                              size="sm"
+                            <IconButton
                               variant="danger"
                               disabled={isSelf}
                               aria-describedby={isSelf ? `self-${u.id}` : undefined}
-                              aria-label={t("actions.disable", { name: u.name })}
+                              label={t("actions.disable", { name: u.name })}
                               onClick={() => {
                                 setPendingError(null);
                                 setPending({ kind: "disable", user: u });
                               }}
                             >
-                              {t("actions.disableShort")}
-                            </Button>
+                              <PauseGlyph size={16} />
+                            </IconButton>
                           ) : (
-                            <Button
-                              size="sm"
-                              aria-label={t("actions.enable", { name: u.name })}
+                            <IconButton
+                              label={t("actions.enable", { name: u.name })}
                               disabled={setStatusMutation.isPending}
                               onClick={() => setStatusMutation.mutate({ user: u, next: "active" })}
                             >
-                              {t("actions.enableShort")}
-                            </Button>
+                              <PlayGlyph size={16} />
+                            </IconButton>
                           )}
                         </div>
                         {isSelf ? (

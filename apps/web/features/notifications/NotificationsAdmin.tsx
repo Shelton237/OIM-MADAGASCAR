@@ -15,7 +15,8 @@ import {
   type OutboxStatus,
 } from "@mdp/shared";
 import { ApiError } from "@/features/shell/lib/api";
-import { Button } from "@/features/shell/ui/Button";
+import { Button, IconButton } from "@/features/shell/ui/Button";
+import { ConfirmDialog } from "@/features/shell/ui/ConfirmDialog";
 import { CheckGlyph, EditGlyph, PlusGlyph, SendGlyph, TrashGlyph } from "@/features/shell/ui/Glyph";
 import { CheckField, FormError, SelectField, TextField } from "@/features/shell/ui/Fields";
 import { ErrorState, LoadingState } from "@/features/shell/ui/States";
@@ -174,6 +175,8 @@ function ChannelForm({ channel, onDone }: { channel: ChannelView | null; onDone:
   const { notify } = useToast();
   const [form, setForm] = useState<FormState>(() => initialForm(channel));
   const [error, setError] = useState<string | null>(null);
+  // Folded unless the stored channel already uses a cap or quiet hours.
+  const [limitsOpen] = useState(() => Boolean(form.cap || form.quietStart || form.quietEnd));
   const set = (patch: Partial<FormState>) => setForm({ ...form, ...patch });
 
   const save = useMutation({
@@ -226,14 +229,16 @@ function ChannelForm({ channel, onDone }: { channel: ChannelView | null; onDone:
         f.kind === "events" ? (
           <fieldset key={f.key} className="ui-field">
             <legend className="ui-label">{t("fields.events")}</legend>
-            {BROADCAST_EVENTS.map((ev) => (
-              <CheckField
-                key={ev}
-                label={t(`events.${ev}`)}
-                checked={form.events.includes(ev)}
-                onChange={(e) => set({ events: e.target.checked ? [...form.events, ev] : form.events.filter((x) => x !== ev) })}
-              />
-            ))}
+            <div className="ui-check-grid">
+              {BROADCAST_EVENTS.map((ev) => (
+                <CheckField
+                  key={ev}
+                  label={t(`events.${ev}`)}
+                  checked={form.events.includes(ev)}
+                  onChange={(e) => set({ events: e.target.checked ? [...form.events, ev] : form.events.filter((x) => x !== ev) })}
+                />
+              ))}
+            </div>
           </fieldset>
         ) : f.kind === "guided" ? (
           <TextField
@@ -311,16 +316,19 @@ function ChannelForm({ channel, onDone }: { channel: ChannelView | null; onDone:
           />
         ))}
       </fieldset>
-      <TextField label={t("cap")} help={t("capHelp")} inputMode="decimal" value={form.cap} onChange={(e) => set({ cap: e.target.value })} />
-      <fieldset className="ui-field">
-        <legend className="ui-label">{t("quietTitle")}</legend>
-        <p className="small">{t("quietHelp")}</p>
-        <div className="ui-form-grid">
-          <TextField label={t("quietStart")} type="time" value={form.quietStart} onChange={(e) => set({ quietStart: e.target.value })} />
-          <TextField label={t("quietEnd")} type="time" value={form.quietEnd} onChange={(e) => set({ quietEnd: e.target.value })} />
-          <TextField label={t("timezone")} value={form.quietTz} onChange={(e) => set({ quietTz: e.target.value })} />
-        </div>
-      </fieldset>
+      <details className="ui-details" open={limitsOpen}>
+        <summary>{t("limits")}</summary>
+        <TextField label={t("cap")} help={t("capHelp")} inputMode="decimal" value={form.cap} onChange={(e) => set({ cap: e.target.value })} />
+        <fieldset className="ui-field">
+          <legend className="ui-label">{t("quietTitle")}</legend>
+          <p className="small">{t("quietHelp")}</p>
+          <div className="ui-form-grid">
+            <TextField label={t("quietStart")} type="time" value={form.quietStart} onChange={(e) => set({ quietStart: e.target.value })} />
+            <TextField label={t("quietEnd")} type="time" value={form.quietEnd} onChange={(e) => set({ quietEnd: e.target.value })} />
+            <TextField label={t("timezone")} value={form.quietTz} onChange={(e) => set({ quietTz: e.target.value })} />
+          </div>
+        </fieldset>
+      </details>
       {channel?.provider === "meta_cloud" ? <p className="small">{t("whatsappWebhook", { url: `${typeof window !== "undefined" ? window.location.origin : ""}/api/core/notifications/webhooks/whatsapp/${channel.id}` })}</p> : null}
       <div className="notif-actions">
         <Button type="submit" variant="primary" disabled={!form.name.trim() || save.isPending}>
@@ -391,6 +399,7 @@ function ChannelsCard() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const [editing, setEditing] = useState<ChannelView | "new" | null>(null);
+  const [removing, setRemoving] = useState<ChannelView | null>(null);
   const q = useQuery({ queryKey: ["admin", "notif-channels"], queryFn: ({ signal }) => fetchChannels(signal) });
   const test = useMutation({
     mutationFn: testChannel,
@@ -400,6 +409,7 @@ function ChannelsCard() {
   const remove = useMutation({
     mutationFn: deleteChannel,
     onSuccess: () => {
+      setRemoving(null);
       notify(t("deleted"));
       void queryClient.invalidateQueries({ queryKey: ["admin", "notif-channels"] });
     },
@@ -447,18 +457,15 @@ function ChannelsCard() {
                   </td>
                   <td>
                     <div className="notif-actions">
-                      <Button size="sm" onClick={() => setEditing(c)} aria-label={t("editLabel", { name: c.name })}>
-                        <EditGlyph />
-                        {t("edit")}
-                      </Button>
-                      <Button size="sm" onClick={() => test.mutate(c.id)} disabled={!c.enabled || test.isPending} aria-label={t("testLabel", { name: c.name })}>
-                        <SendGlyph />
-                        {t("test")}
-                      </Button>
-                      <Button size="sm" variant="danger" onClick={() => remove.mutate(c.id)} disabled={remove.isPending} aria-label={t("deleteLabel", { name: c.name })}>
-                        <TrashGlyph />
-                        {t("delete")}
-                      </Button>
+                      <IconButton label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
+                        <EditGlyph size={16} />
+                      </IconButton>
+                      <IconButton label={t("testLabel", { name: c.name })} onClick={() => test.mutate(c.id)} disabled={!c.enabled || test.isPending}>
+                        <SendGlyph size={16} />
+                      </IconButton>
+                      <IconButton variant="danger" label={t("deleteLabel", { name: c.name })} onClick={() => setRemoving(c)}>
+                        <TrashGlyph size={16} />
+                      </IconButton>
                     </div>
                   </td>
                 </tr>
@@ -471,6 +478,22 @@ function ChannelsCard() {
         <PlusGlyph />
         {t("add")}
       </Button>
+    {removing ? (
+        <ConfirmDialog
+          title={t("deleteTitle")}
+          confirmLabel={t("delete")}
+          danger
+          busy={remove.isPending}
+          error={remove.isError ? t("failed") : null}
+          onCancel={() => {
+            remove.reset();
+            setRemoving(null);
+          }}
+          onConfirm={() => remove.mutate(removing.id)}
+        >
+          {t("deleteBody", { name: removing.name })}
+        </ConfirmDialog>
+      ) : null}
     </section>
   );
 }

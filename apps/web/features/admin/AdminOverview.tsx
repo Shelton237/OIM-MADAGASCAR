@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { Button } from "@/features/shell/ui/Button";
+import { PlusGlyph } from "@/features/shell/ui/Glyph";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { recipientLabel, type ThresholdView } from "@mdp/shared";
@@ -319,9 +321,10 @@ export function ProjectsCard() {
         </div>
       )}
       <p>
-        <button type="button" className="adm-card-link" onClick={() => setCreating(true)}>
+        <Button variant="primary" onClick={() => setCreating(true)}>
+          <PlusGlyph />
           {t("projects.create")}
-        </button>
+        </Button>
       </p>
       {creating ? <CreateProjectDialog onClose={() => setCreating(false)} /> : null}
     </Card>

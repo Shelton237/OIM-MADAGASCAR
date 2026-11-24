@@ -50,7 +50,7 @@ export function PipelineCard({
           );
         })}
       </ul>
-      {avg !== null ? (
+      {avg !== null && avg >= 0 ? (
         <p className="small val-cycle">
           {t("cycle.after", { days: format.number(avg, { maximumFractionDigits: 1 }) })}
         </p>

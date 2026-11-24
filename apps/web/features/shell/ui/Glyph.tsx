@@ -130,3 +130,30 @@ export function SendGlyph(props: { size?: number }) {
     </Svg>
   );
 }
+
+export function KeyGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l8.5-8.5M16 7l3 3M13.5 9.5l2 2" />
+    </Svg>
+  );
+}
+
+export function UsersGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" />
+      <path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2" />
+    </Svg>
+  );
+}
+
+export function ShieldGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6z" />
+    </Svg>
+  );
+}

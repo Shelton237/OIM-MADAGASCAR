@@ -8,7 +8,8 @@ import { recipientLabel, type ThresholdView } from "@mdp/shared";
 import { useProjectContext } from "@/features/shell/context/ProjectContext";
 import { NoProjectState } from "@/features/shell/components/NoProjectState";
 import { useProjectCan } from "@/features/shell/context/useProjectCan";
-import { Button } from "@/features/shell/ui/Button";
+import { Button, IconButton } from "@/features/shell/ui/Button";
+import { EditGlyph, PauseGlyph, PlayGlyph, TrashGlyph } from "@/features/shell/ui/Glyph";
 import { ConfirmDialog } from "@/features/shell/ui/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { StatusTag } from "@/features/shell/ui/Tags";
@@ -111,23 +112,22 @@ function ThresholdList({ projectId }: { projectId: string }) {
                   <td>
                     {canManage ? (
                       <div className="actions">
-                        <Button size="sm" aria-label={t("editLabel", { name: th.name })} onClick={() => setEditing(th)}>
-                          {t("edit")}
-                        </Button>
-                        <Button size="sm" aria-label={t("toggleLabel", { name: th.name })} disabled={toggle.isPending} onClick={() => toggle.mutate({ th, enabled: !th.enabled })}>
-                          {th.enabled ? t("disable") : t("enable")}
-                        </Button>
-                        <Button
-                          size="sm"
+                        <IconButton label={t("editLabel", { name: th.name })} onClick={() => setEditing(th)}>
+                          <EditGlyph size={16} />
+                        </IconButton>
+                        <IconButton label={t("toggleLabel", { name: th.name })} disabled={toggle.isPending} onClick={() => toggle.mutate({ th, enabled: !th.enabled })}>
+                          {th.enabled ? <PauseGlyph size={16} /> : <PlayGlyph size={16} />}
+                        </IconButton>
+                        <IconButton
                           variant="danger"
-                          aria-label={t("deleteLabel", { name: th.name })}
+                          label={t("deleteLabel", { name: th.name })}
                           onClick={() => {
                             setRemoveError(null);
                             setRemoving(th);
                           }}
                         >
-                          {t("delete")}
-                        </Button>
+                          <TrashGlyph size={16} />
+                        </IconButton>
                       </div>
                     ) : null}
                   </td>
