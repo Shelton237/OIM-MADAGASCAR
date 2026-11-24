@@ -1,4 +1,14 @@
-import { DeliveryError, signWebhook, type ChannelAdapter, type DispatchChannelConfig, type OutboundMessage, type SendResult } from "@mdp/db";
+import {
+  createGuardedFetch,
+  DeliveryError,
+  signWebhook,
+  type ChannelAdapter,
+  type DispatchChannelConfig,
+  type LookupAll,
+  type OutboundEnv,
+  type OutboundMessage,
+  type SendResult,
+} from "@mdp/db";
 import { fillTemplate, pickPath, smsSegments, whatsappTemplateSchema, type WhatsappTemplate } from "@mdp/shared";
 import type { EmailSender } from "../channels";
 import { send, type FetchLike } from "./http";
@@ -8,7 +18,12 @@ import { oneLine, renderEmail, shortText, shortTitle, templateVariables } from "
  * Channel adapters of the notification gateway (ADR-0021). Each one is a ChannelAdapter (@mdp/db) driven by the single
  * dispatcher; HTTP adapters use fetch (injected, so tests run against a fake) and are inert until a channel is
  * configured and enabled in Administration > Notifications. E-mail keeps the server SMTP configuration (SMTP_*).
+ * Every channel URL is set by an administrator: by default the adapters go through the outbound guard of @mdp/db
+ * (HTTPS, public addresses only, no redirect; ADR-0022), never through the global fetch.
  */
+
+/** Label of the outbound guard's refusals for the gateway's channel URLs. */
+export const CHANNEL_URL_LABEL = "Notification channel URL";
 
 const unitCost = (config: DispatchChannelConfig) => Number(config.settings.unitCost ?? 1) || 1;
 
@@ -145,6 +160,15 @@ export class TwilioSmsAdapter implements ChannelAdapter {
 
 // ---------------------------------------------------------------- SMS: configurable HTTP JSON (local aggregators)
 
+/**
+ * Headers an administrator may not set on an HTTP JSON channel: they would change the target virtual host, carry a
+ * session or impersonate a reverse proxy (`x-forwarded-*`). Compared in lower case.
+ */
+export function isForbiddenHttpJsonHeader(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return n === "host" || n === "cookie" || n.startsWith("x-forwarded-");
+}
+
 export class HttpJsonSmsAdapter implements ChannelAdapter {
   readonly channel = "sms" as const;
   readonly providers = ["http_json"] as const;
@@ -164,7 +188,11 @@ export class HttpJsonSmsAdapter implements ChannelAdapter {
       throw new DeliveryError("http_json_invalid_body", true);
     }
     const headers: Record<string, string> = { "content-type": "application/json" };
-    for (const [k, v] of Object.entries(s.headers ?? {})) headers[k.toLowerCase()] = oneLine(fillTemplate(v, vars), 1000);
+    for (const [k, v] of Object.entries(s.headers ?? {})) {
+      const name = k.trim().toLowerCase();
+      if (isForbiddenHttpJsonHeader(name)) throw new DeliveryError(`http_json_forbidden_header:${name}`, true, "http_json_forbidden_header");
+      headers[name] = oneLine(fillTemplate(v, vars), 1000);
+    }
     return { url: s.url, method: s.method ?? "POST", headers, body };
   }
   async send(m: OutboundMessage, config: DispatchChannelConfig): Promise<SendResult> {
@@ -227,14 +255,18 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
 // ---------------------------------------------------------------- registry
 
 export interface AdapterDeps {
+  /** Tests only: replaces the outbound guard. */
   fetchImpl?: FetchLike;
+  /** Resolver and environment of the default outbound guard (tests inject a resolver). */
+  lookup?: LookupAll;
+  env?: OutboundEnv;
   email?: Pick<EmailSender, "sendRaw"> | null;
   baseUrl: string;
 }
 
 /** Every adapter; the dispatcher only uses one when its channel is configured (and e-mail when SMTP_HOST is set). */
 export function buildAdapters(deps: AdapterDeps): ChannelAdapter[] {
-  const f = deps.fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
+  const f: FetchLike = deps.fetchImpl ?? createGuardedFetch({ label: CHANNEL_URL_LABEL, lookup: deps.lookup, env: deps.env });
   const list: ChannelAdapter[] = [new TeamsAdapter(f), new WebhookAdapter(f), new TwilioSmsAdapter(f, deps.baseUrl), new HttpJsonSmsAdapter(f), new WhatsAppCloudAdapter(f)];
   if (deps.email) list.unshift(new EmailAdapter(deps.email, deps.baseUrl));
   return list;

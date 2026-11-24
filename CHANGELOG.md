@@ -17,7 +17,11 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Sécurité**, **Retiré**
 ### Corrigé
 - Test d'intégration du workflow rendu déterministe : la lecture du journal d'audit est triée par identifiant (des événements écrits dans la même transaction partagent leur horodatage, et l'ordre de lecture sans tri n'est pas garanti). Test seul, aucun effet en production.
 
+### Sécurité
+- **Passerelle de notifications sous la garde sortante** (audit applicatif du 14 nov. 2026, constat SEC-01, gravité élevée ; ADR-0022) : les canaux Teams, webhook signé, SMS Twilio, SMS HTTP JSON et WhatsApp n'appellent plus le `fetch` global mais `createGuardedFetch({ label: "Notification channel URL" })` de `@mdp/db` : HTTPS seulement, adresse résolue (DNS) obligatoirement publique sauf hôte listé dans `OUTBOUND_ALLOWED_PRIVATE_HOSTS`, redirections jamais suivies (une réponse 3xx n'est plus rejouée avec la méthode, le corps et les en-têtes vers une autre origine). Un refus est un échec **définitif** sans nouvel essai, motif `outbound_refused (<raison>)` dans le journal des envois (repli des messages critiques inchangé). Le canal SMS HTTP JSON refuse les en-têtes `host`, `cookie` et `x-forwarded-*` (échec définitif `http_json_forbidden_header:<nom>`). Tests `apps/worker/core/gateway/outbound.test.ts` (adresse littérale privée, nom résolu en adresse privée, réponse 307 sans second appel, espion prouvant que `buildChannelAdapters()` n'utilise pas le `fetch` global). Reste à faire côté `data-core` (lot S2) : contrôle des URL dès l'enregistrement du canal (`422 outbound_refused`) et épinglage de l'adresse validée (rebinding DNS).
+
 ### Exploitation
+- Notifications (SEC-01) : aucune variable nouvelle. Un agrégateur SMS ou un webhook joignable seulement sur un réseau privé doit être listé dans `OUTBOUND_ALLOWED_PRIVATE_HOSTS` (même variable que KoBo), sinon ses envois échouent avec `outbound_refused (private_address)` ; un fournisseur qui redirige doit être configuré avec son URL finale.
 - Second facteur : rien à poser sur la démonstration. **Avant les données réelles OIM**, poser `MFA_REQUIRED_ROLES=administrator,project_manager,country_analyst,hq_reviewer,regional_reviewer` dans `deploy/.env`.
 
 ## [1.5.0] - 2026-11-07

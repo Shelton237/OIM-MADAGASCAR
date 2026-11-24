@@ -34,7 +34,7 @@ Un seul fournisseur SMS actif par pays.
 ### 4b. Agrégateur local (HTTP JSON)
 Pour un agrégateur malgache (Orange, Telma, Airtel ou un intermédiaire) sans écrire de code :
 - **URL** `https://…` et méthode `POST` ou `PUT` ;
-- **En-têtes** (JSON), par exemple `{"Authorization": "Bearer {{secret}}"}` ;
+- **En-têtes** (JSON), par exemple `{"Authorization": "Bearer {{secret}}"}` ; `Host`, `Cookie` et `X-Forwarded-*` sont refusés à l'envoi ;
 - **Corps** (modèle JSON), par exemple `{"to": "{{to}}", "from": "{{from}}", "message": "{{text}}"}`. Variables : `to` (E.164), `from`, `text`, `title`, `link`, `secret`. Les valeurs sont échappées : le modèle doit rester un JSON valide (contrôlé à l'enregistrement) ;
 - **Chemin de l'identifiant** dans la réponse (par exemple `data.id`) pour le journal ;
 - secret « Clé de l'API ».
@@ -74,6 +74,10 @@ Pour un agrégateur malgache (Orange, Telma, Airtel ou un intermédiaire) sans �
 |---|---|---|
 | Journal : `channel_not_configured` | canal désactivé ou supprimé | réactiver, ou ignorer (les critiques sont passés à l'e-mail) |
 | `http_401` / `http_403` | jeton ou secret invalide, expiré | ressaisir le secret |
+| `outbound_refused (private_address)` | l'URL (ou le nom résolu) désigne une adresse privée, locale ou réservée | utiliser l'adresse publique du fournisseur ; un agrégateur interne doit être listé par Saturin dans `OUTBOUND_ALLOWED_PRIVATE_HOSTS` |
+| `outbound_refused (redirect)` | le fournisseur répond par une redirection (3xx), jamais suivie | saisir l'URL finale indiquée par le fournisseur |
+| `outbound_refused (dns_failed)` / `(insecure_scheme)` | nom introuvable, ou URL en `http` | corriger l'URL (HTTPS obligatoire) |
+| `http_json_forbidden_header:<nom>` | en-tête `Host`, `Cookie` ou `X-Forwarded-*` dans la configuration | retirer cet en-tête |
 | `whatsapp_template_missing:<événement>` | pas de modèle pour cet événement | ajouter le modèle approuvé dans le JSON |
 | `http_400 (132001)` (WhatsApp) | modèle inexistant ou langue non approuvée | vérifier nom et langue chez Meta |
 | `monthly_cap_reached` | plafond atteint | relever le plafond (décision de Fabrice) |

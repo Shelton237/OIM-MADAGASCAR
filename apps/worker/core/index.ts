@@ -8,6 +8,7 @@ import {
   type ChannelAdapter,
   type Db,
   type GatewayRecipient,
+  type LookupAll,
 } from "@mdp/db";
 import { INGESTION_QUEUES, type IngestionAlertJob } from "@mdp/shared";
 import { EmailSender, smtpConfigFromEnv } from "./channels";
@@ -36,11 +37,15 @@ export interface BatchingJobData {
   force?: boolean;
 }
 
-/** Channel adapters: e-mail when SMTP_HOST is set, the HTTP channels always (inert until configured in the console). */
-export function buildChannelAdapters(env: Record<string, string | undefined> = process.env): ChannelAdapter[] {
+/**
+ * Channel adapters: e-mail when SMTP_HOST is set, the HTTP channels always (inert until configured in the console).
+ * The HTTP channels go through the outbound guard (ALLOW_INSECURE_OUTBOUND and OUTBOUND_ALLOWED_PRIVATE_HOSTS read
+ * from `env`); `opts.lookup` replaces the system resolver in tests.
+ */
+export function buildChannelAdapters(env: Record<string, string | undefined> = process.env, opts: { lookup?: LookupAll } = {}): ChannelAdapter[] {
   const baseUrl = env.APP_BASE_URL ?? "http://localhost:3000";
   const smtp = smtpConfigFromEnv(env);
-  return buildAdapters({ email: smtp ? new EmailSender(smtp, baseUrl) : null, baseUrl });
+  return buildAdapters({ email: smtp ? new EmailSender(smtp, baseUrl) : null, baseUrl, lookup: opts.lookup, env });
 }
 
 /**
