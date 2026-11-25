@@ -15,6 +15,12 @@ Rounds of a project: `{ "items": [{ "id", "label", "from", "to", "status" }] }` 
 
 Source: `projects.settings.rounds`, an array of the same objects. Invalid entries are ignored; a project without the key returns `items: []`. The demo project stores `[{ id: "round-1", label: "Round 1 · 2 mars-2 juin 2026 · publié", from: "2026-03-02", to: "2026-06-02", status: "published" }]` (written by `packages/db/scripts/demo/seed.ts`). The demo project also stores a second, ongoing round `{ id: "round-2", label: "Round 2 · Mahajanga, Boeny · juin", from: "2026-05-04", to: "2026-06-30", status: "ongoing" }` (the screen shows it as provisional). Real projects set the key through project settings.
 
+## `PATCH /projects/{id}`
+Body: any of `name` (1-200), `description` (text or `null`), `status` (`active` | `archived`). Permission `project:update` on the project; `404` when the caller cannot read it. Returns the project. The `code` is the stable identifier and cannot be changed. **There is no `DELETE`**: a project is archived, which keeps its forms, data, members and history, and restored with `status: "active"`. Audit: `project.update`, `project.archive`, `project.restore` (previous and new values); a request that changes nothing writes nothing.
+
+## `GET /projects/{id}/rounds` · `POST /projects/{id}/rounds`
+`GET` returns `{ items }`, the same list as `GET /periods?projectId=`. `POST` creates a round when the body has no `id` (`201`; the application assigns `round-1`, `round-2`…) and updates the round whose `id` is given (`200`, `404` for an unknown id). Body: `label` (1-200, unique in the project, case-insensitive: `409` otherwise), `from` and `to` (ISO days, `from` ≤ `to`), `status` (`planned` | `ongoing` | `closed` | `published`). Permission `project:update`. Rounds are not deleted: a finished round is closed or published, so that past reports stay explainable. Audit: `project.round.create`, `project.round.update`. Storage is unchanged (`projects.settings.rounds`): no migration.
+
 ## Retention of personal data (ADR-0022)
 
 Administrators only (`settings:manage`), otherwise `403`. Runbook: `docs/runbooks/suppression-et-droit-acces.md`.

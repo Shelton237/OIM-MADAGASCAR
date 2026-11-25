@@ -5,7 +5,7 @@ import { authenticateSession, login } from "../src/auth";
 import { listAudit } from "../src/audit";
 import { type Db } from "../src/client";
 import { ServiceError } from "../src/errors";
-import { createProject, listProjects, requireProject } from "../src/projects";
+import { createProject, listProjectRounds, listProjects, requireProject, saveProjectRound, updateProject } from "../src/projects";
 import { memberships, users } from "../src/schema";
 import {
   createUser,
@@ -198,6 +198,52 @@ describeDb("users, memberships and permissions", () => {
     const [ev] = await listAudit(db, { action: "project.create", projectId: p.id });
     expect(ev?.newValue).toMatchObject({ code: code2 });
     expect(await code(createProject(db, ctxOf(admin.user), { code: code2, name: "Dup", countryId }))).toBe("conflict");
+  });
+
+  it("renames, archives and restores a project without deleting anything, with audit", async () => {
+    const c = `proj-${Math.random().toString(36).slice(2, 8)}`;
+    const p = await createProject(db, ctxOf(admin.user), { code: c, name: "Before", countryId });
+    const outsider = await makeUser(db, countryId);
+    expect(await code(updateProject(db, ctxOf(outsider.user), p.id, { name: "Hack" }))).toBe("not_found");
+
+    const renamed = await updateProject(db, ctxOf(admin.user), p.id, { name: "After", description: "Synthetic" });
+    expect(renamed).toMatchObject({ name: "After", description: "Synthetic", code: c, status: "active" });
+    const archived = await updateProject(db, ctxOf(admin.user), p.id, { status: "archived" });
+    expect(archived.status).toBe("archived");
+    // Still there, still readable: archiving erases nothing.
+    expect((await requireProject(db, admin.user, p.id)).name).toBe("After");
+    expect((await updateProject(db, ctxOf(admin.user), p.id, { status: "active" })).status).toBe("active");
+    // An identical value writes nothing.
+    await updateProject(db, ctxOf(admin.user), p.id, { name: "After" });
+
+    const actions = (await listAudit(db, { projectId: p.id })).map((e) => e.action);
+    expect(actions.filter((a) => a === "project.update")).toHaveLength(1);
+    expect(actions).toContain("project.archive");
+    expect(actions).toContain("project.restore");
+  });
+
+  it("creates rounds with an identifier assigned by the application and updates them in place", async () => {
+    const c = `proj-${Math.random().toString(36).slice(2, 8)}`;
+    const p = await createProject(db, ctxOf(admin.user), { code: c, name: "Rounds", countryId });
+    expect(await listProjectRounds(db, admin.user, p.id)).toEqual([]);
+
+    const r1 = await saveProjectRound(db, ctxOf(admin.user), p.id, { label: "Round 1", from: "2026-01-01", to: "2026-01-31", status: "closed" });
+    const r2 = await saveProjectRound(db, ctxOf(admin.user), p.id, { label: "Round 2", from: "2026-02-01", to: "2026-02-28", status: "ongoing" });
+    expect([r1.id, r2.id]).toEqual(["round-1", "round-2"]);
+    expect(await code(saveProjectRound(db, ctxOf(admin.user), p.id, { label: "round 2", from: "2026-03-01", to: "2026-03-31", status: "planned" }))).toBe("conflict");
+    expect(await code(saveProjectRound(db, ctxOf(admin.user), p.id, { id: "nope", label: "X", from: "2026-03-01", to: "2026-03-31", status: "planned" }))).toBe("not_found");
+
+    await saveProjectRound(db, ctxOf(admin.user), p.id, { id: r2.id, label: "Round 2", from: "2026-02-01", to: "2026-03-15", status: "published" });
+    expect(await listProjectRounds(db, admin.user, p.id)).toEqual([
+      { id: "round-1", label: "Round 1", from: "2026-01-01", to: "2026-01-31", status: "closed" },
+      { id: "round-2", label: "Round 2", from: "2026-02-01", to: "2026-03-15", status: "published" },
+    ]);
+
+    const pm = await makeUser(db, countryId);
+    expect(await code(saveProjectRound(db, ctxOf(pm.user), p.id, { label: "Round 3", from: "2026-04-01", to: "2026-04-30", status: "planned" }))).toBe("not_found");
+    const actions = (await listAudit(db, { projectId: p.id })).map((e) => e.action);
+    expect(actions.filter((a) => a === "project.round.create")).toHaveLength(2);
+    expect(actions.filter((a) => a === "project.round.update")).toHaveLength(1);
   });
 
   it("keeps the count of admin memberships consistent", async () => {

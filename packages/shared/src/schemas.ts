@@ -99,6 +99,17 @@ export const createProjectInputSchema = z.object({
   countryId: uuidSchema.optional(),
 });
 
+/** A project is never deleted: it is archived, which keeps its data, members and history (and can be undone). */
+export const updateProjectInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(2000).nullable().optional(),
+    status: z.enum(["active", "archived"]).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: "At least one field is required" });
+export type UpdateProjectInput = z.infer<typeof updateProjectInputSchema>;
+
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type CreateUserInput = z.infer<typeof createUserInputSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserInputSchema>;
@@ -124,4 +135,19 @@ export const projectRoundSchema = z.object({
   status: z.enum(["planned", "ongoing", "closed", "published"]),
 });
 export type ProjectRound = z.infer<typeof projectRoundSchema>;
+/**
+ * Round written from the project page. The identifier is assigned by the application when the round is created and
+ * never typed by the user; `from` cannot be after `to`.
+ */
+export const saveProjectRoundInputSchema = z
+  .object({
+    id: z.string().min(1).max(100).optional(),
+    label: z.string().trim().min(1).max(200),
+    from: z.iso.date(),
+    to: z.iso.date(),
+    status: z.enum(["planned", "ongoing", "closed", "published"]),
+  })
+  .strict()
+  .refine((v) => v.from <= v.to, { message: "The start date cannot be after the end date", path: ["to"] });
+export type SaveProjectRoundInput = z.infer<typeof saveProjectRoundInputSchema>;
 export const periodsQuerySchema = z.object({ projectId: uuidSchema });
