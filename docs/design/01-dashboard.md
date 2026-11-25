@@ -315,3 +315,18 @@ Espace `dash`. Valeurs métier (noms de district, indicateur, projet) viennent d
 | 7 | Deltas verts / rouges. | Pas de vert. | Sarcelle / rouge avec signe et flèche ; sens favorable configurable. |
 | 8 | Anneau, barres, KPI en Source Serif / cobalt. | Noto Sans, bleu `#0033A0`. | Voir 00 §3 et §5. |
 | 9 | Logo « MDP » dessiné. | Logo IOM. | En-tête bleue + logo blanc (00 §6) ; export PNG de la carte : logo bleu sur fond clair. |
+
+## Round en contexte (25 nov. 2026)
+
+Un round est une période nommée du projet (`projects.settings.rounds` : `id`, `label`, `from`, `to`, `status`). Le round choisi dans la barre haute **filtre** les écrans de chiffres ; il n'est pas seulement affiché.
+
+| Sélection | Effet | Ce que l'écran dit |
+|---|---|---|
+| Un round daté | Tableau de bord, carte, Points de suivi et Enquête santé n'interrogent que les jours du round. La période d'un bloc est son intersection avec le round ; un bloc entièrement hors du round prend le round (son dernier jour pour un chiffre « du jour »). | « Round 2 : 1 février - 28 février 2026. Les chiffres de cet écran sont limités à ce round. » |
+| Tous les rounds | Aucun filtre de round : la période de l'écran (ou du tableau de bord) s'applique. | « Tous les rounds : aucun filtre de round, la période de l'écran s'applique. » |
+| Un round sans dates | Aucun filtre possible. | Avertissement : le round n'a pas de dates, il ne filtre rien. |
+
+Rapports : un rapport porte sur un round précis. Avec plusieurs rounds et aucun round en contexte, l'écran demande le choix et ne crée rien ; il ne prend jamais le premier de la liste.
+
+Code : `features/dashboards/lib/filters.ts` (`roundScope`, `scopePeriod`, cinquième argument de `buildSpec`), `features/dashboards/ui/RoundScopeNote.tsx`, `features/map/MapPanel.tsx` (`window`, `clampTimeline`). Le filtre est appliqué par les dates envoyées aux API existantes : aucun changement d'API ni de base. Limite connue : l'écran Validation liste les lots du projet, pas ceux d'un round (circuit de validation inchangé dans cette mission).
+

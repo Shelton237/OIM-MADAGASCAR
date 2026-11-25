@@ -3,7 +3,7 @@
 import "../styles/dashboards.css";
 import "../styles/fmp.css";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { can } from "@mdp/shared";
@@ -26,6 +26,9 @@ import {
 import { useSites } from "../api/hooks";
 import { FlowChart } from "../charts/FlowChart";
 import { usePeriodDates } from "../filters/PeriodPicker";
+import { roundScope, type PeriodScope } from "../lib/filters";
+import { RoundScopeNote } from "../ui/RoundScopeNote";
+import type { RoundSummary } from "@/features/shell/lib/context-api";
 import { DEFAULT_MIN_COUNT, largestRemainder, minutesSince, sampleStatus } from "../lib/format";
 import { useProvisionalCollector } from "../lib/context";
 import { localized } from "../lib/localized";
@@ -42,7 +45,7 @@ import { WarningGlyph } from "@/features/shell/ui/Glyph";
 /** Route entry: project in focus comes from the shell context. */
 export function FmpPage() {
   const t = useTranslations("fmp");
-  const { projectId, projectsLoading, projectsError, projectsFailure, refetchProjects } = useProjectContext();
+  const { projectId, projectsLoading, projectsError, projectsFailure, refetchProjects, rounds, roundId } = useProjectContext();
   if (projectsLoading) return <LoadingState />;
   if (projectsError) return <ErrorState message={t("error")} error={projectsFailure} onRetry={refetchProjects} />;
   if (!projectId)
@@ -52,7 +55,7 @@ export function FmpPage() {
         <NoProjectState />
       </section>
     );
-  return <ProjectFmp projectId={projectId} />;
+  return <ProjectFmp projectId={projectId} round={rounds.find((r) => r.id === roundId) ?? null} />;
 }
 
 const PRESETS: PeriodPreset[] = ["last7", "last30", "last90", "last365", "all"];
@@ -61,7 +64,8 @@ function siteName(site: Site, locale: string) {
   return localized(site.name, locale, site.shortName);
 }
 
-export function ProjectFmp({ projectId }: { projectId: string }) {
+export function ProjectFmp({ projectId, round = null }: { projectId: string; round?: RoundSummary | null }) {
+  const scope = useMemo(() => roundScope(round), [round]);
   const t = useTranslations("fmp");
   const locale = useLocale();
   const { user } = useSession();
@@ -108,6 +112,7 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
               })}
             </p>
           ) : null}
+          <RoundScopeNote round={round} />
         </div>
         <div className="dsb-chips" role="group" aria-label={t("selector.aria")}>
           {list.length > 6 ? (
@@ -135,7 +140,7 @@ export function ProjectFmp({ projectId }: { projectId: string }) {
       </div>
 
       <DashboardProvider projectId={projectId} filters={{}} reportState={provisional.report}>
-        <SiteDetail key={site.id} projectId={projectId} site={site} preset={preset} report={provisional.report} canAdmin={canAdmin} />
+        <SiteDetail key={site.id} projectId={projectId} site={site} preset={preset} scope={scope} report={provisional.report} canAdmin={canAdmin} />
       </DashboardProvider>
     </section>
   );
@@ -145,18 +150,22 @@ function SiteDetail({
   projectId,
   site,
   preset,
+  scope,
   report,
   canAdmin,
 }: {
   projectId: string;
   site: Site;
   preset: PeriodPreset;
+  /** Dates of the round in focus: they replace the period of the screen. */
+  scope: PeriodScope | null;
   report: (id: string, share: number | null) => void;
   canAdmin: boolean;
 }) {
   const t = useTranslations("fmp");
   const locale = useLocale();
-  const period = usePeriodDates(preset);
+  const presetPeriod = usePeriodDates(preset);
+  const period = useMemo(() => (scope ? { ...presetPeriod, from: scope.from, to: scope.to } : presetPeriod), [presetPeriod, scope]);
   const name = siteName(site, locale);
   const spec = (extra: Partial<QuerySpec> = {}): QuerySpec => ({
     projectId,
@@ -165,7 +174,7 @@ function SiteDetail({
     to: period.to,
     ...extra,
   });
-  const key = (k: string) => ["dash", "fmp", site.id, preset, k];
+  const key = (k: string) => ["dash", "fmp", site.id, preset, scope?.from ?? null, scope?.to ?? null, k];
 
   const kpis = useQuery({ queryKey: key("kpis"), queryFn: ({ signal }) => fetchSiteKpis(site.id, period, signal) });
   const flow = useQuery({ queryKey: key("flow"), queryFn: ({ signal }) => fetchFlowSeries(site.id, period, signal) });

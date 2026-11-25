@@ -527,3 +527,15 @@
 .adm-nav [aria-disabled="true"] {
   opacity: 0.6;
 }
+
+/* Round in focus, stated under the page title of the figures screens. */
+.dsb-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-2);
+}
+.dsb-scope[data-tone="warning"] {
+  color: var(--warn-ink);
+}

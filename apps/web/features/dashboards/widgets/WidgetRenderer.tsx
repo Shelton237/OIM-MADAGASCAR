@@ -19,12 +19,13 @@ export function isEmptyResult(type: WidgetConfig["type"], r: QueryResult): boole
 }
 
 export function MapSlot({ widget, hubName, summary, aside }: { widget: WidgetConfig; hubName?: string; summary?: MapSummary | null; aside?: ReactNode }) {
-  const { renderMap, projectId, filters, map } = useDashboardContext();
+  const { renderMap, projectId, filters, map, scope } = useDashboardContext();
   const t = useTranslations("dsb.widget");
   const rendered = renderMap?.({
     widget,
     projectId,
     filters,
+    scope,
     mode: map.mode,
     onModeChange: map.onModeChange,
     hubName: hubName ?? map.hubName,
@@ -61,8 +62,8 @@ export function WidgetRenderer({ widget, actions, headingLevel }: WidgetRenderer
   const isData = DATA_WIDGET_TYPES.includes(widget.type);
   const configured = isConfigured(widget);
   const spec = useMemo(
-    () => buildSpec(ctx.projectId, widget, ctx.filters, ctx.now),
-    [ctx.projectId, widget, ctx.filters, ctx.now],
+    () => buildSpec(ctx.projectId, widget, ctx.filters, ctx.now, ctx.scope),
+    [ctx.projectId, widget, ctx.filters, ctx.now, ctx.scope],
   );
   const query = useWidgetQuery(spec, isData && configured);
   const indicators = useIndicators(ctx.projectId);

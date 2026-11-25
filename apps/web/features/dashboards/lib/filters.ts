@@ -34,15 +34,41 @@ export function resolvePeriod(period: PeriodFilter | undefined, now: Date = new 
   return { from: isoDate(to - (PRESET_DAYS[period.preset] - 1) * DAY_MS), to: isoDate(to) };
 }
 
+/** Dates of the round in focus (shell context). When set, no figure may leave this window. */
+export interface PeriodScope {
+  from: string;
+  to: string;
+}
+
+/**
+ * Restricts a resolved period to the round in focus: the result is the intersection of both. A period that lies
+ * entirely outside the round cannot be shown as is (it would display figures of another round under the round's
+ * name): a single day becomes the last day of the round, any other period becomes the round itself.
+ */
+export function scopePeriod(period: { from?: string; to?: string }, scope: PeriodScope | null | undefined): { from?: string; to?: string } {
+  if (!scope) return period;
+  const from = period.from && period.from > scope.from ? period.from : scope.from;
+  const to = period.to && period.to < scope.to ? period.to : scope.to;
+  if (from <= to) return { from, to };
+  const singleDay = Boolean(period.from) && period.from === period.to;
+  return singleDay ? { from: scope.to, to: scope.to } : { from: scope.from, to: scope.to };
+}
+
+/** Round of the shell context as a scope; a round without both dates restricts nothing. */
+export function roundScope(round: { from?: string; to?: string } | null | undefined): PeriodScope | null {
+  return round?.from && round.to ? { from: round.from, to: round.to } : null;
+}
+
 /** Builds the analytics query of a widget from the dashboard filters and the widget settings. */
 export function buildSpec(
   projectId: string,
   widget: Pick<WidgetConfig, "indicatorId" | "groupBy" | "groupField" | "step" | "filters"> & { options?: Pick<WidgetConfig["options"], "compareDays"> },
   globalFilters: FilterSet,
   now: Date = new Date(),
+  scope?: PeriodScope | null,
 ): QuerySpec {
   const f = effectiveFilters(globalFilters, widget.filters);
-  const { from, to } = resolvePeriod(f.period, now);
+  const { from, to } = scopePeriod(resolvePeriod(f.period, now), scope);
   return {
     projectId,
     indicatorId: widget.indicatorId,

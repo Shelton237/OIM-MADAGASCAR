@@ -3,7 +3,7 @@
 import "../styles/dashboards.css";
 import "../styles/fmp.css";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { can } from "@mdp/shared";
@@ -16,6 +16,9 @@ import { EmptyState, ErrorState, LoadingState } from "@/features/shell/ui/States
 import { fetchSurveyForms, fetchSurveyQuestions, fetchSurveySummary } from "../api/endpoints";
 import { useSites } from "../api/hooks";
 import { usePeriodDates } from "../filters/PeriodPicker";
+import { roundScope } from "../lib/filters";
+import { RoundScopeNote } from "../ui/RoundScopeNote";
+import type { RoundSummary } from "@/features/shell/lib/context-api";
 import { DashboardProvider, useProvisionalCollector } from "../lib/context";
 import { DEFAULT_MIN_COUNT, sampleStatus } from "../lib/format";
 import { localized } from "../lib/localized";
@@ -29,7 +32,7 @@ const PRESETS: PeriodPreset[] = ["last7", "last30", "last90", "last365", "all"];
 
 export function FmsPage() {
   const t = useTranslations("fms");
-  const { projectId, projectsLoading, projectsError, projectsFailure, refetchProjects } = useProjectContext();
+  const { projectId, projectsLoading, projectsError, projectsFailure, refetchProjects, rounds, roundId } = useProjectContext();
   if (projectsLoading) return <LoadingState />;
   if (projectsError) return <ErrorState message={t("error")} error={projectsFailure} onRetry={refetchProjects} />;
   if (!projectId)
@@ -39,14 +42,15 @@ export function FmsPage() {
         <NoProjectState />
       </section>
     );
-  return <ProjectFms projectId={projectId} />;
+  return <ProjectFms projectId={projectId} round={rounds.find((r) => r.id === roundId) ?? null} />;
 }
 
 /**
  * Survey results generated from the form schema: question list, labels, types and choices all come from the
  * API (R-KB-2); nothing about a questionnaire is written in this file.
  */
-export function ProjectFms({ projectId }: { projectId: string }) {
+export function ProjectFms({ projectId, round = null }: { projectId: string; round?: RoundSummary | null }) {
+  const scope = useMemo(() => roundScope(round), [round]);
   const t = useTranslations("fms");
   const tc = useTranslations("common");
   const locale = useLocale();
@@ -58,7 +62,9 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   const siteParam = useUrlParam("site");
   const periodParam = useUrlParam("period");
   const preset: PeriodPreset = PRESETS.includes(periodParam.value as PeriodPreset) ? (periodParam.value as PeriodPreset) : "all";
-  const period = usePeriodDates(preset);
+  const presetPeriod = usePeriodDates(preset);
+  // The round in focus replaces the period of the screen: no answer outside its dates is counted.
+  const period = useMemo(() => (scope ? { ...presetPeriod, from: scope.from, to: scope.to } : presetPeriod), [presetPeriod, scope]);
   const provisional = useProvisionalCollector();
 
   const forms = useQuery({ queryKey: ["dash", "survey-forms", projectId], queryFn: ({ signal }) => fetchSurveyForms(projectId, signal) });
@@ -69,12 +75,12 @@ export function ProjectFms({ projectId }: { projectId: string }) {
   const params = { ...period, siteId, projectId };
 
   const summary = useQuery({
-    queryKey: ["dash", "survey-summary", projectId, activeForm?.formId, preset, siteId],
+    queryKey: ["dash", "survey-summary", projectId, activeForm?.formId, preset, scope?.from ?? null, scope?.to ?? null, siteId],
     queryFn: ({ signal }) => fetchSurveySummary(activeForm?.formId as string, params, signal),
     enabled: Boolean(activeForm),
   });
   const questions = useQuery({
-    queryKey: ["dash", "survey-questions", projectId, activeForm?.formId, preset, siteId],
+    queryKey: ["dash", "survey-questions", projectId, activeForm?.formId, preset, scope?.from ?? null, scope?.to ?? null, siteId],
     queryFn: ({ signal }) => fetchSurveyQuestions(activeForm?.formId as string, params, signal),
     enabled: Boolean(activeForm),
   });
@@ -120,6 +126,7 @@ export function ProjectFms({ projectId }: { projectId: string }) {
               {selectedSite ? ` · ${selectedSite.shortName}` : ""}
             </p>
           ) : null}
+          <RoundScopeNote round={round} />
         </div>
         <div className="dsb-toolbar">
           {forms.data.length > 1 ? (

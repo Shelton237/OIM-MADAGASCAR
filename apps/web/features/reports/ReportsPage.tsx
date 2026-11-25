@@ -149,7 +149,9 @@ export function ReportsPage() {
   const template: ReportTemplate | undefined = list.find((x) => x.format === "docx") ?? list[0];
 
   // The round chosen here is the round of the context bar: one selector, one source of truth (05-rapports.md gap 12).
-  const round = rounds.find((r) => r.id === roundId) ?? rounds[0];
+  // With several rounds and none in focus, nothing is chosen for the user: a report on the wrong round would look right.
+  // A project with a single round has only one possible answer.
+  const round = rounds.find((r) => r.id === roundId) ?? (rounds.length === 1 ? rounds[0] : undefined);
 
   const workflowSummary = useQuery({ queryKey: ["workflow", "summary", projectId], queryFn: ({ signal }) => fetchSummary(projectId, signal), enabled: Boolean(projectId), retry: false });
   const share = provisionalShare(workflowSummary.data);
@@ -357,6 +359,7 @@ export function ReportsPage() {
                   onChange={(e) => setRoundId(e.target.value || null)}
                 >
                   {rounds.length === 0 ? <option value="">{t("params.noRound")}</option> : null}
+                  {rounds.length > 1 && !round ? <option value="">{t("params.chooseRound")}</option> : null}
                   {rounds.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.label}

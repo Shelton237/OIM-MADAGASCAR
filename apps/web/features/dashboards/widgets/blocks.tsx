@@ -9,7 +9,7 @@ import { sparklineValues, timeSeriesOption } from "../charts/options";
 import { EChart } from "../charts/EChart";
 import { ROLE_CODES, splitBySex, type Arrangement } from "../lib/arrange";
 import { useDashboardContext } from "../lib/context";
-import { resolvePeriod } from "../lib/filters";
+import { resolvePeriod, scopePeriod } from "../lib/filters";
 import { formatIsoDay, formatIsoRange, largestRemainder, provisionalPercent } from "../lib/format";
 import { localized } from "../lib/localized";
 import { parseZone } from "../lib/zone";
@@ -229,7 +229,9 @@ export function NationalPanel({ a }: { a: Arrangement }) {
   const day = useResolved(a.day);
   const spark = useResolved(a.day, SPARK_PATCH);
   // Without a typed title, the figure of the day is named after its indicator and dated in the interface language.
-  const dayEnd = a.day ? resolvePeriod(a.day.filters.period).to : undefined;
+  const { scope } = useDashboardContext();
+  // With a round in focus the figure "of the day" is the one the query really asked for (see scopePeriod).
+  const dayEnd = a.day ? scopePeriod(resolvePeriod(a.day.filters.period), scope).to : undefined;
   const dayTitle =
     day && a.day && !a.day.title.trim() && day.title && dayEnd
       ? t("national.dayTitle", { label: day.title, date: formatIsoDay(dayEnd, locale, { day: "2-digit", month: "2-digit" }) })

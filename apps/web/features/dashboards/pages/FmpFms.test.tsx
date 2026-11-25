@@ -132,3 +132,58 @@ describe("ProjectFms (03 Enquete sante)", () => {
     expect(screen.getByText("All points")).toBeInTheDocument();
   });
 });
+
+describe("round in focus (the round filters the figures, it is not only displayed)", () => {
+  const ROUND_1 = { id: "r1", label: "Round 1", from: "2026-01-01", to: "2026-01-31" };
+  const ROUND_2 = { id: "r2", label: "Round 2", from: "2026-02-01", to: "2026-02-28" };
+  const dates = (request: Request) => {
+    const q = new URL(request.url).searchParams;
+    return `${q.get("from")}..${q.get("to")}`;
+  };
+
+  it("asks the monitoring point figures for the dates of the round, and other dates for another round", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/analytics/sites/:id/kpis", ({ request }) => {
+        asked.push(dates(request));
+        return HttpResponse.json({ asOf: "2026-03-16T08:30:00Z", provisionalShare: 0, dailyAverageObserved: 1, entriesTotal: 1, exitsTotal: 1, entriesShare: 50 });
+      }),
+      ...dashboardsHandlers(),
+    );
+    const first = renderWithProviders(<ProjectFmp projectId={PROJECT_ID} round={ROUND_1} />, { user: ANALYST });
+    await waitFor(() => expect(asked).toContain("2026-01-01..2026-01-31"));
+    expect(await screen.findByText(/Round 1 : 1 janvier - 31 janvier 2026/)).toBeInTheDocument();
+    first.unmount();
+    renderWithProviders(<ProjectFmp projectId={PROJECT_ID} round={ROUND_2} />, { user: ANALYST });
+    await waitFor(() => expect(asked).toContain("2026-02-01..2026-02-28"));
+    expect(await screen.findByText(/Round 2 : 1 février - 28 février 2026/)).toBeInTheDocument();
+  });
+
+  it("asks the survey for the dates of the round, and says so on the screen", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/analytics/survey/:id/summary", ({ request }) => {
+        asked.push(dates(request));
+        return HttpResponse.json({ form: { name: { fr: "Enquête test", en: "Test survey" } }, respondentCount: 12, asOf: "2026-06-02T05:00:00Z", provisionalShare: 0 });
+      }),
+      ...dashboardsHandlers(),
+    );
+    renderWithProviders(<ProjectFms projectId={PROJECT_ID} round={ROUND_2} />, { user: ANALYST });
+    await waitFor(() => expect(asked).toContain("2026-02-01..2026-02-28"));
+    expect(await screen.findByText(/Round 2 : 1 février - 28 février 2026/)).toBeInTheDocument();
+  });
+
+  it("states that no round filter applies when all rounds are selected", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/analytics/survey/:id/summary", ({ request }) => {
+        asked.push(dates(request));
+        return HttpResponse.json({ form: { name: { fr: "Enquête test", en: "Test survey" } }, respondentCount: 12, asOf: "2026-06-02T05:00:00Z", provisionalShare: 0 });
+      }),
+      ...dashboardsHandlers(),
+    );
+    renderWithProviders(<ProjectFms projectId={PROJECT_ID} />, { user: ANALYST });
+    await waitFor(() => expect(asked).toContain("null..null"));
+    expect(await screen.findByText(/Tous les rounds : aucun filtre de round/)).toBeInTheDocument();
+  });
+});

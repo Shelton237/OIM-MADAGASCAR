@@ -9,6 +9,11 @@
     }
   },
   "dsb": {
+    "scope": {
+      "all": "All rounds: no round filter, the period of the screen applies.",
+      "round": "{label}: {range}. The figures of this screen are limited to this round.",
+      "undated": "{label}: this round has no dates, so it filters nothing. Set its dates in the project page."
+    },
     "ref": {
       "tabs": {
         "aria": "Map reading",

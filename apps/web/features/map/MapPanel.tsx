@@ -72,6 +72,8 @@ export interface MapPanelProps {
   /** Set to false when the page already shows the provisional data banner. */
   showProvisionalBanner?: boolean;
   initialLayerId?: string;
+  /** Dates of the round in focus (inclusive ISO days): the time slider never leaves them. Absent: whole timeline. */
+  window?: { from: string; to: string } | null;
   /** Layer shown first (and kept in sync when the host changes it, for example from the URL). */
   mode?: MapMode;
   /** Called when the user picks another layer on the map (the host may keep it in the URL). */
@@ -105,6 +107,14 @@ export function MapPanel(props: MapPanelProps) {
 
 const DEFAULT_COUNTRY = "Madagascar";
 
+/** Timeline restricted to the round in focus. A round with no day in common keeps its own dates (nothing to play). */
+export function clampTimeline<T extends { start: string; end: string }>(timeline: T | undefined, window: { from: string; to: string } | null | undefined): T | undefined {
+  if (!timeline || !window) return timeline;
+  const start = timeline.start > window.from ? timeline.start : window.from;
+  const end = timeline.end < window.to ? timeline.end : window.to;
+  return start <= end ? { ...timeline, start, end } : { ...timeline, start: window.from, end: window.to };
+}
+
 /** Sum of the daily values that fall within a period (inclusive ISO bounds); null while the series is unknown. */
 function sumOver(values: readonly { date: string; value: number }[] | undefined, period: { start: string; end: string }): number | null {
   if (!values) return null;
@@ -134,6 +144,7 @@ function MapPanelContent({
   aside,
   showProvisionalBanner = false,
   initialLayerId,
+  window: timeWindow,
   mode: modeProp = "origin",
   onModeChange,
   renderer = "svg",
@@ -213,7 +224,7 @@ function MapPanelContent({
     queryFn: ({ signal }) => source.getTimeline(indicator!.id, signal),
     enabled: !!indicator,
   });
-  const timeline = timelineQ.data;
+  const timeline = useMemo(() => clampTimeline(timelineQ.data, timeWindow), [timelineQ.data, timeWindow]);
   // Daily series behind the play bar figures and the histogram of the slider (same cache entries as the timeline of these indicators).
   const summaryIds = summary?.indicators;
   const seriesQuery = (indicatorRef: string | undefined) => ({

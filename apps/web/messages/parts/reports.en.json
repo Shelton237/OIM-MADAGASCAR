@@ -51,7 +51,8 @@
       "validatedOnly": "Validated data only",
       "includeProvisional": "Include provisional data",
       "provisionalWarning": "The report will carry the mention \"Draft: provisional data\" ({percent} provisional data).",
-      "noRound": "No round"
+      "noRound": "No round",
+      "chooseRound": "Choose a round"
     },
     "ai": {
       "label": "AI-assisted drafting",

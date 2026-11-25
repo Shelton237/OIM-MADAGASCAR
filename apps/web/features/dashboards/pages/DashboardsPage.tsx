@@ -22,7 +22,9 @@ import { WidgetEditor } from "../builder/WidgetEditor";
 import { FilterEditor } from "../filters/FilterEditor";
 import { DashboardProvider, MAP_MODES, useProvisionalCollector, type MapMode, type MapRenderer } from "../lib/context";
 import { formatIsoDay } from "../lib/format";
-import { resolvePeriod } from "../lib/filters";
+import { resolvePeriod, roundScope, scopePeriod } from "../lib/filters";
+import { RoundScopeNote } from "../ui/RoundScopeNote";
+import type { RoundSummary } from "@/features/shell/lib/context-api";
 import { parseZone } from "../lib/zone";
 import { useIndicators, useSiteSummary } from "../api/hooks";
 import { localized } from "../lib/localized";
@@ -47,8 +49,8 @@ export function DashboardsPage({ renderMap }: { renderMap?: MapRenderer }) {
         <NoProjectState />
       </section>
     );
-  const roundLabel = rounds.find((r) => r.id === roundId)?.label;
-  return <ProjectDashboards projectId={projectId} projectName={project?.name} roundLabel={roundLabel} renderMap={renderMap} />;
+  const round = rounds.find((r) => r.id === roundId) ?? null;
+  return <ProjectDashboards projectId={projectId} projectName={project?.name} roundLabel={round?.label} round={round} renderMap={renderMap} />;
 }
 
 export interface ProjectDashboardsProps {
@@ -56,10 +58,13 @@ export interface ProjectDashboardsProps {
   /** Shown in the sub-title of the page. */
   projectName?: string;
   roundLabel?: string;
+  /** Round in focus: its dates restrict every figure of the page. Null or absent: all rounds. */
+  round?: RoundSummary | null;
   renderMap?: MapRenderer;
 }
 
-export function ProjectDashboards({ projectId, projectName, roundLabel, renderMap }: ProjectDashboardsProps) {
+export function ProjectDashboards({ projectId, projectName, roundLabel, round, renderMap }: ProjectDashboardsProps) {
+  const scope = useMemo(() => roundScope(round), [round]);
   const t = useTranslations("dash");
   const tr = useTranslations("dsb.ref");
   const locale = useLocale();
@@ -167,7 +172,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
   if (list.isPending) return <LoadingState />;
   if (list.isError) return <ErrorState message={tb("loadError")} error={list.error} onRetry={() => void list.refetch()} />;
 
-  const periodEnd = resolvePeriod(viewFilters.period).to;
+  const periodEnd = scopePeriod(resolvePeriod(viewFilters.period), scope).to;
   const subtitle = [
     projectName,
     roundLabel,
@@ -215,6 +220,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
           {config && !draft ? (
             <>
               {subtitle ? <p className="small dsb-subtitle-line">{subtitle}</p> : null}
+              <RoundScopeNote round={round} />
               {!config.isDefault ? (
                 <p className="small">
                   {tb("subtitle", {
@@ -331,7 +337,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, renderMa
           {tb("emptyDashboard")}
         </EmptyState>
       ) : (
-        <DashboardProvider projectId={projectId} filters={providerFilters} renderMap={renderMap} map={mapContext} reportState={provisional.report}>
+        <DashboardProvider projectId={projectId} filters={providerFilters} scope={scope} renderMap={renderMap} map={mapContext} reportState={provisional.report}>
           {arrangement ? (
             <ReferenceLayout a={arrangement} hubName={zone?.hub} />
           ) : (

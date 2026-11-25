@@ -41,6 +41,12 @@ test.describe("Reports", () => {
     const { page, api } = await as("country_analyst");
     await page.goto("/reports");
     const exportWord = page.getByRole("button", { name: msg("rep.export.docx") });
+    // The demo project has two rounds: none is chosen for the user, and nothing can be exported before the choice.
+    const round = page.getByRole("region", { name: msg("rep.params.title") }).getByLabel(msg("rep.params.round"));
+    await expect(round.getByRole("option", { name: msg("rep.params.chooseRound") })).toBeAttached({ timeout: 30_000 });
+    await expect(round).toHaveValue("");
+    await expect(exportWord).toBeDisabled();
+    await round.selectOption("round-1");
     await expect(exportWord).toBeEnabled({ timeout: 30_000 });
     await exportWord.click();
 

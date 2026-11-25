@@ -3,12 +3,15 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { ReactElement } from "react";
 import type { FilterSet, WidgetConfig } from "../types";
+import type { PeriodScope } from "./filters";
 
 /** Renders the map widget. The map feature supplies it (<MapPanel/> in features/map); a placeholder is used otherwise. */
 export type MapRenderer = (props: {
   widget: WidgetConfig;
   projectId: string;
   filters: FilterSet;
+  /** Dates of the round in focus: the map must not show a day outside them. Null: all rounds. */
+  scope: PeriodScope | null;
   /** Reading of the map (layer switcher on the map), kept in the URL by the page. */
   mode: MapMode;
   /** Called when the user picks another reading on the map. */
@@ -43,6 +46,8 @@ interface DashboardContextValue {
   projectId: string;
   /** Dashboard-level filters; widgets override them key by key (R-DB-4). */
   filters: FilterSet;
+  /** Dates of the round in focus; every query of the page is restricted to them. Null: all rounds. */
+  scope: PeriodScope | null;
   /** Reference time used to resolve relative periods; fixed per render pass for stable query keys. */
   now: Date;
   renderMap?: MapRenderer;
@@ -58,6 +63,7 @@ const DashboardContext = createContext<DashboardContextValue | null>(null);
 export function DashboardProvider({
   projectId,
   filters,
+  scope,
   renderMap,
   map,
   reportState,
@@ -65,6 +71,7 @@ export function DashboardProvider({
 }: {
   projectId: string;
   filters: FilterSet;
+  scope?: PeriodScope | null;
   renderMap?: MapRenderer;
   map?: MapContext;
   reportState?: (widgetId: string, provisionalShare: number | null) => void;
@@ -72,8 +79,8 @@ export function DashboardProvider({
 }) {
   const [now] = useState(() => new Date());
   const value = useMemo<DashboardContextValue>(
-    () => ({ projectId, filters, now, renderMap, map: map ?? DEFAULT_MAP, reportState: reportState ?? (() => {}) }),
-    [projectId, filters, now, renderMap, map, reportState],
+    () => ({ projectId, filters, scope: scope ?? null, now, renderMap, map: map ?? DEFAULT_MAP, reportState: reportState ?? (() => {}) }),
+    [projectId, filters, scope, now, renderMap, map, reportState],
   );
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
 }

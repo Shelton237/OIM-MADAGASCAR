@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSpec, effectiveFilters, isConfigured, overriddenKeys, resolvePeriod, specToParams } from "./filters";
+import { buildSpec, effectiveFilters, isConfigured, overriddenKeys, resolvePeriod, roundScope, scopePeriod, specToParams } from "./filters";
 
 const NOW = new Date("2026-03-31T12:00:00Z");
 
@@ -59,5 +59,40 @@ describe("isConfigured", () => {
     expect(isConfigured({ type: "keyFigure" })).toBe(false);
     expect(isConfigured({ type: "keyFigure", indicatorId: "i" })).toBe(true);
     expect(isConfigured({ type: "text" })).toBe(true);
+  });
+});
+
+describe("round scope", () => {
+  const ROUND_1 = { from: "2026-01-01", to: "2026-01-31" };
+  const ROUND_2 = { from: "2026-02-01", to: "2026-02-28" };
+
+  it("restricts nothing without a round, or when the round has no dates", () => {
+    expect(scopePeriod({ from: "2025-12-01", to: "2026-03-31" }, null)).toEqual({ from: "2025-12-01", to: "2026-03-31" });
+    expect(roundScope(null)).toBeNull();
+    expect(roundScope({ from: "2026-01-01" })).toBeNull();
+    expect(roundScope(ROUND_1)).toEqual(ROUND_1);
+  });
+
+  it("keeps only the days of the period that belong to the round", () => {
+    expect(scopePeriod({}, ROUND_1)).toEqual(ROUND_1);
+    expect(scopePeriod({ from: "2025-12-15", to: "2026-01-10" }, ROUND_1)).toEqual({ from: "2026-01-01", to: "2026-01-10" });
+    expect(scopePeriod({ from: "2026-01-20" }, ROUND_1)).toEqual({ from: "2026-01-20", to: "2026-01-31" });
+  });
+
+  it("never returns days of another round: a period outside the round falls back on the round", () => {
+    expect(scopePeriod({ from: "2026-03-01", to: "2026-03-31" }, ROUND_1)).toEqual(ROUND_1);
+    // The figure "of the day" follows the round: its last day.
+    expect(scopePeriod({ from: "2026-03-31", to: "2026-03-31" }, ROUND_1)).toEqual({ from: "2026-01-31", to: "2026-01-31" });
+  });
+
+  it("gives two rounds two different queries for the same widget, whatever the widget's own period", () => {
+    const widget = { indicatorId: "i1", groupBy: "none" as const, filters: { period: { kind: "preset" as const, preset: "all" as const } } };
+    const global = { period: { kind: "range" as const, from: "2026-01-01", to: "2026-02-28" } };
+    const all = buildSpec("p1", widget, global, NOW);
+    const first = buildSpec("p1", widget, global, NOW, ROUND_1);
+    const second = buildSpec("p1", widget, global, NOW, ROUND_2);
+    expect([all.from, all.to]).toEqual([undefined, undefined]);
+    expect([first.from, first.to]).toEqual(["2026-01-01", "2026-01-31"]);
+    expect([second.from, second.to]).toEqual(["2026-02-01", "2026-02-28"]);
   });
 });

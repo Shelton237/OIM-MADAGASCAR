@@ -117,6 +117,30 @@ describe("ReportsPage", () => {
     expect(screen.getByRole("button", { name: "Exporter en PDF" })).toBeDisabled();
   });
 
+  it("chooses no round by itself when the project has several: nothing is created until the user picks one", async () => {
+    const seen = mockReports();
+    server.use(
+      http.get("*/api/core/periods", () =>
+        HttpResponse.json({
+          items: [
+            { id: "r1", label: "Round 1", from: "2026-01-01", to: "2026-01-31" },
+            { id: "r2", label: "Round 2", from: "2026-02-01", to: "2026-02-28" },
+          ],
+        }),
+      ),
+    );
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    const select = await screen.findByLabelText("Round");
+    await waitFor(() => expect(within(select).getByRole("option", { name: "Round 2" })).toBeInTheDocument());
+    expect(within(select).getByRole("option", { name: "Choisissez un round" })).toBeInTheDocument();
+    expect(select).toHaveValue("");
+    expect(screen.getAllByText(/Choisissez un round daté/).length).toBeGreaterThan(0);
+    expect(seen.reports).toHaveLength(0);
+    await userEvent.selectOptions(select, "r2");
+    await waitFor(() => expect(seen.reports).toHaveLength(1));
+    expect(seen.reports[0]).toMatchObject({ parameters: { period: { start: "2026-02-01", end: "2026-02-28", label: "Round 2" } } });
+  });
+
   it("shows the preview of the first section on opening, with one report created and no file generated", async () => {
     const seen = mockReports();
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });

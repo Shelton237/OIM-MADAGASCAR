@@ -51,7 +51,8 @@
       "validatedOnly": "Données validées uniquement",
       "includeProvisional": "Inclure les données provisoires",
       "provisionalWarning": "Le rapport portera la mention « Brouillon : données provisoires » ({percent} de données provisoires).",
-      "noRound": "Aucun round"
+      "noRound": "Aucun round",
+      "chooseRound": "Choisissez un round"
     },
     "ai": {
       "label": "Génération assistée par IA",

@@ -7,8 +7,8 @@ import { MapPanel } from "@/features/map";
 export function HomeDashboards() {
   return (
     <DashboardsPage
-      renderMap={({ projectId, mode, onModeChange, hubName, summary, aside }) => (
-        <MapPanel country="MG" projectId={projectId} mode={mode} onModeChange={onModeChange} hubName={hubName} summary={summary} aside={aside} />
+      renderMap={({ projectId, scope, mode, onModeChange, hubName, summary, aside }) => (
+        <MapPanel country="MG" projectId={projectId} window={scope} mode={mode} onModeChange={onModeChange} hubName={hubName} summary={summary} aside={aside} />
       )}
     />
   );

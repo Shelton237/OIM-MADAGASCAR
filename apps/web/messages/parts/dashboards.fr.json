@@ -9,6 +9,11 @@
     }
   },
   "dsb": {
+    "scope": {
+      "all": "Tous les rounds : aucun filtre de round, la période de l'écran s'applique.",
+      "round": "{label} : {range}. Les chiffres de cet écran sont limités à ce round.",
+      "undated": "{label} : ce round n'a pas de dates, il ne filtre donc rien. Renseignez ses dates dans la fiche du projet."
+    },
     "ref": {
       "tabs": {
         "aria": "Lecture de la carte",

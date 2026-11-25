@@ -28,8 +28,8 @@ export function useResolved(widget: WidgetConfig | undefined, patch?: Partial<Wi
   const indicators = useIndicators(ctx.projectId);
   const effective = useMemo(() => (widget ? { ...widget, ...patch } : undefined), [widget, patch]);
   const spec = useMemo(
-    () => buildSpec(ctx.projectId, effective ?? { filters: {} }, ctx.filters, ctx.now),
-    [ctx.projectId, effective, ctx.filters, ctx.now],
+    () => buildSpec(ctx.projectId, effective ?? { filters: {} }, ctx.filters, ctx.now, ctx.scope),
+    [ctx.projectId, effective, ctx.filters, ctx.now, ctx.scope],
   );
   const enabled = Boolean(effective) && isConfigured(effective as WidgetConfig);
   const query = useWidgetQuery(spec, enabled);
@@ -43,7 +43,7 @@ export function useResolved(widget: WidgetConfig | undefined, patch?: Partial<Wi
 /** Results of several widgets at once (same cache entries as `useResolved`), for the footer of a block. */
 export function useResolvedMany(widgets: readonly WidgetConfig[]): (QueryResult | undefined)[] {
   const ctx = useDashboardContext();
-  const specs = useMemo(() => widgets.map((w) => buildSpec(ctx.projectId, w, ctx.filters, ctx.now)), [widgets, ctx.projectId, ctx.filters, ctx.now]);
+  const specs = useMemo(() => widgets.map((w) => buildSpec(ctx.projectId, w, ctx.filters, ctx.now, ctx.scope)), [widgets, ctx.projectId, ctx.filters, ctx.now, ctx.scope]);
   const queries = useQueries({
     queries: specs.map((spec, i) => ({
       queryKey: ["dash", "query", spec],
