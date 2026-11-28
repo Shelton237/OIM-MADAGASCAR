@@ -1,0 +1,110 @@
+/* Projects list and project sheet. Prefix proj-. Tokens only (docs/design-system.md). */
+.proj-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+.proj-head h1 {
+  margin: 0;
+}
+.proj-sub {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-2);
+}
+.proj-description {
+  margin: var(--sp-2) 0 0;
+  max-width: 720px;
+}
+.proj-back {
+  margin: 0 0 var(--sp-2);
+}
+.proj-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.proj-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 240px));
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-4);
+}
+.proj-tiles > div {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-3) var(--sp-4);
+}
+.proj-tiles dt {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.proj-tiles dd {
+  margin: var(--sp-1) 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.proj-name {
+  font-weight: 700;
+}
+.proj-code {
+  display: block;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.proj-sub .proj-code {
+  display: inline;
+  margin-left: var(--sp-2);
+}
+.proj-desc {
+  max-width: 420px;
+  color: var(--ink-2);
+}
+.proj-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+  align-items: start;
+}
+.proj-block {
+  margin: 0;
+}
+.proj-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.proj-block-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.proj-count {
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.proj-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.proj-list li {
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--line-2);
+}
+.proj-list li:first-child {
+  border-top: 0;
+}

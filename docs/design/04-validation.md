@@ -20,6 +20,8 @@ Visibilité des états par rôle : tableau §6.2 du SRS (Reçu : analyste ; Prov
 
 ## 2. Arbre des composants
 
+> **Disposition en vigueur (maquette de référence 06 du 25 nov. 2026)** : barre projet / round et lien vers les rapports ; compteurs par état ; lots à gauche, lot choisi à droite dès 1280 px ; dans le lot : état, ligne Projet / Période / Soumissions, onglets Enregistrements / Échanges / Historique, actions au pied. Le circuit décrit dans cette fiche est inchangé ; les écarts sont tenus dans `docs/qa/ecarts-maquettes-20261125.md`.
+
 ```
 ValidationPage
 ├─ DataStateBanner

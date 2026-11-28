@@ -1,5 +1,6 @@
 "use client";
 
+import { mapWindow } from "@/features/dashboards/lib/filters";
 import { DashboardsPage } from "@/features/dashboards/pages/DashboardsPage";
 import { MapPanel } from "@/features/map";
 
@@ -7,8 +8,8 @@ import { MapPanel } from "@/features/map";
 export function HomeDashboards() {
   return (
     <DashboardsPage
-      renderMap={({ projectId, scope, mode, onModeChange, hubName, summary, aside }) => (
-        <MapPanel country="MG" projectId={projectId} window={scope} mode={mode} onModeChange={onModeChange} hubName={hubName} summary={summary} aside={aside} />
+      renderMap={({ projectId, scope, filters, mode, onModeChange, hubName, summary, aside, variant }) => (
+        <MapPanel country="MG" projectId={projectId} window={mapWindow(filters.period, scope)} mode={mode} onModeChange={onModeChange} hubName={hubName} summary={summary} aside={aside} variant={variant} fit={variant === "summary" ? "territory" : "country"} />
       )}
     />
   );

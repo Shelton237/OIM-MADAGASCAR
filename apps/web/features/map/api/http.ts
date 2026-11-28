@@ -49,6 +49,6 @@ export function createHttpMapDataSource(options: { projectId?: string } = {}): M
       get<DetailResponse>(`/unit/${encodeURIComponent(code)}`, { ...dataQuery(p, pid), level: p.level }, signal),
     getSiteDetail: (id, p, signal) => get<DetailResponse>(`/site/${encodeURIComponent(id)}`, dataQuery(p, pid), signal),
     getFlows: (p: FlowParams, signal) =>
-      get<FlowsResponse>("/map/flows", { projectId: pid, day: p.day, step: p.step, level: p.level, direction: p.direction, validatedOnly: p.validatedOnly ? 1 : undefined }, signal),
+      get<FlowsResponse>("/map/flows", { projectId: pid, day: p.day, step: p.step, level: p.level, direction: p.direction, siteId: p.siteId, transport: p.transport, validatedOnly: p.validatedOnly ? 1 : undefined }, signal),
   };
 }

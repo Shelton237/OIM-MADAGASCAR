@@ -94,6 +94,8 @@ export const contractQuerySchema = z.object({
   indicators: csv.optional(),
   /** Map flows: towards the monitoring points (`in`, entries) or away from them (`out`, exits). */
   direction: z.enum(["in", "out"]).optional(),
+  /** Map flows: one transport mode (a category of the project's transport indicator), when the flow records carry it. */
+  transport: z.string().min(1).max(120).optional(),
 });
 export type ContractQuery = z.infer<typeof contractQuerySchema>;
 
@@ -512,21 +514,54 @@ export interface FlowItem {
 }
 
 /**
+ * Whether the records counted by the flow indicator carry the field of the transport indicator. A flow indicator
+ * restricted to a form: the transport indicator must apply to that form and the form must have the question (in any
+ * of its versions). A flow indicator reading every form: the transport indicator must read every form too.
+ */
+async function flowRecordsCarry(c: ContractContext, flow: IndicatorRecord, transport: IndicatorRecord, field: string): Promise<boolean> {
+  if (flow.form_key === null) return transport.form_key === null;
+  if (transport.form_key !== null && transport.form_key !== flow.form_key) return false;
+  const found = await rows<{ one: number }>(
+    c.db,
+    sql`SELECT 1 AS one FROM form_fields ff JOIN form_versions fv ON fv.id = ff.form_version_id JOIN forms fm ON fm.id = fv.form_id
+        WHERE fm.country_id = ${c.countryId}::uuid AND fm.asset_uid = ${flow.form_key} AND (ff.path = ${field} OR ff.name = ${field}) LIMIT 1`,
+  );
+  return found.length > 0;
+}
+
+/**
  * Origin-destination flows between administrative units and the monitoring points (R-MP-3). The indicator comes from the
  * project configuration (`settings.analytics.sitePages.entries` for `in`, `.exits` for `out`): records of that indicator are
  * located at the place of origin (entries) or destination (exits) and carry the monitoring point, so the site-level
  * pre-aggregates already hold every pair. Pairs are rolled up to `level`; units listed in `settings.analytics.map.abroadUnits`
  * are returned apart (`abroad`). A pair below the minimal cell size is suppressed (R-NF-13). `scaleMax` is the largest pair over
- * every period of the step, so that arc widths keep the same scale while the time slider moves.
+ * every period of the step, so that arc widths keep the same scale while the time slider moves. `transport` restricts the
+ * flows to one transport mode when the flow records carry it (see `transport` in the result); such a request reads the
+ * records live, like any filter on a form field (R-DB-3).
  */
 export async function mapFlows(
   c: ContractContext,
   projectId: string,
   f: ResolvedFilters,
-  opts: { direction: FlowDirection; level: "region" | "district" | "commune"; day?: string; step: Grain },
+  opts: { direction: FlowDirection; level: "region" | "district" | "commune"; day?: string; step: Grain; transport?: string },
 ) {
   const cfg = await sitePagesConfig(c.db, projectId);
   const ind = await indicatorByCode(c.db, projectId, opts.direction === "in" ? cfg?.entries : cfg?.exits);
+  // Transport filter: offered only when the flow records themselves carry the transport mode. The field and the modes
+  // come from the project's transport indicator (`sitePages.transport`, a breakdown); nothing is named here.
+  const transportInd = await indicatorByCode(c.db, projectId, cfg?.transport);
+  const transportDef = transportInd && transportInd.definition.kind === "breakdown" ? transportInd.definition : null;
+  const transportOn = Boolean(ind && transportInd && transportDef && (await flowRecordsCarry(c, ind, transportInd, transportDef.field)));
+  let modes: { key: string; label: string }[] = [];
+  if (transportOn && transportInd) {
+    const b = await readBreakdown(c, transportInd, { ...f, from: null, to: null, siteIds: [], siteId: null, unitIds: [], unitId: null }, choiceLabels(transportInd, c.locale));
+    modes = b.data.items.map((i) => ({ key: i.key, label: i.label })).sort((x, y) => x.label.localeCompare(y.label));
+  }
+  if (opts.transport && !transportOn) throw new ServiceError("validation_failed", "The flows of this project cannot be filtered by transport mode");
+  const transportFilter: FilterNode | null =
+    opts.transport && transportDef ? (transportDef.multiple ? { op: "contains", field: transportDef.field, value: opts.transport } : { op: "eq", field: transportDef.field, value: opts.transport }) : null;
+  const fields: FilterNode | null | undefined = transportFilter ? (f.fields ? { op: "and", conditions: [f.fields, transportFilter] } : transportFilter) : f.fields;
+  const transport = { configured: Boolean(transportDef), available: transportOn, modes, selected: transportFilter ? (opts.transport as string) : null };
   const min = await minCellSize(c.db, projectId);
   const settings = await mapSettings(c.db, projectId);
   const range = opts.day ? periodOf(opts.day, opts.step) : f.from && f.to ? { from: f.from, to: f.to } : periodOf(c.today ?? todayInZone(), opts.step);
@@ -549,6 +584,7 @@ export async function mapFlows(
     minCount: min,
     asOf: null as string | null,
     provisionalShare: 0,
+    transport,
   };
   if (!ind || ind.kind === "breakdown" || ind.kind === "ratio") return empty;
   // Totals are unknown rather than zero: the screen then falls back on the figures of the points.
@@ -556,11 +592,15 @@ export async function mapFlows(
 
   const grain: Grain = opts.day ? opts.step : "day";
   const siteIds = f.siteIds.length ? f.siteIds : null;
-  const read = (from: string | null, to: string | null, byPeriod: boolean, g: Grain): Promise<FactResult> =>
-    queryFacts(c.db, { src: src(c), indicator: ind, grain: g, from, to, level: "site", siteIds, states: f.states, formKey: f.formKey, fields: f.fields, groupBy: byPeriod ? ["period", "unit", "site"] : ["unit", "site"] });
+  const read = (from: string | null, to: string | null, byPeriod: boolean, g: Grain, withFields: FilterNode | null | undefined = fields): Promise<FactResult> =>
+    queryFacts(c.db, { src: src(c), indicator: ind, grain: g, from, to, level: "site", siteIds, states: f.states, formKey: f.formKey, fields: withFields, groupBy: byPeriod ? ["period", "unit", "site"] : ["unit", "site"] });
   const cur = await read(range.from, range.to, false, grain);
   const prev = await read(previous.from, previous.to, false, grain);
   const all = await read(null, null, true, opts.day ? opts.step : "day");
+  // A request filtered by transport mode is also compared with the same flows without that filter: a pair whose
+  // other modes together are a small cell is hidden too, or it could be found by difference (R-NF-13).
+  const curWhole = transportFilter ? await read(range.from, range.to, false, grain, f.fields) : null;
+  const prevWhole = transportFilter ? await read(previous.from, previous.to, false, grain, f.fields) : null;
 
   const unitIds = [...new Set([...cur.rows, ...prev.rows, ...all.rows].map((r) => r.unitId).filter((x): x is string => Boolean(x)))];
   const atLevel = await unitsAtLevel(c.db, src(c), unitIds, opts.level);
@@ -594,26 +634,31 @@ export async function mapFlows(
   };
   const now = group(cur);
   const before = group(prev);
+  const nowWhole = curWhole ? group(curWhole).map : null;
+  const beforeWhole = prevWhole ? group(prevWhole).map : null;
+  const small = (n: number) => min > 0 && n > 0 && n < min;
+  /** Hidden: fewer records than the minimal cell size, or, under a transport filter, such a remainder in the other modes. */
+  const hiddenCell = (cell: Cell, whole: Map<string, Cell> | null, key: string) => small(cell.n) || (whole ? small((whole.get(key)?.n ?? cell.n) - cell.n) : false);
+  // Fixed scale of the arc widths: the largest pair of a period among those that may be shown. A pair below the
+  // minimal cell size never sets the scale, or the scale would give its value away.
   let scaleMax = 0;
-  const perPeriod = new Map<string, number>();
+  const perPeriod = new Map<string, Cell>();
   for (const r of all.rows) {
     const key = keyOf(r);
     if (!key) continue;
-    const k = `${r.period}|${key}`;
-    perPeriod.set(k, (perPeriod.get(k) ?? 0) + r.value);
+    add(perPeriod, `${r.period}|${key}`, r);
   }
-  for (const v of perPeriod.values()) scaleMax = Math.max(scaleMax, v);
+  for (const cell of perPeriod.values()) if (!small(cell.n)) scaleMax = Math.max(scaleMax, cell.value);
 
-  const small = (n: number) => min > 0 && n > 0 && n < min;
   const nameOf = new Map<string, string>();
   for (const u of atLevel.values()) if (u.code) nameOf.set(u.code, u.name);
   const items: FlowItem[] = [];
   const abroad: (typeof empty)["abroad"] = [];
   for (const [key, cell] of now.map) {
     const p = before.map.get(key);
-    const hidden = small(cell.n);
+    const hidden = hiddenCell(cell, nowWhole, key);
     const value = hidden ? null : cell.value;
-    const previousValue = p ? (small(p.n) ? null : p.value) : 0;
+    const previousValue = p ? (hiddenCell(p, beforeWhole, key) ? null : p.value) : 0;
     const [a, b] = key.split("|") as [string, string];
     if (a === "abroad") {
       const conf = abroadCfg.get(b);
@@ -634,14 +679,19 @@ export async function mapFlows(
   abroad.sort((x, y) => (y.value ?? -1) - (x.value ?? -1));
   const total = [...now.map.values()].reduce((s, x) => s + x.value, 0) + now.unplaced;
   const previousTotal = [...before.map.values()].reduce((s, x) => s + x.value, 0) + before.unplaced;
-  const totalHidden = small(cur.nRecords);
+  // Complementary suppression: the total minus the pairs shown is what the hidden pairs add up to. When that
+  // remainder is itself a small cell (one hidden pair, or a few tiny ones), the total is hidden too. Same rule for
+  // the total of a filtered request against the unfiltered one.
+  const hiddenRecords = (g: { map: Map<string, Cell> }, whole: Map<string, Cell> | null) => [...g.map].reduce((n, [key, cell]) => n + (hiddenCell(cell, whole, key) ? cell.n : 0), 0);
+  const totalHidden = small(cur.nRecords) || small(hiddenRecords(now, nowWhole)) || (curWhole ? small(curWhole.nRecords - cur.nRecords) : false);
+  const previousHidden = small(prev.nRecords) || small(hiddenRecords(before, beforeWhole)) || (prevWhole ? small(prevWhole.nRecords - prev.nRecords) : false);
   return {
     ...empty,
     items,
     abroad,
     unplaced: now.unplaced,
     total: totalHidden ? null : total,
-    previousTotal: small(prev.nRecords) ? null : previousTotal,
+    previousTotal: previousHidden ? null : previousTotal,
     scaleMax,
     asOf: buildMeta(ind, cur, { ...f, grain }).asOf,
     provisionalShare: provisionalShare(cur.nRecords, cur.nProvisional),
@@ -864,11 +914,13 @@ export async function siteMeta(c: ContractContext, projectId: string, siteId: st
   };
 }
 
-export async function shareTable(c: ContractContext, projectId: string, siteId: string, code: string | undefined, f: ResolvedFilters, table?: SiteTable) {
+/** Share table of a breakdown indicator at one monitoring point, or over the points of the filters when `siteId` is null. */
+export async function shareTable(c: ContractContext, projectId: string, siteId: string | null, code: string | undefined, f: ResolvedFilters, table?: SiteTable) {
   const ind = await indicatorByCode(c.db, projectId, code);
   const min = await minCellSize(c.db, projectId);
   if (!ind || ind.kind !== "breakdown") return { asOf: null, provisionalShare: 0, base: 0, minCount: min, rows: [] };
-  const b = await readBreakdown(c, ind, { ...f, siteIds: [siteId], siteId, unitIds: [], unitId: null }, choiceLabels(ind, c.locale));
+  const scope = siteId ? { ...f, siteIds: [siteId], siteId, unitIds: [], unitId: null } : { ...f, unitIds: [], unitId: null };
+  const b = await readBreakdown(c, ind, scope, choiceLabels(ind, c.locale));
   const spec = table ? (await sitePagesConfig(c.db, projectId))?.tables?.[table] : undefined;
   let items = b.data.items;
   if (spec?.order?.length) {
@@ -1010,6 +1062,107 @@ export async function seriesBySite(c: ContractContext, codes: string[], projectI
     series.push({ key: ind.code, label: labelOf(ind, c.locale), points: s.data.points.map((p) => ({ x: p.t, y: p.value })) });
   }
   return { asOf, provisionalShare: records ? prov / records : 0, series, minCount: await minCellSize(c.db, projectId) };
+}
+
+/**
+ * Overview of the flows of a project ("Flows and analyses" screen): observed passages, entries and exits over the
+ * period, entries and exits week by week, the transport modes, and the figures of each monitoring point. Every
+ * indicator comes from `settings.analytics.sitePages`; a role the project has not configured is returned as null,
+ * never guessed. The filters may restrict to one point (`siteId`). The minimal cell size applies to the totals and
+ * to each point (R-NF-13): a hidden figure is null and flagged `suppressed`, a total that would give a hidden point
+ * by difference is hidden, and the weekly series of a hidden total is hidden.
+ */
+export async function flowsOverview(c: ContractContext, projectId: string, f: ResolvedFilters) {
+  const cfg = await sitePagesConfig(c.db, projectId);
+  const min = await minCellSize(c.db, projectId);
+  const roles = { observed: await indicatorByCode(c.db, projectId, cfg?.observed), entries: await indicatorByCode(c.db, projectId, cfg?.entries), exits: await indicatorByCode(c.db, projectId, cfg?.exits) };
+  const scope = { ...f, unitIds: [], unitId: null };
+  const countable = (ind: IndicatorRecord | null): ind is IndicatorRecord => Boolean(ind && ind.kind !== "breakdown" && ind.kind !== "ratio");
+  let records = 0;
+  let provisional = 0;
+  let asOf: string | null = null;
+  const total = async (ind: IndicatorRecord | null): Promise<{ value: number | null; suppressed: boolean } | null> => {
+    if (!countable(ind)) return null;
+    const r = await queryScopes(c, ind, scope, { groupBy: [] });
+    records += r.nRecords;
+    provisional += r.nProvisional;
+    const at = ind.computed_at?.toISOString() ?? null;
+    asOf = asOf && at ? (asOf < at ? asOf : at) : (asOf ?? at);
+    const low = min > 0 && r.nRecords > 0 && r.nRecords < min;
+    return { value: low ? null : r.rows[0] ? valueOf(ind, r.rows[0]) : 0, suppressed: low };
+  };
+  const raw = { observed: await total(roles.observed), entries: await total(roles.entries), exits: await total(roles.exits) };
+
+  // Figures of each point: one read per role at site level, grouped by point. `hiddenRecords` adds up the records of
+  // the points whose figure is hidden.
+  const perSite = async (ind: IndicatorRecord | null) => {
+    const out = Object.assign(new Map<string, { value: number | null; suppressed: boolean }>(), { hiddenRecords: 0 });
+    if (!countable(ind)) return out;
+    const r = await queryFacts(c.db, {
+      src: src(c),
+      indicator: ind,
+      level: "site",
+      grain: f.grain,
+      from: f.from,
+      to: f.to,
+      siteIds: f.siteIds.length ? f.siteIds : null,
+      states: f.states,
+      formKey: f.formKey,
+      fields: f.fields,
+      groupBy: ["site"],
+    });
+    for (const row of r.rows) {
+      if (!row.siteId) continue;
+      const low = min > 0 && row.nRecords > 0 && row.nRecords < min;
+      if (low) out.hiddenRecords += row.nRecords;
+      out.set(row.siteId, { value: low ? null : valueOf(ind, row), suppressed: low });
+    }
+    return out;
+  };
+  const [obs, ent, exi] = await Promise.all([perSite(roles.observed), perSite(roles.entries), perSite(roles.exits)]);
+  // A total minus the points shown gives the points hidden: when those are together a small cell (one hidden point
+  // always is), the total is hidden too (R-NF-13).
+  const guarded = (t: { value: number | null; suppressed: boolean } | null, hiddenRecords: number) =>
+    t && !t.suppressed && hiddenRecords > 0 && hiddenRecords < min ? { value: null, suppressed: true } : t;
+  const totals = { observed: guarded(raw.observed, obs.hiddenRecords), entries: guarded(raw.entries, ent.hiddenRecords), exits: guarded(raw.exits, exi.hiddenRecords) };
+
+  // Entries and exits week by week. A series whose total is hidden is hidden as a whole: its weeks add up to it.
+  const weekly: { key: string; label: string; points: { x: string; y: number | null; suppressed?: boolean }[] }[] = [];
+  for (const [ind, shown] of [[roles.entries, totals.entries], [roles.exits, totals.exits]] as const) {
+    if (!ind) continue;
+    const s = await readSeries(c, ind, { ...scope, grain: "week" });
+    const hide = Boolean(shown?.suppressed) || (min > 0 && s.meta.nRecords > 0 && s.meta.nRecords < min);
+    weekly.push({ key: ind.code, label: labelOf(ind, c.locale), points: s.data.points.map((p) => ({ x: p.t, y: hide ? null : p.value, ...(hide ? { suppressed: true } : {}) })) });
+  }
+  const listed = (await listSites(c.db, src(c), c.countryId, projectId)).filter((site) => (f.siteIds.length ? f.siteIds.includes(site.id) : site.status === "active" || obs.has(site.id) || ent.has(site.id) || exi.has(site.id)));
+  // Passages of a point: the "observed" indicator when the project has one, else its entries plus its exits.
+  const passages = (id: string): { value: number | null; suppressed: boolean } | null => {
+    if (roles.observed) return obs.get(id) ?? { value: 0, suppressed: false };
+    if (!roles.entries && !roles.exits) return null;
+    const parts = [roles.entries ? (ent.get(id) ?? { value: 0, suppressed: false }) : null, roles.exits ? (exi.get(id) ?? { value: 0, suppressed: false }) : null].filter(
+      (x): x is { value: number | null; suppressed: boolean } => x !== null,
+    );
+    return parts.some((x) => x.suppressed) ? { value: null, suppressed: true } : { value: parts.reduce((a, x) => a + (x.value ?? 0), 0), suppressed: false };
+  };
+  const sites = listed.map((site) => ({ id: site.id, code: site.code, name: site.name, type: site.type, passages: passages(site.id), entries: roles.entries ? (ent.get(site.id) ?? { value: 0, suppressed: false }) : null, exits: roles.exits ? (exi.get(site.id) ?? { value: 0, suppressed: false }) : null }));
+  // Share of each point in the passages shown; hidden as soon as one point is hidden, so that it cannot be deduced.
+  const anyHidden = sites.some((x) => x.passages?.suppressed);
+  const sum = sites.reduce((a, x) => a + (x.passages?.value ?? 0), 0);
+  const shares = !anyHidden && sum > 0 ? sitePct(sites.map((x) => x.passages?.value ?? 0), sum) : null;
+
+  const observedTotal = totals.observed ?? (totals.entries || totals.exits ? (totals.entries?.suppressed || totals.exits?.suppressed ? { value: null, suppressed: true } : { value: (totals.entries?.value ?? 0) + (totals.exits?.value ?? 0), suppressed: false }) : null);
+  return {
+    from: f.from,
+    to: f.to,
+    asOf,
+    provisionalShare: provisionalShare(records, provisional),
+    minCount: min,
+    configured: { observed: Boolean(roles.observed), entries: Boolean(roles.entries), exits: Boolean(roles.exits), transport: Boolean(cfg?.transport) },
+    totals: { observed: observedTotal, entries: totals.entries, exits: totals.exits },
+    weekly,
+    transport: await shareTable(c, projectId, null, cfg?.transport, scope, "transport"),
+    sites: sites.map((x, i) => ({ ...x, share: shares ? (shares[i] as number) : null })),
+  };
 }
 
 /** Accessible project for a site-level call that does not carry `projectId`. */

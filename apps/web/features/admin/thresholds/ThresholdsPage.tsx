@@ -111,7 +111,7 @@ function ThresholdList({ projectId }: { projectId: string }) {
                   </td>
                   <td>
                     {canManage ? (
-                      <div className="actions">
+                      <div className="actions ui-btngroup">
                         <IconButton label={t("editLabel", { name: th.name })} onClick={() => setEditing(th)}>
                           <EditGlyph size={16} />
                         </IconButton>

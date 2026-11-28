@@ -22,6 +22,8 @@ export type MapRenderer = (props: {
   summary: MapSummary | null;
   /** Blocks of the dashboard to show in the side column of the map (national panel, data quality). */
   aside?: ReactNode;
+  /** Overview on the default dashboard: the full map lives on its own screen. */
+  variant?: "full" | "summary";
 }) => ReactElement | null;
 
 /** Readings of the map: same values as `MapMode` of features/map (origins, destinations, both, alerts, points). */

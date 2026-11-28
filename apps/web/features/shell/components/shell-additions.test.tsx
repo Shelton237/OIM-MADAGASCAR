@@ -104,6 +104,13 @@ describe("DataStateBanner", () => {
     expect(screen.queryByRole("button", { name: /fermer/i })).not.toBeInTheDocument();
   });
 
+  it("says \"up to\" when the share is the highest of several blocks, not the share of the whole view", async () => {
+    server.use(http.get("*/api/core/settings/disclaimer", () => HttpResponse.json({ text: {} })));
+    renderWithProviders(<DataStateBanner share={1} upTo />);
+    expect(await screen.findByText("Jusqu'à 100 % des soumissions d'un bloc de cette vue ne sont pas encore validées.")).toBeInTheDocument();
+    expect(screen.queryByText(/^100 % des soumissions de cette vue/)).not.toBeInTheDocument();
+  });
+
   it("is not drawn when every record is validated", () => {
     server.use(http.get("*/api/core/settings/disclaimer", () => HttpResponse.json({ text: {} })));
     renderWithProviders(<DataStateBanner share={0} />);

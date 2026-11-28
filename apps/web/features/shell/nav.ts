@@ -42,3 +42,40 @@ export function visibleNav(user: ClientUser, items: readonly NavItem[] = NAV_ITE
 export function isActive(item: NavItem, pathname: string): boolean {
   return item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
+
+export type SideKey = "home" | "projects" | "dashboard" | "map" | "flows" | "data" | "validation" | "reports" | "admin";
+
+export interface SideEntry {
+  key: SideKey;
+  href: string;
+  /** Other routes that keep this entry highlighted (the health survey belongs to "Flux et analyses"). */
+  also?: readonly string[];
+  /** Same rule as NavItem.anyOf. Absent: every signed-in user. */
+  anyOf?: readonly Action[];
+}
+
+/**
+ * Side navigation of wide screens, in the order of the reference mock-ups (docs/design/maquettes-20261125): one flat
+ * list, the same on every screen. Administration is a single entry that opens a hub of cards; its sections are reached
+ * from there. Small screens keep the six entries of NAV_ITEMS in the bottom bar. Hint only: the server enforces access.
+ */
+export const SIDE_NAV: readonly SideEntry[] = [
+  { key: "home", href: "/home" },
+  { key: "projects", href: "/projects" },
+  { key: "dashboard", href: "/" },
+  { key: "map", href: "/map" },
+  { key: "flows", href: "/flows", also: ["/fmp", "/fms"] },
+  { key: "data", href: "/collection" },
+  { key: "validation", href: "/validation", anyOf: ["data:read"] },
+  { key: "reports", href: "/reports", anyOf: ["report:draft", "data:read"] },
+  { key: "admin", href: "/admin", anyOf: ADMIN_ENTRY_ACTIONS },
+];
+
+export function visibleSideNav(user: ClientUser): SideEntry[] {
+  return SIDE_NAV.filter((e) => !e.anyOf || canAnyOf(user, e.anyOf));
+}
+
+export function isSideActive(entry: SideEntry, pathname: string): boolean {
+  if (entry.href === "/") return pathname === "/";
+  return [entry.href, ...(entry.also ?? [])].some((href) => pathname === href || pathname.startsWith(`${href}/`));
+}

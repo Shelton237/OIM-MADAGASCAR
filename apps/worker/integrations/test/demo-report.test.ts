@@ -152,7 +152,7 @@ describeDb("demonstration report templates filled with the demonstration figures
     expect(row("Complétude")).toContain("97,8");
     expect(row("Promptitude")).toContain("91,2");
     expect(row("Doublons détectés")).toContain("14");
-    expect(row("Lieux non résolus")).toContain("11");
+    expect(row("Enregistrements sans lieu résolu")).toContain("11");
     // Regions of origin, direction, transport: counts and shares of the capture.
     expect(row("Boeny")).toContain("13 203");
     expect(row("Boeny")).toContain("55 %");
@@ -184,7 +184,7 @@ describeDb("demonstration report templates filled with the demonstration figures
       return out;
     };
     const key = Object.fromEntries(rowsOf("Chiffres clés").filter((r) => typeof r[1] === "number").map((r) => [String(r[0]), r[1] as number]));
-    expect(key).toMatchObject({ "Voyageurs observés": 34546, "Entretiens réalisés": 2709, Entrées: 24006, Sorties: 10540, "Points de suivi actifs": 4, "Doublons détectés": 14, "Lieux non résolus": 11 });
+    expect(key).toMatchObject({ "Voyageurs observés": 34546, "Entretiens réalisés": 2709, Entrées: 24006, Sorties: 10540, "Points de suivi actifs": 4, "Doublons détectés": 14, "Enregistrements sans lieu résolu": 11 });
     expect(key["Complétude"]).toBeCloseTo(97.8, 1);
     expect(key["Promptitude (moins de 24 h)"]).toBeCloseTo(91.2, 1);
 

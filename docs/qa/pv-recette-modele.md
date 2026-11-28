@@ -72,7 +72,7 @@ Participants (rôle, organisation ; les noms sont portés sur l'exemplaire sign�
 | 5.1 | Administrateur : Administration › Connecteur KoBo | État « Non configuré » ou « À tester » ; champs « Serveur » (aide : kf.kobotoolbox.org, eu.kobotoolbox.org ou instance propre) et « Jeton de service » ; aucun jeton réaffiché en clair | | | |
 | 5.2 | « Générer le secret » du webhook | Secret affiché une seule fois ; URL du REST Service KoBo et en-tête `x-mdp-webhook-secret` affichés pour copie | | | |
 | 5.3 | Administration › Formulaires KoBo › « Importer un XLSForm » avec `fmr-synthetic.xlsx` | Formulaire créé, étiquette « Hors ligne », version v1 et nombre de champs ; encadré « listes de choix à compléter depuis KoBo » ; correspondance des champs proposée et appliquée (date, site, région/district/commune, GPS arrondi, effectifs) | | | |
-| 5.4 | « Configurer » le formulaire importé : lire les « champs personnels exclus » | Nom et téléphone de l'enquêteur et remarques libres cochés par défaut ; avertissement « exclusion définitive, le retraitement ne restaure pas » | | | |
+| 5.4 | Choisir le formulaire importé, onglet « Correspondance des champs » : lire les « champs personnels exclus » | Nom et téléphone de l'enquêteur et remarques libres cochés par défaut ; avertissement « exclusion définitive, le retraitement ne restaure pas » | | | |
 | 5.5 | Réimporter le même fichier | Message « Le fichier est identique à la version déjà enregistrée de … » ; aucune nouvelle version, configuration inchangée | | | |
 | 5.6 | Associer le formulaire importé au projet démo (« Projet du formulaire … ») puis le dissocier | Modification journalisée ; le chef de projet voit le formulaire dans sa liste quand il est associé | | | |
 | 5.7 | Administration › Référentiel géographique › « Couverture » | Niveaux, nombre d'unités, unités sans code et sans limite ; sites : 4 points de Mahajanga avec coordonnées | | | |
@@ -80,13 +80,15 @@ Participants (rôle, organisation ; les noms sont portés sur l'exemplaire sign�
 | 5.9 | « Import du référentiel » › unités : importer un CSV de test en « Vérifier (essai à blanc) » | Compte des lignes créées / mises à jour / refusées sans rien écrire ; puis import réel avec les mêmes compteurs | | | |
 | 5.10 | « Importer les limites » avec un GeoJSON de test (source et millésime renseignés) | Jeu de limites listé avec « Limites : {source}, {vintage} » ; sites rattachés automatiquement. **Constater que la carte du tableau de bord n'utilise pas ces limites** (écart R-GEO-4 / R-MP-1 de la matrice) | | | |
 | 5.11 | Administration › Connecteur KoBo › « Journal d'ingestion », filtre « Échecs seulement » | Journal lisible, aucune charge utile ni donnée personnelle affichée | | | |
+| 5.12 | Analyste : Données › onglet « Soumissions » : filtrer par formulaire, point de suivi et statut ; trier par référence ; « Consulter » une soumission | Soumissions du projet et de la période avec leur état de réception (reçue, à examiner, lieu non résolu, doublon suspecté, erreur de traitement) ; le détail ne montre aucune réponse ni nom d'enquêteur ; les quatre tuiles ne changent pas avec les filtres de la liste | | | |
+| 5.13 | Administrateur : Administration › Formulaires KoBo › un formulaire associé à un projet › onglet « Utilisation des données » | Pour chaque question lue : les indicateurs du projet qui la lisent et les vues qui les affichent ; rien n'est déduit d'un nom | | | |
 | 5.14 | Administrateur : Administration › Formulaires KoBo › carte « Indicateurs du projet » : choisir un projet dont les formulaires FMR et FMS sont associés et rattachés à KoBo, puis « Créer les indicateurs » ; recommencer une seconde fois | Formulaires reconnus affichés par questionnaire ; résultat : nombre d'indicateurs créés, déjà présents, non créés avec la raison (question absente) ; à la seconde fois, 0 créé et rien de modifié ; journal d'audit : une ligne par indicateur créé ; un formulaire « Hors ligne » bloque le bouton avec l'explication |  |  |  |
 
 ## 6. Validation (deux niveaux sur la démo ; trois niveaux sur le projet préparé)
 
 | N° | Cas (compte) | Attendu | Constaté | Verdict | Réserve |
 |---|---|---|---|---|---|
-| 6.1 | Analyste : Validation › « Lots à traiter » | Lots de la démo avec état, période, nombre d'enregistrements, dernière action ; filtre par état | | | |
+| 6.1 | Analyste : Validation des données › « Lots de données » | Lots de la démo avec état, période, nombre d'enregistrements, dernière action ; filtre par état | | | |
 | 6.2 | Analyste : ouvrir un lot « Provisoire » › onglet « Enregistrements » | Colonnes métier (date, point, direction, origine, destination, indicateurs de qualité), aucune identité de répondant ; filtre « anomalies » | | | |
 | 6.3 | Analyste : « Commenter » un enregistrement avec un champ, puis commentaire au niveau du lot dans « Échanges » | Fils créés, attribués à l'analyste, horodatés | | | |
 | 6.4 | Analyste : « Soumettre au siège » | Lot « En revue » ; toast « Lot soumis au siège » ; onglet « Historique » : transition avec l'acteur | | | |
@@ -103,6 +105,7 @@ Participants (rôle, organisation ; les noms sont portés sur l'exemplaire sign�
 | 6.15 | Analyste B ou validateur siège : « Transmettre au niveau régional » ; validateur régional : « Valider le lot » ; chef de projet : « Publier » | États « En validation régionale » puis « Validé » puis « Publié » ; notifications « Lot en attente de validation régionale » selon préférences | | | |
 | 6.16 | Mode Data Validator (si configuré `regional.mode = external`) : validateur siège : « Exporter pour la validation régionale », puis « Enregistrer la décision régionale » avec une référence externe | Fichier Excel sans donnée personnelle ; décision et référence dans l'Historique | | | |
 | 6.17 | Rapports sur le projet à trois niveaux : « Exporter en Word » sur une période contenant un lot non validé | Refus avec le message « Ce projet exige des données validées pour les rapports : … » (analyse après validation) | | | |
+| 6.18 | Validateur siège : Validation des données, écran large | Sept compteurs d'état sur une ligne ; lots à gauche, lot choisi à droite ; en tête du lot son état puis Projet / Période / Soumissions ; onglets Enregistrements, Échanges, Historique ; sous « Actions disponibles selon votre rôle », seulement les actions que son rôle autorise sur cet état | | | |
 
 ## 7. Indicateurs : tableau de bord, Points de suivi (FMR), Enquête santé (FMS)
 
@@ -119,6 +122,8 @@ Participants (rôle, organisation ; les noms sont portés sur l'exemplaire sign�
 | 7.9 | Enquête individuelle - profil santé | Nombre de répondants (2 709 toutes données), filtre par point, 14 questions avec parts, petits effectifs masqués « < 5 » | | | |
 | 7.10 | Administration › Seuils d'alerte (chef de projet) : « Ajouter un seuil » relatif (+50 % sur 7 jours, évalué par point) puis absolu ; « Modifier » ; « Désactiver » ; « Supprimer » | Chaque action journalisée avec ancienne et nouvelle valeur (Journal d'audit, catégorie « Alertes et seuils ») | | | |
 | 7.11 | « Historique des alertes » : « Prendre en compte » une des 2 alertes ouvertes de la démo | Statut « Prise en compte » avec acteur et heure ; bandeau « Alertes récentes » mis à jour | | | |
+| 7.12 | Analyste : Flux et analyses | Passages observés, entrées et sorties égaux aux chiffres clés du tableau de bord sur la même période ; graphique par semaine ; modes de transport ; un point de suivi par ligne avec sa part ; un chiffre sous le seuil de confidentialité est affiché masqué, et le total l'est aussi s'il permettait de le retrouver | | | |
+| 7.13 | Tableau de bord avec plusieurs blocs dont un entièrement provisoire | Bandeau « Jusqu'à … des soumissions d'un bloc de cette vue ne sont pas encore validées » | | | |
 
 ## 8. Carte interactive
 
@@ -133,6 +138,7 @@ Participants (rôle, organisation ; les noms sont portés sur l'exemplaire sign�
 | 8.7 | « Zoom avant », « Zoom arrière », « Réinitialiser la vue », « Plein écran », « Exporter la vue en PNG » | Les cinq commandes fonctionnent ; le PNG contient carte et légende | | | |
 | 8.8 | Onglet réseau du navigateur pendant 8.1 à 8.7 | Aucune requête vers un domaine tiers (tuiles, polices) | | | |
 | 8.9 | Vue « tableau » de la carte (repli sans WebGL) et navigation au clavier | Mêmes valeurs que la carte ; focus visible | | | |
+| 8.10 | Carte de mobilité : filtre « Site », deux dates dans le round, liste « Moyen de transport (flux) » | Les flux se limitent au point choisi et à la période ; sur la démo la liste des moyens de transport est désactivée avec la raison (le registre des flux ne relève pas le transport) | | | |
 
 ## 9. Rapports, export et PowerPoint
 
@@ -150,6 +156,7 @@ Participants (rôle, organisation ; les noms sont portés sur l'exemplaire sign�
 | 9.10 | Chef de projet : « Programmer et diffuser le rapport » : destinataire fictif, « Enregistrer », puis « Envoyer maintenant » | Diffusion enregistrée ; sans SMTP : refus « l'envoi d'e-mails n'est pas configuré » ; avec SMTP : e-mail reçu avec la pièce jointe ou le lien signé | | | |
 | 9.11 | Administrateur : Administration › Export sortant : cible « fichier plat » (CSV), « Correspondance des indicateurs » › « Ajouter une correspondance », « Lancer un envoi » en « Essai à blanc » sur une période contenant un lot provisoire | Charge utile visible, états hors validé/publié exclus (compteur), fichier téléchargeable, aucune transmission ; audit `export.dry_run.request` | | | |
 | 9.12 | Cible DHIS2 (sans instance) : créer la cible, lire « Instance de test en attente », « Envoi réel indisponible : instance non validée » | Les envois réels restent désactivés ; secret affiché par ses 4 derniers caractères seulement | | | |
+| 9.13 | Analyste : Rapports, round choisi : « Section suivante », « Aperçu complet », « Voir la validation » | La période du round s'affiche à côté du round ; l'aperçu passe d'une section à l'autre, puis montre toutes les sections à la suite ; le lien ouvre l'écran Validation des données | | | |
 
 ## 10. Notifications
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSpec, effectiveFilters, isConfigured, overriddenKeys, resolvePeriod, roundScope, scopePeriod, specToParams } from "./filters";
+import { buildSpec, effectiveFilters, isConfigured, mapWindow, overriddenKeys, resolvePeriod, roundScope, scopePeriod, specToParams } from "./filters";
 
 const NOW = new Date("2026-03-31T12:00:00Z");
 
@@ -94,5 +94,21 @@ describe("round scope", () => {
     expect([all.from, all.to]).toEqual([undefined, undefined]);
     expect([first.from, first.to]).toEqual(["2026-01-01", "2026-01-31"]);
     expect([second.from, second.to]).toEqual(["2026-02-01", "2026-02-28"]);
+  });
+
+  it("gives a map the same window as the figures: the period of the view inside the round, or nothing to restrict", () => {
+    const round = { from: "2026-03-02", to: "2026-03-31" };
+    const now = new Date("2026-03-20T12:00:00Z");
+    // A range inside the round is kept; one that overlaps is cut to the round.
+    expect(mapWindow({ kind: "range", from: "2026-03-10", to: "2026-03-15" }, round, now)).toEqual({ from: "2026-03-10", to: "2026-03-15" });
+    expect(mapWindow({ kind: "range", from: "2026-02-01", to: "2026-03-15" }, round, now)).toEqual({ from: "2026-03-02", to: "2026-03-15" });
+    // A preset is relative to today, as for the widgets.
+    expect(mapWindow({ kind: "preset", preset: "last7" }, null, now)).toEqual({ from: "2026-03-14", to: "2026-03-20" });
+    // "All" without a round, or no period at all, restricts nothing; with a round, the round applies.
+    expect(mapWindow({ kind: "preset", preset: "all" }, null, now)).toBeNull();
+    expect(mapWindow(undefined, null, now)).toBeNull();
+    expect(mapWindow(undefined, round, now)).toEqual(round);
+    // An open-ended range without a round cannot bound the map.
+    expect(mapWindow({ kind: "range", from: "2026-03-10", to: "" }, null, now)).toBeNull();
   });
 });

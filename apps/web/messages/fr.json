@@ -46,6 +46,17 @@
     "signOut": "Se déconnecter",
     "nav": {
       "label": "Navigation principale",
+      "side": {
+        "home": "Accueil",
+        "projects": "Projets",
+        "dashboard": "Tableaux de bord",
+        "map": "Carte de mobilité",
+        "flows": "Flux et analyses",
+        "data": "Données",
+        "validation": "Validation",
+        "reports": "Rapports",
+        "admin": "Administration"
+      },
       "group": {
         "monitoring": "Suivi",
         "workflow": "Flux de travail",

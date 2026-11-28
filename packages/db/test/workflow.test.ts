@@ -133,6 +133,27 @@ describeDb("validation workflow", () => {
       expect(a.states.some((s) => s.state === "ingested")).toBe(true);
       expect(m.states.some((s) => s.state === "ingested")).toBe(false);
     });
+
+    it("limits the list and the counters to the batches whose period overlaps the days asked, and searches by code", async () => {
+      const p = await makeProject(db, countryId, undefined, { levels: 2 });
+      const a = (await makeUser(db, countryId, { roles: [{ role: "country_analyst", projectId: p.id }] })).user;
+      await createDataset(db, ctxOf(a), { projectId: p.id, code: "MAR", periodStart: "2026-03-02", periodEnd: "2026-03-08" });
+      await createDataset(db, ctxOf(a), { projectId: p.id, code: "APR", periodStart: "2026-04-06", periodEnd: "2026-04-12" });
+      const undated = await createDataset(db, ctxOf(a), { projectId: p.id, code: "UND" });
+      const codes = async (period: { from?: string; to?: string }) => (await listDatasets(db, a, { projectId: p.id, limit: 200, offset: 0, ...period })).items.map((i) => i.code).sort();
+      expect(await codes({})).toEqual(["APR", "MAR", "UND"]);
+      // A batch without a dated period is always listed: it cannot be said to be outside the period.
+      expect(await codes({ from: "2026-03-01", to: "2026-03-31" })).toEqual(["MAR", "UND"]);
+      // Both days are included.
+      expect(await codes({ from: "2026-03-08", to: "2026-04-06" })).toEqual(["APR", "MAR", "UND"]);
+      expect(await codes({ from: "2026-05-01" })).toEqual(["UND"]);
+      const counted = async (period: { from?: string; to?: string }) => (await datasetSummary(db, a, p.id, period)).states.reduce((n, s) => n + s.datasets, 0);
+      expect(await counted({})).toBe(3);
+      expect(await counted({ from: "2026-03-01", to: "2026-03-31" })).toBe(2);
+      expect((await listDatasets(db, a, { projectId: p.id, q: "mar", limit: 200, offset: 0 })).items.map((i) => i.code)).toEqual(["MAR"]);
+      // A batch without usable records names no source form.
+      expect((await getDataset(db, ctxOf(a), undated.id)).sources).toEqual([]);
+    });
   });
 
   describe("transitions", () => {

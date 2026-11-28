@@ -351,6 +351,81 @@ describe("ReportsPage", () => {
     });
   });
 
+  describe("layout of the reference mock-up", () => {
+    it("shows the period of the round and the data included in the filter bar", async () => {
+      mockReports();
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      expect(await screen.findByText("1 234")).toBeInTheDocument();
+      const bar = screen.getByRole("group", { name: "Paramètres" });
+      expect(within(bar).getByLabelText("Round")).toHaveValue("r1");
+      expect(within(bar).getByText(/1\sjanv\.\s2026.*31\sjanv\.\s2026/)).toBeInTheDocument();
+      expect(screen.queryByText("Données provisoires incluses")).not.toBeInTheDocument();
+      await userEvent.click(screen.getByLabelText("Inclure les données provisoires"));
+      expect(await screen.findByText("Données provisoires incluses")).toBeInTheDocument();
+    });
+
+    it("names the template, links to the validation screen and keeps distribution reachable", async () => {
+      mockReports();
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      expect(await screen.findByText("1 234")).toBeInTheDocument();
+      const prep = screen.getByRole("region", { name: "Préparation" });
+      expect(within(prep).getByText("Rapport narratif")).toBeInTheDocument();
+      expect(within(prep).getByRole("link", { name: "Voir la validation" })).toHaveAttribute("href", "/validation");
+      expect(within(screen.getByRole("region", { name: "Diffusion" })).getByRole("button", { name: "Programmer / Diffuser" })).toBeEnabled();
+      expect(screen.getByRole("region", { name: /Assistance à la rédaction/ })).toBeInTheDocument();
+    });
+
+    it("moves from one section to the next, and shows them all with the complete preview", async () => {
+      mockReports();
+      const two = [
+        { key: "overview", title: "Apercu", kind: "generated", hasData: true, aiDraftStatus: null },
+        { key: "method", title: "Methode", kind: "template", hasData: true, aiDraftStatus: null },
+      ];
+      server.use(
+        http.get("*/api/integrations/reports/rep1/sections", () => HttpResponse.json({ items: two })),
+        http.get("*/api/integrations/reports/rep1/preview", ({ request }) => {
+          const key = new URL(request.url).searchParams.get("section") ?? "";
+          return HttpResponse.json({
+            key,
+            title: key,
+            kind: "generated",
+            index: 1,
+            total: 2,
+            footer: null,
+            runningTitle: null,
+            provisional: false,
+            dataState: { states: ["validated", "published"], provisional: false, dataAsOf: null, submissions: 75 },
+            blocks: [{ type: "text", parts: [{ text: `Contenu ${key}` }] }],
+            aiDraft: null,
+          });
+        }),
+      );
+      renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+      expect(await screen.findByText("Contenu overview")).toBeInTheDocument();
+      expect(screen.queryByText("Contenu method")).not.toBeInTheDocument();
+      expect(screen.getByText("Section 1 sur 2")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Section précédente" })).toBeDisabled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Section suivante" }));
+      expect(await screen.findByText("Contenu method")).toBeInTheDocument();
+      expect(screen.queryByText("Contenu overview")).not.toBeInTheDocument();
+      expect(screen.getByText("Section 2 sur 2")).toBeInTheDocument();
+
+      const full = screen.getByRole("button", { name: "Aperçu complet" });
+      expect(full).toHaveAttribute("aria-pressed", "false");
+      await userEvent.click(full);
+      expect(full).toHaveAttribute("aria-pressed", "true");
+      expect(await screen.findByText("Contenu overview")).toBeInTheDocument();
+      expect(screen.getByText("Contenu method")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Section suivante" })).not.toBeInTheDocument();
+
+      // Choosing a section in the list goes back to that section alone.
+      await userEvent.click(within(screen.getByRole("list", { name: "Sections" })).getByRole("button", { name: /Apercu/ }));
+      await waitFor(() => expect(screen.queryByText("Contenu method")).not.toBeInTheDocument());
+      expect(full).toHaveAttribute("aria-pressed", "false");
+    });
+  });
+
   it("shows an empty state when no template is available", async () => {
     mockReports();
     server.use(http.get("*/api/integrations/report-templates", () => HttpResponse.json({ items: [] })));

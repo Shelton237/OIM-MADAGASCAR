@@ -173,6 +173,29 @@ code {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
+}
+@media (min-width: 720px) {
+  .shell-topbar > .shell-sel-role + .shell-actions {
+    margin-left: 0;
+  }
+}
+/* Project and round selectors of a screen, under its title. */
+.screen-filters {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.screen-filters:not(:empty) {
+  margin: var(--sp-3) 0;
+}
+.screen-filters-top {
+  margin-top: 0;
+}
+.screen-filters .shell-sel select {
+  max-width: 320px;
 }
 /* Project / round / role fields */
 .shell-sel {
@@ -468,22 +491,50 @@ label.shell-sel:focus-within {
   }
 }
 @media (min-width: 1024px) {
+  /* Reference mock-ups of 25 Nov. 2026: the navigation column runs the full height and carries the MDP logo. */
+  .shell-topbar {
+    margin-left: 248px;
+    background: transparent;
+    border-bottom: 0;
+  }
+  .shell-topbar .shell-brand {
+    display: none;
+  }
   .shell-body {
-    display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
-    min-height: calc(100vh - 56px);
+    display: block;
+    margin-left: 248px;
   }
   .shell-sidenav {
     display: flex;
     flex-direction: column;
-    position: sticky;
-    top: 56px;
-    align-self: start;
-    height: calc(100vh - 56px);
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 248px;
+    height: 100vh;
     overflow: auto;
+    z-index: 21;
     background: var(--surface);
     border-right: 1px solid var(--line);
-    padding: 14px 10px;
+    padding: var(--sp-4) var(--sp-3);
+  }
+  .shell-sidenav-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-1) var(--sp-2) var(--sp-4);
+    margin-bottom: var(--sp-3);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+    text-align: center;
+  }
+  .shell-sidenav-brand img {
+    height: 64px;
+    width: auto;
+  }
+  .shell-sidenav-brand small {
+    font-size: 13px;
   }
   .shell-sidenav h2 {
     font-size: 11px;
@@ -493,7 +544,7 @@ label.shell-sel:focus-within {
     color: var(--ink-3);
     font-weight: 400;
     margin: 0;
-    padding: 14px 12px 6px;
+    padding: 10px 12px 4px;
   }
   .shell-sidenav ul {
     list-style: none;
@@ -503,13 +554,16 @@ label.shell-sel:focus-within {
   .shell-sidenav a {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
+    gap: 12px;
+    padding: 10px 14px;
     min-height: 44px;
     border-radius: 8px;
-    color: var(--ink-2);
-    font-weight: 600;
-    font-size: 13.5px;
+    color: var(--ink);
+    font-weight: 500;
+    font-size: 15px;
+  }
+  .shell-sidenav li + li {
+    margin-top: 2px;
   }
   .shell-sidenav a svg {
     flex: none;
@@ -681,6 +735,37 @@ label.shell-sel:focus-within {
   padding: 0;
   justify-content: center;
   flex: none;
+}
+/* Row actions: one joined bar on a single line, never wrapped under each other. */
+.ui-btngroup {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  vertical-align: middle;
+}
+.ui-table .actions.ui-btngroup {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.ui-btngroup > .ui-btn {
+  border-radius: 0;
+  margin-left: -1px;
+  position: relative;
+}
+.ui-btngroup > .ui-btn:first-child {
+  margin-left: 0;
+  border-top-left-radius: var(--r-field);
+  border-bottom-left-radius: var(--r-field);
+}
+.ui-btngroup > .ui-btn:last-child {
+  border-top-right-radius: var(--r-field);
+  border-bottom-right-radius: var(--r-field);
+}
+.ui-btngroup > .ui-btn:hover,
+.ui-btngroup > .ui-btn:focus-visible,
+.ui-btngroup > .ui-btn[data-variant="danger"] {
+  z-index: 1;
 }
 .ui-btn:disabled,
 .ui-btn[aria-disabled="true"] {
@@ -903,6 +988,18 @@ fieldset.ui-field > legend {
   padding: 9px 10px;
   white-space: nowrap;
 }
+/* A row header names its line: it reads like a cell, not like a column title. */
+.ui-table tbody th {
+  font-size: inherit;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+  background: none;
+  border-top: 1px solid var(--line-2);
+  white-space: normal;
+  vertical-align: top;
+}
 .ui-table td {
   padding: 9px 10px;
   border-top: 1px solid var(--line-2);
@@ -1067,4 +1164,10 @@ fieldset.ui-field > legend {
   .shell-demo-badge {
     display: none;
   }
+}
+.screen-filters .shell-sel-role {
+  display: none;
+}
+.screen-filters .shell-context-toggle {
+  margin-left: 0;
 }

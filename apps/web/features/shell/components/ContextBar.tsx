@@ -13,15 +13,17 @@ import { WarningGlyph } from "../ui/Glyph";
  * "Context" panel so the round can still be changed on a phone (00-design-system.md 5.1).
  * The role comes from the session: it is displayed, never chosen here, because the server decides on every request.
  */
-export function ContextBar() {
+export function ContextBar({ open: controlled, onOpenChange }: { open?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
   const t = useTranslations("shell");
   const ts = useTranslations("state");
-  const tr = useTranslations("adm.role");
   const format = useFormatter();
   const { user } = useSession();
   const ctx = useProjectContext();
   const { presence } = useDataState();
-  const [open, setOpen] = useState(false);
+  // The shell keeps the state when it moves the selectors from one place of the screen to another.
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = (next: boolean) => (onOpenChange ?? setOwn)(next);
 
   const roles = Array.from(
     new Set(user.memberships.filter((m) => m.projectId === null || m.projectId === ctx.projectId).map((m) => m.role)),
@@ -39,7 +41,7 @@ export function ContextBar() {
         className="shell-topbtn shell-context-toggle"
         aria-expanded={open}
         aria-controls="context-panel"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen(!open)}
       >
         {t("context")}
       </button>
@@ -59,7 +61,7 @@ export function ContextBar() {
             ))}
           </select>
         </label>
-        <label className="shell-sel">
+        <label className="shell-sel" data-field="round">
           <span className="shell-sel-lbl">{t("round")}</span>
           <select
             value={ctx.roundId ?? ""}
@@ -81,10 +83,27 @@ export function ContextBar() {
           </span>
         ) : null}
       </div>
-      <div className="shell-sel shell-sel-role">
-        <span className="shell-sel-lbl">{t("role")}</span>
-        <span className="shell-sel-value">{roles.length ? roles.map((r) => tr(ROLE_LABEL_KEY[r])).join(", ") : t("noRole")}</span>
-      </div>
+      <RoleBadge roles={roles} />
     </>
   );
+}
+
+/** Read-only role of the session for the project in focus. */
+function RoleBadge({ roles }: { roles: readonly (keyof typeof ROLE_LABEL_KEY)[] }) {
+  const t = useTranslations("shell");
+  const tr = useTranslations("adm.role");
+  return (
+    <div className="shell-sel shell-sel-role">
+      <span className="shell-sel-lbl">{t("role")}</span>
+      <span className="shell-sel-value">{roles.length ? roles.map((r) => tr(ROLE_LABEL_KEY[r])).join(", ") : t("noRole")}</span>
+    </div>
+  );
+}
+
+/** The role alone, for the top bar: it stays visible on every screen, also where no selector is shown. */
+export function SessionRole() {
+  const { user } = useSession();
+  const { projectId } = useProjectContext();
+  const roles = Array.from(new Set(user.memberships.filter((m) => m.projectId === null || m.projectId === projectId).map((m) => m.role)));
+  return <RoleBadge roles={roles} />;
 }

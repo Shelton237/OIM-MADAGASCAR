@@ -23,6 +23,7 @@ import { FilterEditor } from "../filters/FilterEditor";
 import { DashboardProvider, MAP_MODES, useProvisionalCollector, type MapMode, type MapRenderer } from "../lib/context";
 import { formatIsoDay } from "../lib/format";
 import { resolvePeriod, roundScope, scopePeriod } from "../lib/filters";
+import { ScreenFilters } from "@/features/shell/context/FilterSlotContext";
 import { RoundScopeNote } from "../ui/RoundScopeNote";
 import type { RoundSummary } from "@/features/shell/lib/context-api";
 import { parseZone } from "../lib/zone";
@@ -211,7 +212,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, round, r
 
   return (
     <section aria-labelledby="dash-title" className="dsb-page">
-      <DataStateBanner share={provisional.known ? provisional.max : null} />
+      <DataStateBanner share={provisional.known ? provisional.max : null} upTo={provisional.known > 1} />
       <div className="dsb-pagehead">
         <div>
           <h1 id="dash-title">
@@ -220,7 +221,8 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, round, r
           {config && !draft ? (
             <>
               {subtitle ? <p className="small dsb-subtitle-line">{subtitle}</p> : null}
-              <RoundScopeNote round={round} />
+              <ScreenFilters />
+          <RoundScopeNote round={round} />
               {!config.isDefault ? (
                 <p className="small">
                   {tb("subtitle", {
@@ -339,7 +341,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, round, r
       ) : (
         <DashboardProvider projectId={projectId} filters={providerFilters} scope={scope} renderMap={renderMap} map={mapContext} reportState={provisional.report}>
           {arrangement ? (
-            <ReferenceLayout a={arrangement} hubName={zone?.hub} />
+            <ReferenceLayout a={arrangement} hubName={zone?.hub} indicators={indicators.data ?? []} />
           ) : (
             <DashboardGrid
               widgets={widgets}

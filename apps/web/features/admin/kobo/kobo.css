@@ -1,8 +1,15 @@
 /* KoBo connector and forms console: REST Service settings, per-form panel, field mapping editor. Prefix kobo-. */
 .kobo-copy {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+}
+/* A long address breaks inside its card on a narrow screen instead of widening the page. */
+.kobo-copy code {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .kobo-settings {
   display: grid;
@@ -102,4 +109,254 @@
   padding-left: 20px;
   display: grid;
   gap: 4px;
+}
+
+/* Forms screen (reference mock-up 08): toolbar, filters, list on the left, form in focus on the right. Tokens only. */
+.kobo-head h1 {
+  margin: 0;
+}
+.kobo-head p {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-2);
+}
+.kobo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+}
+.kobo-search {
+  position: relative;
+  flex: 1 1 260px;
+  color: var(--ink-2);
+}
+.kobo-search svg {
+  position: absolute;
+  left: var(--sp-3);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.kobo-search .ui-input {
+  width: 100%;
+  padding-left: calc(var(--sp-3) * 2 + 18px);
+}
+.kobo-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+  margin: 0;
+}
+.kobo-filters .ui-field {
+  margin: 0;
+}
+.kobo-split {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+@media (max-width: 1099px) {
+  .kobo-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kobo-list,
+.kobo-detail {
+  margin: 0;
+  min-width: 0;
+}
+.kobo-list h2,
+.kobo-detail h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: 20px;
+}
+.kobo-list h2 svg {
+  color: var(--brand);
+}
+.kobo-list ul {
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.kobo-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kobo-list-item:hover {
+  background: var(--surface-2);
+}
+.kobo-list-item[aria-current="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.kobo-list-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.kobo-list-text {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.kobo-list-text .small {
+  color: var(--ink-2);
+}
+.kobo-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.kobo-detail-head h2 {
+  margin-right: auto;
+}
+.kobo-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--sp-3) var(--sp-5);
+  margin: var(--sp-4) 0 0;
+}
+.kobo-detail-meta dt {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.kobo-detail-meta dd {
+  margin: var(--sp-1) 0 0;
+  min-width: 0;
+}
+.kobo-detail-meta code {
+  word-break: break-all;
+}
+.kobo-attachments {
+  display: grid;
+  gap: var(--sp-1);
+  max-width: 420px;
+  margin-top: var(--sp-4);
+}
+.kobo-usage {
+  display: grid;
+  gap: var(--sp-3);
+}
+.kobo-usage h3,
+.kobo-usage p {
+  margin: 0;
+}
+.kobo-chain {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-6);
+  margin: 0;
+  padding: 0;
+}
+.kobo-chain li {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: var(--brand-soft);
+  font-weight: 600;
+}
+.kobo-chain li[data-current="true"] {
+  border-color: var(--brand);
+}
+.kobo-chain li + li::before {
+  content: "→";
+  position: absolute;
+  left: calc(var(--sp-6) * -1 + var(--sp-1));
+  color: var(--brand);
+}
+.kobo-usage-table th,
+.kobo-usage-table td {
+  vertical-align: top;
+}
+.kobo-usage-label {
+  display: block;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.kobo-usage-all {
+  display: block;
+  color: var(--ink-2);
+}
+.kobo-usage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-1);
+}
+.kobo-usage-tiles {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+}
+.kobo-usage-tiles > li {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r);
+  background: var(--ok-soft);
+}
+.kobo-usage-tiles > li[data-tone="warning"] {
+  background: var(--warn-soft);
+}
+.kobo-usage-tiles > li[data-tone="danger"] {
+  background: var(--danger-soft);
+}
+.kobo-usage-tile-label {
+  font-weight: 600;
+}
+.kobo-usage-tiles b {
+  font-size: 20px;
+}
+.kobo-usage-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.kobo-linkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.kobo-linkbtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }

@@ -1,0 +1,43 @@
+{
+  "home": {
+    "title": "Bonjour {name}, bienvenue sur MDP",
+    "subtitle": "Retrouvez vos projets et vos activités en un coup d'œil.",
+    "tiles": {
+      "projects": "Projets accessibles",
+      "rounds": "Rounds en cours",
+      "sites": "Points de suivi",
+      "alerts": "Alertes à examiner"
+    },
+    "partial": "Certains chiffres n'ont pas pu être lus pour tous les projets : les totaux affichés sont partiels.",
+    "projects": {
+      "title": "Mes projets",
+      "all": "Voir tous les projets",
+      "none": "Aucun projet ne vous est attribué.",
+      "noRound": "Aucun round",
+      "noOngoing": "Aucun round en cours",
+      "sites": "{count, plural, =0 {0 point de suivi} one {# point de suivi} other {# points de suivi}}",
+      "sitesUnknown": "Points de suivi : information indisponible",
+      "open": "Ouvrir le projet"
+    },
+    "follow": {
+      "title": "À suivre",
+      "alerts": "Alertes",
+      "alertsText": "{count, plural, =0 {0 alerte ouverte sur vos projets} one {# alerte ouverte sur vos projets} other {# alertes ouvertes sur vos projets}}",
+      "lots": "Lots à relire",
+      "lotsText": "{count, plural, =0 {0 lot en attente de décision} one {# lot en attente de décision} other {# lots en attente de décision}}",
+      "unknown": "Information indisponible"
+    },
+    "quick": {
+      "title": "Accès rapides",
+      "map": "Explorer la carte",
+      "data": "Consulter les données",
+      "reports": "Voir les rapports",
+      "flows": "Flux et analyses"
+    },
+    "activity": {
+      "title": "Activité récente",
+      "all": "Voir toute l'activité",
+      "none": "Aucune activité enregistrée."
+    }
+  }
+}

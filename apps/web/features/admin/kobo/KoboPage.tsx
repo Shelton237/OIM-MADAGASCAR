@@ -1,5 +1,6 @@
 "use client";
 
+import { LogSourceLabel } from "./LogSourceLabel";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -388,7 +389,9 @@ export function KoboPage() {
                   <tr key={r.id}>
                     <td>{dt(r.at)}</td>
                     <td>{r.form ?? "-"}</td>
-                    <td>{r.source}</td>
+                    <td>
+                      <LogSourceLabel source={r.source} />
+                    </td>
                     <td>
                       <StatusTag tone={r.result === "failure" ? "danger" : r.result === "success" ? "success" : r.result === "quarantined" || r.result === "alert" ? "warning" : "neutral"}>
                         {t(`result.${r.result}`)}

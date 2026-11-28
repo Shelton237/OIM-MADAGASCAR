@@ -445,3 +445,37 @@ export const listRunsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
 });
+
+/**
+ * Reception state of a submission on the Data screen, derived from what ingestion stored. It is not a validation
+ * state: the validation circuit lives on the batches (datasets) and is untouched by this list.
+ */
+export const SUBMISSION_LIST_STATES = ["received", "to_check", "unresolved", "duplicate", "error"] as const;
+export type SubmissionListState = (typeof SUBMISSION_LIST_STATES)[number];
+
+/** Order of the list: reception date (newest first by default) or KoBo number; submissions without a number come last. */
+export const SUBMISSION_LIST_SORTS = ["received_desc", "received_asc", "reference_asc", "reference_desc"] as const;
+export type SubmissionListSort = (typeof SUBMISSION_LIST_SORTS)[number];
+
+const listDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+  }, "Not a calendar date");
+
+export const listSubmissionsQuerySchema = z.object({
+  projectId: z.uuid(),
+  formId: z.uuid().optional(),
+  siteId: z.uuid().optional(),
+  state: z.enum(SUBMISSION_LIST_STATES).optional(),
+  /** Start of the KoBo number or of the identifier, or part of the form name. */
+  q: z.string().trim().min(1).max(80).optional(),
+  /** Days the records count for (`observed_on`), both inclusive. */
+  from: listDay.optional(),
+  to: listDay.optional(),
+  sort: z.enum(SUBMISSION_LIST_SORTS).default("received_desc"),
+  limit: z.coerce.number().int().min(1).max(200).default(25),
+  offset: z.coerce.number().int().min(0).default(0),
+});

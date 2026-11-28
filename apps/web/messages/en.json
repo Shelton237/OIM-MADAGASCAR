@@ -46,6 +46,17 @@
     "signOut": "Sign out",
     "nav": {
       "label": "Main navigation",
+      "side": {
+        "home": "Home",
+        "projects": "Projects",
+        "dashboard": "Dashboards",
+        "map": "Mobility map",
+        "flows": "Flows and analyses",
+        "data": "Data",
+        "validation": "Validation",
+        "reports": "Reports",
+        "admin": "Administration"
+      },
       "group": {
         "monitoring": "Monitoring",
         "workflow": "Workflow",

@@ -59,6 +59,16 @@ export function roundScope(round: { from?: string; to?: string } | null | undefi
   return round?.from && round.to ? { from: round.from, to: round.to } : null;
 }
 
+/**
+ * Window of a map that follows the same period as the figures beside it: the period of the view restricted to the
+ * round in focus, by the very rule the widgets use. Null when neither bounds the dates on both sides: the map then
+ * shows all its data.
+ */
+export function mapWindow(period: PeriodFilter | undefined, scope: PeriodScope | null | undefined, now: Date = new Date()): PeriodScope | null {
+  const { from, to } = scopePeriod(resolvePeriod(period, now), scope);
+  return from && to ? { from, to } : null;
+}
+
 /** Builds the analytics query of a widget from the dashboard filters and the widget settings. */
 export function buildSpec(
   projectId: string,

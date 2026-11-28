@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { StateTag } from "@/features/shell/ui/StateTag";
 import { Banner } from "@/features/shell/ui/Tags";
 import { ErrorState, LoadingState } from "@/features/shell/ui/States";
-import type { AdminLevel, DataParams, DetailResponse, MapDataSource, Selection } from "../api/types";
+import type { AdminLevel, DataParams, DetailResponse, FlowsResponse, MapDataSource, Selection } from "../api/types";
 import { breakdownEntries, DEFAULT_MIN_COUNT, formatCount, formatDateTime, formatValue } from "../lib/format";
 
 export interface NationalSummary {
@@ -24,6 +24,61 @@ export interface DetailPanelProps {
   country: string;
   national: NationalSummary | null;
   onClose: () => void;
+  /** Flows of the monitoring point in focus over the period on display (entries and exits); null when unknown. */
+  siteFlows?: { entries: FlowsResponse; exits: FlowsResponse } | null;
+}
+
+/**
+ * View of a monitoring point (reference mock-up 03): passages, entries, exits and main flows over the period on
+ * display. A flow links the point to the region or the country the travellers come from or go to: the forms do not
+ * record another monitoring point.
+ */
+function PointFlows({ flows, min }: { flows: { entries: FlowsResponse; exits: FlowsResponse }; min: number }) {
+  const t = useTranslations("map.panel.point");
+  const locale = useLocale();
+  const { entries, exits } = flows;
+  const both = entries.total !== null && exits.total !== null ? entries.total + exits.total : null;
+  const rows = [
+    ...entries.items.map((i) => ({ key: `in:${i.originCode}`, label: t("from", { name: i.name }), value: i.value })),
+    ...entries.abroad.map((i) => ({ key: `in:abroad:${i.key}`, label: t("from", { name: i.label }), value: i.value })),
+    ...exits.items.map((i) => ({ key: `out:${i.destCode}`, label: t("to", { name: i.name }), value: i.value })),
+    ...exits.abroad.map((i) => ({ key: `out:abroad:${i.key}`, label: t("to", { name: i.label }), value: i.value })),
+  ]
+    .filter((r): r is { key: string; label: string; value: number } => r.value !== null && r.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 5);
+  return (
+    <div className="map-point">
+      <h4 className="map-panel-h">{t("title")}</h4>
+      <dl className="map-point-figs">
+        <div>
+          <dt>{t("passages")}</dt>
+          <dd className="num">{formatCount(both, locale, min)}</dd>
+        </div>
+        <div>
+          <dt>{t("entries")}</dt>
+          <dd className="num">{formatCount(entries.total, locale, min)}</dd>
+        </div>
+        <div>
+          <dt>{t("exits")}</dt>
+          <dd className="num">{formatCount(exits.total, locale, min)}</dd>
+        </div>
+      </dl>
+      <h4 className="map-panel-h">{t("top")}</h4>
+      {rows.length === 0 ? (
+        <p className="small">{t("none")}</p>
+      ) : (
+        <ol className="map-point-flows">
+          {rows.map((r) => (
+            <li key={r.key}>
+              <span>{r.label}</span>
+              <span className="num">{formatCount(r.value, locale, min)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
 }
 
 function Sparkline({ points, label }: { points: { date: string; value: number }[]; label: string }) {
@@ -159,7 +214,7 @@ function DetailBody({ detail }: { detail: DetailResponse }) {
 }
 
 /** Side panel (R-MP-5): national summary, district/region or site detail, aggregates only (R-NF-13). */
-export function DetailPanel({ source, selection, params, level, country, national, onClose }: DetailPanelProps) {
+export function DetailPanel({ source, selection, params, level, country, national, onClose, siteFlows = null }: DetailPanelProps) {
   const t = useTranslations("map.panel");
   const locale = useLocale();
   const query = useQuery({
@@ -207,6 +262,7 @@ export function DetailPanel({ source, selection, params, level, country, nationa
           </div>
           {query.isPending ? <LoadingState rows={4} /> : null}
           {query.isError ? <ErrorState message={t("error")} onRetry={() => void query.refetch()} /> : null}
+          {selection.kind === "site" && siteFlows ? <PointFlows flows={siteFlows} min={query.data?.minCount ?? DEFAULT_MIN_COUNT} /> : null}
           {query.data ? <DetailBody detail={query.data} /> : null}
         </>
       )}

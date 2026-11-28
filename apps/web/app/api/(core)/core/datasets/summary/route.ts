@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async ({ req, db }) => {
   const session = await requireSession(req, db);
-  const { projectId } = parseQuery(req, datasetSummaryQuerySchema);
-  return json(await datasetSummary(db, session.user, projectId));
+  const { projectId, from, to } = parseQuery(req, datasetSummaryQuerySchema);
+  return json(await datasetSummary(db, session.user, projectId, { ...(from ? { from } : {}), ...(to ? { to } : {}) }));
 });

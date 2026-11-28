@@ -62,6 +62,8 @@ export interface DatasetDetail extends DatasetListItem {
   anomalies?: DatasetAnomalies;
   /** Usable records now and whether they still match the frozen composition (null when never frozen). */
   composition?: { count: number; sha256: string; matchesSnapshot: boolean | null };
+  /** Names of the forms the usable records of the batch come from. */
+  sources?: string[];
 }
 
 export interface DatasetSummary {
@@ -72,17 +74,22 @@ export interface DatasetSummary {
 export interface DatasetListParams {
   projectId?: string | null;
   state?: DataState | "";
+  /** Search in the code and the name of a batch. */
+  q?: string;
+  /** Days of the round in focus: batches whose period overlaps them (undated batches are always listed). */
+  from?: string | null;
+  to?: string | null;
   limit: number;
   offset: number;
 }
 
-export function fetchSummary(projectId: string | null, signal?: AbortSignal) {
-  return apiFetch<DatasetSummary>("/datasets/summary", { query: { projectId }, signal });
+export function fetchSummary(projectId: string | null, signal?: AbortSignal, period: { from?: string | null; to?: string | null } = {}) {
+  return apiFetch<DatasetSummary>("/datasets/summary", { query: { projectId, from: period.from, to: period.to }, signal });
 }
 
 export function fetchDatasets(params: DatasetListParams, signal?: AbortSignal) {
   return apiFetch<{ items: DatasetListItem[]; total: number }>("/datasets", {
-    query: { projectId: params.projectId, state: params.state, limit: params.limit, offset: params.offset },
+    query: { projectId: params.projectId, state: params.state, q: params.q || undefined, from: params.from, to: params.to, limit: params.limit, offset: params.offset },
     signal,
   });
 }

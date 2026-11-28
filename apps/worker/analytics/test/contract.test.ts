@@ -9,6 +9,7 @@ import {
   filtersOf,
   mapChoropleth,
   mapDetail,
+  flowsOverview,
   mapFlows,
   mapLayers,
   mapSymbols,
@@ -228,12 +229,102 @@ describeDb("front-end contract (query, map, dashboards, sites, survey, providers
     // Exits over a free range; a unit configured as "other countries" is returned apart with its label and anchor.
     await db.execute(sql`UPDATE projects SET settings = jsonb_set(settings, '{analytics,map}', ${JSON.stringify({ abroadUnits: [{ code: "REGION B", label: { fr: "Autres pays", en: "Other countries" }, anchor: [43, -12] }] })}::jsonb) WHERE id = ${w.projectId}::uuid`);
     const out = await mapFlows(c, w.projectId, f({ from: "2026-03-01", to: "2026-03-10" }), { direction: "out", level: "region", step: "day" });
+    // Both pairs are hidden (four and two records); together they are not a small cell, so the total may be shown.
     expect(out).toMatchObject({ indicatorId: ids.exits, from: "2026-03-01", to: "2026-03-10", total: 6, previousTotal: 0 });
+    // One hidden pair beside a shown one: the total is hidden, or the pair would be the total minus the pair shown.
+    const mixed = await mapFlows(c, w.projectId, f({ from: "2026-03-01", to: "2026-03-10" }), { direction: "in", level: "region", step: "day" });
+    expect(mixed.items.map((i) => [i.siteId, i.value, i.suppressed])).toEqual([[w.sites.s1, 6, false], [w.sites.s2, null, true]]);
+    expect(mixed.total).toBeNull();
     expect(out.items).toEqual([{ originCode: null, destCode: "REGION A", siteId: w.sites.s1, name: "Region A", value: null, previousValue: 0, suppressed: true }]);
     expect(out.abroad).toEqual([{ key: "REGION B", label: "Autres pays", anchor: [43, -12], value: null, previousValue: 0, suppressed: true }]);
     const validated = await mapFlows(c, w.projectId, f({ validatedOnly: "true" }), { direction: "in", level: "region", day: "2026-03-10", step: "week" });
     expect(validated.items).toEqual([]);
     expect(validated.total).toBe(0);
+  });
+
+  it("filters the flows by transport mode only when the flow records carry it, and keeps small cells hidden", async () => {
+    const week = { direction: "in" as const, level: "region" as const, day: "2026-03-03", step: "week" as const };
+    // Entries and transport read the same records here: the filter is offered, with the modes of the transport indicator.
+    const all = await mapFlows(c, w.projectId, f(), week);
+    expect(all.transport).toEqual({ configured: true, available: true, modes: [{ key: "air", label: "air" }, { key: "bus", label: "bus" }], selected: null });
+    expect(all.total).toBe(6);
+    // Three of the six entries of the week came by air: below the minimal cell size, so the pair and the total stay hidden.
+    const air = await mapFlows(c, w.projectId, f(), { ...week, transport: "air" });
+    expect(air.transport.selected).toBe("air");
+    expect(air.items).toEqual([{ originCode: "REGION A", destCode: null, siteId: w.sites.s1, name: "Region A", value: null, previousValue: 0, suppressed: true }]);
+    expect(air.total).toBeNull();
+    // A pair below the minimal cell size never sets the scale of the widths: the scale would give its value away.
+    expect(air.scaleMax).toBe(0);
+    const none = await mapFlows(c, w.projectId, f(), { ...week, transport: "pirogue" });
+    expect(none.items).toEqual([]);
+    expect(none.total).toBe(0);
+
+    // Difference attack: five entries of travellers under 23 in the week, three by air and two by bus. With a minimal
+    // cell size of three, "air" alone could be shown, but the total (5) minus air (3) would reveal the two by bus:
+    // the air pair and its total are hidden as well.
+    await db.execute(sql`UPDATE projects SET settings = jsonb_set(settings, '{analytics,minCellSize}', '3'::jsonb) WHERE id = ${w.projectId}::uuid`);
+    try {
+      const young = { fields: JSON.stringify({ op: "lt", field: "age", value: 23 }) };
+      const whole = await mapFlows(c, w.projectId, f(young), week);
+      expect(whole.items.map((i) => [i.value, i.suppressed])).toEqual([[5, false]]);
+      expect(whole.total).toBe(5);
+      for (const mode of ["air", "bus"]) {
+        const part = await mapFlows(c, w.projectId, f(young), { ...week, transport: mode });
+        expect(part.items.map((i) => [i.value, i.suppressed]), mode).toEqual([[null, true]]);
+        expect(part.total, mode).toBeNull();
+      }
+    } finally {
+      await db.execute(sql`UPDATE projects SET settings = settings #- '{analytics,minCellSize}' WHERE id = ${w.projectId}::uuid`);
+    }
+
+    // When the transport indicator reads another form than the flow indicator, the flow records do not carry the mode:
+    // the filter is said to be unavailable and a request using it is refused, never answered with unfiltered flows.
+    await db.execute(sql`UPDATE indicators SET form_key = 'survey' WHERE id = ${ids.transport}::uuid`);
+    try {
+      const other = await mapFlows(c, w.projectId, f(), week);
+      expect(other.transport).toEqual({ configured: true, available: false, modes: [], selected: null });
+      expect(other.total).toBe(6);
+      await expect(mapFlows(c, w.projectId, f(), { ...week, transport: "air" })).rejects.toMatchObject({ code: "validation_failed" });
+    } finally {
+      await db.execute(sql`UPDATE indicators SET form_key = NULL WHERE id = ${ids.transport}::uuid`);
+    }
+  });
+
+  it("gives the overview of the flows of the project: totals, weeks, transport and points, with small cells hidden", async () => {
+    const o = await flowsOverview(c, w.projectId, f());
+    // No "observed" indicator in this project: the passages are the entries plus the exits.
+    expect(o.configured).toEqual({ observed: false, entries: true, exits: true, transport: true });
+    // Entries: one point only is hidden (site 2), so the total of 9 minus the points shown would give it away: the total
+    // is hidden, and with it the passages and the weekly entries, which add up to it. Exits: two points are hidden and
+    // hold together as many records as the minimal cell size, so their sum may be known and the total of 6 stays.
+    expect(o.totals).toEqual({ observed: { value: null, suppressed: true }, entries: { value: null, suppressed: true }, exits: { value: 6, suppressed: false } });
+    expect(o.weekly.map((s) => s.key)).toEqual(["entries", "exits"]);
+    expect(o.weekly[0]!.points.map((p) => [p.x, p.y])).toEqual([["2026-03-02", null], ["2026-03-09", null]]);
+    expect(o.weekly[0]!.points.every((p) => p.suppressed === true)).toBe(true);
+    expect(o.weekly[1]!.points.reduce((a, p) => a + (p.y ?? 0), 0)).toBe(6);
+    expect(o.transport.rows.map((r) => r.key).sort()).toEqual(["air", "bus"]);
+    // Per point: six entries at site 1 are shown, its four exits are below the minimal cell size, so its passages and
+    // every share stay hidden (a share would let the hidden figure be deduced).
+    const byId = new Map(o.sites.map((x) => [x.id, x]));
+    expect(byId.get(w.sites.s1)).toMatchObject({ name: "Site 1", entries: { value: 6, suppressed: false }, exits: { value: null, suppressed: true }, passages: { value: null, suppressed: true }, share: null });
+    expect(byId.get(w.sites.s2)).toMatchObject({ entries: { value: null, suppressed: true }, exits: { value: 0, suppressed: false }, share: null });
+    expect(byId.get(w.sites.s3)).toMatchObject({ entries: { value: 0, suppressed: false }, exits: { value: null, suppressed: true } });
+    // One point, one period: only that point is listed and its small total is hidden too.
+    const one = await flowsOverview(c, w.projectId, f({ siteId: w.sites.s1, from: "2026-03-03", to: "2026-03-03" }));
+    expect(one.sites.map((x) => x.id)).toEqual([w.sites.s1]);
+    expect(one.totals).toEqual({ observed: { value: null, suppressed: true }, entries: { value: null, suppressed: true }, exits: { value: null, suppressed: true } });
+    expect(one.weekly.every((s) => s.points.every((p) => p.y === null))).toBe(true);
+    // With an "observed" indicator configured, the passages come from it.
+    await db.execute(sql`UPDATE projects SET settings = jsonb_set(settings, '{analytics,sitePages,observed}', '"movements"'::jsonb) WHERE id = ${w.projectId}::uuid`);
+    try {
+      const withObserved = await flowsOverview(c, w.projectId, f());
+      expect(withObserved.configured.observed).toBe(true);
+      expect(withObserved.totals.observed).toEqual({ value: 15, suppressed: false });
+      expect(new Map(withObserved.sites.map((x) => [x.id, x.passages])).get(w.sites.s1)).toEqual({ value: 10, suppressed: false });
+      expect(withObserved.sites.every((x) => x.share === null)).toBe(true);
+    } finally {
+      await db.execute(sql`UPDATE projects SET settings = settings #- '{analytics,sitePages,observed}' WHERE id = ${w.projectId}::uuid`);
+    }
   });
 
   it("serves the monitoring point screens from project configuration", async () => {

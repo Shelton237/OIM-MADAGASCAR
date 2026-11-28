@@ -305,10 +305,10 @@ export default function SvgMapCanvas(props: MapCanvasProps) {
   const center = (): Pt => ({ x: viewRef.current.cx, y: viewRef.current.cy });
 
   const zoomToLonLat = useCallback(
-    (bbox: [number, number, number, number]) => {
+    (bbox: [number, number, number, number], tight = false) => {
       const a = project([bbox[0], bbox[3]]);
       const b = project([bbox[2], bbox[1]]);
-      animateTo(fitBox(a.x, a.y, b.x, b.y, 0.6));
+      animateTo(fitBox(a.x, a.y, b.x, b.y, tight ? 0.12 : 0.6));
     },
     [animateTo],
   );

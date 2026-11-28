@@ -1,0 +1,18 @@
+{
+  "mapPage": {
+    "title": "Carte de mobilité interactive",
+    "subtitle": "Visualisez et analysez les flux de mobilité entre les points de suivi du projet {project}.",
+    "noProject": "Aucun projet ne vous est attribué.",
+    "demoBackground": "Fond de carte de démonstration : les limites administratives affichées ne sont pas un référentiel officiel validé.",
+    "period": {
+      "legend": "Période",
+      "from": "Du",
+      "to": "Au",
+      "reset": "Toute la période",
+      "none": "Aucune date choisie : la carte couvre le round en contexte, ou toutes les données.",
+      "partial": "Indiquez les deux dates pour limiter la carte.",
+      "applied": "La carte, sa frise et ses flux sont limités à ces dates.",
+      "invalid": "La date de début est après la date de fin."
+    }
+  }
+}

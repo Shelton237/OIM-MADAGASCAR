@@ -27,6 +27,11 @@ import { useSites } from "../api/hooks";
 import { FlowChart } from "../charts/FlowChart";
 import { usePeriodDates } from "../filters/PeriodPicker";
 import { roundScope, type PeriodScope } from "../lib/filters";
+import { FlowsTabs } from "../ui/FlowsTabs";
+import { essentialStrip } from "../lib/arrange";
+import { KpiStrip, NationalPanel, ProfileBlock } from "../widgets/blocks";
+import { DefaultBlocks } from "./DefaultBlocks";
+import { ScreenFilters } from "@/features/shell/context/FilterSlotContext";
 import { RoundScopeNote } from "../ui/RoundScopeNote";
 import type { RoundSummary } from "@/features/shell/lib/context-api";
 import { DEFAULT_MIN_COUNT, largestRemainder, minutesSince, sampleStatus } from "../lib/format";
@@ -65,6 +70,7 @@ function siteName(site: Site, locale: string) {
 }
 
 export function ProjectFmp({ projectId, round = null }: { projectId: string; round?: RoundSummary | null }) {
+  const tm = useTranslations("dsb.ref.summary");
   const scope = useMemo(() => roundScope(round), [round]);
   const t = useTranslations("fmp");
   const locale = useLocale();
@@ -98,7 +104,8 @@ export function ProjectFmp({ projectId, round = null }: { projectId: string; rou
   const s = summary.data;
   return (
     <section aria-labelledby="fmp-title" className="dsb-page fmp">
-      <DataStateBanner share={provisional.known ? provisional.max : null} />
+      <DataStateBanner share={provisional.known ? provisional.max : null} upTo={provisional.known > 1} />
+      <FlowsTabs />
       <div className="dsb-pagehead">
         <div>
           <h1 id="fmp-title">{t("title")}</h1>
@@ -112,6 +119,7 @@ export function ProjectFmp({ projectId, round = null }: { projectId: string; rou
               })}
             </p>
           ) : null}
+          <ScreenFilters />
           <RoundScopeNote round={round} />
         </div>
         <div className="dsb-chips" role="group" aria-label={t("selector.aria")}>
@@ -142,6 +150,26 @@ export function ProjectFmp({ projectId, round = null }: { projectId: string; rou
       <DashboardProvider projectId={projectId} filters={{}} reportState={provisional.report}>
         <SiteDetail key={site.id} projectId={projectId} site={site} preset={preset} scope={scope} report={provisional.report} canAdmin={canAdmin} />
       </DashboardProvider>
+
+      {/* Project-wide blocks formerly on the dashboard: other key figures, origins of the flows, traveller profile. */}
+      <DefaultBlocks projectId={projectId} round={round}>
+        {(a, indicators) => {
+          const kept = essentialStrip(a, indicators);
+          const others = { ...a, strip: a.strip.filter((w) => !kept.includes(w)) };
+          const hasProfile = Boolean(a.direction ?? a.demographic ?? a.transport);
+          if (others.strip.length === 0 && !a.day && !a.origin && !hasProfile) return null;
+          return (
+            <section className="fmp-project" aria-labelledby="fmp-project-title">
+              <h2 id="fmp-project-title">{tm("movedTitle")}</h2>
+              {others.strip.length > 0 ? <KpiStrip a={others} reference={a.strip} /> : null}
+              <div className="dsb-ref-pair">
+                {a.day ?? a.origin ? <NationalPanel a={a} /> : null}
+                {hasProfile ? <ProfileBlock a={a} /> : null}
+              </div>
+            </section>
+          );
+        }}
+      </DefaultBlocks>
     </section>
   );
 }

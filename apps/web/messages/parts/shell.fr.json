@@ -128,6 +128,7 @@
   "state": {
     "banner": {
       "share": "{percent} des soumissions de cette vue ne sont pas encore validées.",
+      "shareUpTo": "Jusqu'à {percent} des soumissions d'un bloc de cette vue ne sont pas encore validées.",
       "more": "En savoir plus",
       "exportRule": "Seules les données aux états exportables (par défaut Validé et Publié) sont transmises aux systèmes externes. Les rapports qui incluent des données provisoires portent la mention « Brouillon ».",
       "chipUnknown": "Données provisoires"

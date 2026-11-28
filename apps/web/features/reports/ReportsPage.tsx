@@ -1,5 +1,8 @@
 "use client";
 
+import { DataIcon } from "@/features/collection/icons";
+import { ScreenFilters } from "@/features/shell/context/FilterSlotContext";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -116,12 +119,13 @@ function VersionHistory({
 }
 
 /**
- * Reports screen (docs/design/05-rapports.md, mockup "Rapports"): round selector, optional AI, numbered sections and a
- * paper preview. Word and Excel come from the API; the PDF is the browser print of the preview. Nothing here publishes data.
+ * Reports screen (docs/design/05-rapports.md, reference mock-up 05 of 25 Nov. 2026): filter bar, actions, sections on the
+ * left, paper preview in the middle, preparation and optional AI on the right, distribution at the bottom. Word and Excel come from the API; the PDF is the browser print of the preview. Nothing here publishes data.
  */
 export function ReportsPage() {
   const t = useTranslations("rep");
   const locale = useLocale();
+  const format = useFormatter();
   const queryClient = useQueryClient();
   const { projectId, projectsLoading, rounds, roundId, setRoundId, roundsLoading } = useProjectContext();
   const canDraft = useProjectCan("report:draft", projectId);
@@ -134,6 +138,8 @@ export function ReportsPage() {
   const created = useRef<Map<string, string>>(new Map());
   const [job, setJob] = useState<ExportJob | null>(null);
   const [section, setSection] = useState<string | null>(null);
+  // "Complete preview": every section of the template one under the other, instead of the section in focus.
+  const [full, setFull] = useState(false);
   const [history, setHistory] = useState(false);
   const [distribution, setDistribution] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -157,6 +163,9 @@ export function ReportsPage() {
   const share = provisionalShare(workflowSummary.data);
 
   const states = includeProvisional ? [...DATASET_STATES.filter((s) => s !== "ingested" && s !== "rejected")] : [...DEFAULT_EXPORTABLE_STATES];
+  // Period of the round, shown next to it: the round is the only way to choose the dates of a report.
+  const day = (d: string) => format.dateTime(new Date(`${d}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+  const periodLabel = round?.from && round?.to ? `${day(round.from)} – ${day(round.to)}` : null;
   const parameters: ReportParametersBody | null =
     round?.from && round?.to
       ? { period: { start: round.from, end: round.to, label: round.label, type: "custom" }, states, locale: reportLocale }
@@ -253,6 +262,7 @@ export function ReportsPage() {
     (template?.sections ?? template?.placeholders ?? []).map((p) => ({ key: p.key, title: p.title, kind: p.kind, hasData: true, aiDraftStatus: null }));
   const currentSection = sectionItems.find((s) => s.key === section) ?? sectionItems[0];
   const previewReady = Boolean(previewReport && currentSection);
+  const currentIndex = currentSection ? sectionItems.findIndex((s) => s.key === currentSection.key) : -1;
 
   const exportMutation = useMutation({
     mutationFn: async (format: FileFormat) => {
@@ -293,29 +303,60 @@ export function ReportsPage() {
     <section aria-labelledby="rep-title">
       <DataStateBanner share={includeProvisional ? share : 0} />
       <div className="rep-head">
-        <div>
-          <h1 id="rep-title">{t("title")}</h1>
-          <p className="rep-sub">{t("subtitle")}</p>
+        <h1 id="rep-title">{t("title")}</h1>
+        <p className="rep-sub">{t("subtitle")}</p>
+      </div>
+
+      {/* Filter bar of the mock-up: project (shell selector), round, period of the round, data included. */}
+      <div className="rep-bar">
+        <ScreenFilters />
+        <div className="rep-bar-fields" role="group" aria-label={t("params.title")}>
+          <label className="rep-field">
+            <span className="rep-lbl">{t("params.round")}</span>
+            <select className="rep-select" value={round?.id ?? ""} disabled={roundsLoading || rounds.length === 0} onChange={(e) => setRoundId(e.target.value || null)}>
+              {rounds.length === 0 ? <option value="">{t("params.noRound")}</option> : null}
+              {rounds.length > 1 && !round ? <option value="">{t("params.chooseRound")}</option> : null}
+              {rounds.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="rep-field">
+            <span className="rep-lbl">{t("bar.period")}</span>
+            <span className="rep-period">{round ? (periodLabel ?? t("bar.noPeriod")) : "-"}</span>
+          </div>
         </div>
-        <div className="rep-toolbar">
-          <Button disabled={Boolean(whyNot) || !hasFormat("docx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("docx")}>
-            {t("export.docx")}
+        <div className="rep-bar-state">
+          <StatusTag tone={includeProvisional ? "warning" : "success"}>{includeProvisional ? t("bar.provisional") : t("params.validatedOnly")}</StatusTag>
+        </div>
+      </div>
+
+      <div className="rep-actions">
+        <Button aria-pressed={full} disabled={!previewReady} onClick={() => setFull((v) => !v)}>
+          {t("preview.full")}
+        </Button>
+        <Button variant="primary" disabled={Boolean(whyNot) || !hasFormat("docx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("docx")}>
+          {t("export.docx")}
+        </Button>
+        {serverPdf ? (
+          <Button variant="primary" disabled={Boolean(whyNot) || !hasFormat("docx")} aria-describedby="rep-why rep-job rep-pdf-note" onClick={() => exportMutation.mutate("pdf")}>
+            {t("export.pdf")}
           </Button>
-          {serverPdf ? (
-            <Button disabled={Boolean(whyNot) || !hasFormat("docx")} aria-describedby="rep-why rep-job rep-pdf-note" onClick={() => exportMutation.mutate("pdf")}>
-              {t("export.pdf")}
-            </Button>
-          ) : (
-            <Button disabled={!previewReady} aria-describedby="rep-why" onClick={() => window.print()}>
-              {t("export.pdf")}
-            </Button>
-          )}
-          {serverPdf ? (
-            <span id="rep-pdf-note" className="sr-only">
-              {t("export.pdfServer")}
-            </span>
-          ) : null}
-        </div>
+        ) : (
+          <Button variant="primary" disabled={!previewReady} aria-describedby="rep-why" onClick={() => window.print()}>
+            {t("export.pdf")}
+          </Button>
+        )}
+        {serverPdf ? (
+          <span id="rep-pdf-note" className="sr-only">
+            {t("export.pdfServer")}
+          </span>
+        ) : null}
+        <Button disabled={!projectId || !parameters} onClick={() => setHistory(true)}>
+          {t("versions.open")}
+        </Button>
       </div>
       <p id="rep-why" className="small rep-why" role="status">
         {generating ? "" : (whyNot ?? "")}
@@ -347,113 +388,155 @@ export function ReportsPage() {
       ) : list.length === 0 ? (
         <EmptyState>{t("empty.noTemplate")}</EmptyState>
       ) : (
-        <div className="rep-layout">
-          <div className="rep-side">
-            <section className="rep-card" aria-label={t("params.title")}>
-              <label className="rep-field">
-                <span className="rep-lbl">{t("params.round")}</span>
-                <select
-                  className="rep-select"
-                  value={round?.id ?? ""}
-                  disabled={roundsLoading || rounds.length === 0}
-                  onChange={(e) => setRoundId(e.target.value || null)}
-                >
-                  {rounds.length === 0 ? <option value="">{t("params.noRound")}</option> : null}
-                  {rounds.length > 1 && !round ? <option value="">{t("params.chooseRound")}</option> : null}
-                  {rounds.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="rep-field">
-                <span className="rep-lbl">{t("params.language")}</span>
-                <select className="rep-select" value={reportLocale} onChange={(e) => setReportLocale(toReportLocale(e.target.value))} aria-describedby="rep-lang-help">
-                  {REPORT_LOCALES.map((l) => (
-                    <option key={l} value={l}>
-                      {t(`params.languageNames.${l}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p id="rep-lang-help" className="tiny">
-                {t("params.languageHelp")}
-              </p>
-              <AiCard projectId={projectId} templateId={template?.id ?? null} parameters={parameters} disabledReason={t("export.needPeriod")} />
-              <div className="rep-states">
-                <CheckField label={t("params.includeProvisional")} checked={includeProvisional} onChange={(e) => setIncludeProvisional(e.target.checked)} />
-                {!includeProvisional ? (
-                  <StatusTag tone="success">{t("params.validatedOnly")}</StatusTag>
-                ) : (
-                  <p className="small">
-                    <StateTag state="provisional" /> {t("params.provisionalWarning", { percent: share === null ? "-" : `${Math.round(share * 100)} %` })}
-                  </p>
-                )}
-              </div>
-              <div className="rep-more">
-                <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("xlsx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("xlsx")}>
-                  {t("export.xlsx")}
-                </Button>
-                <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("pptx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("pptx")}>
-                  {t("export.pptx")}
-                </Button>
-                <Button size="sm" disabled={!projectId || !parameters} onClick={() => setHistory(true)}>
-                  {t("versions.open")}
-                </Button>
-                <Button size="sm" disabled={!previewReport} aria-describedby={previewReport ? undefined : "rep-dist-why"} onClick={() => setDistribution(true)}>
-                  {t("dist.open")}
-                </Button>
-                <Button size="sm" onClick={() => setCatalogOpen(true)}>
-                  {t("catalog.open")}
-                </Button>
-                {!previewReport ? (
-                  <span id="rep-dist-why" className="tiny">
-                    {t("dist.needReport")}
-                  </span>
-                ) : null}
-              </div>
+        <>
+          <div className="rep-layout">
+            <section className="rep-card rep-secs-card" aria-labelledby="rep-secs-title">
+              <h2 id="rep-secs-title" className="rep-card-title">
+                <DataIcon name="list" size={18} />
+                {t("sections.heading")}
+              </h2>
+              <p className="small rep-card-hint">{t("sections.hint")}</p>
+              <ul className="rep-secs" aria-label={t("sections.title")}>
+                {sectionItems.map((s, i) => (
+                  <li key={s.key}>
+                    <button
+                      type="button"
+                      aria-current={!full && s.key === currentSection?.key}
+                      onClick={() => {
+                        setFull(false);
+                        setSection(s.key);
+                      }}
+                    >
+                      <span className="rep-secnum" aria-hidden="true">
+                        {i + 1}
+                      </span>
+                      <span className="rep-sectitle">{s.title}</span>
+                      <span className="rep-tag" data-kind={s.kind}>
+                        {t(`section.${s.kind}`)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </section>
 
-            <ul className="rep-secs" aria-label={t("sections.title")}>
-              {sectionItems.map((s, i) => (
-                <li key={s.key}>
-                  <button type="button" aria-current={s.key === currentSection?.key} onClick={() => setSection(s.key)}>
-                    <span className="rep-secnum" aria-hidden="true">
-                      {i + 1}
+            <div className="rep-main">
+              <div className="rep-preview-bar">
+                <h2 className="rep-card-title">
+                  <DataIcon name="eye" size={18} />
+                  {t("preview.heading")}
+                </h2>
+                {previewReady && !full && sectionItems.length > 1 ? (
+                  <div className="rep-pager">
+                    <Button size="sm" disabled={currentIndex <= 0} onClick={() => setSection(sectionItems[currentIndex - 1]?.key ?? null)}>
+                      {t("preview.prev")}
+                    </Button>
+                    <span className="small" role="status">
+                      {t("preview.sectionOf", { current: currentIndex + 1, total: sectionItems.length })}
                     </span>
-                    <span className="rep-sectitle">{s.title}</span>
-                    <span className="rep-tag" data-kind={s.kind}>
-                      {t(`section.${s.kind}`)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    <Button size="sm" disabled={currentIndex >= sectionItems.length - 1} onClick={() => setSection(sectionItems[currentIndex + 1]?.key ?? null)}>
+                      {t("preview.next")}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              {previewReady && previewReport && currentSection ? (
+                (full ? sectionItems : [currentSection]).map((s) => (
+                  <ReportPreview
+                    key={`${previewReport}-${s.key}`}
+                    reportId={previewReport}
+                    section={s.key}
+                    title={s.title}
+                    provisional={includeProvisional}
+                    page={sectionItems.findIndex((x) => x.key === s.key) + 1}
+                    total={sectionItems.length}
+                  />
+                ))
+              ) : ensured.isPending && ensured.fetchStatus !== "idle" ? (
+                <LoadingState rows={4} />
+              ) : ensured.isError ? (
+                !canDraft ? <EmptyState>{t("export.noRight")}</EmptyState> : <ErrorState message={t("preview.error")} onRetry={() => ensured.refetch()} />
+              ) : !parameters ? (
+                <EmptyState>{t("export.needPeriod")}</EmptyState>
+              ) : (
+                <EmptyState>{t("preview.empty")}</EmptyState>
+              )}
+            </div>
+
+            <div className="rep-side">
+              <section className="rep-card" aria-labelledby="rep-prep-title">
+                <h2 id="rep-prep-title" className="rep-card-title">
+                  <DataIcon name="sliders" size={18} />
+                  {t("prep.title")}
+                </h2>
+                <div className="rep-field">
+                  <span className="rep-lbl">{t("params.template")}</span>
+                  <span className="rep-period">{template?.name ?? "-"}</span>
+                </div>
+                <label className="rep-field">
+                  <span className="rep-lbl">{t("params.language")}</span>
+                  <select className="rep-select" value={reportLocale} onChange={(e) => setReportLocale(toReportLocale(e.target.value))} aria-describedby="rep-lang-help">
+                    {REPORT_LOCALES.map((l) => (
+                      <option key={l} value={l}>
+                        {t(`params.languageNames.${l}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p id="rep-lang-help" className="tiny">
+                  {t("params.languageHelp")}
+                </p>
+                <div className="rep-states">
+                  <span className="rep-lbl">{t("prep.dataState")}</span>
+                  {!includeProvisional ? (
+                    <StatusTag tone="success">{t("params.validatedOnly")}</StatusTag>
+                  ) : (
+                    <p className="small">
+                      <StateTag state="provisional" /> {t("params.provisionalWarning", { percent: share === null ? "-" : `${Math.round(share * 100)} %` })}
+                    </p>
+                  )}
+                  <CheckField label={t("params.includeProvisional")} checked={includeProvisional} onChange={(e) => setIncludeProvisional(e.target.checked)} />
+                  <Link href="/validation" className="rep-link">
+                    {t("prep.toValidation")}
+                  </Link>
+                </div>
+                <div className="rep-more" role="group" aria-label={t("prep.others")}>
+                  <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("xlsx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("xlsx")}>
+                    {t("export.xlsx")}
+                  </Button>
+                  <Button size="sm" disabled={Boolean(whyNot) || !hasFormat("pptx")} aria-describedby="rep-why rep-job" onClick={() => exportMutation.mutate("pptx")}>
+                    {t("export.pptx")}
+                  </Button>
+                  <Button size="sm" onClick={() => setCatalogOpen(true)}>
+                    {t("catalog.open")}
+                  </Button>
+                </div>
+              </section>
+
+              <section className="rep-card" aria-labelledby="rep-assist-title">
+                <h2 id="rep-assist-title" className="rep-card-title">
+                  <DataIcon name="spark" size={18} />
+                  {t("assist.title")}{" "}
+                  <span className="ui-tag" data-tone="info">
+                    {t("assist.optional")}
+                  </span>
+                </h2>
+                <AiCard projectId={projectId} templateId={template?.id ?? null} parameters={parameters} disabledReason={t("export.needPeriod")} />
+              </section>
+            </div>
           </div>
 
-          <div className="rep-main">
-            {previewReady && previewReport && currentSection ? (
-              <ReportPreview
-                key={`${previewReport}-${currentSection.key}`}
-                reportId={previewReport}
-                section={currentSection.key}
-                title={currentSection.title}
-                provisional={includeProvisional}
-                page={sectionItems.findIndex((s) => s.key === currentSection.key) + 1}
-                total={sectionItems.length}
-              />
-            ) : ensured.isPending && ensured.fetchStatus !== "idle" ? (
-              <LoadingState rows={4} />
-            ) : ensured.isError ? (
-              !canDraft ? <EmptyState>{t("export.noRight")}</EmptyState> : <ErrorState message={t("preview.error")} onRetry={() => ensured.refetch()} />
-            ) : !parameters ? (
-              <EmptyState>{t("export.needPeriod")}</EmptyState>
-            ) : (
-              <EmptyState>{t("preview.empty")}</EmptyState>
-            )}
-          </div>
-        </div>
+          <section className="rep-card rep-diffusion" aria-labelledby="rep-dist-title">
+            <h2 id="rep-dist-title" className="rep-card-title">
+              <DataIcon name="send" size={18} />
+              {t("diffusion.title")}
+            </h2>
+            <p className="small rep-card-hint">{previewReport ? t("diffusion.hint") : <span id="rep-dist-why">{t("dist.needReport")}</span>}</p>
+            <Button disabled={!previewReport} aria-describedby={previewReport ? undefined : "rep-dist-why"} onClick={() => setDistribution(true)}>
+              {t("dist.open")}
+            </Button>
+          </section>
+        </>
       )}
 
       {distribution && previewReport ? (

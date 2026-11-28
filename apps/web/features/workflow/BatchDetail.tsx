@@ -10,6 +10,7 @@ import { ErrorState, LoadingState } from "@/features/shell/ui/States";
 import { Tabs } from "@/features/shell/ui/Tabs";
 import { fetchDataset } from "./api";
 import { ActionBar } from "./ActionBar";
+import { useBatchPeriod } from "./BatchTable";
 import { CommentsPanel } from "./CommentsPanel";
 import { isConflict } from "./errors";
 import { HistoryPanel } from "./HistoryPanel";
@@ -34,6 +35,7 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
   const format = useFormatter();
   const [tab, setTab] = useState<TabId>("exchanges");
   const [conflict, setConflict] = useState(false);
+  const period = useBatchPeriod();
 
   const detail = useQuery({
     queryKey: datasetKey(datasetId),
@@ -57,8 +59,27 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
       <header className="val-detail-head">
         <h2 id="val-detail-title">{d.code}</h2>
         <StateTag state={d.state} />
-        <span className="small val-detail-period">{d.periodLabel}</span>
       </header>
+      <dl className="val-facts">
+        <div>
+          <dt>{t("detail.project")}</dt>
+          <dd>{d.projectName}</dd>
+        </div>
+        <div>
+          <dt>{t("col.period")}</dt>
+          <dd>{period(d)}</dd>
+        </div>
+        <div>
+          <dt>{t("detail.submissions")}</dt>
+          <dd className="num">{format.number(d.submissionCount)}</dd>
+        </div>
+        {d.sources && d.sources.length > 0 ? (
+          <div>
+            <dt>{t("detail.sources")}</dt>
+            <dd>{d.sources.join(", ")}</dd>
+          </div>
+        ) : null}
+      </dl>
 
       {conflict ? (
         <Banner tone="warning">
@@ -88,10 +109,6 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
       ) : null}
 
       <dl className="val-kv">
-        <dt>{t("detail.project")}</dt>
-        <dd>{d.projectName}</dd>
-        <dt>{t("detail.submissions")}</dt>
-        <dd className="num">{format.number(d.submissionCount)}</dd>
         <dt>{t("detail.state")}</dt>
         <dd>
           {d.note ?? t(`detail.stateNote.${d.state}`)}
@@ -129,15 +146,13 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
         </dd>
       </dl>
 
-      <ActionBar dataset={d} onConflict={() => setConflict(true)} />
-
       <Tabs
         label={t("tabs.aria")}
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "exchanges", label: t("tab.exchanges") },
           { id: "records", label: t("tab.records") },
+          { id: "exchanges", label: t("tab.exchanges") },
           { id: "history", label: t("tab.history") },
         ]}
       >
@@ -145,6 +160,12 @@ export function BatchDetail({ datasetId, onRefresh }: { datasetId: string; onRef
         {tab === "records" ? <RecordsPanel datasetId={d.id} projectId={d.projectId} /> : null}
         {tab === "history" ? <HistoryPanel datasetId={d.id} /> : null}
       </Tabs>
+
+      {/* Actions at the foot of the batch, as in the reference mock-up; what is offered is still what the server allows. */}
+      <div className="val-actionband">
+        <p className="val-actionband-title">{t("actions.heading")}</p>
+        <ActionBar dataset={d} onConflict={() => setConflict(true)} />
+      </div>
     </article>
   );
 }

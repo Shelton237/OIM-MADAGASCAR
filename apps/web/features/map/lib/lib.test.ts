@@ -8,7 +8,7 @@ import { H, HOME_VIEW, W, arcGeometry, clampView, clusterPoints, fitBox, flowOpa
 import { changeRatio, flowData, formatChange, siteTotals, unitFlowSummary } from "./flows";
 import { actionForKey, cycleFocus } from "./keynav";
 import { formatCount, formatValue, isSuppressed, provisionalShareOf } from "./format";
-import { geometryCentroid, mergeBbox, unitsFromFeatures } from "./geo";
+import { geometryCentroid, mergeBbox, territoryBbox, unitsFromFeatures } from "./geo";
 import { FALLBACK_MAP_COLORS, LIGHT_TOKEN_VALUES, MAP_TOKENS, contrastRatio, inlineCssVars, lightness, rampToken, slotFor } from "./palette";
 import { breaksFor, prepareChoropleth, prepareSymbols, resolveClassification } from "./prepare";
 import { MAX_RADIUS, MIN_RADIUS, radiusFor, referenceCircles } from "./symbols";
@@ -481,6 +481,24 @@ describe("geometry", () => {
     expect(units).toHaveLength(1);
     expect(units[0]).toMatchObject({ code: "X", name: "Ex", parentCode: "P", bbox: [0, 0, 4, 2] });
     expect(mergeBbox([[0, 0, 1, 1], [2, -1, 3, 0]])).toEqual([0, -1, 3, 1]);
+  });
+
+  it("frames the units that hold the monitoring points of a project, by code then by position, and nothing without a place", () => {
+    const units = [
+      { code: "A", bbox: [0, 0, 4, 4] as [number, number, number, number] },
+      { code: "B", bbox: [4, 0, 8, 4] as [number, number, number, number] },
+      { code: "BIG", bbox: [0, 0, 20, 20] as [number, number, number, number] },
+      { code: "FAR", bbox: [30, 30, 34, 34] as [number, number, number, number] },
+    ];
+    // One zone, found by the code of the unit.
+    expect(territoryBbox(units, [{ unitCode: "A", lon: 1, lat: 1 }])).toEqual([0, 0, 4, 4]);
+    // The code is of another level: the smallest unit that contains the point is kept, not the widest.
+    expect(territoryBbox(units, [{ unitCode: "commune-x", lon: 5, lat: 1 }])).toEqual([4, 0, 8, 4]);
+    // A project over several zones is framed as a whole.
+    expect(territoryBbox(units, [{ unitCode: "A" }, { unitCode: "FAR" }])).toEqual([0, 0, 34, 34]);
+    // No coordinates and no known unit, or no point at all: no frame, the country is kept.
+    expect(territoryBbox(units, [{ unitCode: null, lon: null, lat: null }])).toBeNull();
+    expect(territoryBbox(units, [])).toBeNull();
   });
 });
 

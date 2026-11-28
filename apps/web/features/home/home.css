@@ -1,0 +1,215 @@
+/* Home (reference mock-up 01). Prefix home-. Tokens only. */
+.home-head h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.2;
+}
+.home-head p {
+  margin: var(--sp-1) 0 var(--sp-5);
+  color: var(--ink-2);
+}
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--sp-4);
+  margin: 0 0 var(--sp-4);
+  padding: 0;
+  list-style: none;
+}
+.home-tiles > li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  background: var(--brand-soft);
+  border-radius: var(--r);
+  padding: var(--sp-4) var(--sp-5);
+}
+.home-tiles > li[data-tone="success"] {
+  background: var(--ok-soft);
+}
+.home-tiles > li[data-tone="danger"] {
+  background: var(--danger-soft);
+}
+.home-tile-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--brand);
+}
+.home-tiles > li[data-tone="success"] .home-tile-ico {
+  color: var(--ok);
+}
+.home-tiles > li[data-tone="danger"] .home-tile-ico {
+  color: var(--danger);
+}
+.home-tile-text {
+  display: block;
+  min-width: 0;
+}
+.home-tile-label {
+  display: block;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+}
+.home-tile-value {
+  display: block;
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: var(--ink);
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+@media (max-width: 899px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.home-block {
+  margin: 0;
+}
+.home-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.home-block-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: 22px;
+}
+.home-project-sites {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.home-row-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.home-row-ico[data-tone="danger"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.home-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.home-projects {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--sp-3);
+}
+.home-projects li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-4);
+}
+.home-projects h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.home-projects p {
+  margin: 0;
+}
+.home-projects .ui-btn {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.home-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  min-height: 24px;
+}
+.home-follow,
+.home-quick,
+.home-activity {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.home-follow li,
+.home-activity li {
+  border-top: 1px solid var(--line-2);
+}
+.home-follow li:first-child,
+.home-activity li:first-child {
+  border-top: 0;
+}
+.home-follow a {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.home-follow a:hover b {
+  text-decoration: underline;
+}
+.home-follow .small {
+  color: var(--ink-2);
+}
+.home-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: var(--sp-3);
+}
+.home-quick a {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 64px;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.home-quick a:hover {
+  border-color: var(--brand);
+}
+.home-quick a[data-tone="success"] {
+  background: var(--ok-soft);
+}
+.home-quick a > span {
+  flex: 1;
+}
+.home-activity li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+}

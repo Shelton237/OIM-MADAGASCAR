@@ -128,6 +128,16 @@
         "active": "Active",
         "silent": "Silent (nothing for more than {hours} h)",
         "never": "No submission"
+      },
+      "point": {
+        "title": "Flows of the point over the period on display",
+        "passages": "Passages",
+        "entries": "Entries",
+        "exits": "Exits",
+        "top": "Main flows",
+        "from": "From {name}",
+        "to": "To {name}",
+        "none": "No located flow for this point over the period on display."
       }
     },
     "table": {
@@ -199,6 +209,21 @@
       "alerts": "Active alerts",
       "siteEntries": "Entries",
       "siteExits": "Exits"
+    },
+    "siteFilter": {
+      "label": "Site",
+      "all": "All sites"
+    },
+    "groups": {
+      "filters": "Map filters",
+      "view": "Map display"
+    },
+    "transport": {
+      "label": "Transport mode (flows)",
+      "all": "Every mode",
+      "unavailable": "Not recorded in the flow form of this project.",
+      "onlyIn": "Applies to entries only: the form of the exits does not record the transport mode.",
+      "onlyOut": "Applies to exits only: the form of the entries does not record the transport mode."
     }
   }
 }

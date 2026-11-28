@@ -13,13 +13,18 @@ export interface DataStateBannerProps {
    * published: no banner is drawn (the page shows a Validated tag instead). Omit when unknown: the banner stays.
    */
   share?: number | null;
+  /**
+   * The share is the highest among several blocks of the view, not the share of the view as a whole: the banner then
+   * says "up to", so that it is not read as "everything here is provisional".
+   */
+  upTo?: boolean;
 }
 
 /**
  * Provisional data banner (R-VW-1, 00-design-system.md 5.6 and 7). Not dismissible. Its text is the
  * administrator's configurable disclaimer for the current language, falling back to the default wording.
  */
-export function DataStateBanner({ share = null }: DataStateBannerProps) {
+export function DataStateBanner({ share = null, upTo = false }: DataStateBannerProps) {
   const t = useTranslations("state");
   const locale = useLocale() as "fr" | "en";
   const format = useFormatter();
@@ -79,7 +84,7 @@ export function DataStateBanner({ share = null }: DataStateBannerProps) {
           <p>{t.rich("banner.provisional", { strong: (chunks) => <strong>{chunks}</strong> })}</p>
         )}
         {share !== null ? (
-          <p className="small">{t("banner.share", { percent: format.number(share, { style: "percent", maximumFractionDigits: 1 }) })}</p>
+          <p className="small">{t(upTo ? "banner.shareUpTo" : "banner.share", { percent: format.number(share, { style: "percent", maximumFractionDigits: 1 }) })}</p>
         ) : null}
         <details className="small">
           <summary>{t("banner.more")}</summary>

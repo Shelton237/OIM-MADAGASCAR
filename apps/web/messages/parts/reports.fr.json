@@ -1,7 +1,7 @@
 {
   "rep": {
     "title": "Rapports",
-    "subtitle": "Le classeur Excel est remplacé par la plateforme. Le rapport narratif reste humain - la plateforme en prépare le premier jet.",
+    "subtitle": "Préparez et exportez vos rapports de mobilité.",
     "error": "Impossible de charger les modèles de rapport.",
     "export": {
       "docx": "Exporter en Word",
@@ -90,7 +90,9 @@
       "systemPromptTitle": "Consignes envoyées avec les données"
     },
     "sections": {
-      "title": "Sections"
+      "title": "Sections",
+      "heading": "Sections du rapport",
+      "hint": "Sections du modèle. Choisissez celle à afficher dans l'aperçu."
     },
     "section": {
       "generated": "Généré",
@@ -111,7 +113,12 @@
       "basisValidated": "Base : lots validés et publiés",
       "basisValidatedCount": "Base : lots validés et publiés ({count, plural, one {# soumission} other {# soumissions}})",
       "basisAll": "Base : tous les lots, y compris provisoires",
-      "basisAllCount": "Base : tous les lots, y compris provisoires ({count, plural, one {# soumission} other {# soumissions}})"
+      "basisAllCount": "Base : tous les lots, y compris provisoires ({count, plural, one {# soumission} other {# soumissions}})",
+      "heading": "Aperçu du rapport",
+      "full": "Aperçu complet",
+      "prev": "Section précédente",
+      "next": "Section suivante",
+      "sectionOf": "Section {current} sur {total}"
     },
     "manual": {
       "label": "Texte de la section",
@@ -252,6 +259,25 @@
         "done": "Modèle « {name} » déposé (version {version}, {format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}, {issues, plural, one {# champ à corriger} other {# champs à corriger}}).",
         "failed": "Dépôt impossible : {reason}"
       }
+    },
+    "bar": {
+      "period": "Période",
+      "noPeriod": "Round sans dates",
+      "provisional": "Données provisoires incluses"
+    },
+    "prep": {
+      "title": "Préparation",
+      "dataState": "État des données",
+      "toValidation": "Voir la validation",
+      "others": "Autres formats et modèles"
+    },
+    "assist": {
+      "title": "Assistance à la rédaction",
+      "optional": "Optionnelle"
+    },
+    "diffusion": {
+      "title": "Diffusion",
+      "hint": "Programmez l'envoi du rapport, ses formats et ses destinataires."
     }
   }
 }

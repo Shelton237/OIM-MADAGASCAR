@@ -152,6 +152,32 @@ export const indicatorDefinitionSchema: z.ZodType<IndicatorDefinition> = z.union
   z.object({ kind: z.literal("breakdown"), field: fieldPathSchema, multiple: z.boolean().default(false), weight: fieldPathSchema.optional(), filter: filterNodeSchema.optional() }).strict(),
 ]);
 
+function filterFields(f: FilterNode | undefined, out: Set<string>): void {
+  if (!f) return;
+  if ("conditions" in f) for (const c of f.conditions) filterFields(c, out);
+  else if ("condition" in f) filterFields(f.condition, out);
+  else out.add(f.field);
+}
+
+/**
+ * Record fields an indicator reads: the measured or broken-down field and every field of its filters (numerator and
+ * denominator included). A plain count without a filter reads no field: it counts every record. Sorted, without repeats.
+ */
+export function indicatorFields(def: IndicatorDefinition): string[] {
+  const out = new Set<string>();
+  const measure = (m: MeasureSpec) => {
+    if (m.kind === "sum") out.add(m.field);
+    filterFields(m.filter, out);
+  };
+  if (def.kind === "sum" || def.kind === "breakdown") out.add(def.field);
+  if (def.kind === "ratio") {
+    measure(def.numerator);
+    measure(def.denominator);
+  }
+  filterFields(def.filter, out);
+  return [...out].sort();
+}
+
 export const classificationSchema = z
   .object({
     method: z.enum(["quantile", "equal", "manual"]).default("quantile"),

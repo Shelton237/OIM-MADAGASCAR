@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { pgArray } from "./text";
 import { auditActor, forms, recordAudit, ServiceError, type Db, type Executor, type FormRow, type RequestContext } from "@mdp/db";
-import { isOfflineAssetUid, normalisationConfigSchema } from "@mdp/shared";
-import type { FormSource, NormalisationConfig } from "@mdp/shared";
+import { INFORMATIONAL_QUALITY_FLAGS, isOfflineAssetUid, normalisationConfigSchema } from "@mdp/shared";
+import type { FormSource, NormalisationConfig, SubmissionListSort, SubmissionListState } from "@mdp/shared";
 
 /** Administration services: forms, versions, mapping, ingestion journal. Authorisation is decided by the route. */
 
@@ -189,4 +189,103 @@ export async function listRuns(db: Executor, countryId: string, f: RunsFilter) {
     FROM ingestion_logs l LEFT JOIN forms fm ON fm.id = l.form_id WHERE ${where} ORDER BY l.created_at DESC, l.id DESC LIMIT ${f.limit} OFFSET ${f.offset}`);
   const total = await db.execute<{ n: string }>(sql`SELECT count(*) AS n FROM ingestion_logs l LEFT JOIN forms fm ON fm.id = l.form_id WHERE ${where}`);
   return { items: rows.rows, total: Number(total.rows[0]?.n ?? 0) };
+}
+
+export interface SubmissionsFilter {
+  projectId: string;
+  formId?: string;
+  siteId?: string;
+  state?: SubmissionListState;
+  q?: string;
+  from?: string;
+  to?: string;
+  sort?: SubmissionListSort;
+  limit: number;
+  offset: number;
+}
+
+export interface SubmissionListItem {
+  id: string;
+  /** KoBo `_id`, the number users see in KoBo (as text); null for a submission received without it. */
+  koboId: string | null;
+  formId: string;
+  form: string;
+  siteId: string | null;
+  siteCode: string | null;
+  site: string | null;
+  submittedAt: Date;
+  observedOn: string | null;
+  receivedVia: string;
+  state: SubmissionListState;
+  qualityFlags: string[];
+  completeness: number | null;
+  delayHours: number | null;
+  /** Place label as received (free text of the enumerator), only while it is not resolved and only for `placeLabels` callers. */
+  locationLabel: string | null;
+  datasetId: string | null;
+  datasetCode: string | null;
+}
+
+const escapeLike = (v: string) => v.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * Submissions received for a project (Data screen): reception metadata and quality only. No enumerator name and no
+ * normalisation error text leave this function, and no answer either, with one exception: the unresolved place label
+ * (free text typed by the enumerator), returned only when `placeLabels` is set, i.e. for the roles that already read
+ * the quarantine of places (R-NF-13, R-NF-15). Usable rows only (ADR-0010).
+ * `summary` and `forms` cover the project and the period, whatever the other filters, so that the tiles and the choices
+ * of the form filter do not move with them.
+ */
+export async function listSubmissions(db: Executor, countryId: string, f: SubmissionsFilter, opts: { placeLabels?: boolean } = {}) {
+  const state = sql`CASE WHEN s.normalisation_status = 'error' THEN 'error'
+      WHEN s.location_status = 'quarantined' THEN 'unresolved'
+      WHEN s.duplicate_of IS NOT NULL THEN 'duplicate'
+      WHEN NOT (s.quality_flags <@ ${pgArray([...INFORMATIONAL_QUALITY_FLAGS])}::text[]) THEN 'to_check'
+      ELSE 'received' END`;
+  const scope = [sql`s.country_id = ${countryId}`, sql`s.project_id = ${f.projectId}`, sql`s.superseded_by IS NULL`, sql`s.kobo_deleted_at IS NULL`];
+  if (f.from) scope.push(sql`s.observed_on >= ${f.from}::date`);
+  if (f.to) scope.push(sql`s.observed_on <= ${f.to}::date`);
+  const conds = [...scope];
+  if (f.formId) conds.push(sql`s.form_id = ${f.formId}`);
+  if (f.siteId) conds.push(sql`s.site_id = ${f.siteId}`);
+  if (f.state) conds.push(sql`(${state}) = ${f.state}`);
+  if (f.q) {
+    const like = escapeLike(f.q);
+    conds.push(sql`(s.kobo_id::text LIKE ${`${like}%`} OR s.id::text LIKE ${`${like.toLowerCase()}%`} OR fm.name ILIKE ${`%${like}%`})`);
+  }
+  const where = sql.join(conds, sql` AND `);
+  const order = {
+    received_desc: sql`s.submitted_at DESC, s.id DESC`,
+    received_asc: sql`s.submitted_at ASC, s.id ASC`,
+    reference_asc: sql`s.kobo_id ASC NULLS LAST, s.id ASC`,
+    reference_desc: sql`s.kobo_id DESC NULLS LAST, s.id DESC`,
+  }[f.sort ?? "received_desc"];
+  const from = sql`submissions s JOIN forms fm ON fm.id = s.form_id`;
+  const [rows, total, summary, perForm] = await Promise.all([
+    db.execute<Record<string, unknown>>(sql`SELECT s.id, s.kobo_id::text AS "koboId", s.form_id AS "formId", fm.name AS "form", s.site_id AS "siteId", st.code AS "siteCode",
+        st.name AS "site", s.submitted_at AS "submittedAt", s.observed_on::text AS "observedOn", s.received_via AS "receivedVia", (${state}) AS "state",
+        s.quality_flags AS "qualityFlags", s.completeness::float8 AS "completeness", s.delay_hours::float8 AS "delayHours",
+        CASE WHEN ${opts.placeLabels === true}::boolean AND s.location_status = 'quarantined' THEN s.location_label END AS "locationLabel", ds.dataset_id AS "datasetId", d.code AS "datasetCode"
+      FROM ${from} LEFT JOIN sites st ON st.id = s.site_id
+        LEFT JOIN dataset_submissions ds ON ds.submission_id = s.id LEFT JOIN datasets d ON d.id = ds.dataset_id
+      WHERE ${where} ORDER BY ${order} LIMIT ${f.limit} OFFSET ${f.offset}`),
+    db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${from} WHERE ${where}`),
+    db.execute<{ total: number; attention: number; places: number; last: Date | null }>(sql`SELECT count(*)::int AS total,
+        (count(*) FILTER (WHERE (${state}) <> 'received'))::int AS attention,
+        (count(DISTINCT s.location_key) FILTER (WHERE s.location_status = 'quarantined'))::int AS places,
+        max(s.submitted_at) AS last
+      FROM submissions s WHERE ${sql.join(scope, sql` AND `)}`),
+    db.execute<{ id: string; name: string; count: number; attention: number; places: number }>(sql`SELECT s.form_id AS id, fm.name, count(*)::int AS count,
+        (count(*) FILTER (WHERE (${state}) <> 'received'))::int AS attention,
+        (count(DISTINCT s.location_key) FILTER (WHERE s.location_status = 'quarantined'))::int AS places
+      FROM ${from} WHERE ${sql.join(scope, sql` AND `)} GROUP BY s.form_id, fm.name ORDER BY fm.name, s.form_id`),
+  ]);
+  const sum = summary.rows[0];
+  return {
+    items: rows.rows as unknown as SubmissionListItem[],
+    total: Number(total.rows[0]?.n ?? 0),
+    /** Forms that have submissions in the project and the period, with their own counts: choices of the form filter, for every role. */
+    forms: perForm.rows.map((r) => ({ id: String(r.id), name: String(r.name), count: Number(r.count), attention: Number(r.attention), unresolvedPlaces: Number(r.places) })),
+    summary: { total: Number(sum?.total ?? 0), attention: Number(sum?.attention ?? 0), unresolvedPlaces: Number(sum?.places ?? 0), lastSubmittedAt: sum?.last ?? null },
+  };
 }

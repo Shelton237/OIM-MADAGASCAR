@@ -1,0 +1,202 @@
+/* Flows and analyses (reference mock-up 09). Tokens only (docs/design-system.md). */
+.flows-head h1 {
+  margin: 0;
+}
+.flows-head p {
+  margin: var(--sp-1) 0 var(--sp-4);
+  color: var(--ink-2);
+}
+.flows-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.flows-filterbar .screen-filters,
+.flows-filterbar .ui-field {
+  margin: 0;
+}
+.flows-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.flows-period legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.flows-period .ui-field {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.flows-tabsrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0 0;
+}
+.flows-tabsrow .dsb-flowtabs ul {
+  margin-bottom: 0;
+}
+.flows-survey {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 40px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-field);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+.flows-survey:hover {
+  text-decoration: underline;
+}
+.flows-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-4);
+  margin: var(--sp-4) 0;
+  padding: 0;
+  list-style: none;
+}
+.flows-tiles > li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--r);
+  background: var(--brand-soft);
+}
+.flows-tiles > li[data-tone="success"] {
+  background: var(--ok-soft);
+}
+.flows-tiles > li[data-tone="warning"] {
+  background: var(--warn-soft);
+}
+.flows-tile-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--brand);
+}
+.flows-tiles > li[data-tone="success"] .flows-tile-ico {
+  color: var(--ok);
+}
+.flows-tiles > li[data-tone="warning"] .flows-tile-ico {
+  color: var(--warn-ink);
+}
+.flows-tile-text {
+  display: block;
+  min-width: 0;
+}
+.flows-tile-label {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+}
+.flows-tile-value {
+  display: block;
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: var(--ink);
+}
+.flows-tile-value.flows-tile-note {
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.flows-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+  margin-bottom: var(--sp-4);
+}
+.flows-pair-wide {
+  grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr);
+}
+@media (max-width: 1099px) {
+  .flows-pair,
+  .flows-pair-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.flows-pair > .ui-card {
+  margin: 0;
+  min-width: 0;
+}
+.flows-pair h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  font-size: 20px;
+}
+.flows-pair h2 svg {
+  flex: none;
+  color: var(--brand);
+}
+/* The type of a point keeps whole words on a narrow screen; the table scrolls sideways in its frame. */
+.flows-sites-table td:nth-child(2) {
+  min-width: 9em;
+}
+.flows-sites-table tbody th a {
+  font-weight: 600;
+}
+.flows-muted {
+  color: var(--ink-2);
+}
+.flows-map p {
+  margin: 0 0 var(--sp-4);
+  color: var(--ink-2);
+}
+.flows-map .ui-btn {
+  display: flex;
+  justify-content: center;
+  text-decoration: none;
+}
+.flows-analysed {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--ok-soft);
+  color: var(--ink);
+}
+.flows-analysed svg {
+  flex: none;
+  color: var(--ok);
+}
+.flows-analysed b,
+.flows-analysed .small {
+  display: block;
+}
+.flows-site-code {
+  display: block;
+  color: var(--ink-2);
+  font-weight: 400;
+}

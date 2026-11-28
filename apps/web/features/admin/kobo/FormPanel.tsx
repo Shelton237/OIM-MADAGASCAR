@@ -20,8 +20,8 @@ const KOBO_CODES = ["unauthorized", "forbidden", "not_found", "rate_limited", "s
 
 type Pending = "reprocess" | "fullCatchUp" | null;
 
-/** Per-form console: status, schema synchronisation, reprocessing, full catch-up, REST Service URL and field mapping. */
-export function FormPanel({ form }: { form: FormRecord }) {
+/** Per-form console: status, schema synchronisation, reprocessing, full catch-up, REST Service URL and, unless shown in its own tab, field mapping. */
+export function FormPanel({ form, withMapping = true }: { form: FormRecord; withMapping?: boolean }) {
   const t = useTranslations("adm.forms.panel");
   const te = useTranslations("adm.errors");
   const dt = useDateTime();
@@ -126,10 +126,12 @@ export function FormPanel({ form }: { form: FormRecord }) {
         )}
       </section>
 
-      <section aria-labelledby={`form-${form.id}-mapping`}>
-        <h3 id={`form-${form.id}-mapping`}>{t("mapping")}</h3>
-        <FieldMapping key={form.id} form={form} />
-      </section>
+      {withMapping ? (
+        <section aria-labelledby={`form-${form.id}-mapping`}>
+          <h3 id={`form-${form.id}-mapping`}>{t("mapping")}</h3>
+          <FieldMapping key={form.id} form={form} />
+        </section>
+      ) : null}
 
       {confirm ? (
         <ConfirmDialog

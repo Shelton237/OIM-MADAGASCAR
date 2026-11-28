@@ -54,7 +54,18 @@
       },
       "shareAria": "{label}: {count} ({share}%)",
       "error": "These data could not be loaded.",
-      "retry": "Retry"
+      "retry": "Retry",
+      "summary": {
+        "title": "Detailed views",
+        "fullMap": "Open the full map",
+        "fullMapText": "Flows, layers, detail by point and by zone, timeline.",
+        "flows": "Detailed flows and analyses",
+        "flowsText": "Entries and exits, origins and destinations, traveller profile, health survey.",
+        "profile": "Full traveller profile",
+        "quality": "Data quality and collection",
+        "qualityText": "Completeness, timeliness, duplicates, unresolved places, collection log.",
+        "movedTitle": "Origins and traveller profile (project)"
+      }
     },
     "frame": {
       "menu": "Actions for widget \"{title}\"",
@@ -318,5 +329,76 @@
       "noResponses": "No responses for this selection."
     },
     "error": "Unable to load survey results."
+  },
+  "flows": {
+    "title": "Flows and analyses",
+    "subtitle": "Explore the movements and the results of the collections.",
+    "error": "The flows of the project could not be loaded.",
+    "tabs": {
+      "label": "Flows and analyses",
+      "overview": "Mobility flows",
+      "points": "Monitoring points",
+      "surveys": "Surveys"
+    },
+    "survey": "Open the health survey (FMS)",
+    "period": {
+      "legend": "Period",
+      "from": "From",
+      "to": "To",
+      "reset": "Whole period",
+      "invalid": "The start date is after the end date: the period is not applied.",
+      "partial": "Fill in both dates to apply the period."
+    },
+    "site": {
+      "label": "Monitoring point",
+      "all": "All points"
+    },
+    "tiles": {
+      "observed": "Observed passages",
+      "entries": "Entries",
+      "exits": "Exits",
+      "hidden": "Hidden (fewer than {min} records)",
+      "notConfigured": "Not configured"
+    },
+    "weekly": {
+      "hidden": "Series hidden by the confidentiality rule (threshold: {min}).",
+      "title": "Entries and exits per week",
+      "empty": "No entry or exit over this period.",
+      "week": "Week of {date}"
+    },
+    "transport": {
+      "title": "Distribution of transport modes",
+      "empty": "No transport mode recorded over this period.",
+      "notConfigured": "The project has no transport mode indicator.",
+      "base": "Base: {count, plural, one {# answer} other {# answers}}",
+      "hidden": "Distribution hidden: fewer than {min} answers."
+    },
+    "sites": {
+      "title": "Monitoring points and passages",
+      "caption": "Passages, entries and exits per monitoring point",
+      "site": "Monitoring point",
+      "type": "Type",
+      "passages": "Observed passages",
+      "entries": "Entries",
+      "exits": "Exits",
+      "share": "Share of total",
+      "empty": "No monitoring point for this project.",
+      "hidden": "< {min}",
+      "noType": "Not specified",
+      "open": "See the detail of the point {site}",
+      "shareHidden": "Shares are not shown: at least one point has fewer than {min} records."
+    },
+    "map": {
+      "title": "Explore the map",
+      "text": "See the monitoring points and the main mobility flows.",
+      "link": "Explore the map"
+    },
+    "analysed": {
+      "title": "Period analysed",
+      "range": "From {from} to {to}",
+      "all": "All the data of the project",
+      "round": "Round: {round}",
+      "project": "Project: {project}"
+    }
   }
 }

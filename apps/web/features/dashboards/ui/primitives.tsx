@@ -29,7 +29,10 @@ export function KpiCard({
   sub,
   delta,
   menu,
+  icon,
 }: {
+  /** Decorative pictogram of the figure, with the tone of its tile. */
+  icon?: { path: string; tone: "brand" | "success" | "danger" };
   label: string;
   value: ReactNode;
   sub?: ReactNode;
@@ -39,8 +42,15 @@ export function KpiCard({
 }) {
   return (
     // Named group: assistive technologies (and the end-to-end tests) read "label: value" as one figure.
-    <div className="dsb-kpi" role="group" aria-label={label}>
+    <div className="dsb-kpi" role="group" aria-label={label} data-icon={icon ? "true" : undefined}>
       {menu ? <div className="dsb-kpi-menu">{menu}</div> : null}
+      {icon ? (
+        <span className="dsb-kpi-ico" data-tone={icon.tone} aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+            <path d={icon.path} />
+          </svg>
+        </span>
+      ) : null}
       <div className="dsb-kpi-label">{label}</div>
       <div className="dsb-kpi-value num">{value}</div>
       {delta ? <div className="dsb-kpi-sub">{delta}</div> : null}

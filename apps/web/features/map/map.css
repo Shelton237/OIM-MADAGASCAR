@@ -971,3 +971,110 @@
     animation: none;
   }
 }
+
+/* Overview on a dashboard: one column; the detail of a selected point opens under the map. */
+.map-layout[data-variant="summary"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* View of a monitoring point: passages, entries, exits, then its main flows. */
+.map-point-figs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+}
+.map-point-figs > div {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.map-point-figs dt {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.map-point-figs dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.map-point-flows {
+  list-style: none;
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+}
+.map-point-flows li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--line-2);
+}
+
+/* Period of the map screen: two dates and a reset, on one line when the width allows. */
+.map-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0;
+  padding: 0;
+  border: 0;
+}
+.map-period legend {
+  padding: 0;
+  margin-bottom: var(--sp-1);
+  font-weight: 600;
+}
+.map-period .small {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Toolbar of the map: filters on the left, display buttons on the right, on one row and one height. */
+.map-toolgroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+.map-toolgroup-view {
+  gap: var(--sp-2);
+}
+.map-toolbar .map-field select {
+  width: auto;
+  max-width: 180px;
+}
+/* Filters keep one line; when the display buttons do not fit beside them they take the next line, to the right. */
+.map-toolbar > .map-toolgroup:first-child {
+  flex: 1 1 auto;
+}
+/* Project, round and period of the map screen on one row under the title. */
+.map-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
+  margin: var(--sp-3) 0;
+}
+.map-filterbar .screen-filters,
+.map-filterbar .map-period {
+  margin: 0;
+}
+.map-filterbar .map-period legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.map-filterbar .map-period .ui-field {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+}
+.map-filterbar .map-period .ui-input {
+  min-height: 40px;
+}

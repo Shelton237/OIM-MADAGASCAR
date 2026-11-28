@@ -399,4 +399,83 @@ describe("MapPanel, country name", { timeout: 20000 }, () => {
     renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} country="MG" />);
     expect(await screen.findByRole("heading", { name: "Carte des flux - Madagascar" })).toBeInTheDocument();
   });
+
+  it("limits the flows to one monitoring point from the site filter, opens its detail, and gives all the points back", async () => {
+    const asked: (string | null)[] = [];
+    setup();
+    server.use(
+      http.get("*/api/analytics/map/flows", ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("siteId"));
+        return undefined;
+      }),
+    );
+    const site = await screen.findByLabelText("Site");
+    expect(site).toHaveValue("");
+    await userEvent.selectOptions(site, DEMO.sites[0]!.id);
+    await waitFor(() => expect(asked).toContain(DEMO.sites[0]!.id));
+    // View of the point: its passages, entries and exits, and its main flows.
+    const panel = screen.getByRole("complementary", { name: "Détail" });
+    expect(await within(panel).findByText("Principaux flux")).toBeInTheDocument();
+    expect(within(panel).getByText("Passages")).toBeInTheDocument();
+    await userEvent.selectOptions(site, "");
+    await waitFor(() => expect(asked.at(-1)).toBeNull());
+    expect(within(panel).queryByText("Principaux flux")).not.toBeInTheDocument();
+  });
+  it("filters the flows by transport mode when the flow records carry it, and says so when they do not", async () => {
+    const asked: (string | null)[] = [];
+    const available = true;
+    setup();
+    server.use(
+      http.get("*/api/analytics/map/flows", ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        asked.push(q.get("transport"));
+        const base = flows({ day: q.get("day") ?? TIMELINE.end, step: "day", level: "district", direction: q.get("direction") === "out" ? "out" : "in", validatedOnly: false });
+        const modes = available ? [{ key: "bus", label: "Bus" }, { key: "boat", label: "Bateau" }] : [];
+        return HttpResponse.json({ ...base, transport: { configured: true, available, modes, selected: q.get("transport") } });
+      }),
+    );
+    const transport = await screen.findByLabelText("Moyen de transport (flux)");
+    expect(transport).toBeEnabled();
+    expect(transport).toHaveValue("");
+    expect(asked.every((mode) => mode === null)).toBe(true);
+    await userEvent.selectOptions(transport, "boat");
+    await waitFor(() => expect(asked).toContain("boat"));
+    await userEvent.selectOptions(transport, "");
+    await waitFor(() => expect(asked.at(-1)).toBeNull());
+  });
+
+  it("shows the transport filter as unavailable, with the reason, when the flow form does not record the mode", async () => {
+    setup();
+    server.use(
+      http.get("*/api/analytics/map/flows", ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        const base = flows({ day: q.get("day") ?? TIMELINE.end, step: "day", level: "district", direction: q.get("direction") === "out" ? "out" : "in", validatedOnly: false });
+        return HttpResponse.json({ ...base, transport: { configured: true, available: false, modes: [], selected: null } });
+      }),
+    );
+    const transport = await screen.findByLabelText("Moyen de transport (flux)");
+    expect(transport).toBeDisabled();
+    expect(transport).toHaveAccessibleDescription("Non relevé dans le formulaire des flux de ce projet.");
+  });
+  it("filters only the direction whose records carry the transport mode, and says that the other one is not filtered", async () => {
+    const asked: [string | null, string | null][] = [];
+    setup();
+    server.use(
+      http.get("*/api/analytics/map/flows", ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        const direction = q.get("direction") === "out" ? "out" : "in";
+        asked.push([direction, q.get("transport")]);
+        const base = flows({ day: q.get("day") ?? TIMELINE.end, step: "day", level: "district", direction, validatedOnly: false });
+        const available = direction === "in";
+        return HttpResponse.json({ ...base, transport: { configured: true, available, modes: available ? [{ key: "bus", label: "Bus" }] : [], selected: q.get("transport") } });
+      }),
+    );
+    const transport = await screen.findByLabelText("Moyen de transport (flux)");
+    await waitFor(() => expect(transport).toHaveAccessibleDescription("S'applique aux entrées seulement : le formulaire des sorties ne relève pas le transport."));
+    expect(transport).toBeEnabled();
+    await userEvent.selectOptions(transport, "bus");
+    await waitFor(() => expect(asked).toContainEqual(["in", "bus"]));
+    // The exits are never asked with the filter: the server would refuse it.
+    expect(asked.filter(([direction, mode]) => direction === "out" && mode !== null)).toEqual([]);
+  });
 });

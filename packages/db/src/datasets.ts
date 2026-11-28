@@ -82,6 +82,8 @@ export interface DatasetDetail extends DatasetView {
   anomalies: DatasetAnomalies;
   /** Usable records (ADR-0010) and the sha256 of that composition now; `matchesSnapshot` is null when never frozen. */
   composition: { count: number; sha256: string; matchesSnapshot: boolean | null };
+  /** Names of the forms the usable records of the batch come from, in alphabetical order (empty for an empty batch). */
+  sources: string[];
 }
 
 export interface DatasetAccess {
@@ -196,12 +198,23 @@ export async function openThreadCount(db: Executor, datasetId: string): Promise<
 export interface DatasetTrust {
   anomalies: DatasetAnomalies;
   composition: DatasetDetail["composition"];
+  sources: string[];
 }
 
 /** Anomaly counters and current composition of a batch (ADR-0019). */
 export async function datasetTrust(db: Executor, dataset: Pick<DatasetRow, "id" | "compositionSha256">): Promise<DatasetTrust> {
-  const [anomalies, c] = await Promise.all([datasetAnomalies(db, dataset.id), datasetComposition(db, dataset.id)]);
+  const [anomalies, c, from] = await Promise.all([
+    datasetAnomalies(db, dataset.id),
+    datasetComposition(db, dataset.id),
+    // Usable rows only (ADR-0010): a superseded or deleted record no longer counts as a source of the batch.
+    db.execute<{ name: string }>(sql`
+      SELECT DISTINCT f.name FROM dataset_submissions ds
+        JOIN submissions s ON s.id = ds.submission_id AND s.superseded_by IS NULL AND s.kobo_deleted_at IS NULL
+        JOIN forms f ON f.id = s.form_id
+       WHERE ds.dataset_id = ${dataset.id}::uuid ORDER BY f.name`),
+  ]);
   return {
+    sources: from.rows.map((r) => r.name),
     anomalies,
     composition: { count: c.count, sha256: c.sha256, matchesSnapshot: dataset.compositionSha256 ? c.sha256 === dataset.compositionSha256 : null },
   };
@@ -270,6 +283,7 @@ export function buildDetail(
     regionalDecisionAllowed: user ? canRecordRegionalDecision(config, access, user) : false,
     anomalies: trust.anomalies,
     composition: trust.composition,
+    sources: trust.sources,
   };
 }
 
@@ -305,14 +319,25 @@ async function visibilityFilter(
   return { cond: or(...parts), names, none: false };
 }
 
+/**
+ * Batches whose period overlaps the days asked. A batch without a dated period is kept: it cannot be said to be
+ * outside the period, and hiding it would take it out of the validation circuit of the screen.
+ */
+function periodOverlap(q: { from?: string; to?: string }): SQL[] {
+  const out: SQL[] = [];
+  if (q.from) out.push(sql`(${datasets.periodEnd} IS NULL OR ${datasets.periodEnd} >= ${q.from}::date)`);
+  if (q.to) out.push(sql`(${datasets.periodStart} IS NULL OR ${datasets.periodStart} <= ${q.to}::date)`);
+  return out;
+}
+
 export async function listDatasets(
   db: Executor,
   user: SessionUser,
-  q: { projectId?: string; state?: DatasetState; q?: string; limit: number; offset: number },
+  q: { projectId?: string; state?: DatasetState; q?: string; from?: string; to?: string; limit: number; offset: number },
 ): Promise<{ items: DatasetView[]; total: number }> {
   const vis = await visibilityFilter(db, user, q.projectId);
   if (vis.none) return { items: [], total: 0 };
-  const conds: SQL[] = [vis.cond as SQL];
+  const conds: SQL[] = [vis.cond as SQL, ...periodOverlap(q)];
   if (q.state) conds.push(eq(datasets.state, q.state));
   if (q.q) conds.push(or(ilike(datasets.code, `%${q.q.replace(/[%_\\]/g, "\\$&")}%`), ilike(datasets.name, `%${q.q.replace(/[%_\\]/g, "\\$&")}%`)) as SQL);
   const where = and(...conds);
@@ -330,14 +355,15 @@ export interface DatasetSummary {
 }
 
 /** Counters per state for the pipeline header (only states the caller may see). */
-export async function datasetSummary(db: Executor, user: SessionUser, projectId?: string): Promise<DatasetSummary> {
+export async function datasetSummary(db: Executor, user: SessionUser, projectId?: string, period: { from?: string; to?: string } = {}): Promise<DatasetSummary> {
   const vis = await visibilityFilter(db, user, projectId);
   if (vis.none) return { states: [], avgDaysIngestToPublish: null };
+  const scope = and(vis.cond, ...periodOverlap(period));
   const grouped = await db
     .select({ state: datasets.state, datasets: sql<number>`count(distinct ${datasets.id})::int`, submissions: sql<number>`count(${datasetSubmissions.submissionId})::int` })
     .from(datasets)
     .leftJoin(datasetSubmissions, eq(datasetSubmissions.datasetId, datasets.id))
-    .where(vis.cond)
+    .where(scope)
     .groupBy(datasets.state);
   const byState = new Map(grouped.map((g) => [g.state, g]));
   const visible = new Set<DatasetState>();
@@ -346,7 +372,7 @@ export async function datasetSummary(db: Executor, user: SessionUser, projectId?
     .select({ days: sql<number | null>`avg(extract(epoch from (${auditEvents.occurredAt} - ${datasets.createdAt})) / 86400.0)::float8` })
     .from(auditEvents)
     .innerJoin(datasets, sql`${datasets.id}::text = ${auditEvents.entityId}`)
-    .where(and(eq(auditEvents.entityType, "dataset"), eq(auditEvents.action, "dataset.transition"), sql`${auditEvents.newValue}->>'state' = 'published'`, vis.cond));
+    .where(and(eq(auditEvents.entityType, "dataset"), eq(auditEvents.action, "dataset.transition"), sql`${auditEvents.newValue}->>'state' = 'published'`, scope));
   const states = DATASET_STATES.filter((s) => visible.has(s)).map((s) => ({ state: s, datasets: byState.get(s)?.datasets ?? 0, submissions: byState.get(s)?.submissions ?? 0 }));
   return { states, avgDaysIngestToPublish: avg?.days ?? null };
 }

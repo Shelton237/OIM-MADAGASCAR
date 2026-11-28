@@ -157,3 +157,28 @@ export function ShieldGlyph(props: { size?: number }) {
     </Svg>
   );
 }
+
+export function ArchiveGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="5" rx="1" />
+      <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" />
+    </Svg>
+  );
+}
+
+export function RestoreGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4" />
+    </Svg>
+  );
+}
+
+export function OpenGlyph(props: { size?: number }) {
+  return (
+    <Svg {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </Svg>
+  );
+}

@@ -1,0 +1,136 @@
+{
+  "data": {
+    "title": "Data and collection",
+    "subtitle": "Project: {project}. Follow the KoBo forms and the data received.",
+    "noProject": "No project is assigned to you.",
+    "unknown": "Unavailable",
+    "period": {
+      "legend": "Period",
+      "from": "From",
+      "to": "To",
+      "reset": "Whole period",
+      "invalid": "The start date is after the end date: the period is not applied.",
+      "applied": "The submissions and figures below are limited to this period.",
+      "partial": "Fill in both dates to apply the period."
+    },
+    "conn": {
+      "label": "KoBo connection: {status}",
+      "lastSync": "Last synchronisation: {date}"
+    },
+    "tiles": {
+      "received": "Submissions received",
+      "attention": "To review",
+      "unresolved": "Unresolved places",
+      "lastReceived": "Last submission received"
+    },
+    "tabs": {
+      "label": "Data of the project",
+      "submissions": "Submissions",
+      "forms": "KoBo forms"
+    },
+    "subs": {
+      "caption": "Submissions received for the project",
+      "filter": {
+        "form": "Form",
+        "allForms": "All forms",
+        "site": "Monitoring point",
+        "allSites": "All points",
+        "state": "Status",
+        "allStates": "All statuses"
+      },
+      "search": {
+        "label": "Search a submission",
+        "placeholder": "KoBo number or form name"
+      },
+      "journal": "See the collection log",
+      "col": {
+        "reference": "Reference",
+        "form": "Form",
+        "site": "Monitoring point",
+        "date": "Received on",
+        "quality": "Quality",
+        "state": "State",
+        "action": "Action"
+      },
+      "quality": {
+        "good": "Good",
+        "check": "To check"
+      },
+      "state": {
+        "received": "Received",
+        "to_check": "To review",
+        "unresolved": "Unresolved place",
+        "duplicate": "Suspected duplicate",
+        "error": "Processing error"
+      },
+      "stateHelp": {
+        "received": "Received and processed without anomaly.",
+        "to_check": "At least one quality check reports an anomaly.",
+        "unresolved": "The place given is not known in the reference: the submission waits for its resolution.",
+        "duplicate": "Another submission of the project has the same signature.",
+        "error": "The submission is kept as received, but its processing failed."
+      },
+      "view": "View",
+      "viewOne": "View submission {reference}",
+      "none": "No submission received for this project over this period.",
+      "noMatch": "No submission matches these filters.",
+      "range": "{first} to {last} of {total}",
+      "previous": "Previous",
+      "next": "Next",
+      "via": {
+        "webhook": "automatic reception",
+        "catchup": "catch-up",
+        "manual": "manual import"
+      },
+      "detail": {
+        "title": "Submission {reference}",
+        "noSite": "No monitoring point attached",
+        "place": "Place received (not recognised)",
+        "received": "Reception",
+        "receivedText": "{date}, by {via}",
+        "observedOn": "Day counted",
+        "flags": "Quality checks",
+        "noFlags": "Nothing reported",
+        "completeness": "Required answers filled in",
+        "lot": "Validation batch",
+        "noLot": "Not in a batch yet",
+        "openLot": "Open the batch",
+        "note": "This screen shows what the platform recorded at reception. Answers are read in the Validation screen, according to your rights.",
+        "resolve": "Resolve unrecognised places"
+      }
+    },
+    "forms": {
+      "title": "KoBo forms of the project",
+      "manage": "Attach and configure",
+      "none": "No KoBo form is attached to this project.",
+      "name": "Form",
+      "id": "KoBo identifier",
+      "version": "Version"
+    },
+    "runs": {
+      "title": "Collection log",
+      "all": "Full log",
+      "note": "Latest receptions, all projects together. No submission content is shown.",
+      "none": "No reception recorded.",
+      "failures": "Reception failures: {count}"
+    },
+    "follow": {
+      "title": "Collection follow-up",
+      "realtime": "Automatic reception",
+      "realtimeOn": "Active",
+      "realtimeOff": "Inactive",
+      "realtimeText": "Last notification received: {last}",
+      "realtimeHelp": "KoBo submissions reach the platform as soon as they are sent, according to the configuration.",
+      "catchup": "Catch-up after an outage",
+      "catchupText": "Every {minutes} min · last: {last}",
+      "catchupHelp": "Submissions missed during an outage are recovered at regular intervals.",
+      "anomalies": "Matching anomalies",
+      "anomaliesCount": "Places to resolve: {count}",
+      "anomaliesHelp": "Submissions whose place is not recognised or whose checks report an inconsistency.",
+      "restricted": "The detailed state of the KoBo connection is reserved for administrators.",
+      "koboSettings": "Open the KoBo settings",
+      "unresolved": "Resolve unrecognised places",
+      "lots": "See the batches in validation"
+    }
+  }
+}

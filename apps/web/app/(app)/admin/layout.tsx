@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AdminNav } from "@/features/admin/AdminNav";
 import { Forbidden } from "@/features/shell/components/Forbidden";
@@ -15,7 +16,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   return (
     <>
       <div className="adm-head">
-        <p className="adm-title">{t("title")}</p>
+        <p className="adm-title">
+          {/* Way back to the hub from every section (the row of tabs is not shown on wide screens). */}
+          <Link href="/admin">{t("title")}</Link>
+        </p>
         <p className="adm-sub">{t("subtitle")}</p>
       </div>
       <div className="adm-layout">

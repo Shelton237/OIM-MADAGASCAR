@@ -128,7 +128,15 @@ function BigValue({ result }: { result: QueryResult }) {
 
 // ------------------------------------------------------------------------------------------------ key figures
 
-function Figure({ widget, observed }: { widget: WidgetConfig; observed?: WidgetConfig }) {
+/** Pictogram of a key figure by the role of its indicator; a figure with another role has none. */
+const KPI_ICONS: Record<string, { path: string; tone: "brand" | "success" | "danger" }> = {
+  [ROLE_CODES.observed]: { tone: "success", path: "M13 4.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM9 21l2-6-2-2 1-5 3 3 3 1M10 8L6 9.5v3M13 15l3 2v4" },
+  [ROLE_CODES.activePoints]: { tone: "brand", path: "M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" },
+  [ROLE_CODES.interviews]: { tone: "success", path: "M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5" },
+  [ROLE_CODES.openAlerts]: { tone: "danger", path: "M12 4l9 16H3zM12 10v4M12 17v.5" },
+};
+
+function Figure({ widget, observed, iconed = false }: { widget: WidgetConfig; observed?: WidgetConfig; iconed?: boolean }) {
   const t = useTranslations("dsb.ref");
   const format = useFormatter();
   const locale = useLocale();
@@ -171,6 +179,7 @@ function Figure({ widget, observed }: { widget: WidgetConfig; observed?: WidgetC
   return (
     <KpiCard
       label={r.title}
+      icon={iconed && code ? KPI_ICONS[code] : undefined}
       menu={<Menu r={r} />}
       value={r.status === "loading" ? <Skeleton height={28} /> : r.status === "error" || !result ? "-" : <BigValue result={result} />}
       delta={delta}
@@ -180,18 +189,22 @@ function Figure({ widget, observed }: { widget: WidgetConfig; observed?: WidgetC
 }
 
 /** Key figures on one line: up to six columns, whatever the width of each stored widget. */
-export function KpiStrip({ a }: { a: Arrangement }) {
+/**
+ * `reference`: the whole row of the composition when `a.strip` is only a part of it, so that a share (exits among the
+ * observed travellers) still finds its base.
+ */
+export function KpiStrip({ a, iconed = false, reference }: { a: Arrangement; iconed?: boolean; reference?: WidgetConfig[] }) {
   const t = useTranslations("dsb.ref");
   const { projectId } = useDashboardContext();
   const indicators = useIndicators(projectId);
-  const observed = a.strip.find((w) => indicators.data?.find((i) => i.id === w.indicatorId || i.code === w.indicatorId)?.code === ROLE_CODES.observed);
+  const observed = (reference ?? a.strip).find((w) => indicators.data?.find((i) => i.id === w.indicatorId || i.code === w.indicatorId)?.code === ROLE_CODES.observed);
   const results = useResolvedMany(a.strip);
   const style = { "--dsb-cols": Math.min(Math.max(a.strip.length, 1), 6) } as CSSProperties;
   return (
     <section aria-label={t("kpisAria")}>
       <div className="dsb-kpirow" style={style}>
         {a.strip.map((w) => (
-          <Figure key={w.id} widget={w} observed={observed} />
+          <Figure key={w.id} widget={w} observed={observed} iconed={iconed} />
         ))}
       </div>
       <BlockFooter results={results} />

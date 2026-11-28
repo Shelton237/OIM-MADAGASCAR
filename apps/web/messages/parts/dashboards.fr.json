@@ -54,7 +54,18 @@
       },
       "shareAria": "{label} : {count} ({share} %)",
       "error": "Impossible de charger ces données.",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "summary": {
+        "title": "Vues détaillées",
+        "fullMap": "Ouvrir la carte complète",
+        "fullMapText": "Flux, couches, détail par point et par zone, frise de lecture.",
+        "flows": "Flux et analyses détaillés",
+        "flowsText": "Entrées et sorties, origines et destinations, profil des voyageurs, enquête santé.",
+        "profile": "Profil complet des voyageurs",
+        "quality": "Qualité des données et collecte",
+        "qualityText": "Complétude, promptitude, doublons, lieux non résolus, journal de collecte.",
+        "movedTitle": "Origines et profil des voyageurs (projet)"
+      }
     },
     "frame": {
       "menu": "Actions du widget « {title} »",
@@ -318,5 +329,76 @@
       "noResponses": "Aucune réponse pour cette sélection."
     },
     "error": "Impossible de charger les résultats de l'enquête."
+  },
+  "flows": {
+    "title": "Flux et analyses",
+    "subtitle": "Explorez les mouvements et les résultats des collectes.",
+    "error": "Impossible de charger les flux du projet.",
+    "tabs": {
+      "label": "Flux et analyses",
+      "overview": "Flux de mobilité",
+      "points": "Points de suivi",
+      "surveys": "Enquêtes"
+    },
+    "survey": "Accéder à l'enquête santé (FMS)",
+    "period": {
+      "legend": "Période",
+      "from": "Du",
+      "to": "Au",
+      "reset": "Toute la période",
+      "invalid": "La date de début est après la date de fin : la période n'est pas appliquée.",
+      "partial": "Renseignez les deux dates pour appliquer la période."
+    },
+    "site": {
+      "label": "Point de suivi",
+      "all": "Tous les points"
+    },
+    "tiles": {
+      "observed": "Passages observés",
+      "entries": "Entrées",
+      "exits": "Sorties",
+      "hidden": "Masqué (effectif inférieur à {min})",
+      "notConfigured": "Non configuré"
+    },
+    "weekly": {
+      "hidden": "Série masquée par la règle de confidentialité (seuil : {min}).",
+      "title": "Entrées et sorties par semaine",
+      "empty": "Aucune entrée ni sortie sur cette période.",
+      "week": "Semaine du {date}"
+    },
+    "transport": {
+      "title": "Distribution des modes de transport",
+      "empty": "Aucun moyen de transport relevé sur cette période.",
+      "notConfigured": "Le projet n'a pas d'indicateur de moyen de transport.",
+      "base": "Base : {count, plural, one {# réponse} other {# réponses}}",
+      "hidden": "Répartition masquée : moins de {min} réponses."
+    },
+    "sites": {
+      "title": "Points de suivi et passages",
+      "caption": "Passages, entrées et sorties par point de suivi",
+      "site": "Point de suivi",
+      "type": "Type",
+      "passages": "Passages observés",
+      "entries": "Entrées",
+      "exits": "Sorties",
+      "share": "Part du total",
+      "empty": "Aucun point de suivi pour ce projet.",
+      "hidden": "< {min}",
+      "noType": "Non précisé",
+      "open": "Voir le détail du point {site}",
+      "shareHidden": "Les parts ne sont pas affichées : au moins un point a un effectif inférieur à {min}."
+    },
+    "map": {
+      "title": "Explorer la carte",
+      "text": "Visualisez les points de suivi et les principaux flux de mobilité.",
+      "link": "Explorer la carte"
+    },
+    "analysed": {
+      "title": "Période analysée",
+      "range": "Du {from} au {to}",
+      "all": "Toutes les données du projet",
+      "round": "Round : {round}",
+      "project": "Projet : {project}"
+    }
   }
 }

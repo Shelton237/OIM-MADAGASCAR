@@ -1,7 +1,7 @@
 {
   "val": {
-    "title": "Validation",
-    "subtitle": "HQ reviews here, inside the platform. Only validated data is sent to national systems.",
+    "title": "Data validation",
+    "subtitle": "Check, review and validate the batches of collected data. Only validated data goes to national systems.",
     "pipeline": {
       "aria": "Batches by state",
       "submissions": "{count, plural, one {# submission} other {# submissions}}"
@@ -10,7 +10,7 @@
       "after": "Average time from receipt to publication: {days} d"
     },
     "list": {
-      "title": "Batches to process",
+      "title": "Data batches",
       "caption": "Batches to process"
     },
     "filter": {
@@ -50,7 +50,8 @@
       },
       "blockers": "Blocker",
       "exportable": "Exportable (states configured for export)",
-      "notExportable": "Not exportable yet"
+      "notExportable": "Not exportable yet",
+      "sources": "Source"
     },
     "tabs": {
       "aria": "Batch content"
@@ -142,7 +143,8 @@
       "regionalRef": "External reference: {reference}"
     },
     "actions": {
-      "aria": "Batch actions"
+      "aria": "Batch actions",
+      "heading": "Actions available for your role"
     },
     "action": {
       "release": "Release for viewing",
@@ -221,7 +223,8 @@
     },
     "empty": {
       "none": "No batches to process. Batches appear as soon as data arrives from KoBo.",
-      "filter": "No batch in state \"{state}\"."
+      "filter": "No batch in state \"{state}\".",
+      "search": "No batch matches \"{q}\"."
     },
     "error": "Unable to load batches.",
     "errors": {
@@ -351,6 +354,12 @@
         "reasonRequired": "Reason (required)",
         "reasonMissing": "A rejection must be justified: the reason is recorded in the history."
       }
+    },
+    "toReports": "Open reports",
+    "search": {
+      "label": "Search for a batch",
+      "placeholder": "Code or name of the batch",
+      "clear": "Clear the search"
     }
   },
   "valTrust": {

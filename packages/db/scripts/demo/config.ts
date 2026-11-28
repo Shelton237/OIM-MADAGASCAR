@@ -340,7 +340,7 @@ export function indicatorSpecs(): IndicatorSpec[] {
     },
     {
       code: "unresolved_locations",
-      name: { fr: "Lieux non résolus", en: "Unresolved places" },
+      name: { fr: "Enregistrements sans lieu résolu", en: "Records without a resolved place" },
       unit: { fr: "enregistrements", en: "records" },
       formKey: null,
       definition: { kind: "count", filter: eq("location_unresolved", "yes") },
@@ -537,7 +537,7 @@ export function demoDashboard(): { filters: Record<string, unknown>; widgets: Fe
       kpi("Complétude", "completeness"),
       kpi("Promptitude (moins de 24 h)", "timeliness"),
       kpi("Doublons détectés", "duplicates"),
-      kpi("Lieux non résolus", "unresolved_locations"),
+      kpi("Enregistrements sans lieu résolu", "unresolved_locations"),
       {
         type: "stackedBar",
         title: "", // translated block title of the dashboard

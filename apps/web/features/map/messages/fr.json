@@ -128,6 +128,16 @@
         "active": "Actif",
         "silent": "Silencieux (rien depuis plus de {hours} h)",
         "never": "Aucune soumission"
+      },
+      "point": {
+        "title": "Flux du point sur la période affichée",
+        "passages": "Passages",
+        "entries": "Entrées",
+        "exits": "Sorties",
+        "top": "Principaux flux",
+        "from": "Depuis {name}",
+        "to": "Vers {name}",
+        "none": "Aucun flux localisé pour ce point sur la période affichée."
       }
     },
     "table": {
@@ -199,6 +209,21 @@
       "alerts": "Alertes actives",
       "siteEntries": "Entrées",
       "siteExits": "Sorties"
+    },
+    "siteFilter": {
+      "label": "Site",
+      "all": "Tous les sites"
+    },
+    "groups": {
+      "filters": "Filtres de la carte",
+      "view": "Affichage de la carte"
+    },
+    "transport": {
+      "label": "Moyen de transport (flux)",
+      "all": "Tous les moyens",
+      "unavailable": "Non relevé dans le formulaire des flux de ce projet.",
+      "onlyIn": "S'applique aux entrées seulement : le formulaire des sorties ne relève pas le transport.",
+      "onlyOut": "S'applique aux sorties seulement : le formulaire des entrées ne relève pas le transport."
     }
   }
 }

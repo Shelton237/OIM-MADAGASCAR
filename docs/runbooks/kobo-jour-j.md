@@ -54,7 +54,7 @@ Sur la même page, carte **Notifications en temps réel (REST Service KoBo)** : 
 
 ## 4. Découvrir et associer les formulaires
 
-*Administration > Formulaires KoBo > Actualiser depuis KoBo.*
+*Administration > Formulaires KoBo > Découvrir les formulaires.*
 
 1. Les projets visibles par le compte de service apparaissent, non associés. Un projet KoBo dont l'identifiant de questionnaire (`id_string` des paramètres du XLSForm) est celui d'un formulaire **hors ligne** importé à l'étape 0 **le rattache** : l'étiquette « Hors ligne » disparaît, l'identifiant KoBo réel remplace l'identifiant provisoire, la configuration, le projet associé et les données sont conservés (journal d'audit `form.attach`). Si le rattachement n'a pas lieu, l'OIM a changé l'`id_string` dans KoBo : le projet est découvert comme un formulaire ordinaire, à configurer à la main (la correspondance de l'ancien formulaire sert de modèle).
 2. Pour chaque formulaire suivi, choisir le **Projet** de la plateforme.
@@ -62,10 +62,10 @@ Sur la même page, carte **Notifications en temps réel (REST Service KoBo)** : 
 
 ## 5. Configurer chaque formulaire
 
-Bouton **Configurer** sur la ligne du formulaire.
+Choisir le formulaire dans la liste de gauche : son détail s'ouvre à droite, avec les onglets **Vue d'ensemble** (état, actions, REST Service), **Correspondance des champs**, **Utilisation des données**, **Versions** et **Journal**.
 
-1. **Synchroniser le schéma** : lit le questionnaire dans KoBo (questions, libellés, versions). Pour un formulaire importé à l'étape 0, la version déployée dans KoBo s'ajoute à la version issue du fichier ; les listes « à compléter » (région, district…) restent des libellés tant que KoBo ne les expose pas dans le questionnaire.
-2. **Correspondance des champs** : pour chaque rôle (date de l'événement, région, district, commune, lieu, site, coordonnées GPS, effectif), choisir la question correspondante ; la recherche porte sur le libellé et le nom de la question. Ajouter les **attributs agrégés** utilisés par les indicateurs (par exemple `sex`, `ageGroup`, `nationality`).
+1. Onglet Vue d'ensemble, **Synchroniser le schéma** : lit le questionnaire dans KoBo (questions, libellés, versions). Pour un formulaire importé à l'étape 0, la version déployée dans KoBo s'ajoute à la version issue du fichier ; les listes « à compléter » (région, district…) restent des libellés tant que KoBo ne les expose pas dans le questionnaire.
+2. Onglet **Correspondance des champs** : pour chaque rôle (date de l'événement, région, district, commune, lieu, site, coordonnées GPS, effectif), choisir la question correspondante ; la recherche porte sur le libellé et le nom de la question. Ajouter les **attributs agrégés** utilisés par les indicateurs (par exemple `sex`, `ageGroup`, `nationality`).
 3. **Champs personnels exclus** : cocher les questions nominatives (nom, téléphone, numéro de pièce d'identité…). Elles sont supprimées avant tout stockage (R-NF-15). Le faire **avant** le premier rattrapage : une exclusion ne vaut que pour les données reçues après son enregistrement.
 4. **Enregistrer la correspondance.** Une valeur refusée par le serveur est signalée à côté du champ.
 

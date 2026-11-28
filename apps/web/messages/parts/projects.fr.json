@@ -1,0 +1,108 @@
+{
+  "proj": {
+    "title": "Projets",
+    "subtitle": "Un projet regroupe ses rounds, ses formulaires KoBo, ses données, ses tableaux de bord et ses rapports.",
+    "create": "Nouveau projet",
+    "showArchived": "Afficher aussi les projets archivés",
+    "empty": "Aucun projet ne vous est attribué.",
+    "emptyCreate": "Aucun projet pour l'instant. Créez le premier avec « Nouveau projet ».",
+    "tiles": {
+      "active": "Projets actifs",
+      "archived": "Projets archivés"
+    },
+    "col": {
+      "name": "Projet",
+      "description": "Description",
+      "status": "État",
+      "actions": "Actions"
+    },
+    "status": {
+      "active": "Actif",
+      "archived": "Archivé"
+    },
+    "actions": {
+      "open": "Ouvrir la fiche de {name}",
+      "edit": "Modifier {name}",
+      "archive": "Archiver {name}",
+      "restore": "Rétablir {name}"
+    },
+    "edit": {
+      "title": "Modifier le projet",
+      "name": "Nom du projet",
+      "description": "Description (facultatif)",
+      "codeFixed": "Identifiant technique : {code}. Il ne change pas, pour que les liens et l'historique restent valables.",
+      "save": "Enregistrer",
+      "saved": "Projet {name} enregistré",
+      "failed": "L'enregistrement a échoué. Réessayez.",
+      "nameRequired": "Indiquez le nom du projet."
+    },
+    "archive": {
+      "title": "Archiver le projet",
+      "body": "Le projet {name} ne sera plus proposé comme projet de travail. Rien n'est supprimé : ses formulaires, ses données, ses membres et son historique sont conservés, et il peut être rétabli à tout moment.",
+      "confirm": "Archiver",
+      "archived": "Projet {name} archivé",
+      "restoreTitle": "Rétablir le projet",
+      "restoreBody": "Le projet {name} redevient un projet de travail, avec tout ce qu'il contenait.",
+      "restoreConfirm": "Rétablir",
+      "restored": "Projet {name} rétabli",
+      "failed": "L'opération a échoué. Réessayez."
+    },
+    "sheet": {
+      "back": "← Tous les projets",
+      "notFound": "Ce projet est introuvable ou ne vous est pas attribué.",
+      "work": "Travailler sur ce projet",
+      "edit": "Modifier",
+      "archive": "Archiver",
+      "restore": "Rétablir",
+      "archivedNote": "Projet archivé : il n'est plus proposé comme projet de travail. Ses données sont conservées ; rétablissez-le pour l'utiliser de nouveau.",
+      "nextRound": "Étape suivante : créez le premier round du projet. Un round est une période de collecte avec une date de début et une date de fin.",
+      "noRoundYet": "Ce projet n'a pas encore de round.",
+      "rounds": "Rounds",
+      "noRound": "Aucun round.",
+      "forms": "Formulaires KoBo",
+      "noForm": "Aucun formulaire KoBo n'est associé à ce projet.",
+      "manageForms": "Associer un formulaire",
+      "sites": "Points de suivi",
+      "noSite": "Aucun point de suivi n'est rattaché à ce projet.",
+      "openSites": "Ouvrir",
+      "outputs": "Tableaux de bord et rapports",
+      "noDashboard": "Aucun tableau de bord enregistré : le tableau de bord par défaut s'applique.",
+      "openDashboard": "Tableau de bord",
+      "openReports": "Rapports",
+      "reportsNote": "Les rapports se préparent pour un round précis, depuis l'écran Rapports."
+    },
+    "round": {
+      "createFirst": "Créer le premier round",
+      "add": "Nouveau round",
+      "createTitle": "Nouveau round",
+      "editTitle": "Modifier le round",
+      "label": "Nom du round",
+      "labelHelp": "Par exemple « Round 3 · Mahajanga · juillet ».",
+      "from": "Date de début",
+      "to": "Date de fin",
+      "dates": "Période",
+      "status": "État",
+      "statusHelp": "Indication de suivi ; elle ne change pas le circuit de validation.",
+      "statuses": {
+        "planned": "Prévu",
+        "ongoing": "En cours",
+        "closed": "Clos",
+        "published": "Publié"
+      },
+      "undated": "Dates non renseignées",
+      "open": "Voir les chiffres",
+      "openLabel": "Voir les chiffres de {label}",
+      "editLabel": "Modifier {label}",
+      "create": "Créer le round",
+      "save": "Enregistrer",
+      "created": "Round {label} créé",
+      "updated": "Round {label} enregistré",
+      "labelRequired": "Indiquez le nom du round.",
+      "dateRequired": "Indiquez la date.",
+      "endBeforeStart": "La date de fin ne peut pas précéder la date de début.",
+      "labelTaken": "Un round porte déjà ce nom dans le projet.",
+      "forbidden": "Vous n'avez pas le droit de modifier ce projet.",
+      "failed": "L'enregistrement a échoué. Réessayez."
+    }
+  }
+}

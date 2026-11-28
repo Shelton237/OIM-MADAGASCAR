@@ -86,7 +86,7 @@ Les secrets (jeton KoBo, mot de passe DHIS2, clé IA) sont en écriture seule : 
 ### 5.1 Connecteur KoBo (R-KB-1, R-KB-6, R-KB-7, R-KB-8)
 - Champs modifiables : URL du serveur, jeton (champ masqué, « Remplacer »), intervalle de rattrapage, nombre d'échecs avant alerte courriel, destinataires.
 - « Tester la connexion » : résultat en ligne (succès, code d'erreur lisible).
-- **Découverte des formulaires** : bouton « Actualiser depuis KoBo » ; table des assets découverts avec cases d'association à un projet (R-KB-1). Les versions archivées restent affichées avec la mention « données conservées » (R-KB-4).
+- **Formulaires KoBo** (maquette 08 du 25 nov. 2026, `docs/qa/ecarts-maquettes-20261125.md`) : bouton « Découvrir les formulaires » ; liste des formulaires à gauche, formulaire choisi à droite avec son projet (R-KB-1) et cinq onglets : vue d'ensemble, correspondance des champs, utilisation des données (indicateurs et vues qui lisent chaque champ, d'après la configuration enregistrée), versions (les versions archivées gardent la mention « données conservées », R-KB-4), journal.
 - Politique des pièces jointes par projet : référencer seulement / copier dans la plateforme (R-KB-7).
 - Le chemin technique (`GET /api/v2/assets/{uid}/data/`) de la maquette ne se montre pas en première ligne ; il est dans un bloc « Détails techniques » repliable.
 - Journal d'ingestion : table filtrable (échecs seuls), bouton « Relancer le rattrapage ».
@@ -363,3 +363,44 @@ Espace `adm`.
 | 4 | Boutons « Ajouter », « Inviter » secondaires gris. | Boutons bleus. | Secondaire bordé `--brand`, texte `--brand` 700. |
 | 5 | Texte `code` sur fond clair. | - | `code` 13 px `--ink` sur `--surface-2`. |
 | 6 | Entrée de navigation « Administration » identique aux autres. | - | Inchangé ; accès restreint côté serveur. |
+
+## 6. Navigation, accueil, hub d'administration et écran Projets (25 nov. 2026)
+
+Référence : `docs/design/maquettes-20261125/` (neuf maquettes et `INSTRUCTIONS_CLAUDE.md`, décisions de la direction). Les chiffres et noms des maquettes sont fictifs : l'application n'affiche que des valeurs lues par ses API.
+
+**Navigation.** Sur grand écran (≥ 1024 px), une seule liste, identique sur tous les écrans (`features/shell/nav.ts`, `SIDE_NAV`) :
+
+| Entrée | Route | Remarque |
+|---|---|---|
+| Accueil | `/home` | nouveau |
+| Projets | `/projects` | nouveau |
+| Tableaux de bord | `/` | inchangé |
+| Carte de mobilité | `/map` | la carte existante, en écran propre |
+| Flux et analyses | `/fmp`, `/fms` | Points de suivi et Enquête santé, reliés par une bascule en tête d'écran |
+| Données | `/collection` | nouveau : suivi de la collecte |
+| Validation | `/validation` | inchangé (circuit non modifié) |
+| Rapports | `/reports` | inchangé |
+| Administration | `/admin` | hub de cartes |
+
+Sur petit écran, la barre du bas garde ses six entrées et la rangée d'onglets de l'administration reste la façon de changer de section. Logo MDP en haut à gauche, un seul logo OIM au pied de la navigation (fichiers de `public/brand/`).
+
+**Accueil** (`features/home/`, maquette 01). Projets accessibles, rounds en cours, points de suivi et alertes ouvertes, additionnés sur les projets que l'utilisateur peut lire, à partir des API des écrans correspondants. Un chiffre illisible pour un projet est sorti du total et l'écran dit que le total est partiel : il n'est jamais compté comme zéro. Bloc « Activité récente » réservé aux détenteurs de `audit:read_all`. Non repris de la maquette : la vignette cartographique par projet (aucune emprise géographique n'est rattachée à un projet aujourd'hui) et les blocs « Imports » (pas de notion d'import dans le produit).
+
+**Administration** (`features/admin/AdminHub.tsx`, maquette 04). Cartes par rubrique (Collecte et intégrations, Données et territoires, Accès et sécurité, Système) avec une recherche ; seules les sections existantes et autorisées sont affichées (`nav.test.ts` vérifie l'alignement avec `ADMIN_SECTIONS`). L'état de la plateforme (mise en route, cartes de synthèse) reste dessous. Depuis une section, le titre « Administration » ramène au hub. Non repris : « Points de suivi » et « Modèles de rapport » comme écrans de réglage distincts (ils n'existent pas : les sites se gèrent dans le Référentiel géographique, les modèles dans Rapports).
+
+**Données** (`features/collection/`, maquette 07). Formulaires KoBo du projet, lieux non résolus, échecs de réception, dernière réception, état de la connexion (connexion, réception automatique, rattrapage) et journal de collecte, chacun visible selon les droits. Non repris : la liste des soumissions une à une (aucune API ne les liste hors du circuit de validation ; à développer sans exposer de contenu personnel).
+
+**Carte** (`features/map/MapPage.tsx`, maquette 03). La carte interactive existante (zoom, déplacement, sélection, couches, curseur de temps, vue en tableau), limitée au round en contexte, avec la mention « fond de carte de démonstration » tant qu'aucun fond officiel n'est configuré. Non repris à ce stade : flèches de flux proportionnelles entre sites, filtres de transport, volet de détail de la maquette.
+
+**Actions de ligne.** `.ui-btngroup` : une barre d'icônes jointes sur une seule ligne (Utilisateurs, Seuils, Canaux, Projets, Rounds) ; elle ne passe jamais à la ligne.
+
+**Projets** (`features/projects/`). Parcours : projet → rounds → formulaires et sources → données → analyses et rapports.
+
+- `/projects` : liste des projets lisibles par l'utilisateur, compteurs actifs / archivés, actions par ligne (ouvrir, modifier, archiver ou rétablir). Les projets archivés sont masqués tant que la case « Afficher aussi les projets archivés » n'est pas cochée. **Aucune suppression** : un projet s'archive, avec confirmation, et se rétablit.
+- `/projects/{id}` : fiche du projet. Elle montre ce qui est réellement rattaché, à partir des mêmes API que les écrans : rounds (`/api/core/projects/{id}/rounds`), formulaires KoBo associés (`/api/ingestion/forms?projectId=&mapped=true`), points de suivi (`/api/analytics/sites`), tableaux de bord enregistrés. Chaque bloc mène à l'écran correspondant en plaçant le projet (et le round, pour « Voir les chiffres ») en contexte.
+- Création : après « Nouveau projet », l'utilisateur arrive sur la fiche, qui propose de créer le premier round. Aucun round n'est créé à sa place.
+- Identifiants : le code du projet est généré à partir du nom et n'est affiché qu'à la demande (ou s'il doit être corrigé) ; l'identifiant d'un round n'est jamais saisi.
+- Un projet archivé n'est plus proposé dans le sélecteur de projet de la barre haute ; il reste consultable depuis `/projects`.
+
+Droits : lecture pour tout membre du projet ; créer (`project:create`) ; modifier, archiver, gérer les rounds (`project:update`). Le serveur vérifie chaque appel et journalise chaque écriture.
+

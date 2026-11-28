@@ -9,7 +9,7 @@ import { Button } from "@/features/shell/ui/Button";
 import { Dialog } from "@/features/shell/ui/Dialog";
 import { FormError, TextField } from "@/features/shell/ui/Fields";
 import { useToast } from "@/features/shell/ui/Toast";
-import { createProject } from "../api";
+import { createProject, type ProjectRecord } from "../api";
 import { adminErrorMessage } from "../errors";
 import { UnclaimedIssues, useFieldErrors } from "../field-errors";
 
@@ -29,7 +29,7 @@ export function suggestCode(name: string): string {
 }
 
 /** First project of an empty instance, or any new one (project:create). The new project becomes the one in focus. */
-export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
+export function CreateProjectDialog({ onClose, onCreated }: { onClose: () => void; onCreated?: (project: ProjectRecord) => void }) {
   const t = useTranslations("adm.start.project");
   const te = useTranslations("adm.errors");
   const tf = useTranslations("adm.fieldErrors");
@@ -41,6 +41,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [codeEdited, setCodeEdited] = useState(false);
+  const [showCode, setShowCode] = useState(false);
   const [description, setDescription] = useState("");
   const [local, setLocal] = useState<{ name?: string; code?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -52,10 +53,15 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
       setProjectId(project.id);
       notify(t("created", { name: project.name }));
       onClose();
+      // The caller leads the user to the next step (the project sheet, where the first round is created).
+      onCreated?.(project);
     },
     onError: (error) => {
       const fields = server.capture(error);
-      if (error instanceof ApiError && error.code === "conflict") setLocal({ code: t("codeTaken") });
+      if (error instanceof ApiError && error.code === "conflict") {
+        setLocal({ code: t("codeTaken") });
+        setShowCode(true);
+      }
       else if (Object.keys(fields).length > 0) setFormError(tf("fix"));
       else setFormError(adminErrorMessage(te, error));
     },
@@ -69,6 +75,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
     if (!name.trim()) next.name = t("nameRequired");
     if (code.trim().length < 2 || !CODE_PATTERN.test(code.trim())) next.code = t("codeInvalid");
     setLocal(next);
+    if (next.code) setShowCode(true);
     if (Object.keys(next).length === 0) save.mutate();
   }
 
@@ -90,19 +97,23 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
           data-autofocus
           required
         />
-        <TextField
-          label={t("code")}
-          help={t("codeHelp")}
-          value={code}
-          onChange={(e) => {
-            setCode(e.target.value);
-            setCodeEdited(true);
-          }}
-          error={local.code ?? server.fieldError("code")}
-          autoComplete="off"
-          maxLength={40}
-          required
-        />
+        {/* The identifier is derived from the name; it is only shown to change it, or when it has to be corrected. */}
+        <details className="ui-details" open={showCode} onToggle={(e) => setShowCode(e.currentTarget.open)}>
+          <summary>{t("codeSummary")}</summary>
+          <TextField
+            label={t("code")}
+            help={t("codeHelp")}
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value);
+              setCodeEdited(true);
+            }}
+            error={local.code ?? server.fieldError("code")}
+            autoComplete="off"
+            maxLength={40}
+            required
+          />
+        </details>
         <TextField
           label={t("description")}
           value={description}

@@ -20,6 +20,8 @@ La plateforme n'élabore jamais de rapport final ni ne publie automatiquement (�
 
 ## 2. Arbre des composants
 
+> **Disposition en vigueur (maquette de référence 05 du 25 nov. 2026)** : en-tête ; barre de filtres (projet du cadre, round, période du round, état des données) ; rangée d'actions (Aperçu complet, Word, PDF, Historique) ; trois colonnes dès 1280 px (sections | aperçu | préparation et assistance), deux colonnes dès 900 px ; bandeau Diffusion. L'arbre ci-dessous décrit les mêmes composants dans la disposition d'origine ; les écarts sont tenus dans `docs/qa/ecarts-maquettes-20261125.md`.
+
 ```
 ReportsPage
 ├─ DataStateBanner
@@ -112,7 +114,7 @@ Espace `rep`. Les titres de sections viennent des placeholders et titres du mod�
 | Clé | FR | EN |
 |---|---|---|
 | `rep.title` | Rapports | Reports |
-| `rep.subtitle` | Le classeur Excel est remplacé par la plateforme. Le rapport narratif reste humain : la plateforme en prépare le premier jet. | The Excel workbook is replaced by the platform. The narrative report stays human: the platform prepares the first draft. |
+| `rep.subtitle` | Préparez et exportez vos rapports de mobilité. | Prepare and export your mobility reports. |
 | `rep.export.docx` | Exporter en Word | Export to Word |
 | `rep.export.xlsx` | Exporter en Excel | Export to Excel |
 | `rep.export.running` | Génération du fichier en cours… | Generating file… |

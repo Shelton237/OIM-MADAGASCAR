@@ -64,6 +64,19 @@ export function arrange(widgets: readonly WidgetConfig[], indicators: readonly I
   return out;
 }
 
+/** Key figures kept on the summary dashboard, in this order; the others are read on the detailed screens. */
+export const ESSENTIAL_CODES = [ROLE_CODES.observed, ROLE_CODES.activePoints, ROLE_CODES.interviews, ROLE_CODES.openAlerts] as const;
+
+/**
+ * Essential key figures of a composition: those of the roles above when the project has them, completed in stored
+ * order up to four. A project whose indicators carry other codes keeps its first four figures.
+ */
+export function essentialStrip(a: Arrangement, indicators: readonly Indicator[]): WidgetConfig[] {
+  const byRole = ESSENTIAL_CODES.map((code) => a.strip.find((w) => indicatorCode(w, indicators) === code)).filter((w): w is WidgetConfig => Boolean(w));
+  const others = a.strip.filter((w) => !byRole.includes(w));
+  return [...byRole, ...others].slice(0, 4);
+}
+
 /** True when the composition holds enough of the reference blocks to deserve the reference layout. */
 export function isReferenceLayout(a: Arrangement): boolean {
   const blocks = [a.strip.length > 0, Boolean(a.map), Boolean(a.day ?? a.origin), a.quality.length > 0, Boolean(a.flows), Boolean(a.direction ?? a.demographic ?? a.transport)];

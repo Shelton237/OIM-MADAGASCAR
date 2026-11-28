@@ -5,23 +5,24 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { can } from "@mdp/shared";
 import { SessionProvider, useSession } from "../auth/SessionProvider";
 import { apiFetch } from "../lib/api";
 import { ROLE_LABEL_KEY } from "../lib/roles";
-import { isActive, visibleNav, type NavItem } from "../nav";
+import { isActive, isSideActive, visibleNav, visibleSideNav, type NavItem } from "../nav";
 import type { ClientUser } from "../types";
 import { fetchSummary } from "../../workflow/api";
 import { DataStateProvider } from "../context/DataStateContext";
+import { FilterSlotProvider, useFilterSlot } from "../context/FilterSlotContext";
 import { DemoModeProvider } from "../context/DemoModeContext";
 import { ProjectContextProvider, useProjectContext } from "../context/ProjectContext";
 import { AlertsBell } from "./AlertsBell";
-import { ContextBar } from "./ContextBar";
+import { ContextBar, SessionRole } from "./ContextBar";
 import { NavIcon } from "./Icons";
 import { OfflineBanner } from "./OfflineBanner";
 import { LocaleSwitcher, ThemeToggle } from "./PreferenceControls";
 
-const GROUPS = ["monitoring", "workflow", "system"] as const;
 
 function BrandLogo() {
   const t = useTranslations("shell");
@@ -174,6 +175,11 @@ function DemoBadge() {
   );
 }
 
+/** Screens that work on one project: the others (home, projects, administration hub) show no selector. */
+function needsContext(pathname: string): boolean {
+  return !(pathname === "/home" || pathname === "/admin" || pathname === "/projects" || pathname.startsWith("/projects/"));
+}
+
 function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: boolean }) {
   const t = useTranslations("shell");
   const tc = useTranslations("common");
@@ -181,6 +187,10 @@ function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: bo
   const { user } = useSession();
   const items = visibleNav(user);
   const pending = usePendingLots(items.some((i) => i.key === "validation"));
+  const slot = useFilterSlot();
+  const contextual = needsContext(pathname ?? "");
+  const [contextOpen, setContextOpen] = useState(false);
+  const selectors = <ContextBar open={contextOpen} onOpenChange={setContextOpen} />;
 
   function persistLocale(locale: string) {
     // Only administrators may edit user records through the API; others keep the cookie preference.
@@ -197,7 +207,7 @@ function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: bo
       <header className="shell-topbar" role="banner">
         <BrandLogo />
         {demo ? <DemoBadge /> : null}
-        <ContextBar />
+        <SessionRole />
         <div className="shell-actions">
           <AlertsBell />
           <ThemeToggle />
@@ -206,16 +216,31 @@ function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: bo
       </header>
       <div className="shell-body">
         <nav className="shell-sidenav" aria-label={t("nav.label")}>
-          {GROUPS.map((group) => {
-            const groupItems = items.filter((i) => i.group === group);
-            if (groupItems.length === 0) return null;
-            return (
-              <div key={group}>
-                <h2>{t(`nav.group.${group}`)}</h2>
-                <NavList items={groupItems} pathname={pathname} pending={pending} />
-              </div>
-            );
-          })}
+          <Link href="/home" className="shell-sidenav-brand">
+            <img className="shell-iom-light" src="/brand/mdp-logo-blue.svg" alt={t("product")} width={128} height={64} />
+            <img className="shell-iom-dark" src="/brand/mdp-logo-white.svg" alt="" width={128} height={64} />
+            <small>{t("productSub")}</small>
+          </Link>
+          {/* One flat list, the same on every screen (reference mock-ups of 25 Nov. 2026). */}
+          <ul>
+            {visibleSideNav(user).map((entry) => (
+              <li key={entry.key}>
+                <Link href={entry.href} aria-current={isSideActive(entry, pathname) ? "page" : undefined}>
+                  <NavIcon name={entry.key} />
+                  <span>{t(`nav.side.${entry.key}`)}</span>
+                  {entry.key === "validation" && pending > 0 ? (
+                    // Accessible name built from the content (WCAG 2.5.3): label, digit, then the spelled-out count.
+                    <>
+                      <span className="shell-nav-count" aria-hidden="true">
+                        {pending}
+                      </span>
+                      <span className="sr-only">{t("pendingLots", { count: pending })}</span>
+                    </>
+                  ) : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
           <div className="shell-sidenav-foot">
             <img className="shell-iom shell-iom-light" src="/brand/iom-logo-75-blue.svg" alt={t("brand.alt")} width={97} height={24} />
             <img className="shell-iom shell-iom-dark" src="/brand/iom-logo-75-white.svg" alt="" width={97} height={24} />
@@ -223,6 +248,8 @@ function ShellFrame({ children, demo = false }: { children: ReactNode; demo?: bo
         </nav>
         <main id="main" className="shell-main" tabIndex={-1}>
           <OfflineBanner />
+          {/* The selectors sit under the title of the screen; a screen state without that place keeps them on top. */}
+          {contextual ? slot ? createPortal(selectors, slot) : <div className="screen-filters screen-filters-top">{selectors}</div> : null}
           {children}
         </main>
       </div>
@@ -239,7 +266,9 @@ export function Shell({ user, expiresAt, demo = false, children }: { user: Clien
       <DemoModeProvider demo={demo}>
         <ProjectContextProvider>
           <DataStateProvider>
-            <ShellFrame demo={demo}>{children}</ShellFrame>
+            <FilterSlotProvider>
+              <ShellFrame demo={demo}>{children}</ShellFrame>
+            </FilterSlotProvider>
           </DataStateProvider>
         </ProjectContextProvider>
       </DemoModeProvider>

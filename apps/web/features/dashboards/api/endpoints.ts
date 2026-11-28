@@ -215,6 +215,29 @@ export interface FlowSeries {
 export const fetchFlowSeries = (siteId: string, p: Period, signal?: AbortSignal) =>
   fetchJson<FlowSeries>("/api/analytics/series", { query: { siteId, indicators: "entries,exits", ...p }, signal });
 
+/** Figure of the flows overview: null value with `suppressed` when the minimal cell size hides it. */
+export interface FlowFigure {
+  value: number | null;
+  suppressed: boolean;
+}
+
+/** GET /api/analytics/flows-overview (docs/api/analytics.md). A role the project has not configured is null. */
+export interface FlowsOverview {
+  from: string | null;
+  to: string | null;
+  asOf: string | null;
+  provisionalShare: number;
+  minCount: number;
+  configured: { observed: boolean; entries: boolean; exits: boolean; transport: boolean };
+  totals: { observed: FlowFigure | null; entries: FlowFigure | null; exits: FlowFigure | null };
+  weekly: Series[];
+  transport: ShareTable;
+  sites: { id: string; code: string | null; name: string; type: string | null; passages: FlowFigure | null; entries: FlowFigure | null; exits: FlowFigure | null; share: number | null }[];
+}
+
+export const fetchFlowsOverview = (projectId: string, p: Period & { siteId?: string }, signal?: AbortSignal) =>
+  fetchJson<FlowsOverview>("/api/analytics/flows-overview", { query: { projectId, ...p }, signal });
+
 // -- health survey (03) ------------------------------------------------------------------------------------
 
 export const fetchSurveyForms = (projectId: string, signal?: AbortSignal) =>

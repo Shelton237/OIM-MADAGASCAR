@@ -175,6 +175,11 @@ export interface FlowsResponse {
   minCount: number;
   asOf: string | null;
   provisionalShare: number;
+  /**
+   * Transport filter of the flows: `configured` = the project has a transport indicator, `available` = the flow records
+   * carry the mode (same form), `modes` = its categories. Absent from a data source that does not know the filter.
+   */
+  transport?: { configured: boolean; available: boolean; modes: { key: string; label: string }[]; selected: string | null };
 }
 
 export interface FlowParams {
@@ -183,6 +188,10 @@ export interface FlowParams {
   validatedOnly: boolean;
   level: AdminLevel;
   direction: FlowDirection;
+  /** One monitoring point; absent: all the points of the project. */
+  siteId?: string;
+  /** One transport mode (a key of `FlowsResponse.transport.modes`); absent: every mode. */
+  transport?: string;
 }
 
 export interface MapDataSource {

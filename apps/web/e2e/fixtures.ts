@@ -71,8 +71,10 @@ export async function signInThroughForm(page: Page, credentials: Credentials): P
 
 /** Main navigation link, by its accessible name (the FR label of the message files). */
 export function navLink(page: Page, key: "dashboard" | "fmp" | "fms" | "validation" | "reports" | "admin", locale: "fr" | "en" = "fr") {
-  // The side navigation is the first landmark with that name; the bottom bar (phones) repeats the entries.
-  return page.getByRole("navigation", { name: msg("shell.nav.label", locale) }).first().getByRole("link", { name: new RegExp(`^${msg(`shell.nav.${key}`, locale)}`) });
+  // The side navigation is the first landmark with that name; the bottom bar (phones) repeats the entries. Monitoring
+  // points and health survey share the entry "Flux et analyses".
+  const side = key === "fmp" || key === "fms" ? "flows" : key;
+  return page.getByRole("navigation", { name: msg("shell.nav.label", locale) }).first().getByRole("link", { name: new RegExp(`^${msg(`shell.nav.side.${side}`, locale)}`) });
 }
 
 /** Opens the user menu of the top bar (language switch, sign out); leaves it open if it already is. */

@@ -12,5 +12,5 @@ export const GET = route(async ({ req, db }) => {
   const { user, q } = await parseRead(req, db);
   const projectId = needProject(q);
   const c = await contractContext(db, user, projectId, q);
-  return json(await mapFlows(c, projectId, filtersOf(q), { direction: q.direction ?? "in", level: q.level ?? "region", day: q.day, step: q.step ?? "day" }));
+  return json(await mapFlows(c, projectId, filtersOf(q), { direction: q.direction ?? "in", level: q.level ?? "region", day: q.day, step: q.step ?? "day", transport: q.transport }));
 });

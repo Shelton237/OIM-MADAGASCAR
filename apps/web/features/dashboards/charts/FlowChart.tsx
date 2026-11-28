@@ -18,7 +18,7 @@ function dayLabel(x: string): string {
  * Daily flows as two lines (first series in the primary colour, second in the secondary one), with five horizontal
  * guides and a label every 14 days. The data is also offered as a table by the caller (R-NF-20).
  */
-export function FlowChart({ series, label, height = 200 }: { series: Series[]; label: string; height?: number }) {
+export function FlowChart({ series, label, height = 200, tickEvery = TICK_EVERY }: { series: Series[]; label: string; height?: number; tickEvery?: number }) {
   const format = useFormatter();
   const locale = useLocale();
   const [first, second] = series;
@@ -29,8 +29,9 @@ export function FlowChart({ series, label, height = 200 }: { series: Series[]; l
   const ih = height - PAD.t - PAD.b;
   const px = (i: number) => PAD.l + (n > 1 ? (i / (n - 1)) * iw : iw / 2);
   const py = (v: number) => PAD.t + ih - (v / max) * ih;
+  // A series hidden as a whole (every point null, small-cell rule) draws no line: a flat line at zero would read as "none".
   const path = (s: Series | undefined) =>
-    s ? s.points.map((p, i) => `${i ? "L" : "M"}${px(i).toFixed(1)} ${py(p.y ?? 0).toFixed(1)}`).join("") : "";
+    s && s.points.some((p) => p.y !== null) ? s.points.map((p, i) => `${i ? "L" : "M"}${px(i).toFixed(1)} ${py(p.y ?? 0).toFixed(1)}`).join("") : "";
   const axis = first?.points ?? [];
   const names = series.map((s) => localized(s.label, locale, s.key)).join(", ");
 
@@ -48,7 +49,7 @@ export function FlowChart({ series, label, height = 200 }: { series: Series[]; l
         );
       })}
       {axis.map((p, i) =>
-        i % TICK_EVERY === 0 ? (
+        i % tickEvery === 0 ? (
           <text key={p.x} className="fmp-lc-ax" x={px(i).toFixed(1)} y={height - 6} textAnchor="middle">
             {dayLabel(p.x)}
           </text>

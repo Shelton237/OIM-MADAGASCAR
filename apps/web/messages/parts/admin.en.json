@@ -129,8 +129,8 @@
       }
     },
     "forms": {
-      "title": "KoBo forms and projects",
-      "refresh": "Refresh from KoBo",
+      "title": "KoBo forms",
+      "refresh": "Discover the forms",
       "refreshed": "{count, plural, one {# form discovered} other {# forms discovered}}",
       "empty": "No form discovered. Configure the connector, then refresh.",
       "col": {
@@ -280,6 +280,112 @@
         "listQuestions": "{count, plural, one {# question} other {# questions}}",
         "offlineHelp": "The form is offline: it will be attached automatically to the KoBo project bearing the same identifier on \"Refresh from KoBo\" or a schema synchronisation, keeping its configuration.",
         "attachedHelp": "The form is already attached to KoBo: this file version is recorded; the version deployed in KoBo stays the reference at the next synchronisation."
+      },
+      "subtitle": "Attach your forms to projects and check their synchronisation.",
+      "search": {
+        "label": "Search a form",
+        "placeholder": "Name or KoBo identifier of the form"
+      },
+      "filter": {
+        "project": "Project",
+        "allProjects": "All projects",
+        "source": "Source",
+        "allSources": "All sources",
+        "status": "Status",
+        "allStatuses": "All statuses"
+      },
+      "source": {
+        "kobo": "KoBo (discovered through the API)",
+        "xlsform": "Imported XLSForm file"
+      },
+      "status": {
+        "synced": "Synchronised",
+        "pending": "Never caught up",
+        "failing": "Failing",
+        "unmapped": "Not attached",
+        "offline": "Offline"
+      },
+      "list": {
+        "title": "Forms ({count})",
+        "noMatch": "No form matches the search or the filters.",
+        "version": "Version {version}",
+        "noVersion": "No version read",
+        "project": "Project: {project}",
+        "unmapped": "Not attached to a project",
+        "unknownProject": "project not readable"
+      },
+      "detail": {
+        "lastSync": "Last catch-up",
+        "tabs": "Sections of the form"
+      },
+      "tab": {
+        "overview": "Overview",
+        "mapping": "Field mapping",
+        "usage": "Data usage",
+        "versions": "Versions",
+        "journal": "Log"
+      },
+      "versions": {
+        "none": "No version read. Synchronise the schema from the overview.",
+        "caption": "Versions of the form {form}",
+        "number": "Version",
+        "status": "State",
+        "fields": "Fields",
+        "deployed": "Deployed on",
+        "active": "Active",
+        "archived": "Archived, data kept"
+      },
+      "journal": {
+        "none": "No log entry for this form.",
+        "caption": "Log of the form {form}"
+      },
+      "usage": {
+        "unmapped": "Attach this form to a project first: indicators and views belong to the project.",
+        "unknown": "Unavailable",
+        "chain": {
+          "label": "Path of the data",
+          "form": "KoBo form",
+          "data": "Data received",
+          "indicators": "Indicators",
+          "views": "Dashboards and map"
+        },
+        "tableTitle": "Matching and usage",
+        "tableHelp": "Relations read from the stored configuration: field mapping of the form, definition of the project's indicators, dashboard blocks, map layers and thresholds.",
+        "none": "No field of this form holds a role and no indicator of the project reads it. Configure the field mapping and the indicators.",
+        "col": {
+          "kobo": "KoBo field",
+          "platform": "Platform field",
+          "indicator": "Indicator",
+          "usedIn": "Used in"
+        },
+        "everyRecord": "Every record",
+        "computed": "Computed by the platform",
+        "noRole": "No role",
+        "noIndicator": "No indicator",
+        "noView": "No view",
+        "all": {
+          "time": "Every indicator (period and trend)",
+          "place": "Every indicator (place and map)",
+          "site": "Every indicator (monitoring point)"
+        },
+        "view": {
+          "everywhere": "Every view of the project",
+          "defaultDashboard": "Default dashboard",
+          "dashboard": "Dashboard \"{name}\"",
+          "map": "Map (layer)",
+          "sitePages": "Monitoring points",
+          "thresholds": "{count, plural, one {# alert threshold} other {# alert thresholds}}"
+        },
+        "tiles": {
+          "last": "Last reception",
+          "received": "{count, plural, one {# record received} other {# records received}}",
+          "attention": "Data to review",
+          "attentionHelp": "Records whose reception state is not \"received\"",
+          "places": "Unresolved places",
+          "placesHelp": "Place labels not recognised in the reference"
+        },
+        "seeJournal": "See the log",
+        "configure": "Configure the mapping"
       }
     },
     "geo": {
@@ -907,7 +1013,41 @@
         "notification_preferences_update": "Notification preferences updated",
         "ai_draft_accept": "AI draft accepted",
         "ai_draft_reject": "AI draft rejected",
-        "ai_draft_edit": "AI draft edited"
+        "ai_draft_edit": "AI draft edited",
+        "ai_project_context": "Project AI context changed",
+        "ai_provider_test": "AI provider tested",
+        "dataset_auto_attach": "Submissions attached to a batch (automatic rule)",
+        "dataset_auto_create": "Batch created by the batching rule",
+        "dataset_auto_followup": "Follow-up batch created (late arrivals)",
+        "dataset_regional_decision": "Regional decision recorded on a batch",
+        "dataset_regional_export": "Batch exported for regional validation",
+        "dataset_reopened": "Batch reopened after a KoBo change",
+        "dataset_snapshot": "Batch composition frozen",
+        "dataset_source_changed": "Batch changed after validation (KoBo revision)",
+        "dataset_state_current": "Current state of a batch",
+        "dataset_batching_rule_update": "Batching rule changed",
+        "export_payload_download": "Export payload downloaded",
+        "feed_read": "Data feed read",
+        "feed_token_create": "Data feed token created",
+        "feed_token_revoke": "Data feed token revoked",
+        "form_attach": "Form attached to a project",
+        "notification_channel_create": "Notification channel created",
+        "notification_channel_delete": "Notification channel deleted",
+        "notification_channel_test": "Notification channel tested",
+        "notification_channel_update": "Notification channel changed",
+        "notification_contact_add": "Notification contact added",
+        "notification_contact_delete": "Notification contact deleted",
+        "notification_contact_revoke": "Notification contact revoked",
+        "notification_contact_verify": "Notification contact verified",
+        "notification_settings_update": "Notification settings changed",
+        "report_delivery_request": "Report sending requested",
+        "report_distribution_update": "Report distribution changed",
+        "report_download_link": "Report download link used",
+        "retention_erase_submission": "Submission erased (retention)",
+        "retention_policy_update": "Retention rule changed",
+        "retention_purge": "Retention purge",
+        "submission_revised": "Submission revised in KoBo",
+        "user_mfa_reset": "Two-factor authentication of a user reset"
       },
       "category": {
         "auth": "Authentication",
@@ -1269,6 +1409,7 @@
         "name": "Project name",
         "code": "Code",
         "codeHelp": "2 to 40 characters: lower case letters, digits, dash or underscore, no space.",
+        "codeSummary": "Technical identifier (generated from the name)",
         "description": "Description (optional)",
         "submit": "Create the project",
         "created": "Project {name} created",
@@ -1355,6 +1496,73 @@
         "commune": "Commune",
         "site": "Monitoring point"
       }
+    },
+    "hub": {
+      "label": "Administration sections",
+      "search": "Search a setting",
+      "none": "No setting matches this search.",
+      "status": "Platform status",
+      "group": {
+        "collect": "Collection and integrations",
+        "territory": "Data and territories",
+        "access": "Access and security",
+        "system": "System"
+      },
+      "card": {
+        "kobo": {
+          "title": "KoBo connection",
+          "text": "Connection settings, real-time reception and catch-up."
+        },
+        "forms": {
+          "title": "KoBo forms",
+          "text": "Attach forms to projects and configure their fields."
+        },
+        "export": {
+          "title": "DHIS2 export",
+          "text": "Export targets, mappings, trials and sending history."
+        },
+        "feed": {
+          "title": "Validated data feed",
+          "text": "Validated data made available to other systems."
+        },
+        "geo": {
+          "title": "Geographic reference",
+          "text": "Regions, districts, communes, monitoring sites and unresolved places."
+        },
+        "projects": {
+          "title": "Projects",
+          "text": "Create, edit, archive projects and manage their rounds."
+        },
+        "thresholds": {
+          "title": "Alert thresholds",
+          "text": "Thresholds per indicator, recipients and alert history."
+        },
+        "users": {
+          "title": "Users and roles",
+          "text": "Accounts, roles per project, passwords and two-factor authentication."
+        },
+        "audit": {
+          "title": "Audit log",
+          "text": "History of the actions performed on the platform."
+        },
+        "notifications": {
+          "title": "Notifications",
+          "text": "Sending channels (e-mail, SMS, WhatsApp, Teams) and sending log."
+        },
+        "settings": {
+          "title": "General settings",
+          "text": "Authentication, assisted writing, data retention."
+        }
+      }
+    },
+    "logSource": {
+      "webhook": "Automatic reception",
+      "catchup": "Catch-up",
+      "schema_sync": "Questionnaire synchronisation",
+      "discovery": "Form discovery",
+      "reprocess": "Reprocessing",
+      "manual": "Manual import",
+      "connector": "KoBo connection"
     },
     "packs": {
       "title": "Project indicators",

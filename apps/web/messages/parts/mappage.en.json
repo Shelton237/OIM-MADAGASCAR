@@ -1,0 +1,18 @@
+{
+  "mapPage": {
+    "title": "Interactive mobility map",
+    "subtitle": "View and analyse the mobility flows between the monitoring points of the project {project}.",
+    "noProject": "No project is assigned to you.",
+    "demoBackground": "Demonstration background map: the administrative boundaries shown are not a validated official reference.",
+    "period": {
+      "legend": "Period",
+      "from": "From",
+      "to": "To",
+      "reset": "Whole period",
+      "none": "No date chosen: the map covers the round in focus, or all the data.",
+      "partial": "Give both dates to limit the map.",
+      "applied": "The map, its timeline and its flows are limited to these dates.",
+      "invalid": "The start date is after the end date."
+    }
+  }
+}

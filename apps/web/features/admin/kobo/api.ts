@@ -300,6 +300,26 @@ export function fetchRuns(failuresOnly: boolean, limit: number, offset: number, 
   });
 }
 
+/** Journal of one form (same route, filtered by the server). */
+export function fetchFormRuns(formId: string, limit: number, signal?: AbortSignal) {
+  return apiFetch<{ items: RunRecord[]; total: number }>("/runs", { zone: "ingestion", query: { formId, limit, offset: 0 }, signal });
+}
+
+/** Indicator reading a form and the views that show it (GET /api/analytics/form-usage, docs/api/analytics.md). */
+export interface FormUsageIndicator {
+  id: string;
+  code: string;
+  name: string;
+  kind: "count" | "sum" | "ratio" | "breakdown";
+  formOnly: boolean;
+  fields: string[];
+  views: { dashboards: { id: string; name: string; isDefault: boolean }[]; map: boolean; sitePages: string[]; thresholds: number };
+}
+
+export function fetchFormUsage(projectId: string, assetUid: string, signal?: AbortSignal) {
+  return apiFetch<{ indicators: FormUsageIndicator[] }>("/form-usage", { zone: "analytics", query: { projectId, formId: assetUid }, signal });
+}
+
 // ---- Geography ------------------------------------------------------------------------------------------------
 
 export interface UnitRecord {

@@ -280,15 +280,20 @@ export const createDatasetInputSchema = z
   })
   .refine((v) => !v.periodStart || !v.periodEnd || v.periodEnd >= v.periodStart, { message: "periodEnd before periodStart", path: ["periodEnd"] });
 
+const periodDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+
 export const listDatasetsQuerySchema = z.object({
   projectId: uuid.optional(),
   state: datasetStateSchema.optional(),
   q: z.string().trim().max(100).optional(),
+  /** Batches whose period overlaps [from, to] (both days included); a batch without a dated period is always listed. */
+  from: periodDay.optional(),
+  to: periodDay.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-export const datasetSummaryQuerySchema = z.object({ projectId: uuid.optional() });
+export const datasetSummaryQuerySchema = z.object({ projectId: uuid.optional(), from: periodDay.optional(), to: periodDay.optional() });
 
 export const attachSubmissionsInputSchema = z.object({
   submissionIds: z.array(uuid).min(1).max(5000),

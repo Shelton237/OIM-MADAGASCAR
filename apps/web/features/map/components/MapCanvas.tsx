@@ -21,7 +21,8 @@ export interface MapCanvasHandle {
   zoomOut(): void;
   resetView(): void;
   /** Shows the box [west, south, east, north] (degrees), for example the monitoring points of a hub. */
-  zoomToBounds(bbox: [number, number, number, number]): void;
+  /** `tight`: frames the box with a thin margin (territory of a project) instead of leaving room around it. */
+  zoomToBounds(bbox: [number, number, number, number], tight?: boolean): void;
   /** Light-theme snapshot of the current view (the theme is switched temporarily when needed). */
   capture(): Promise<HTMLCanvasElement | null>;
 }

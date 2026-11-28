@@ -21,3 +21,4 @@ export * from "./evaluate";
 export * from "./notify";
 export * from "./contract";
 export * from "./http";
+export * from "./usage";

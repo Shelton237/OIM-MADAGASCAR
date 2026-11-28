@@ -330,3 +330,23 @@ Rapports : un rapport porte sur un round précis. Avec plusieurs rounds et aucun
 
 Code : `features/dashboards/lib/filters.ts` (`roundScope`, `scopePeriod`, cinquième argument de `buildSpec`), `features/dashboards/ui/RoundScopeNote.tsx`, `features/map/MapPanel.tsx` (`window`, `clampTimeline`). Le filtre est appliqué par les dates envoyées aux API existantes : aucun changement d'API ni de base. Limite connue : l'écran Validation liste les lots du projet, pas ceux d'un round (circuit de validation inchangé dans cette mission).
 
+
+## Tableau de bord par défaut en vue de synthèse (25 nov. 2026)
+
+Référence : `docs/design/maquettes-20261125/02-tableau-de-bord.webp`, décision de la direction du 25 nov. 2026 (option « coller à la maquette et déplacer le reste »).
+
+**Ce qui change.** Seule la *lecture* du tableau de bord par défaut change (`pages/ReferenceLayout.tsx`). Il montre : les chiffres clés essentiels (observés, points de suivi actifs, entretiens, alertes ouvertes, ou les quatre premiers chiffres clés d'un projet dont les indicateurs portent d'autres codes : `lib/arrange.ts`, `essentialStrip`), une carte de synthèse interactive à côté de la tendance des flux, les répartitions (sens des flux, transport), l'activité récente pour qui peut lire le journal d'audit, et des liens vers les vues détaillées.
+
+**Où sont les blocs déplacés.** Ils lisent la même composition, les mêmes indicateurs et les mêmes filtres (`pages/DefaultBlocks.tsx`) :
+
+| Bloc | Avant | Maintenant |
+|---|---|---|
+| Entrées, Sorties (chiffres clés) | Tableau de bord | Flux et analyses, section « Origines et profil des voyageurs (projet) » |
+| Vue nationale (jour, tendance, régions d'origine) | Tableau de bord, à côté de la carte | Flux et analyses, même section |
+| Profil des voyageurs complet (pyramide âge et sexe) | Tableau de bord | Flux et analyses, même section |
+| Qualité des données | Tableau de bord | Données |
+| Détail d'un point ou d'une zone de la carte | Colonne à côté de la carte | Sous la carte de synthèse quand un élément est choisi ; colonne sur l'écran Carte |
+
+**Ce qui ne change pas.** La composition enregistrée (`dashboards`, `dashboard_widgets`, `projects.settings.analytics.defaultDashboard`) n'est ni lue autrement ni modifiée : aucune migration, aucune écriture. Les tableaux de bord personnalisés gardent la grille ordinaire. L'édition du tableau par défaut montre toujours tous ses widgets. Un projet dont la composition ne contient pas assez de blocs reconnus garde la grille (`isReferenceLayout`). Aucune permission nouvelle : l'activité récente lit l'API du journal d'audit avec `audit:read_all`.
+
+**Retour arrière.** Annuler le commit « Show the default dashboard as a summary » rétablit l'ancienne lecture sans toucher aux données, puisque rien n'est écrit en base.

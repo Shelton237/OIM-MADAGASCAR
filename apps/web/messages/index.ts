@@ -12,6 +12,14 @@ import workflowEn from "./parts/workflow.en.json";
 import workflowFr from "./parts/workflow.fr.json";
 import privacyEn from "./parts/privacy.en.json";
 import privacyFr from "./parts/privacy.fr.json";
+import dataEn from "./parts/data.en.json";
+import dataFr from "./parts/data.fr.json";
+import homeEn from "./parts/home.en.json";
+import homeFr from "./parts/home.fr.json";
+import mapPageEn from "./parts/mappage.en.json";
+import mapPageFr from "./parts/mappage.fr.json";
+import projectsEn from "./parts/projects.en.json";
+import projectsFr from "./parts/projects.fr.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -32,8 +40,8 @@ export function mergeMessages(...parts: Tree[]): Tree {
 }
 
 export const MESSAGES = {
-  fr: mergeMessages(baseFr as Tree, shellFr as Tree, workflowFr as Tree, reportsFr as Tree, adminFr as Tree, dashboardsFr as Tree, privacyFr as Tree),
-  en: mergeMessages(baseEn as Tree, shellEn as Tree, workflowEn as Tree, reportsEn as Tree, adminEn as Tree, dashboardsEn as Tree, privacyEn as Tree),
+  fr: mergeMessages(baseFr as Tree, shellFr as Tree, workflowFr as Tree, reportsFr as Tree, adminFr as Tree, dashboardsFr as Tree, privacyFr as Tree, projectsFr as Tree, homeFr as Tree, dataFr as Tree, mapPageFr as Tree),
+  en: mergeMessages(baseEn as Tree, shellEn as Tree, workflowEn as Tree, reportsEn as Tree, adminEn as Tree, dashboardsEn as Tree, privacyEn as Tree, projectsEn as Tree, homeEn as Tree, dataEn as Tree, mapPageEn as Tree),
 } as const;
 
 export type AppLocale = keyof typeof MESSAGES;

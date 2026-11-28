@@ -129,8 +129,8 @@
       }
     },
     "forms": {
-      "title": "Formulaires KoBo et projets",
-      "refresh": "Actualiser depuis KoBo",
+      "title": "Formulaires KoBo",
+      "refresh": "Découvrir les formulaires",
       "refreshed": "{count, plural, one {# formulaire découvert} other {# formulaires découverts}}",
       "empty": "Aucun formulaire découvert. Configurez le connecteur puis actualisez.",
       "col": {
@@ -280,6 +280,112 @@
         "listQuestions": "{count, plural, one {# question} other {# questions}}",
         "offlineHelp": "Le formulaire est hors ligne : il sera rattaché automatiquement au projet KoBo portant le même identifiant lors de « Actualiser depuis KoBo » ou d'une synchronisation du schéma, en conservant sa configuration.",
         "attachedHelp": "Le formulaire est déjà rattaché à KoBo : cette version du fichier est enregistrée ; la version déployée dans KoBo reste la référence à la prochaine synchronisation."
+      },
+      "subtitle": "Associez vos formulaires aux projets et contrôlez leur synchronisation.",
+      "search": {
+        "label": "Rechercher un formulaire",
+        "placeholder": "Nom ou identifiant KoBo du formulaire"
+      },
+      "filter": {
+        "project": "Projet",
+        "allProjects": "Tous les projets",
+        "source": "Source",
+        "allSources": "Toutes les sources",
+        "status": "Statut",
+        "allStatuses": "Tous les statuts"
+      },
+      "source": {
+        "kobo": "KoBo (découvert par l'API)",
+        "xlsform": "Fichier XLSForm importé"
+      },
+      "status": {
+        "synced": "Synchronisé",
+        "pending": "Jamais rattrapé",
+        "failing": "En échec",
+        "unmapped": "Non associé",
+        "offline": "Hors ligne"
+      },
+      "list": {
+        "title": "Formulaires ({count})",
+        "noMatch": "Aucun formulaire ne correspond à la recherche ou aux filtres.",
+        "version": "Version {version}",
+        "noVersion": "Aucune version lue",
+        "project": "Projet : {project}",
+        "unmapped": "Non associé à un projet",
+        "unknownProject": "projet non lisible"
+      },
+      "detail": {
+        "lastSync": "Dernier rattrapage",
+        "tabs": "Rubriques du formulaire"
+      },
+      "tab": {
+        "overview": "Vue d'ensemble",
+        "mapping": "Correspondance des champs",
+        "usage": "Utilisation des données",
+        "versions": "Versions",
+        "journal": "Journal"
+      },
+      "versions": {
+        "none": "Aucune version lue. Synchronisez le schéma depuis la vue d'ensemble.",
+        "caption": "Versions du formulaire {form}",
+        "number": "Version",
+        "status": "État",
+        "fields": "Champs",
+        "deployed": "Déployée le",
+        "active": "Active",
+        "archived": "Archivée, données conservées"
+      },
+      "journal": {
+        "none": "Aucune entrée de journal pour ce formulaire.",
+        "caption": "Journal du formulaire {form}"
+      },
+      "usage": {
+        "unmapped": "Associez d'abord ce formulaire à un projet : les indicateurs et les vues appartiennent au projet.",
+        "unknown": "Indisponible",
+        "chain": {
+          "label": "Parcours des données",
+          "form": "Formulaire KoBo",
+          "data": "Données reçues",
+          "indicators": "Indicateurs",
+          "views": "Tableaux de bord et carte"
+        },
+        "tableTitle": "Correspondances et utilisation",
+        "tableHelp": "Relations lues dans la configuration enregistrée : correspondance des champs du formulaire, définition des indicateurs du projet, blocs des tableaux de bord, couches de la carte et seuils.",
+        "none": "Aucun champ de ce formulaire n'a de rôle et aucun indicateur du projet ne le lit. Configurez la correspondance des champs et les indicateurs.",
+        "col": {
+          "kobo": "Champ KoBo",
+          "platform": "Champ plateforme",
+          "indicator": "Indicateur",
+          "usedIn": "Utilisé dans"
+        },
+        "everyRecord": "Tous les enregistrements",
+        "computed": "Calculé par la plateforme",
+        "noRole": "Aucun rôle",
+        "noIndicator": "Aucun indicateur",
+        "noView": "Aucune vue",
+        "all": {
+          "time": "Tous les indicateurs (période et évolution)",
+          "place": "Tous les indicateurs (lieu et carte)",
+          "site": "Tous les indicateurs (point de suivi)"
+        },
+        "view": {
+          "everywhere": "Toutes les vues du projet",
+          "defaultDashboard": "Tableau de bord par défaut",
+          "dashboard": "Tableau de bord « {name} »",
+          "map": "Carte (couche)",
+          "sitePages": "Points de suivi",
+          "thresholds": "{count, plural, one {# seuil d'alerte} other {# seuils d'alerte}}"
+        },
+        "tiles": {
+          "last": "Dernière réception",
+          "received": "{count, plural, one {# enregistrement reçu} other {# enregistrements reçus}}",
+          "attention": "Données à examiner",
+          "attentionHelp": "Enregistrements dont l'état de réception n'est pas « reçue »",
+          "places": "Lieux non résolus",
+          "placesHelp": "Libellés de lieu non reconnus dans le référentiel"
+        },
+        "seeJournal": "Voir le journal",
+        "configure": "Configurer les correspondances"
       }
     },
     "geo": {
@@ -907,7 +1013,41 @@
         "notification_preferences_update": "Modification des préférences de notification",
         "ai_draft_accept": "Acceptation d'un brouillon IA",
         "ai_draft_reject": "Rejet d'un brouillon IA",
-        "ai_draft_edit": "Modification d'un brouillon IA"
+        "ai_draft_edit": "Modification d'un brouillon IA",
+        "ai_project_context": "Contexte IA du projet modifié",
+        "ai_provider_test": "Test du fournisseur d'IA",
+        "dataset_auto_attach": "Soumissions rattachées à un lot (règle automatique)",
+        "dataset_auto_create": "Lot créé par la règle de regroupement",
+        "dataset_auto_followup": "Lot complémentaire créé (arrivées tardives)",
+        "dataset_regional_decision": "Décision régionale enregistrée sur un lot",
+        "dataset_regional_export": "Export d'un lot pour la validation régionale",
+        "dataset_reopened": "Lot rouvert après une modification KoBo",
+        "dataset_snapshot": "Composition d'un lot figée",
+        "dataset_source_changed": "Lot modifié après validation (révision KoBo)",
+        "dataset_state_current": "État actuel d'un lot",
+        "dataset_batching_rule_update": "Règle de regroupement en lots modifiée",
+        "export_payload_download": "Téléchargement d'une charge utile d'export",
+        "feed_read": "Lecture du flux de données",
+        "feed_token_create": "Jeton du flux de données créé",
+        "feed_token_revoke": "Jeton du flux de données révoqué",
+        "form_attach": "Formulaire associé à un projet",
+        "notification_channel_create": "Canal de notification créé",
+        "notification_channel_delete": "Canal de notification supprimé",
+        "notification_channel_test": "Test d'un canal de notification",
+        "notification_channel_update": "Canal de notification modifié",
+        "notification_contact_add": "Contact de notification ajouté",
+        "notification_contact_delete": "Contact de notification supprimé",
+        "notification_contact_revoke": "Contact de notification révoqué",
+        "notification_contact_verify": "Contact de notification vérifié",
+        "notification_settings_update": "Réglages de notification modifiés",
+        "report_delivery_request": "Envoi d'un rapport demandé",
+        "report_distribution_update": "Diffusion d'un rapport modifiée",
+        "report_download_link": "Lien de téléchargement d'un rapport utilisé",
+        "retention_erase_submission": "Effacement d'une soumission (conservation)",
+        "retention_policy_update": "Règle de conservation modifiée",
+        "retention_purge": "Purge de conservation",
+        "submission_revised": "Soumission révisée dans KoBo",
+        "user_mfa_reset": "Double authentification d'un utilisateur réinitialisée"
       },
       "category": {
         "auth": "Authentification",
@@ -1269,6 +1409,7 @@
         "name": "Nom du projet",
         "code": "Code",
         "codeHelp": "2 à 40 caractères : minuscules, chiffres, tiret ou tiret bas, sans espace.",
+        "codeSummary": "Identifiant technique (généré à partir du nom)",
         "description": "Description (facultatif)",
         "submit": "Créer le projet",
         "created": "Projet {name} créé",
@@ -1355,6 +1496,73 @@
         "commune": "Commune",
         "site": "Point de suivi"
       }
+    },
+    "hub": {
+      "label": "Rubriques de l'administration",
+      "search": "Rechercher un réglage",
+      "none": "Aucun réglage ne correspond à cette recherche.",
+      "status": "État de la plateforme",
+      "group": {
+        "collect": "Collecte et intégrations",
+        "territory": "Données et territoires",
+        "access": "Accès et sécurité",
+        "system": "Système"
+      },
+      "card": {
+        "kobo": {
+          "title": "Connexion KoBo",
+          "text": "Paramètres de connexion, réception en temps réel et rattrapage."
+        },
+        "forms": {
+          "title": "Formulaires KoBo",
+          "text": "Associer les formulaires aux projets et configurer leurs champs."
+        },
+        "export": {
+          "title": "Export DHIS2",
+          "text": "Cibles d'export, correspondances, essais et historique des envois."
+        },
+        "feed": {
+          "title": "Flux de données validées",
+          "text": "Mise à disposition des données validées pour d'autres systèmes."
+        },
+        "geo": {
+          "title": "Référentiel géographique",
+          "text": "Régions, districts, communes, sites de suivi et lieux non résolus."
+        },
+        "projects": {
+          "title": "Projets",
+          "text": "Créer, modifier, archiver les projets et gérer leurs rounds."
+        },
+        "thresholds": {
+          "title": "Seuils d'alerte",
+          "text": "Seuils par indicateur, destinataires et historique des alertes."
+        },
+        "users": {
+          "title": "Utilisateurs et rôles",
+          "text": "Comptes, rôles par projet, mots de passe et double authentification."
+        },
+        "audit": {
+          "title": "Journal d'audit",
+          "text": "Historique des actions effectuées sur la plateforme."
+        },
+        "notifications": {
+          "title": "Notifications",
+          "text": "Canaux d'envoi (courriel, SMS, WhatsApp, Teams) et journal des envois."
+        },
+        "settings": {
+          "title": "Paramètres généraux",
+          "text": "Authentification, rédaction assistée, conservation des données."
+        }
+      }
+    },
+    "logSource": {
+      "webhook": "Réception automatique",
+      "catchup": "Rattrapage",
+      "schema_sync": "Synchronisation du questionnaire",
+      "discovery": "Découverte des formulaires",
+      "reprocess": "Retraitement",
+      "manual": "Import manuel",
+      "connector": "Connexion KoBo"
     },
     "packs": {
       "title": "Indicateurs du projet",

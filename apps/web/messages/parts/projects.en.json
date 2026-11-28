@@ -1,0 +1,108 @@
+{
+  "proj": {
+    "title": "Projects",
+    "subtitle": "A project groups its rounds, KoBo forms, data, dashboards and reports.",
+    "create": "New project",
+    "showArchived": "Also show archived projects",
+    "empty": "No project is assigned to you.",
+    "emptyCreate": "No project yet. Create the first one with \"New project\".",
+    "tiles": {
+      "active": "Active projects",
+      "archived": "Archived projects"
+    },
+    "col": {
+      "name": "Project",
+      "description": "Description",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "active": "Active",
+      "archived": "Archived"
+    },
+    "actions": {
+      "open": "Open the sheet of {name}",
+      "edit": "Edit {name}",
+      "archive": "Archive {name}",
+      "restore": "Restore {name}"
+    },
+    "edit": {
+      "title": "Edit the project",
+      "name": "Project name",
+      "description": "Description (optional)",
+      "codeFixed": "Technical identifier: {code}. It does not change, so that links and history stay valid.",
+      "save": "Save",
+      "saved": "Project {name} saved",
+      "failed": "Saving failed. Try again.",
+      "nameRequired": "Enter the project name."
+    },
+    "archive": {
+      "title": "Archive the project",
+      "body": "Project {name} will no longer be offered as a working project. Nothing is deleted: its forms, data, members and history are kept, and it can be restored at any time.",
+      "confirm": "Archive",
+      "archived": "Project {name} archived",
+      "restoreTitle": "Restore the project",
+      "restoreBody": "Project {name} becomes a working project again, with everything it contained.",
+      "restoreConfirm": "Restore",
+      "restored": "Project {name} restored",
+      "failed": "The operation failed. Try again."
+    },
+    "sheet": {
+      "back": "← All projects",
+      "notFound": "This project cannot be found or is not assigned to you.",
+      "work": "Work on this project",
+      "edit": "Edit",
+      "archive": "Archive",
+      "restore": "Restore",
+      "archivedNote": "Archived project: it is no longer offered as a working project. Its data are kept; restore it to use it again.",
+      "nextRound": "Next step: create the first round of the project. A round is a collection period with a start date and an end date.",
+      "noRoundYet": "This project has no round yet.",
+      "rounds": "Rounds",
+      "noRound": "No round.",
+      "forms": "KoBo forms",
+      "noForm": "No KoBo form is attached to this project.",
+      "manageForms": "Attach a form",
+      "sites": "Monitoring points",
+      "noSite": "No monitoring point is attached to this project.",
+      "openSites": "Open",
+      "outputs": "Dashboards and reports",
+      "noDashboard": "No saved dashboard: the default dashboard applies.",
+      "openDashboard": "Dashboard",
+      "openReports": "Reports",
+      "reportsNote": "Reports are prepared for one round, from the Reports screen."
+    },
+    "round": {
+      "createFirst": "Create the first round",
+      "add": "New round",
+      "createTitle": "New round",
+      "editTitle": "Edit the round",
+      "label": "Round name",
+      "labelHelp": "For example \"Round 3 · Mahajanga · July\".",
+      "from": "Start date",
+      "to": "End date",
+      "dates": "Period",
+      "status": "Status",
+      "statusHelp": "Tracking information; it does not change the validation circuit.",
+      "statuses": {
+        "planned": "Planned",
+        "ongoing": "Ongoing",
+        "closed": "Closed",
+        "published": "Published"
+      },
+      "undated": "Dates not set",
+      "open": "See the figures",
+      "openLabel": "See the figures of {label}",
+      "editLabel": "Edit {label}",
+      "create": "Create the round",
+      "save": "Save",
+      "created": "Round {label} created",
+      "updated": "Round {label} saved",
+      "labelRequired": "Enter the round name.",
+      "dateRequired": "Enter the date.",
+      "endBeforeStart": "The end date cannot be before the start date.",
+      "labelTaken": "A round already has this name in the project.",
+      "forbidden": "You are not allowed to edit this project.",
+      "failed": "Saving failed. Try again."
+    }
+  }
+}

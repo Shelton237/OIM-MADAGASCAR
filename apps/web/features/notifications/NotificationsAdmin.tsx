@@ -456,7 +456,7 @@ function ChannelsCard() {
                     ) : null}
                   </td>
                   <td>
-                    <div className="notif-actions">
+                    <div className="ui-btngroup">
                       <IconButton label={t("editLabel", { name: c.name })} onClick={() => setEditing(c)}>
                         <EditGlyph size={16} />
                       </IconButton>

@@ -182,6 +182,10 @@ describeDb("demonstration data set reproduces the dashboard capture", () => {
     expect(new Set(inbound.items.filter((i) => i.originCode === "MG-BOENY").map((i) => i.siteId)).size).toBe(4);
     expect(inbound.items.every((i) => i.originCode?.startsWith("MG-") && i.originCode !== "MG-AUTRES-PAYS" && i.destCode === null)).toBe(true);
     expect(inbound.scaleMax).toBeGreaterThan(0);
+    // The demonstration asks the means of transport in the individual survey, not in the register of flows: the
+    // transport filter of the flows is configured but not available, and a filtered request is refused.
+    expect(inbound.transport).toEqual({ configured: true, available: false, modes: [], selected: null });
+    await expect(mapFlows(c, seed.projectId, filtersOf(q(), "2026-06-02"), { direction: "in", level: "region", step: "day", transport: "bus" })).rejects.toMatchObject({ code: "validation_failed" });
     const lastDay = await mapFlows(c, seed.projectId, filtersOf(q(), "2026-06-02"), { direction: "out", level: "region", day: "2026-06-02", step: "day" });
     expect(lastDay.total).toBe(141);
     expect(lastDay.items.every((i) => i.destCode !== null && i.originCode === null)).toBe(true);

@@ -159,10 +159,10 @@ export function ReportPreview({
               ) : null}
               {editing ? (
                 <div className="ui-field">
-                  <label className="ui-label" htmlFor="ai-edit">
+                  <label className="ui-label" htmlFor={`ai-edit-${section}`}>
                     {t("ai.editLabel")}
                   </label>
-                  <textarea id="ai-edit" className="ui-input val-textarea" rows={6} value={text} onChange={(e) => setText(e.target.value)} />
+                  <textarea id={`ai-edit-${section}`} className="ui-input val-textarea" rows={6} value={text} onChange={(e) => setText(e.target.value)} />
                   <div className="rep-toolbar">
                     <Button size="sm" variant="primary" disabled={!text.trim() || review.isPending} onClick={() => review.mutate({ action: "edit", text })}>
                       {tc("save")}

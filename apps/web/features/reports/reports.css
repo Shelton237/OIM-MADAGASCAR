@@ -1,31 +1,116 @@
-/* Reports screen (mockup "Rapports"): numbered sections on the left, white paper sheet on the right. Prefix rep-. */
+/* Reports screen (reference mock-up 05): filter bar, actions, sections | paper sheet | preparation, distribution. Prefix rep-. */
 .rep-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-.rep-head > div:first-child {
-  flex: 1 1 360px;
-  min-width: 0;
+  margin-bottom: var(--sp-3);
 }
 .rep-head h1 {
   margin: 0;
 }
-.rep-head .rep-toolbar {
-  flex: none;
-}
-.rep-head .rep-toolbar .ui-btn {
+/* Filter bar: project (shell selector), round, period, data included. */
+.rep-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
   background: var(--surface);
   border: 1px solid var(--line);
-  color: var(--ink);
-  border-radius: 8px;
-  font-weight: 600;
+  border-radius: var(--r);
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
-.rep-head .rep-toolbar .ui-btn:hover:not(:disabled) {
-  border-color: var(--sky);
+.rep-bar .screen-filters:not(:empty) {
+  margin: 0;
+}
+/* The round is chosen in the bar itself (it has no "all rounds" choice here): the shell selector would repeat it. */
+.rep-bar .screen-filters [data-field="round"] {
+  display: none;
+}
+.rep-bar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rep-bar-fields .rep-field {
+  min-width: 160px;
+}
+.rep-bar-state {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.rep-period {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rep-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.rep-actions .ui-btn[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.rep-card-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.rep-card-title svg {
+  color: var(--brand);
+  flex: none;
+}
+.rep-card-hint {
+  margin: 0;
+  color: var(--ink-2);
+}
+.rep-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.rep-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.rep-main > .rep-page + .rep-page {
+  margin-top: var(--sp-3);
+}
+.rep-link {
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.rep-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.rep-diffusion {
+  margin-top: var(--sp-3);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+@media (min-width: 900px) {
+  .rep-diffusion {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
 }
 .rep-sub {
   margin: 2px 0 0;
@@ -63,10 +148,31 @@
   display: grid;
   gap: 16px;
 }
+.rep-layout > * {
+  min-width: 0;
+}
+.rep-secs-card,
+.rep-side {
+  align-content: start;
+}
 @media (min-width: 900px) {
   .rep-layout {
-    grid-template-columns: clamp(340px, 27vw, 420px) minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
     align-items: start;
+  }
+  .rep-side {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+@media (min-width: 1280px) {
+  .rep-layout {
+    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) minmax(280px, 340px);
+  }
+  .rep-side {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .rep-side {
@@ -502,6 +608,11 @@
   .shell-sidenav,
   .shell-bottomnav,
   .rep-head,
+  .rep-bar,
+  .rep-actions,
+  .rep-secs-card,
+  .rep-preview-bar,
+  .rep-diffusion,
   .rep-why,
   .rep-job,
   .rep-side,

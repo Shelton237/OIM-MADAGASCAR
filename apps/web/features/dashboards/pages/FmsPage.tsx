@@ -17,6 +17,8 @@ import { fetchSurveyForms, fetchSurveyQuestions, fetchSurveySummary } from "../a
 import { useSites } from "../api/hooks";
 import { usePeriodDates } from "../filters/PeriodPicker";
 import { roundScope } from "../lib/filters";
+import { FlowsTabs } from "../ui/FlowsTabs";
+import { ScreenFilters } from "@/features/shell/context/FilterSlotContext";
 import { RoundScopeNote } from "../ui/RoundScopeNote";
 import type { RoundSummary } from "@/features/shell/lib/context-api";
 import { DashboardProvider, useProvisionalCollector } from "../lib/context";
@@ -112,7 +114,8 @@ export function ProjectFms({ projectId, round = null }: { projectId: string; rou
 
   return (
     <section aria-labelledby="fms-title" className="dsb-page fmp fms">
-      <DataStateBanner share={provisional.known ? provisional.max : null} />
+      <DataStateBanner share={provisional.known ? provisional.max : null} upTo={provisional.known > 1} />
+      <FlowsTabs />
       <div className="dsb-pagehead">
         <div>
           <h1 id="fms-title">{t("title")}</h1>
@@ -126,6 +129,7 @@ export function ProjectFms({ projectId, round = null }: { projectId: string; rou
               {selectedSite ? ` · ${selectedSite.shortName}` : ""}
             </p>
           ) : null}
+          <ScreenFilters />
           <RoundScopeNote round={round} />
         </div>
         <div className="dsb-toolbar">

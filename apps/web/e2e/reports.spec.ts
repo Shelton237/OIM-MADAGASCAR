@@ -42,7 +42,7 @@ test.describe("Reports", () => {
     await page.goto("/reports");
     const exportWord = page.getByRole("button", { name: msg("rep.export.docx") });
     // The demo project has two rounds: none is chosen for the user, and nothing can be exported before the choice.
-    const round = page.getByRole("region", { name: msg("rep.params.title") }).getByLabel(msg("rep.params.round"));
+    const round = page.getByRole("group", { name: msg("rep.params.title") }).getByLabel(msg("rep.params.round"));
     await expect(round.getByRole("option", { name: msg("rep.params.chooseRound") })).toBeAttached({ timeout: 30_000 });
     await expect(round).toHaveValue("");
     await expect(exportWord).toBeDisabled();
@@ -67,7 +67,7 @@ test.describe("Reports", () => {
   test("including provisional data announces the draft mention and watermarks the preview", async ({ as }) => {
     const { page } = await as("country_analyst");
     await page.goto("/reports");
-    const params = page.getByRole("region", { name: msg("rep.params.title") });
+    const params = page.getByRole("region", { name: msg("rep.prep.title") });
     await expect(params).toBeVisible({ timeout: 20_000 });
     await expect(params.getByText(msg("rep.params.validatedOnly"))).toBeVisible();
 

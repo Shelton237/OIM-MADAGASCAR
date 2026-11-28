@@ -51,6 +51,53 @@ describe("ValidationPage", () => {
     expect(screen.getByTestId("data-state-banner")).toBeInTheDocument();
   });
 
+  it("lays the batch out as the reference mock-up: state first in the list, facts strip, tabs, then the actions", async () => {
+    mockWorkflow();
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Lots à traiter" });
+    // The project is in context: its column would repeat the same name on every row.
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Lot", "Statut", "Période", "Soumissions", "Dernière action"]);
+
+    const article = (await screen.findByRole("heading", { name: "S11" })).closest("article") as HTMLElement;
+    const facts = article.querySelector(".val-facts") as HTMLElement;
+    expect(within(facts).getByText(PROJECT.name)).toBeInTheDocument();
+    expect(within(facts).getByText("Semaine 11")).toBeInTheDocument();
+    expect(within(article).getAllByRole("tab").map((x) => x.textContent)).toEqual(["Enregistrements", "Échanges", "Historique"]);
+    // The discussion stays the tab shown on opening.
+    expect(within(article).getByRole("tab", { name: "Échanges" })).toHaveAttribute("aria-selected", "true");
+    // The actions come after the content of the batch, under their heading.
+    const actions = within(article).getByRole("group", { name: "Actions sur le lot" });
+    expect(within(article).getByText("Actions disponibles selon votre rôle")).toBeInTheDocument();
+    expect(within(article).getByRole("tablist").compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Validation des données" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voir les rapports" })).toHaveAttribute("href", "/reports");
+  });
+
+  it("searches a batch on the server by its code or name, and shows the forms a batch comes from", async () => {
+    mockWorkflow({ details: { d1: { ...detail(LOT_A), sources: ["FMR - Registre des flux"] }, d2: detail(LOT_B) } });
+    const asked: string[] = [];
+    server.use(
+      http.get("*/api/core/datasets", ({ request }) => {
+        const q = new URL(request.url).searchParams.get("q") ?? "";
+        asked.push(q);
+        const list = q ? [] : [LOT_A, LOT_B];
+        return HttpResponse.json({ items: list, total: list.length });
+      }),
+    );
+    renderPage();
+    const article = (await screen.findByRole("heading", { name: "S11" })).closest("article") as HTMLElement;
+    const facts = article.querySelector(".val-facts") as HTMLElement;
+    expect(within(facts).getByText("Provenance")).toBeInTheDocument();
+    expect(within(facts).getByText("FMR - Registre des flux")).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Rechercher un lot"), "zzz");
+    expect(await screen.findByText("Aucun lot ne correspond à « zzz ».")).toBeInTheDocument();
+    expect(asked).toContain("zzz");
+    await userEvent.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+    expect(await screen.findByRole("table", { name: "Lots à traiter" })).toBeInTheDocument();
+  });
+
   it("offers only the transitions the server allows and sends the expected version", async () => {
     const state = mockWorkflow({ details: { d1: detail(LOT_A, [{ to: "under_review", requireReason: false }]), d2: detail(LOT_B) } });
     renderPage();

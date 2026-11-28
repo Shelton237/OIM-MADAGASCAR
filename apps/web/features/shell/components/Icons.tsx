@@ -50,8 +50,41 @@ function NavBase(props: SVGProps<SVGSVGElement>) {
   return <Base width="18" height="18" {...props} />;
 }
 
-export function NavIcon({ name }: { name: "dashboard" | "fmp" | "fms" | "validation" | "reports" | "admin" }) {
+export type NavIconName = "dashboard" | "fmp" | "fms" | "validation" | "reports" | "admin" | "projects" | "home" | "map" | "flows" | "data";
+
+export function NavIcon({ name }: { name: NavIconName }) {
   switch (name) {
+    case "home":
+      return (
+        <NavBase>
+          <path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10" />
+        </NavBase>
+      );
+    case "map":
+      return (
+        <NavBase>
+          <path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14" />
+        </NavBase>
+      );
+    case "flows":
+      return (
+        <NavBase>
+          <path d="M3 17l5-5 4 3 8-8M15 7h5v5" />
+        </NavBase>
+      );
+    case "data":
+      return (
+        <NavBase>
+          <ellipse cx="12" cy="6" rx="8" ry="3" />
+          <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+        </NavBase>
+      );
+    case "projects":
+      return (
+        <NavBase>
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </NavBase>
+      );
     case "dashboard":
       return (
         <NavBase>

@@ -31,6 +31,7 @@ import { MapTable } from "./components/MapTable";
 import type { MapCard } from "./components/MapTooltip";
 import { TimeSlider, type SliderHistogram } from "./components/TimeSlider";
 import { createDefaultGeoProvider } from "./geo/providers";
+import { territoryBbox } from "./lib/geo";
 import { useAnimatedNumber, useFullscreen, useMapTheme, usePrefersReducedMotion, useRefetchOnLocaleChange } from "./hooks";
 import { classIndex } from "./lib/classify";
 import { canvasToBlob, composeExportCanvas, downloadBlob, exportFileName } from "./lib/export";
@@ -71,6 +72,10 @@ export interface MapPanelProps {
   aside?: ReactNode;
   /** Set to false when the page already shows the provisional data banner. */
   showProvisionalBanner?: boolean;
+  /** "summary": overview for a dashboard, in one column; the detail of a selected point or zone opens under the map. */
+  variant?: "full" | "summary";
+  /** "territory": opens on the units that hold the monitoring points of the project; "country" (default): whole country. */
+  fit?: "country" | "territory";
   initialLayerId?: string;
   /** Dates of the round in focus (inclusive ISO days): the time slider never leaves them. Absent: whole timeline. */
   window?: { from: string; to: string } | null;
@@ -143,6 +148,8 @@ function MapPanelContent({
   canvas,
   aside,
   showProvisionalBanner = false,
+  variant = "full",
+  fit = "country",
   initialLayerId,
   window: timeWindow,
   mode: modeProp = "origin",
@@ -179,6 +186,7 @@ function MapPanelContent({
   const [selection, setSelection] = useState<Selection>(null);
   const [focusCode, setFocusCode] = useState<string | null>(null);
   const [validatedOnly, setValidatedOnly] = useState(false);
+  const [transportChoice, setTransportChoice] = useState<{ projectId: string | undefined; mode: string; directions: Record<FlowDirection, boolean> }>({ projectId, mode: "", directions: { in: false, out: false } });
   const [particles, setParticles] = useState(true);
   const [userClassification, setUserClassification] = useState<Classification | null>(null);
   const [view, setView] = useState<"map" | "table">("map");
@@ -224,7 +232,13 @@ function MapPanelContent({
     queryFn: ({ signal }) => source.getTimeline(indicator!.id, signal),
     enabled: !!indicator,
   });
-  const timeline = useMemo(() => clampTimeline(timelineQ.data, timeWindow), [timelineQ.data, timeWindow]);
+  // By its two dates, not by the object: a caller may build the window at each render.
+  const windowFrom = timeWindow?.from;
+  const windowTo = timeWindow?.to;
+  const timeline = useMemo(
+    () => clampTimeline(timelineQ.data, windowFrom && windowTo ? { from: windowFrom, to: windowTo } : null),
+    [timelineQ.data, windowFrom, windowTo],
+  );
   // Daily series behind the play bar figures and the histogram of the slider (same cache entries as the timeline of these indicators).
   const summaryIds = summary?.indicators;
   const seriesQuery = (indicatorRef: string | undefined) => ({
@@ -259,9 +273,21 @@ function MapPanelContent({
     enabled: !!params,
     placeholderData: (previous) => previous,
   });
+  // Flows of the monitoring point in focus, or of all the points when none is ("" = all): choosing a point, on the
+  // map or in the site filter, gives the view of that point (its detail and its own flows).
+  const flowSite = selection?.kind === "site" ? selection.id : "";
+  // Transport mode of the flows ("" = every mode). The choice belongs to one project: another project starts unfiltered.
+  const flowTransport = transportChoice.projectId === projectId ? transportChoice.mode : "";
+  // The server tells, for entries and for exits apart, whether their records carry the mode: a direction that does
+  // not is never asked with the filter (it would be refused) and is said to be unfiltered.
+  const transportFor = transportChoice.projectId === projectId ? transportChoice.directions : { in: false, out: false };
   const flowQuery = (direction: FlowDirection) => ({
-    queryKey: ["map", "flows", projectId, direction, activeLevel, period?.start, activeStep, validatedOnly],
-    queryFn: ({ signal }: { signal: AbortSignal }) => source.getFlows!({ day: period!.start, step: activeStep, validatedOnly, level: activeLevel, direction }, signal),
+    queryKey: ["map", "flows", projectId, direction, activeLevel, period?.start, activeStep, validatedOnly, flowSite, transportFor[direction] ? flowTransport : ""],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      source.getFlows!(
+        { day: period!.start, step: activeStep, validatedOnly, level: activeLevel, direction, ...(flowSite ? { siteId: flowSite } : {}), ...(flowTransport && transportFor[direction] ? { transport: flowTransport } : {}) },
+        signal,
+      ),
     enabled: !!period && typeof source.getFlows === "function",
     placeholderData: (previous: FlowsResponse | undefined) => previous,
   });
@@ -269,6 +295,18 @@ function MapPanelContent({
   const flowsOutQ = useQuery(flowQuery("out"));
   const flowsIn = flowsInQ.data ?? null;
   const flowsOut = flowsOutQ.data ?? null;
+  // What the server says about the transport filter, for each direction: offered when at least one carries the mode.
+  const transportIn = flowsIn?.transport ?? null;
+  const transportOut = flowsOut?.transport ?? null;
+  const transportInfo =
+    transportIn || transportOut
+      ? {
+          configured: Boolean(transportIn?.configured || transportOut?.configured),
+          available: Boolean(transportIn?.available || transportOut?.available),
+          modes: [...new Map([...(transportIn?.modes ?? []), ...(transportOut?.modes ?? [])].map((m) => [m.key, m])).values()],
+          only: transportIn?.available && transportOut && !transportOut.available ? ("in" as const) : transportOut?.available && transportIn && !transportIn.available ? ("out" as const) : null,
+        }
+      : null;
 
   const kind = indicator?.kind ?? "count";
   const classification = resolveClassification(userClassification, choroQ.data, indicator);
@@ -503,6 +541,24 @@ function MapPanelContent({
     }
   };
 
+  // Opens on the territory of the project, once per project and level; "national view" and the zoom stay free afterwards.
+  const territory = useMemo(() => (fit === "territory" ? territoryBbox(units, symbolsQ.data?.items ?? []) : null), [fit, units, symbolsQ.data]);
+  const fittedKey = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${projectId ?? ""}:${activeLevel}`;
+    if (!territory || fittedKey.current === key) return;
+    let tries = 0;
+    let frame = 0;
+    const apply = () => {
+      if (handleRef.current) {
+        handleRef.current.zoomToBounds(territory, true);
+        fittedKey.current = key;
+      } else if (tries++ < 60) frame = requestAnimationFrame(apply);
+    };
+    apply();
+    return () => cancelAnimationFrame(frame);
+  }, [territory, projectId, activeLevel]);
+
   const resetView = () => {
     setSelection(null);
     setFocusCode(null);
@@ -593,7 +649,7 @@ function MapPanelContent({
   if (layers && layers.length === 0) return <ErrorState message={t("noLayers")} />;
 
   return (
-    <div className="map-layout">
+    <div className="map-layout" data-variant={variant}>
       <section ref={cardRef} className="ui-card map-card" aria-labelledby={`${id}-title`}>
         <header className="map-head">
           <div className="map-head-text">
@@ -623,13 +679,12 @@ function MapPanelContent({
                 ))}
               </div>
             ) : null}
-            <button type="button" className="map-natbtn" onClick={resetView}>
-              {t("nationalView")}
-            </button>
           </div>
         </header>
 
         <div className="map-toolbar" role="toolbar" aria-label={t("options")}>
+          {/* Left: what the map shows (filters). Right: how it is shown (view). One row, one button style. */}
+          <div className="map-toolgroup" role="group" aria-label={t("groups.filters")}>
           {layer && layer.indicators.length > 1 ? (
             <div className="ui-field map-field">
               <label className="ui-label" htmlFor={`${id}-indicator`}>
@@ -665,10 +720,62 @@ function MapPanelContent({
               ))}
             </select>
           </div>
+          {typeof source.getFlows === "function" && (symbolsQ.data?.items.length ?? 0) > 1 ? (
+            <div className="ui-field map-field">
+              <label className="ui-label" htmlFor={`${id}-site`}>
+                {t("siteFilter.label")}
+              </label>
+              <select
+                id={`${id}-site`}
+                className="ui-input"
+                value={flowSite}
+                onChange={(e) => setSelection(e.target.value ? { kind: "site", id: e.target.value } : null)}
+              >
+                <option value="">{t("siteFilter.all")}</option>
+                {(symbolsQ.data?.items ?? []).map((s) => (
+                  <option key={s.siteId} value={s.siteId}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {transportInfo?.configured ? (
+            <div className="ui-field map-field">
+              <label className="ui-label" htmlFor={`${id}-transport`}>
+                {t("transport.label")}
+              </label>
+              <select
+                id={`${id}-transport`}
+                className="ui-input"
+                value={transportInfo.available ? flowTransport : ""}
+                disabled={!transportInfo.available}
+                aria-describedby={transportInfo.available && !transportInfo.only ? undefined : `${id}-transport-hint`}
+                onChange={(e) => setTransportChoice({ projectId, mode: e.target.value, directions: { in: Boolean(transportIn?.available), out: Boolean(transportOut?.available) } })}
+              >
+                <option value="">{t("transport.all")}</option>
+                {transportInfo.modes.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              {transportInfo.available && !transportInfo.only ? null : (
+                <span className="tiny" id={`${id}-transport-hint`}>
+                  {transportInfo.available ? t(transportInfo.only === "in" ? "transport.onlyIn" : "transport.onlyOut") : t("transport.unavailable")}
+                </span>
+              )}
+            </div>
+          ) : null}
           <label className="map-check">
             <input type="checkbox" checked={validatedOnly} onChange={(e) => setValidatedOnly(e.target.checked)} /> {t("validatedOnly")}
           </label>
+          </div>
           <span className="map-toolbar-spacer" />
+          <div className="map-toolgroup map-toolgroup-view" role="group" aria-label={t("groups.view")}>
+          <button type="button" className="map-natbtn" onClick={resetView}>
+            {t("nationalView")}
+          </button>
           {flowLayer ? (
             <button type="button" className="map-tbtn" aria-pressed={particles && !reducedMotion} disabled={reducedMotion} onClick={() => setParticles((p) => !p)} title={reducedMotion ? t("particlesReduced") : undefined}>
               {t("particles")}
@@ -677,6 +784,7 @@ function MapPanelContent({
           <button type="button" className="map-tbtn" aria-pressed={view === "table"} onClick={() => setView(view === "map" ? "table" : "map")}>
             {view === "map" ? t("showTable") : t("showMap")}
           </button>
+          </div>
         </div>
 
         {showProvisionalBanner && provisional.share > 0 ? (
@@ -856,9 +964,19 @@ function MapPanelContent({
         />
       </section>
 
+      {variant === "summary" && !selection ? null : (
       <div className="map-side">
         {indicator && params ? (
-          <DetailPanel source={source} selection={selection} params={params} level={activeLevel} country={country} national={national} onClose={() => setSelection(null)} />
+          <DetailPanel
+            source={source}
+            selection={selection}
+            params={params}
+            level={activeLevel}
+            country={country}
+            national={national}
+            onClose={() => setSelection(null)}
+            siteFlows={flowSite && flowsInQ.data && flowsOutQ.data && !flowsInQ.isPlaceholderData && !flowsOutQ.isPlaceholderData ? { entries: flowsInQ.data, exits: flowsOutQ.data } : null}
+          />
         ) : (
           <div className="ui-card map-panel">
             <LoadingState rows={4} />
@@ -866,6 +984,7 @@ function MapPanelContent({
         )}
         {aside}
       </div>
+      )}
     </div>
   );
 }

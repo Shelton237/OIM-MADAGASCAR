@@ -20,11 +20,17 @@ test.describe("Administration: XLSForm import", () => {
     expect(formName.length).toBeGreaterThan(0);
     await expect(page.getByText(msg("adm.forms.import.offlineHelp"))).toBeVisible();
 
-    // The table lists the form with the "offline" tag and a project selector named after the form.
-    const row = page.getByRole("row").filter({ has: page.getByRole("cell").filter({ hasText: formName }) }).first();
-    await expect(row).toBeVisible();
-    await expect(row.getByText(msg("adm.forms.offline"), { exact: true })).toBeVisible();
-    await expect(row.getByLabel(msg("adm.forms.projectFor", "fr", { form: formName }))).toBeVisible();
+    // The list shows the form with the "offline" state; once chosen, its project selector is named after the form.
+    const item = page.getByRole("button").filter({ hasText: formName }).first();
+    await expect(item).toBeVisible();
+    await expect(item.getByText(msg("adm.forms.status.offline"), { exact: true })).toBeVisible();
+    await item.click();
+    await expect(page.getByLabel(msg("adm.forms.projectFor", "fr", { form: formName }))).toBeVisible();
+    // Its field mapping and its versions are one tab away; the data usage needs a project first.
+    await page.getByRole("tab", { name: msg("adm.forms.tab.usage") }).click();
+    await expect(page.getByText(msg("adm.forms.usage.unmapped"))).toBeVisible();
+    await page.getByRole("tab", { name: msg("adm.forms.tab.versions") }).click();
+    await expect(page.getByRole("table", { name: msg("adm.forms.versions.caption", "fr", { form: formName }) })).toBeVisible();
 
     // Idempotence: the same file again is recognised as identical (no new version).
     await fileInput.setInputFiles(fixture);

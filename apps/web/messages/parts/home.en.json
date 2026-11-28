@@ -1,0 +1,43 @@
+{
+  "home": {
+    "title": "Hello {name}, welcome to MDP",
+    "subtitle": "Your projects and activities at a glance.",
+    "tiles": {
+      "projects": "Accessible projects",
+      "rounds": "Ongoing rounds",
+      "sites": "Monitoring points",
+      "alerts": "Alerts to review"
+    },
+    "partial": "Some figures could not be read for every project: the totals shown are partial.",
+    "projects": {
+      "title": "My projects",
+      "all": "See all projects",
+      "none": "No project is assigned to you.",
+      "noRound": "No round",
+      "noOngoing": "No ongoing round",
+      "sites": "{count, plural, =0 {0 monitoring point} one {# monitoring point} other {# monitoring points}}",
+      "sitesUnknown": "Monitoring points: information unavailable",
+      "open": "Open the project"
+    },
+    "follow": {
+      "title": "To follow",
+      "alerts": "Alerts",
+      "alertsText": "{count, plural, =0 {0 open alert on your projects} one {# open alert on your projects} other {# open alerts on your projects}}",
+      "lots": "Lots to review",
+      "lotsText": "{count, plural, =0 {0 lot waiting for a decision} one {# lot waiting for a decision} other {# lots waiting for a decision}}",
+      "unknown": "Information unavailable"
+    },
+    "quick": {
+      "title": "Quick access",
+      "map": "Explore the map",
+      "data": "Browse the data",
+      "reports": "See the reports",
+      "flows": "Flows and analyses"
+    },
+    "activity": {
+      "title": "Recent activity",
+      "all": "See all activity",
+      "none": "No activity recorded."
+    }
+  }
+}

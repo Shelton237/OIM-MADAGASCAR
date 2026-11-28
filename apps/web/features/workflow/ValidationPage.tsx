@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { DataIcon } from "@/features/collection/icons";
+import { ScreenFilters } from "@/features/shell/context/FilterSlotContext";
+import Link from "next/link";
+import { useCallback, useEffect, useId, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +23,7 @@ import { PipelineCard, provisionalShare } from "./PipelineCard";
 const PAGE_SIZE = 25;
 
 /**
- * Validation screen (docs/design/04-validation.md): batches by state, detail with threaded comments and the
+ * Validation screen (docs/design/04-validation.md, reference mock-up 06 of 25 Nov. 2026): batches by state on the left, detail with threaded comments and the
  * transitions the server allows. Filter and selected batch live in the URL (`?state=`, `?lot=`) so a batch
  * can be shared from a notification e-mail (R-VW-6).
  */
@@ -31,8 +34,30 @@ export function ValidationPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const queryClient = useQueryClient();
-  const { projectId, projectsLoading } = useProjectContext();
+  const { projectId, projectsLoading, rounds, roundId } = useProjectContext();
   const [offset, setOffset] = useState(0);
+  const searchId = useId();
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  // The search applies shortly after typing stops, so that each keystroke is not a request.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(search.trim());
+      setOffset(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  // Round of the context bar: the batches and the counters are those whose period overlaps it ("all rounds": no limit).
+  // Another project or round is another list: back to its first page (state adjusted while rendering, no effect needed).
+  const scopeKey = `${projectId ?? ""}|${roundId ?? ""}`;
+  const [scope, setScope] = useState(scopeKey);
+  if (scope !== scopeKey) {
+    setScope(scopeKey);
+    setOffset(0);
+  }
+  const round = rounds.find((r) => r.id === roundId) ?? null;
+  const from = round?.from ?? null;
+  const to = round?.to ?? null;
 
   const stateParam = params.get("state");
   const state: DataState | "" = isDataState(stateParam) ? stateParam : "";
@@ -57,13 +82,13 @@ export function ValidationPage() {
   );
 
   const summary = useQuery({
-    queryKey: ["workflow", "summary", projectId],
-    queryFn: ({ signal }) => fetchSummary(projectId, signal),
+    queryKey: ["workflow", "summary", projectId, from, to],
+    queryFn: ({ signal }) => fetchSummary(projectId, signal, { from, to }),
     enabled: !projectsLoading,
   });
   const list = useQuery({
-    queryKey: ["workflow", "datasets", { projectId, state, offset }],
-    queryFn: ({ signal }) => fetchDatasets({ projectId, state, limit: PAGE_SIZE, offset }, signal),
+    queryKey: ["workflow", "datasets", { projectId, state, offset, q, from, to }],
+    queryFn: ({ signal }) => fetchDatasets({ projectId, state, q, from, to, limit: PAGE_SIZE, offset }, signal),
     placeholderData: keepPreviousData,
     enabled: !projectsLoading,
   });
@@ -86,6 +111,13 @@ export function ValidationPage() {
         {share === 0 ? <StateTag state="validated" /> : null}
       </div>
       <p className="small">{t("subtitle")}</p>
+      {/* Bar of the reference mock-up 06: project and round of the shell, and the way to the reports. */}
+      <div className="val-bar">
+        <ScreenFilters />
+        <Link href="/reports" className="val-bar-link">
+          {t("toReports")}
+        </Link>
+      </div>
 
       {summary.isPending && !projectsLoading ? <LoadingState rows={2} /> : null}
       {summary.data ? <PipelineCard summary={summary.data} active={state} onFilter={applyFilter} /> : null}
@@ -94,7 +126,17 @@ export function ValidationPage() {
       <div className="val-stack">
         <section className="ui-card val-master" aria-labelledby="val-list-title">
           <div className="val-card-head">
-            <h2 id="val-list-title">{t("list.title")}</h2>
+            <h2 id="val-list-title" className="val-list-title">
+              <DataIcon name="layers" size={18} />
+              {t("list.title")}
+              {round ? <span className="small val-list-round"> · {round.label}</span> : null}
+            </h2>
+            <div className="val-search">
+              <label className="sr-only" htmlFor={searchId}>
+                {t("search.label")}
+              </label>
+              <input id={searchId} className="ui-input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("search.placeholder")} maxLength={100} />
+            </div>
             <SelectField label={t("filter.aria")} value={state} onChange={(e) => applyFilter(e.target.value as DataState | "")}>
               <option value="">{t("filter.all")}</option>
               {DATA_STATES.map((s) => (
@@ -112,12 +154,14 @@ export function ValidationPage() {
           ) : items.length === 0 ? (
             <EmptyState
               action={
-                state ? (
+                q ? (
+                  <Button onClick={() => setSearch("")}>{t("search.clear")}</Button>
+                ) : state ? (
                   <Button onClick={() => applyFilter("")}>{t("filter.clear")}</Button>
                 ) : undefined
               }
             >
-              {state ? t("empty.filter", { state: ts(STATE_LABEL_KEY[state]) }) : t("empty.none")}
+              {q ? t("empty.search", { q }) : state ? t("empty.filter", { state: ts(STATE_LABEL_KEY[state]) }) : t("empty.none")}
             </EmptyState>
           ) : (
             <>

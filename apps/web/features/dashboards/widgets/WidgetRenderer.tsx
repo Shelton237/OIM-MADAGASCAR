@@ -18,7 +18,7 @@ export function isEmptyResult(type: WidgetConfig["type"], r: QueryResult): boole
   return !r.series || r.series.every((s) => s.points.every((p) => p.y === null && !p.suppressed));
 }
 
-export function MapSlot({ widget, hubName, summary, aside }: { widget: WidgetConfig; hubName?: string; summary?: MapSummary | null; aside?: ReactNode }) {
+export function MapSlot({ widget, hubName, summary, aside, variant }: { widget: WidgetConfig; hubName?: string; summary?: MapSummary | null; aside?: ReactNode; variant?: "full" | "summary" }) {
   const { renderMap, projectId, filters, map, scope } = useDashboardContext();
   const t = useTranslations("dsb.widget");
   const rendered = renderMap?.({
@@ -31,6 +31,7 @@ export function MapSlot({ widget, hubName, summary, aside }: { widget: WidgetCon
     hubName: hubName ?? map.hubName,
     summary: summary !== undefined ? summary : map.summary,
     aside,
+    variant,
   });
   return (
     <div className="dsb-mapslot">

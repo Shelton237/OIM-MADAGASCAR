@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/features/shell/ui/Button";
 import { PlusGlyph } from "@/features/shell/ui/Glyph";
+import { AdminHub } from "./AdminHub";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { recipientLabel, type ThresholdView } from "@mdp/shared";
@@ -289,7 +290,7 @@ export function ProjectsCard() {
   const projects = useQuery({ queryKey: ["admin", "overview", "projects"], queryFn: ({ signal }) => fetchProjects(signal), retry: false });
   const items = projects.data?.items ?? [];
   return (
-    <Card id="adm-projects" title={t("projects.title")} note={projects.data ? t("projects.count", { count: items.length }) : null}>
+    <Card id="adm-projects" title={t("projects.title")} note={projects.data ? t("projects.count", { count: items.length }) : null} href="/projects" linkLabel={t("open")}>
       <p className="small adm-intro">{t("projects.intro")}</p>
       {projects.isPending ? (
         <Loading />
@@ -310,7 +311,9 @@ export function ProjectsCard() {
             <tbody>
               {items.map((p) => (
                 <tr key={p.id}>
-                  <td>{p.name}</td>
+                  <td>
+                    <Link href={`/projects/${p.id}`}>{p.name}</Link>
+                  </td>
                   <td>
                     <code>{p.code}</code>
                   </td>
@@ -418,6 +421,8 @@ export function AdminOverview() {
   return (
     <div className="adm-stack">
       <h1 className="sr-only">{t("title")}</h1>
+      <AdminHub />
+      <h2 className="adm-status-title">{t("hub.status")}</h2>
       <GettingStarted />
       <div className="adm-grid2">
         {kobo ? <KoboCard /> : null}

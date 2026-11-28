@@ -70,6 +70,33 @@ export function mergeBbox(boxes: readonly [number, number, number, number][]): [
   return boxes.reduce((acc, b) => [Math.min(acc[0], b[0]), Math.min(acc[1], b[1]), Math.max(acc[2], b[2]), Math.max(acc[3], b[3])]);
 }
 
+/**
+ * Extent of the territory of a project: the administrative units (of the level on display) that hold its monitoring
+ * points, found by the unit code of each point and, failing that, by the smallest unit whose extent contains it.
+ * Null when no point can be placed: the map then keeps the whole country. Nothing is tied to a named place.
+ */
+export function territoryBbox(
+  units: readonly { code: string; bbox: [number, number, number, number] }[],
+  sites: readonly { unitCode?: string | null; lon?: number | null; lat?: number | null }[],
+): [number, number, number, number] | null {
+  const byCode = new Map(units.map((u) => [u.code, u]));
+  const area = (b: [number, number, number, number]) => (b[2] - b[0]) * (b[3] - b[1]);
+  const kept = new Map<string, [number, number, number, number]>();
+  for (const s of sites) {
+    const direct = s.unitCode ? byCode.get(s.unitCode) : undefined;
+    if (direct) {
+      kept.set(direct.code, direct.bbox);
+      continue;
+    }
+    if (typeof s.lon !== "number" || typeof s.lat !== "number" || !Number.isFinite(s.lon) || !Number.isFinite(s.lat)) continue;
+    const { lon, lat } = s;
+    const holders = units.filter((u) => lon >= u.bbox[0] && lon <= u.bbox[2] && lat >= u.bbox[1] && lat <= u.bbox[3]);
+    const smallest = holders.sort((a, b) => area(a.bbox) - area(b.bbox))[0];
+    if (smallest) kept.set(smallest.code, smallest.bbox);
+  }
+  return mergeBbox([...kept.values()]);
+}
+
 /** Boundary features must carry a string `code` and a `name`; others are ignored. */
 export function unitsFromFeatures(fc: GeoJSON.FeatureCollection): UnitInfo[] {
   const units: UnitInfo[] = [];

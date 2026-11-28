@@ -190,9 +190,11 @@ describe("Forms", () => {
       }),
     );
     renderWithProviders(<FormsPage />, { user: manager });
-    expect(await screen.findByText("Flow monitoring v3")).toBeInTheDocument();
-    expect(screen.getByText(/v1 archivées, données conservées/)).toBeInTheDocument();
+    // A form without a project opens on its overview; its archived version stays listed in the Versions tab.
+    expect(await screen.findByRole("heading", { level: 2, name: "Flow monitoring v3" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Copier dans la plateforme (bientôt disponible)" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("tab", { name: "Versions" }));
+    expect(within(screen.getByRole("rowheader", { name: "v1" }).closest("tr") as HTMLElement).getByText("Archivée, données conservées")).toBeInTheDocument();
     await userEvent.selectOptions(await screen.findByLabelText("Projet du formulaire Flow monitoring v3"), PROJECT.id);
     await waitFor(() => expect(patches).toEqual([{ projectId: PROJECT.id }]));
   });
@@ -216,7 +218,7 @@ describe("Forms", () => {
       }),
     );
     renderWithProviders(<FormsPage />, { user: manager });
-    await userEvent.click(await screen.findByRole("button", { name: "Configurer Flow monitoring v3" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Vue d'ensemble" }));
     expect(await screen.findByText("http://localhost:3000/api/ingestion/webhook?asset=aXyz")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Synchroniser le schéma" }));
     await waitFor(() => expect(calls).toEqual(["sync"]));
@@ -245,7 +247,7 @@ describe("Forms", () => {
       }),
     );
     renderWithProviders(<FormsPage />, { user: manager });
-    await userEvent.click(await screen.findByRole("button", { name: "Configurer Flow monitoring v3" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Correspondance des champs" }));
     const region = await screen.findByLabelText("Région");
     expect(region).toHaveValue("lieu/region");
     await userEvent.selectOptions(screen.getByLabelText("Date de l'événement"), "date_arrivee");
@@ -283,7 +285,7 @@ describe("Forms", () => {
       ),
     );
     renderWithProviders(<FormsPage />, { user: manager });
-    await userEvent.click(await screen.findByRole("button", { name: "Configurer Flow monitoring v3" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Correspondance des champs" }));
     await screen.findByLabelText("Région");
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer la correspondance" }));
     expect(await screen.findByText("Valeur refusée : Too big")).toBeInTheDocument();
@@ -585,7 +587,8 @@ describe("Administration overview", () => {
     renderWithProviders(<AdminOverview />, { user: ADMIN, withContext: true });
     expect(await screen.findByText("Non configuré")).toBeInTheDocument();
     expect(await screen.findByText("1 à résoudre")).toBeInTheDocument();
-    expect(screen.getByText("Journal d'audit")).toBeInTheDocument();
+    // Once as a card of the hub, once as a card of the platform status.
+    expect(screen.getAllByText("Journal d'audit").length).toBeGreaterThan(0);
   });
 
   it("treats the former error answer of an unconfigured connector as not configured", async () => {

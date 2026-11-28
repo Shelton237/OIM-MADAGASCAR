@@ -45,26 +45,11 @@
 .adm-nav li:last-child {
   border-right: 0;
 }
-/* Wide screens: every section stays visible, on two rows if needed, instead of hiding the last ones behind a scroll. */
-@media (min-width: 960px) {
+/* Wide screens: the side navigation lists every section (features/shell/nav.ts), so this row of tabs is not shown.
+   It remains the way to move between sections on small screens, where the side navigation is hidden. */
+@media (min-width: 1024px) {
   .adm-nav {
-    overflow-x: visible;
-  }
-  .adm-nav ul {
-    flex-wrap: wrap;
-    width: auto;
-    overflow: hidden;
-  }
-  .adm-nav li,
-  .adm-nav li:last-child {
-    flex: 1 0 auto;
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    margin: 0 -1px -1px 0;
-  }
-  .adm-nav a {
-    width: 100%;
-    justify-content: center;
+    display: none;
   }
 }
 .adm-nav a {
@@ -377,4 +362,65 @@
 }
 .adm-start-step .adm-card-link {
   align-self: center;
+}
+
+.adm-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.adm-title a:hover {
+  text-decoration: underline;
+}
+/* Hub of the administration (reference mock-up 04): cards by group. */
+.adm-hub-search {
+  max-width: none;
+}
+.adm-hub-group {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+  margin-top: var(--sp-4);
+}
+.adm-hub-group h2 {
+  margin: 0 0 var(--sp-3);
+  font-size: 17px;
+}
+.adm-hub-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--sp-3);
+}
+.adm-hub-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  height: 100%;
+  min-height: 76px;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.adm-hub-card:hover {
+  border-color: var(--brand);
+  background: var(--surface-2);
+}
+.adm-hub-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.adm-hub-text .small {
+  color: var(--ink-2);
+}
+.adm-status-title {
+  margin: var(--sp-6) 0 0;
+  font-size: 17px;
 }

@@ -1,0 +1,136 @@
+{
+  "data": {
+    "title": "Données et collecte",
+    "subtitle": "Projet : {project}. Suivez les formulaires KoBo et les données reçues.",
+    "noProject": "Aucun projet ne vous est attribué.",
+    "unknown": "Indisponible",
+    "period": {
+      "legend": "Période",
+      "from": "Du",
+      "to": "Au",
+      "reset": "Toute la période",
+      "invalid": "La date de début est après la date de fin : la période n'est pas appliquée.",
+      "applied": "Les soumissions et les chiffres ci-dessous sont limités à cette période.",
+      "partial": "Renseignez les deux dates pour appliquer la période."
+    },
+    "conn": {
+      "label": "Connexion KoBo : {status}",
+      "lastSync": "Dernière synchronisation : {date}"
+    },
+    "tiles": {
+      "received": "Soumissions reçues",
+      "attention": "À examiner",
+      "unresolved": "Lieux non résolus",
+      "lastReceived": "Dernière soumission reçue"
+    },
+    "tabs": {
+      "label": "Données du projet",
+      "submissions": "Soumissions",
+      "forms": "Formulaires KoBo"
+    },
+    "subs": {
+      "caption": "Soumissions reçues pour le projet",
+      "filter": {
+        "form": "Formulaire",
+        "allForms": "Tous les formulaires",
+        "site": "Point de suivi",
+        "allSites": "Tous les points",
+        "state": "Statut",
+        "allStates": "Tous les statuts"
+      },
+      "search": {
+        "label": "Rechercher une soumission",
+        "placeholder": "Numéro KoBo ou nom du formulaire"
+      },
+      "journal": "Voir le journal de collecte",
+      "col": {
+        "reference": "Référence",
+        "form": "Formulaire",
+        "site": "Point de suivi",
+        "date": "Reçue le",
+        "quality": "Qualité",
+        "state": "État",
+        "action": "Action"
+      },
+      "quality": {
+        "good": "Bonne",
+        "check": "À vérifier"
+      },
+      "state": {
+        "received": "Reçue",
+        "to_check": "À examiner",
+        "unresolved": "Lieu non résolu",
+        "duplicate": "Doublon suspecté",
+        "error": "Erreur de traitement"
+      },
+      "stateHelp": {
+        "received": "Reçue et traitée sans anomalie.",
+        "to_check": "Au moins un contrôle de qualité signale une anomalie.",
+        "unresolved": "Le lieu indiqué n'est pas reconnu dans le référentiel : la soumission attend sa résolution.",
+        "duplicate": "Une autre soumission du projet porte la même signature.",
+        "error": "La soumission est conservée telle que reçue, mais son traitement a échoué."
+      },
+      "view": "Consulter",
+      "viewOne": "Consulter la soumission {reference}",
+      "none": "Aucune soumission reçue pour ce projet sur cette période.",
+      "noMatch": "Aucune soumission ne correspond à ces filtres.",
+      "range": "{first} à {last} sur {total}",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "via": {
+        "webhook": "réception automatique",
+        "catchup": "rattrapage",
+        "manual": "import manuel"
+      },
+      "detail": {
+        "title": "Soumission {reference}",
+        "noSite": "Aucun point de suivi rattaché",
+        "place": "Lieu reçu (non reconnu)",
+        "received": "Réception",
+        "receivedText": "{date}, par {via}",
+        "observedOn": "Jour compté",
+        "flags": "Contrôles de qualité",
+        "noFlags": "Aucun signalement",
+        "completeness": "Réponses obligatoires renseignées",
+        "lot": "Lot de validation",
+        "noLot": "Pas encore dans un lot",
+        "openLot": "Ouvrir le lot",
+        "note": "Cet écran montre ce que la plateforme a enregistré à la réception. Les réponses se consultent dans l'écran Validation, selon vos droits.",
+        "resolve": "Résoudre les lieux non reconnus"
+      }
+    },
+    "forms": {
+      "title": "Formulaires KoBo du projet",
+      "manage": "Associer et configurer",
+      "none": "Aucun formulaire KoBo n'est associé à ce projet.",
+      "name": "Formulaire",
+      "id": "Identifiant KoBo",
+      "version": "Version"
+    },
+    "runs": {
+      "title": "Journal de collecte",
+      "all": "Journal complet",
+      "note": "Dernières réceptions, tous projets confondus. Aucun contenu de soumission n'est affiché.",
+      "none": "Aucune réception enregistrée.",
+      "failures": "Échecs de réception : {count}"
+    },
+    "follow": {
+      "title": "Suivi de la collecte",
+      "realtime": "Réception automatique",
+      "realtimeOn": "Active",
+      "realtimeOff": "Inactive",
+      "realtimeText": "Dernière notification reçue : {last}",
+      "realtimeHelp": "Les soumissions KoBo arrivent sur la plateforme dès leur envoi, selon la configuration.",
+      "catchup": "Rattrapage après coupure",
+      "catchupText": "Toutes les {minutes} min · dernier : {last}",
+      "catchupHelp": "Les soumissions manquées pendant une coupure sont récupérées à intervalle régulier.",
+      "anomalies": "Anomalies de correspondance",
+      "anomaliesCount": "Lieux à résoudre : {count}",
+      "anomaliesHelp": "Soumissions dont le lieu n'est pas reconnu ou dont les contrôles signalent une incohérence.",
+      "restricted": "L'état détaillé de la connexion KoBo est réservé aux administrateurs.",
+      "koboSettings": "Ouvrir les réglages KoBo",
+      "unresolved": "Résoudre les lieux non reconnus",
+      "lots": "Voir les lots en validation"
+    }
+  }
+}

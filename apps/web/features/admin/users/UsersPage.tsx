@@ -267,7 +267,7 @@ export function UsersPage() {
                         ) : null}
                       </td>
                       <td>
-                        <div className="actions">
+                        <div className="actions ui-btngroup">
                           <IconButton label={t("actions.edit", { name: u.name })} onClick={() => setEditing(u)}>
                             <EditGlyph size={16} />
                           </IconButton>

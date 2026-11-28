@@ -1,7 +1,7 @@
 {
   "rep": {
     "title": "Reports",
-    "subtitle": "The Excel workbook is replaced by the platform. The narrative report stays human - the platform prepares the first draft.",
+    "subtitle": "Prepare and export your mobility reports.",
     "error": "Unable to load report templates.",
     "export": {
       "docx": "Export to Word",
@@ -90,7 +90,9 @@
       "systemPromptTitle": "Instructions sent with the data"
     },
     "sections": {
-      "title": "Sections"
+      "title": "Sections",
+      "heading": "Report sections",
+      "hint": "Sections of the template. Choose the one to show in the preview."
     },
     "section": {
       "generated": "Generated",
@@ -111,7 +113,12 @@
       "basisValidated": "Basis: validated and published batches",
       "basisValidatedCount": "Basis: validated and published batches ({count, plural, one {# submission} other {# submissions}})",
       "basisAll": "Basis: all batches, including provisional",
-      "basisAllCount": "Basis: all batches, including provisional ({count, plural, one {# submission} other {# submissions}})"
+      "basisAllCount": "Basis: all batches, including provisional ({count, plural, one {# submission} other {# submissions}})",
+      "heading": "Report preview",
+      "full": "Complete preview",
+      "prev": "Previous section",
+      "next": "Next section",
+      "sectionOf": "Section {current} of {total}"
     },
     "manual": {
       "label": "Section text",
@@ -252,6 +259,25 @@
         "done": "Template \"{name}\" uploaded (version {version}, {format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}, {issues, plural, one {# field to fix} other {# fields to fix}}).",
         "failed": "Upload failed: {reason}"
       }
+    },
+    "bar": {
+      "period": "Period",
+      "noPeriod": "Round without dates",
+      "provisional": "Provisional data included"
+    },
+    "prep": {
+      "title": "Preparation",
+      "dataState": "Data status",
+      "toValidation": "Open validation",
+      "others": "Other formats and templates"
+    },
+    "assist": {
+      "title": "Writing assistance",
+      "optional": "Optional"
+    },
+    "diffusion": {
+      "title": "Distribution",
+      "hint": "Schedule the sending of the report, its formats and its recipients."
     }
   }
 }

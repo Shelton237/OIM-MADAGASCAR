@@ -5,7 +5,7 @@ import { newSessionToken, type Db, type SessionUser } from "@mdp/db";
 import { evaluateProject } from "../src/evaluate";
 import { refreshProject } from "../src/compute";
 import { todayInZone } from "../src/periods";
-import { closeDb, countryId, describeDb, makeProject, makeUser, openDb } from "./helpers";
+import { closeDb, countryId, describeDb, makeIndicator, makeProject, makeUser, openDb, type World } from "./helpers";
 // Route handlers of the web app, exercised through real Request objects and real sessions.
 import * as indicatorsRoute from "../../../web/app/api/(analytics)/analytics/indicators/route";
 import * as queryRoute from "../../../web/app/api/(analytics)/analytics/query/route";
@@ -28,6 +28,7 @@ import * as dashboardRoute from "../../../web/app/api/(analytics)/analytics/dash
 import * as resetRoute from "../../../web/app/api/(analytics)/analytics/dashboards/[id]/reset/route";
 import * as widgetsQueryRoute from "../../../web/app/api/(analytics)/analytics/widgets/query/route";
 import * as contextRoute from "../../../web/app/api/(analytics)/analytics/context/route";
+import * as formUsageRoute from "../../../web/app/api/(analytics)/analytics/form-usage/route";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- JSON response bodies are asserted structurally */
 type Json = any;
@@ -266,5 +267,60 @@ describeDb("analytics HTTP routes (session, can(), audit, contract shapes)", () 
     expect((await call(resetRoute, "POST", `/api/analytics/dashboards/${id}/reset`, { as: manager, params: { id } })).status).toBe(409);
     expect((await call(dashboardRoute, "DELETE", `/api/analytics/dashboards/${defaultDashboardId}`, { as: manager, params: { id: defaultDashboardId } })).status).toBe(409);
     expect((await call(dashboardRoute, "DELETE", `/api/analytics/dashboards/${id}`, { as: analyst, params: { id } })).body).toEqual({ ok: true });
+  });
+  it("tells where the data of a form are used, from the stored configuration only", async () => {
+    const cid = await countryId(db);
+    const pid = await makeProject(db, cid);
+    const world = { countryId: cid, projectId: pid } as World;
+    const boss = await makeUser(db, cid, [{ role: "project_manager", projectId: pid }]);
+    const reader = await makeUser(db, cid, [{ role: "hq_reviewer", projectId: pid }]);
+    for (const x of [boss, reader]) await login(x);
+    const bySex = await makeIndicator(db, world, "by_sex", { kind: "breakdown", field: "sex", filter: { op: "and", conditions: [{ op: "gte", field: "n", value: 1 }, { op: "not", condition: { op: "missing", field: "site" } }] } }, { formKey: "usage-fmr", display: { mapLayer: true, sortOrder: 1 } });
+    const everything = await makeIndicator(db, world, "all_records", { kind: "count" }, { display: { sortOrder: 2 } });
+    const share = await makeIndicator(db, world, "share", { kind: "ratio", numerator: { kind: "sum", field: "n", filter: { op: "eq", field: "sex", value: "f" } }, denominator: { kind: "count" }, scale: 100 }, { formKey: "usage-fmr", display: { sortOrder: 3 } });
+    await makeIndicator(db, world, "other_form", { kind: "sum", field: "n" }, { formKey: "usage-fms" });
+    const board = async (name: string, shared: boolean, owner: string | null, indicator: string, extra: string[] = []) => {
+      const d = (await db.execute(sql`INSERT INTO dashboards (country_id, project_id, name, shared, owner_id) VALUES (${cid}::uuid, ${pid}::uuid, ${name}, ${shared}, ${owner}::uuid) RETURNING id`)).rows[0] as { id: string };
+      await db.execute(sql`INSERT INTO dashboard_widgets (dashboard_id, type, indicator_id, indicator_ids) VALUES (${d.id}::uuid, 'kpi', ${indicator}::uuid, ${sql.raw(`ARRAY[${extra.map((e) => `'${e}'`).join(",")}]::uuid[]`)})`);
+      return d.id;
+    };
+    const shared = await board("Shared board", true, null, bySex, [share]);
+    await board("Private board", false, boss.id, everything);
+    await db.execute(sql`UPDATE projects SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{analytics}', ${JSON.stringify({ sitePages: { entries: "by_sex", transport: "by_sex", exits: "missing_code" } })}::jsonb) WHERE id = ${pid}::uuid`);
+
+    // The two forms and their questions: the register has "n", "sex" and "site"; the survey has "n" only.
+    const formWith = async (assetUid: string, questions: string[]) => {
+      const form = (await db.execute(sql`INSERT INTO forms (country_id, asset_uid, name) VALUES (${cid}::uuid, ${assetUid}, ${assetUid}) RETURNING id`)).rows[0] as { id: string };
+      const version = (await db.execute(sql`INSERT INTO form_versions (form_id, version_number, kobo_version_id, content, content_hash) VALUES (${form.id}::uuid, 1, ${`v-${assetUid}`}, '{}'::jsonb, ${`h-${assetUid}`}) RETURNING id`)).rows[0] as { id: string };
+      for (const q of questions) await db.execute(sql`INSERT INTO form_fields (form_version_id, path, name, kind, type, data_type, position) VALUES (${version.id}::uuid, ${`grp/${q}`}, ${q}, 'question', 'text', 'text', ${questions.indexOf(q)})`);
+    };
+    await formWith("usage-fmr", ["n", "sex", "site"]);
+    await formWith("usage-fms", ["n"]);
+    const projectWide = await makeIndicator(db, world, "by_age", { kind: "breakdown", field: "age", filter: { op: "eq", field: "sex", value: "f" } }, { display: { sortOrder: 4 } });
+
+    const path = (form: string) => "/api/analytics/form-usage?" + new URLSearchParams({ projectId: pid, formId: form }).toString();
+    const seen = await call(formUsageRoute, "GET", path("usage-fmr"), { as: reader });
+    expect(seen.status).toBe(200);
+    // Indicators of this form and those that read every form, never the indicator of another form.
+    expect(seen.body.indicators.map((i: Json) => i.code)).toEqual(["by_sex", "all_records", "share", "by_age"]);
+    const [sex, all, ratio, age] = seen.body.indicators as Json[];
+    // A project-wide indicator is shown with the questions this form has ("sex"), not with those it lacks ("age").
+    expect(age).toMatchObject({ id: projectWide, formOnly: false, fields: ["sex"] });
+    expect(sex).toMatchObject({ id: bySex, kind: "breakdown", formOnly: true, fields: ["n", "sex", "site"], views: { map: true, sitePages: ["entries", "transport"], thresholds: 0 } });
+    expect(sex.views.dashboards).toEqual([{ id: shared, name: "Shared board", isDefault: false }]);
+    // A plain count reads no field; a private dashboard of someone else is not disclosed to a reader.
+    expect(all).toMatchObject({ id: everything, formOnly: false, fields: [], views: { dashboards: [], map: false, sitePages: [] } });
+    expect(ratio).toMatchObject({ id: share, fields: ["n", "sex"] });
+    expect(ratio.views.dashboards.map((d: Json) => d.name)).toEqual(["Shared board"]);
+    // Who configures the project sees every dashboard of the project.
+    const managed = await call(formUsageRoute, "GET", path("usage-fmr"), { as: boss });
+    expect(managed.body.indicators[1].views.dashboards.map((d: Json) => d.name)).toEqual(["Private board"]);
+    // Another form of the project: its own indicator and the project-wide one.
+    // The survey has neither "sex" nor "age": the project-wide breakdown is not fed by it and is left out.
+    expect((await call(formUsageRoute, "GET", path("usage-fms"), { as: reader })).body.indicators.map((i: Json) => i.code).sort()).toEqual(["all_records", "other_form"]);
+    expect((await call(formUsageRoute, "GET", path("no-such-form"), { as: reader })).status).toBe(404);
+    expect((await call(formUsageRoute, "GET", path("usage-fmr"), { as: outsider })).status).toBe(404);
+    expect((await call(formUsageRoute, "GET", path("usage-fmr"), { as: null })).status).toBe(401);
+    expect((await call(formUsageRoute, "GET", `/api/analytics/form-usage?projectId=${pid}`, { as: reader })).status).toBe(422);
   });
 });

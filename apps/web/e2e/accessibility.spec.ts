@@ -18,6 +18,7 @@ const NON_BLOCKING_RULES = new Set(["color-contrast"]);
 const SCREENS: { path: string; role: DemoRole | null; heading: string }[] = [
   { path: "/login", role: null, heading: msg("auth.login.title") },
   { path: "/", role: "country_analyst", heading: msg("dash.title") },
+  { path: "/flows", role: "country_analyst", heading: msg("flows.title") },
   { path: "/fmp", role: "country_analyst", heading: msg("fmp.title") },
   { path: "/fms", role: "country_analyst", heading: msg("fms.title") },
   { path: "/validation", role: "hq_reviewer", heading: msg("val.title") },

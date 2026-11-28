@@ -22,7 +22,8 @@ export interface ProjectContextValue {
   roundsLoading: boolean;
   /** null means "all rounds". */
   roundId: string | null;
-  setProjectId: (id: string) => void;
+  /** Changes the project in focus; `roundId` puts one of its rounds in focus at the same time (default: all rounds). */
+  setProjectId: (id: string, roundId?: string | null) => void;
   setRoundId: (id: string | null) => void;
 }
 
@@ -67,7 +68,8 @@ export function ProjectContextProvider({ children }: { children: ReactNode }) {
   const projectsQuery = useQuery({ queryKey: ["context", "projects"], queryFn: ({ signal }) => fetchProjectList(signal), staleTime: 60_000 });
   const allowed = accessibleProjectIds(user, "project:read");
   const projects = useMemo(
-    () => (projectsQuery.data?.items ?? []).filter((p) => allowed === "all" || allowed.includes(p.id)),
+    // An archived project keeps its data but is no longer a working context: it is opened from the Projects screen.
+    () => (projectsQuery.data?.items ?? []).filter((p) => p.status !== "archived" && (allowed === "all" || allowed.includes(p.id))),
     [projectsQuery.data, allowed],
   );
 
@@ -87,8 +89,8 @@ export function ProjectContextProvider({ children }: { children: ReactNode }) {
   const roundId = rounds.some((r) => r.id === choice.roundId) ? (choice.roundId ?? null) : null;
 
   const setProjectId = useCallback(
-    (id: string) => {
-      const next = { projectId: id, roundId: null };
+    (id: string, roundId: string | null = null) => {
+      const next = { projectId: id, roundId };
       setChoice(next);
       writeStored(user.id, next);
     },
