@@ -128,6 +128,10 @@ export const NORMALISATION_PRESETS: NormalisationPreset[] = [
       "nom_enumerateur",
       "contact_enumerateur",
       "info",
+      // Name, telephone and WhatsApp number of the respondent (questionnaire version 1.0): never stored (R-NF-15).
+      "nom_repondant",
+      "tel_repondant",
+      "whatsapp_repondant",
       "test_vih",
       "date_test_vih",
       "antecedent_sante",

@@ -133,6 +133,8 @@ describe("normalisation presets (ADR-0004: a correspondence table, no hard-coded
       nationality: "mobilite/pays_nationalite", interviewed: "selection/entretien_possible",
     });
     expect(n.excludeFields).toEqual(expect.arrayContaining(["test_vih", "date_test_vih", "antecedent_sante", "antecedent_autre", "contact_enumerateur", "nom_enumerateur", "info"]));
+    // Version 1.0 of the survey asks the name, the telephone and the WhatsApp number of the respondent.
+    expect(n.excludeFields).toEqual(expect.arrayContaining(["nom_repondant", "tel_repondant", "whatsapp_repondant"]));
     expect(n.place.siteField).toBe("metadata/m0641_fmr_fmp_code");
     expect(n.place.geopointField).toBe("fin/m1650_loc_gps_coords");
     expect(n.rules[0]).toMatchObject({ kind: "range", field: "demographics/age_repondant", min: 15, max: 110 });
@@ -215,7 +217,7 @@ describe("synthetic DTM submissions and the proposed configuration, end to end w
     const preset = SITE_PRESETS.find((p) => p.key === "dtm-fmp-madagascar")!;
     expect(preset.sites).toHaveLength(8);
     const aliases = preset.sites.flatMap((s) => s.aliases ?? []);
-    for (const code of ["port_intl", "port_be", "aeroport_mjn", "mjn_aeroport", "quai_orange", "parckage_aranta", "parckage_sanfily", "parckage_tsongobory", "tle_aeroport", "port_laka"]) {
+    for (const code of ["port_intl", "port_be", "mjn_port", "mjn_aranta", "aeroport_mjn", "mjn_aeroport", "quai_orange", "parckage_aranta", "parckage_sanfily", "parckage_tsongobory", "tle_aeroport", "port_laka"]) {
       expect(aliases).toContain(code);
     }
     expect(new Set(preset.sites.map((s) => s.code)).size).toBe(8);

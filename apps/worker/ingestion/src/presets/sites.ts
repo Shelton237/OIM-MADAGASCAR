@@ -29,13 +29,13 @@ export const SITE_PRESETS: SitePreset[] = [
     sites: [
       // ---- Mahajanga (Boeny)
       site("mjn_port_be", "Port International (Port Be) - Mahajanga", "point_of_entry", -15.717, 46.313, [
-        "port_intl", "port_be", "Port International (Port Be) - Majunga", "International Port", "Port Be",
+        "port_intl", "port_be", "mjn_port", "Port International (Port Be) - Majunga", "International Port", "Port Be",
       ]),
       site("mjn_quai_orange", "Quai Orange - Mahajanga", "flow_monitoring_point", -15.721, 46.316, [
         "quai_orange", "Quai Orange - Majunga", "Quai des \"Botry\"", "Quai Orange",
       ]),
       site("mjn_parcage_aranta", "Gare routière Aranta - Mahajanga", "flow_monitoring_point", -15.712, 46.335, [
-        "parckage_aranta", "Parckage Aranta - Majunga", "Gare routière Aranta", "Parcage Aranta",
+        "parckage_aranta", "mjn_aranta", "Parckage Aranta - Majunga", "Parcage Aranta - Majunga", "Gare routière Aranta", "Parcage Aranta",
       ]),
       site("mjn_aeroport", "Aéroport Philibert Tsiranana (Amborovy) - Mahajanga", "point_of_entry", -15.667, 46.351, [
         "aeroport_mjn", "mjn_aeroport", "Aéroport Philbert Tsiranana - Majunga", "Aéroport de Majunga", "Aéroport de Mahajanga",
