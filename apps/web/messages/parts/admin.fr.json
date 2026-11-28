@@ -1355,6 +1355,32 @@
         "commune": "Commune",
         "site": "Point de suivi"
       }
+    },
+    "packs": {
+      "title": "Indicateurs du projet",
+      "help": "Crée en une fois les indicateurs d'un projet à partir de ses formulaires. Rien n'est écrasé : un indicateur ou un réglage déjà présent est gardé.",
+      "project": "Projet",
+      "chooseProject": "Choisir un projet",
+      "noForm": "Aucun formulaire du projet ne correspond",
+      "offline": "À rattacher à KoBo",
+      "offlineOption": "{form} (à rattacher à KoBo)",
+      "formFor": "Formulaire pour : {role}",
+      "chooseForm": "Choisir un formulaire",
+      "noneHelp": "Associez d'abord les formulaires au projet dans le tableau ci-dessus.",
+      "offlineHelp": "Un formulaire importé d'un fichier doit d'abord être rattaché à KoBo : son identifiant change à ce moment-là.",
+      "ambiguousHelp": "Plusieurs formulaires du projet correspondent : choisissez celui à utiliser.",
+      "apply": "Créer les indicateurs ({count})",
+      "done": "{count, plural, =0 {0 indicateur créé} one {# indicateur créé} other {# indicateurs créés}}",
+      "resultTitle": "Résultat",
+      "created": "{count, plural, =0 {0 indicateur créé} one {# indicateur créé} other {# indicateurs créés}}",
+      "existing": "{count, plural, =0 {0 déjà présent} one {# déjà présent, laissé tel quel} other {# déjà présents, laissés tels quels}}",
+      "skipped": "{count, plural, =0 {0 non créé} one {# non créé} other {# non créés}}",
+      "reason": {
+        "form": "aucun formulaire du projet pour ce questionnaire",
+        "questions": "question absente du questionnaire : {names}"
+      },
+      "computeHelp": "Les chiffres apparaissent après le prochain calcul, en général en moins d'une minute.",
+      "nothingHelp": "Rien à ajouter : le projet a déjà ces indicateurs."
     }
   }
 }

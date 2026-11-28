@@ -80,6 +80,7 @@ Participants (rôle, organisation ; les noms sont portés sur l'exemplaire sign�
 | 5.9 | « Import du référentiel » › unités : importer un CSV de test en « Vérifier (essai à blanc) » | Compte des lignes créées / mises à jour / refusées sans rien écrire ; puis import réel avec les mêmes compteurs | | | |
 | 5.10 | « Importer les limites » avec un GeoJSON de test (source et millésime renseignés) | Jeu de limites listé avec « Limites : {source}, {vintage} » ; sites rattachés automatiquement. **Constater que la carte du tableau de bord n'utilise pas ces limites** (écart R-GEO-4 / R-MP-1 de la matrice) | | | |
 | 5.11 | Administration › Connecteur KoBo › « Journal d'ingestion », filtre « Échecs seulement » | Journal lisible, aucune charge utile ni donnée personnelle affichée | | | |
+| 5.14 | Administrateur : Administration › Formulaires KoBo › carte « Indicateurs du projet » : choisir un projet dont les formulaires FMR et FMS sont associés et rattachés à KoBo, puis « Créer les indicateurs » ; recommencer une seconde fois | Formulaires reconnus affichés par questionnaire ; résultat : nombre d'indicateurs créés, déjà présents, non créés avec la raison (question absente) ; à la seconde fois, 0 créé et rien de modifié ; journal d'audit : une ligne par indicateur créé ; un formulaire « Hors ligne » bloque le bouton avec l'explication |  |  |  |
 
 ## 6. Validation (deux niveaux sur la démo ; trois niveaux sur le projet préparé)
 

@@ -1355,6 +1355,32 @@
         "commune": "Commune",
         "site": "Monitoring point"
       }
+    },
+    "packs": {
+      "title": "Project indicators",
+      "help": "Creates the indicators of a project in one go from its forms. Nothing is overwritten: an indicator or a setting already there is kept.",
+      "project": "Project",
+      "chooseProject": "Choose a project",
+      "noForm": "No form of the project matches",
+      "offline": "To attach to KoBo",
+      "offlineOption": "{form} (to attach to KoBo)",
+      "formFor": "Form for: {role}",
+      "chooseForm": "Choose a form",
+      "noneHelp": "First map the forms to the project in the table above.",
+      "offlineHelp": "A form imported from a file must first be attached to KoBo: its identifier changes at that moment.",
+      "ambiguousHelp": "Several forms of the project match: choose the one to use.",
+      "apply": "Create the indicators ({count})",
+      "done": "{count, plural, =0 {0 indicators created} one {# indicator created} other {# indicators created}}",
+      "resultTitle": "Result",
+      "created": "{count, plural, =0 {0 indicators created} one {# indicator created} other {# indicators created}}",
+      "existing": "{count, plural, =0 {0 already there} one {# already there, left as it is} other {# already there, left as they are}}",
+      "skipped": "{count, plural, =0 {0 not created} one {# not created} other {# not created}}",
+      "reason": {
+        "form": "no form of the project for this questionnaire",
+        "questions": "question absent from the questionnaire: {names}"
+      },
+      "computeHelp": "Figures appear after the next computation, usually within a minute.",
+      "nothingHelp": "Nothing to add: the project already has these indicators."
     }
   }
 }

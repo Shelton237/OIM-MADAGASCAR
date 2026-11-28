@@ -13,6 +13,7 @@ import { useToast } from "@/features/shell/ui/Toast";
 import { adminErrorMessage } from "../errors";
 import { fetchForms, importXlsform, refreshForms, updateForm, type FormRecord, type FormUpdate, type XlsformImportResult } from "./api";
 import { FormPanel } from "./FormPanel";
+import { IndicatorPackCard } from "./IndicatorPackCard";
 import "./kobo.css";
 
 const COLUMNS = 6;
@@ -254,6 +255,7 @@ export function FormsPage() {
           </table>
         </div>
       )}
+      <IndicatorPackCard />
     </section>
   );
 }

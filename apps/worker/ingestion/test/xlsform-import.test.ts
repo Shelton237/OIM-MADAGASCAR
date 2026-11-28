@@ -151,6 +151,11 @@ describeDb("XLSForm import before the KoBo account exists (ADR-0023)", () => {
     kobo.assets.set("aOther", { uid: "aOther", name: "Other", deployedVersion: "v1", content: { survey: [{ type: "text", name: "x" }], settings: { id_string: "other" } }, versions: {} });
     kobo.submissions.set("aOther", []);
     const before = (await db.select().from(forms).where(eq(forms.xlsformIdString, "4211d471-acb1-45ec-909b-7affdd939480")))[0]!;
+    // An indicator and the monitoring point pages of the project name the form by its (offline) key.
+    await db.execute(sql`INSERT INTO indicators (country_id, project_id, code, name, form_key, kind, definition, rebuild_pending)
+      VALUES (${countryId}, ${projectId}, 'observed_attach', '{"fr":"Voyageurs"}'::jsonb, ${before.assetUid}, 'count', '{"kind":"count"}'::jsonb, false)`);
+    await db.execute(sql`UPDATE projects SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{analytics}',
+      ${JSON.stringify({ sitePages: { entries: "observed_attach", forms: [{ formKey: before.assetUid, name: "FMR" }, { formKey: "aKept", name: "FMS" }] } })}::jsonb) WHERE id = ${projectId}`);
     const r = await discoverForms(db, kobo.client(), countryId);
     expect(r.attached).toEqual([{ formId: before.id, assetUid: "aFmrReal", idString: "4211d471-acb1-45ec-909b-7affdd939480" }]);
     expect(r.created).toBe(1); // aOther only: the FMR asset took the offline form over
@@ -161,6 +166,11 @@ describeDb("XLSForm import before the KoBo account exists (ADR-0023)", () => {
     expect(after.submissionCount).toBe(12);
     expect(await count(sql`SELECT count(*) AS n FROM forms WHERE country_id = ${countryId} AND xlsform_id_string = '4211d471-acb1-45ec-909b-7affdd939480'`)).toBe(1);
     expect(kobo.requests.some((q) => q.path.startsWith("/api/v2/assets/aFmrReal"))).toBe(true);
+    // They follow the form to its KoBo key; the indicator is queued for a new computation.
+    const moved = await db.execute<{ form_key: string; rebuild_pending: boolean; version: number }>(sql`SELECT form_key, rebuild_pending, version FROM indicators WHERE project_id = ${projectId} AND code = 'observed_attach'`);
+    expect(moved.rows[0]).toMatchObject({ form_key: "aFmrReal", rebuild_pending: true, version: 2 });
+    const pages = await db.execute<{ p: unknown }>(sql`SELECT settings #> '{analytics,sitePages}' AS p FROM projects WHERE id = ${projectId}`);
+    expect(pages.rows[0]!.p).toEqual({ entries: "observed_attach", forms: [{ formKey: "aFmrReal", name: "FMR" }, { formKey: "aKept", name: "FMS" }] });
     const audit = await db.execute<{ action: string }>(sql`SELECT action FROM audit_events WHERE entity_id = ${before.id} AND action = 'form.attach'`);
     expect(audit.rows).toHaveLength(1);
     // Nothing waits any more: a second discovery reads no asset detail.

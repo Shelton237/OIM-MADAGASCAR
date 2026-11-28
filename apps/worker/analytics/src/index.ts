@@ -8,6 +8,7 @@ export * from "./facts";
 export * from "./classify";
 export * from "./geo";
 export * from "./indicators";
+export * from "./packs";
 export * from "./read";
 export * from "./widgets";
 export * from "./dashboards";

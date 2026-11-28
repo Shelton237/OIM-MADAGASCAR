@@ -69,7 +69,8 @@ export function idStringOf(content: KoboContent | null | undefined): string | nu
  * Attaches offline forms to the KoBo assets bearing their `id_string`. The asset list does not carry the content, so
  * the detail of each asset not yet known is read only while offline forms are waiting; an asset that cannot be read
  * (403, 404) is skipped and stays an ordinary discovered form. The offline form keeps its id, configuration, versions
- * and data: only `asset_uid` (and the KoBo status) change, so the REST Service URL of the form becomes valid.
+ * and data: only `asset_uid` (and the KoBo status) change, so the REST Service URL of the form becomes valid. The
+ * indicators and the page settings that name the form by its key are moved to the new key in the same transaction.
  */
 export async function attachOfflineForms(db: Db, kobo: KoboClient, countryId: string, assets?: KoboAsset[]): Promise<DiscoveryResult["attached"]> {
   const waiting = await db.execute<{ id: string; xlsform_id_string: string }>(
@@ -96,6 +97,15 @@ export async function attachOfflineForms(db: Db, kobo: KoboClient, countryId: st
     await db.transaction(async (tx) => {
       await tx.execute(sql`UPDATE forms SET asset_uid = ${a.uid}, xform_id_string = ${a.uid}, kobo_status = ${koboStatus(detail)},
         name = COALESCE(NULLIF(${detail.name ?? ""}, ''), name), attached_at = now(), updated_at = now() WHERE id = ${formId}`);
+      // What designates the form by its key follows it: the indicators restricted to the form (recomputed, since the
+      // key is part of their scope) and the forms listed on the monitoring point pages of a project.
+      const previousUid = offlineAssetUid(idString);
+      await tx.execute(sql`UPDATE indicators SET form_key = ${a.uid}, version = version + 1, rebuild_pending = true, updated_at = now()
+        WHERE country_id = ${countryId} AND form_key = ${previousUid}`);
+      await tx.execute(sql`UPDATE projects SET settings = jsonb_set(settings, '{analytics,sitePages,forms}', (
+          SELECT jsonb_agg(CASE WHEN f ->> 'formKey' = ${previousUid} THEN jsonb_set(f, '{formKey}', to_jsonb(${a.uid}::text)) ELSE f END)
+          FROM jsonb_array_elements(settings #> '{analytics,sitePages,forms}') AS f))
+        WHERE country_id = ${countryId} AND settings #> '{analytics,sitePages,forms}' @> jsonb_build_array(jsonb_build_object('formKey', ${previousUid}::text))`);
       await recordAudit(tx, {
         actor: null, countryId, action: "form.attach", entityType: "form", entityId: formId,
         previous: { assetUid: offlineAssetUid(idString) }, next: { assetUid: a.uid, idString },

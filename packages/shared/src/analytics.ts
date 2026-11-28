@@ -115,21 +115,30 @@ export const filterNodeSchema: z.ZodType<FilterNode> = z
 
 // ---------------------------------------------------------- indicator model
 
-export type MeasureSpec = { kind: "count"; filter?: FilterNode } | { kind: "sum"; field: string; filter?: FilterNode };
+/**
+ * `plus`: further numeric fields added to `field`, for a head count kept in several questions (men, women, boys and
+ * girls of a group). A record counts as soon as one of the fields holds a number; an empty field adds nothing.
+ */
+export type MeasureSpec = { kind: "count"; filter?: FilterNode } | { kind: "sum"; field: string; plus?: string[]; filter?: FilterNode };
+const plusSchema = z.array(fieldPathSchema).min(1).max(12).optional();
 export const measureSchema: z.ZodType<MeasureSpec> = z.union([
   z.object({ kind: z.literal("count"), filter: filterNodeSchema.optional() }).strict(),
-  z.object({ kind: z.literal("sum"), field: fieldPathSchema, filter: filterNodeSchema.optional() }).strict(),
+  z.object({ kind: z.literal("sum"), field: fieldPathSchema, plus: plusSchema, filter: filterNodeSchema.optional() }).strict(),
 ]);
 
 export type IndicatorDefinition =
   | { kind: "count"; filter?: FilterNode }
-  | { kind: "sum"; field: string; filter?: FilterNode }
+  | { kind: "sum"; field: string; plus?: string[]; filter?: FilterNode }
   | { kind: "ratio"; numerator: MeasureSpec; denominator: MeasureSpec; scale?: number; filter?: FilterNode }
-  | { kind: "breakdown"; field: string; multiple?: boolean; filter?: FilterNode };
+  /**
+   * `weight`: numeric field each record counts for, instead of 1 (the head count of a group record), so that the
+   * categories add up to people rather than to records. A record without a number there counts for 0.
+   */
+  | { kind: "breakdown"; field: string; multiple?: boolean; weight?: string; filter?: FilterNode };
 
 export const indicatorDefinitionSchema: z.ZodType<IndicatorDefinition> = z.union([
   z.object({ kind: z.literal("count"), filter: filterNodeSchema.optional() }).strict(),
-  z.object({ kind: z.literal("sum"), field: fieldPathSchema, filter: filterNodeSchema.optional() }).strict(),
+  z.object({ kind: z.literal("sum"), field: fieldPathSchema, plus: plusSchema, filter: filterNodeSchema.optional() }).strict(),
   z
     .object({
       kind: z.literal("ratio"),
@@ -140,7 +149,7 @@ export const indicatorDefinitionSchema: z.ZodType<IndicatorDefinition> = z.union
       filter: filterNodeSchema.optional(),
     })
     .strict(),
-  z.object({ kind: z.literal("breakdown"), field: fieldPathSchema, multiple: z.boolean().default(false), filter: filterNodeSchema.optional() }).strict(),
+  z.object({ kind: z.literal("breakdown"), field: fieldPathSchema, multiple: z.boolean().default(false), weight: fieldPathSchema.optional(), filter: filterNodeSchema.optional() }).strict(),
 ]);
 
 export const classificationSchema = z
@@ -196,6 +205,17 @@ export const createIndicatorSchema = z.object({
   drilldownFields: indicatorShape.drilldownFields.default([]),
 });
 export type CreateIndicatorInput = z.infer<typeof createIndicatorSchema>;
+
+/**
+ * Application of an indicator pack to a project. `forms` names the form (by id) playing each role of the pack; a role
+ * left out is recognised from the questionnaire when exactly one form of the project matches.
+ */
+export const applyIndicatorPackSchema = z.object({
+  projectId: uuid,
+  pack: z.string().trim().regex(/^[a-z][a-z0-9-]{1,40}$/, "Unknown pack"),
+  forms: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,20}$/), uuid).default({}),
+});
+export type ApplyIndicatorPackInput = z.infer<typeof applyIndicatorPackSchema>;
 
 /** No defaults here: a PATCH must never overwrite a stored value that the caller did not send. */
 export const updateIndicatorSchema = z

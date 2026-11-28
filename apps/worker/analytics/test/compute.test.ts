@@ -142,4 +142,40 @@ describeDb("incremental aggregates (BE-21)", () => {
     const r = await aggRows(db, id, sql`grain = 'month' AND unit_level = 'country'`);
     expect(r.reduce((a, x) => a + x.value, 0)).toBe(1);
   });
+  it("weights a breakdown by the head count of a group record, and sums a head count kept in several fields", async () => {
+    // One record per observed group, as in a flow monitoring register: the people are in several count questions.
+    const people = await makeIndicator(db, w, "group_people", { kind: "sum", field: "men", plus: ["women", "boys"] });
+    const byMode = await makeIndicator(db, w, "group_mode", { kind: "breakdown", field: "mode", weight: "size" });
+    const share = await makeIndicator(db, w, "group_female_share", {
+      kind: "ratio",
+      numerator: { kind: "sum", field: "women" },
+      denominator: { kind: "sum", field: "men", plus: ["women", "boys"] },
+      scale: 100,
+    });
+    await addObservations(db, w, [
+      { day: "2026-05-04", district: w.districts.a1, site: w.sites.s1, state: "validated", data: { men: 12, women: 8, boys: "5", size: 25, mode: "bus" } },
+      { day: "2026-05-04", district: w.districts.a1, site: w.sites.s1, state: "validated", data: { men: 1, size: 1, mode: "foot" } },
+      // No size: the record is in the category but adds nobody.
+      { day: "2026-05-04", district: w.districts.a1, site: w.sites.s1, state: "validated", data: { women: 2, mode: "bus" } },
+      // No count question filled: left out of the sum, as a record without the field of a single-field sum.
+      { day: "2026-05-04", district: w.districts.a1, site: w.sites.s1, state: "validated", data: { size: 4, mode: "bus" } },
+    ]);
+    await refreshProject(db, w.projectId, { src: SRC });
+    const day = sql`grain = 'day' AND unit_level = 'country' AND period_start = '2026-05-04'`;
+
+    const sum = await aggRows(db, people, day);
+    expect(sum.map((r) => [r.value, r.n_records])).toEqual([[28, 3]]);
+
+    const modes = await aggRows(db, byMode, day);
+    const of = (category: string) => modes.find((r) => r.category === category);
+    expect(of("bus")?.value).toBe(29);
+    expect(of("foot")?.value).toBe(1);
+    expect(of("__base__")?.value).toBe(30);
+    // The minimal cell size still reads the number of records, not of people.
+    expect(of("bus")?.n_records).toBe(3);
+    expect(of("foot")?.n_records).toBe(1);
+
+    const ratio = await aggRows(db, share, day);
+    expect(ratio.map((r) => [r.value, r.denominator])).toEqual([[10, 28]]);
+  });
 });

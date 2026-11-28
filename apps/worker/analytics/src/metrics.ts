@@ -60,9 +60,19 @@ function and(conds: SQL[]): SQL {
   return conds.length ? sql.join(conds, sql` AND `) : sql`true`;
 }
 
+/**
+ * Amount of a sum: the field, plus the further fields of `plus`. NULL when none of them holds a number (the record is
+ * then left out, as for a single field); an empty field among filled ones adds nothing.
+ */
+function sumAmount(m: { field: string; plus?: string[] }): SQL {
+  if (!m.plus?.length) return fieldNum(O, m.field);
+  const parts = [m.field, ...m.plus].map((f) => fieldNum(O, f));
+  return sql`(SELECT SUM(t.x) FROM unnest(ARRAY[${sql.join(parts, sql`, `)}]::numeric[]) AS t(x))`;
+}
+
 function measureParts(m: MeasureSpec): { cond: SQL; amount: SQL } {
   if (m.kind === "count") return { cond: m.filter ? compileFilter(m.filter, O) : sql`true`, amount: sql`1::numeric` };
-  const num = fieldNum(O, m.field);
+  const num = sumAmount(m);
   const cond = m.filter ? compileFilter(m.filter, O) : sql`true`;
   return { cond: sql`(${cond} AND ${num} IS NOT NULL)`, amount: num };
 }
@@ -82,8 +92,8 @@ function metricsSelect(opts: FactSelectOptions): SQL {
       return sql`SELECT ${period} AS period_start, ${COLS}, ''::text AS category, 1::numeric AS v, NULL::numeric AS d
         FROM ${obs} o WHERE ${and([...base, ...top])}`;
     case "sum":
-      return sql`SELECT ${period} AS period_start, ${COLS}, ''::text AS category, ${fieldNum(O, def.field)} AS v, NULL::numeric AS d
-        FROM ${obs} o WHERE ${and([...base, ...top, sql`${fieldNum(O, def.field)} IS NOT NULL`])}`;
+      return sql`SELECT ${period} AS period_start, ${COLS}, ''::text AS category, ${sumAmount(def)} AS v, NULL::numeric AS d
+        FROM ${obs} o WHERE ${and([...base, ...top, sql`${sumAmount(def)} IS NOT NULL`])}`;
     case "ratio": {
       const n = measureParts(def.numerator);
       const d = measureParts(def.denominator);
@@ -102,10 +112,13 @@ function metricsSelect(opts: FactSelectOptions): SQL {
                  ELSE regexp_split_to_array(trim(${t}), '\\s+') END,
             ARRAY[${MISSING_CATEGORY}::text])`
         : sql`ARRAY[COALESCE(NULLIF(${t}, ''), ${MISSING_CATEGORY}::text)]`;
-      return sql`SELECT ${period} AS period_start, ${COLS}, c.category, 1::numeric AS v, NULL::numeric AS d
+      // One per record, or the head count the record carries (`weight`): the categories then add up to people.
+      // n_records still counts records, so the minimal cell size keeps protecting the records behind a figure.
+      const amount = def.weight ? sql`COALESCE(${fieldNum(O, def.weight)}, 0::numeric)` : sql`1::numeric`;
+      return sql`SELECT ${period} AS period_start, ${COLS}, c.category, ${amount} AS v, NULL::numeric AS d
           FROM ${obs} o CROSS JOIN LATERAL unnest(${cats}) AS c(category) WHERE ${and([...base, ...top])}
         UNION ALL
-        SELECT ${period} AS period_start, ${COLS}, ${BASE_CATEGORY}::text AS category, 1::numeric AS v, NULL::numeric AS d
+        SELECT ${period} AS period_start, ${COLS}, ${BASE_CATEGORY}::text AS category, ${amount} AS v, NULL::numeric AS d
           FROM ${obs} o WHERE ${and([...base, ...top, sql`COALESCE(${t}, '') <> ''`])}`;
     }
   }
@@ -146,7 +159,7 @@ export function recordConditions(def: IndicatorDefinition, category?: string | n
     case "count":
       return top;
     case "sum":
-      return [...top, sql`${fieldNum(O, def.field)} IS NOT NULL`];
+      return [...top, sql`${sumAmount(def)} IS NOT NULL`];
     case "ratio": {
       const n = measureParts(def.numerator);
       const d = measureParts(def.denominator);

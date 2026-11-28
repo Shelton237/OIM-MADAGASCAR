@@ -35,9 +35,9 @@ An indicator is a JSON definition validated by `indicatorDefinitionSchema`:
 | `definition.kind` | Meaning | Contract `kind` |
 |---|---|---|
 | `count` | Number of records, optional `filter` on form fields | `count` |
-| `sum` | Sum of a numeric `field` (numeric strings accepted) | `count` |
+| `sum` | Sum of a numeric `field` (numeric strings accepted). Optional `plus`: further fields added to `field` (a head count kept in several questions); a record counts as soon as one of them holds a number | `count` |
 | `ratio` | `numerator` / `denominator` (each a `count` or `sum` with its own `filter`), times `scale` (100 for %) | `rate` |
-| `breakdown` | Distribution of a (`multiple`) choice `field`: one value per answer, plus `base` (records that answered) and missing | `count` |
+| `breakdown` | Distribution of a (`multiple`) choice `field`: one value per answer, plus `base` (records that answered) and missing. Each record counts for 1, or for the number in the optional `weight` field (head count of a group record; 0 when empty), so that the answers add up to people | `count` |
 
 `GET /indicators?projectId=&locale=` -> `{ items: Indicator[] }`, active indicators of the project, ordered by `display.sortOrder`:
 
@@ -51,6 +51,21 @@ Indicator = { id, code, name, label, unit: string|null, kind: "count"|"rate", di
 
 Administration (`project:update`; every change audited as `indicator.create|update|archive`):
 `POST /indicators` (body `createIndicatorSchema`), `GET|PATCH|DELETE /indicators/:id` (`DELETE` archives). Changing `definition` or `formKey` increments `version` and sets `rebuildPending`; the worker rebuilds the aggregates of that indicator within a minute.
+
+### Indicator packs
+
+A pack is a ready-made set of indicators for a family of questionnaires (`apps/worker/analytics/src/packs/`, data only). It names **questions**, not record keys: KoBo keeps the groups of a questionnaire in the keys of a record (`demographics/type_mouvement`), so every name is resolved against the current questionnaire of the form chosen in the project. Answer labels and their order come from the answer lists of that questionnaire. Both routes need `project:update`.
+
+`GET /indicator-packs?projectId=` -> `{ items: [{ key, label: {fr,en}, indicators: n, roles: [{ role, label, candidates: [{ formId, name, offline }] }] }] }`: for each role of a pack, the forms of the project whose questionnaire has the questions that recognise it.
+
+`POST /indicator-packs` (body `applyIndicatorPackSchema`: `{ projectId, pack, forms?: { <role>: formId } }`) -> `{ pack, forms: { <role>: { formId, name } | null }, created: code[], existing: code[], skipped: [{ code, reason: "form"|"questions", missing?: name[] }], settings: { sitePages: key[], map: boolean } }`.
+
+- A role left out of `forms` takes the only form of the project that matches; `422` when several match (name one), when a named form is not a form of the project, or when the form was imported from a file and is not attached to KoBo yet (its key changes when it is).
+- **Adds only.** An indicator whose code exists in the project is left as it is (`existing`), even archived or edited. An indicator is skipped when its role has no form (`form`) or when the questionnaire lacks a question it reads (`questions`, with the names): applying the pack again after the questionnaire changes creates it.
+- Settings: `settings.analytics.sitePages` receives the roles (`entries`, `exits`, `observed`, `origin`, `destination`, `transport`, `ageBands`, `tables`, `forms`) whose indicators exist and that the project does not already define; `settings.analytics.map` is set only when absent. `settings` reports what this call wrote.
+- Audit: one `indicator.create` per indicator, one `project.update` when the settings change. Each indicator is created on its own: after a failure half-way, a new application completes the work.
+
+Pack `dtm` (DTM questionnaires of IOM Madagascar): role `fmr` (flow monitoring register, one record per observed group) gives travellers observed, entries, exits, transits (sums of the head count of the groups), men, women, boys and girls, and the shares of travellers by means of transport, region and country of origin and of destination; role `fms` (survey, one record per traveller) gives the interviews completed and one question of the survey screen per closed question on the journey and on knowledge and prevention of mpox. Questions on the health of the respondent (symptoms, contacts, care sought) and free-text answers are not part of the pack. The pack sets `settings.analytics.map.flows = "none"`.
 
 ## Computation (R-NF-7)
 
@@ -135,11 +150,12 @@ The indicator is read from the project configuration, never from the request: `s
 - Small cells (R-NF-13): a pair (or an `abroad` entry) built on fewer than `settings.analytics.minCellSize` records has `value: null, suppressed: true` (`previousValue` likewise); `total` is `null` when the whole period is below the floor. Suppressed pairs are never drawn; the table prints `< n`.
 - `abroad`: units listed in `settings.analytics.map.abroadUnits` (`[{ code, label?: {fr,en}, anchor?: [lon, lat] }]`) stand for other countries (the demonstration pseudo region "Autres pays"); they are summed over the points and returned apart, with the label and the point where their arcs start. Nothing is recognised by name.
 - `unplaced`: flows of records whose place is not resolved (quarantine): counted in `total`, never drawn.
+- `settings.analytics.map.flows = "none"`: no flow is drawn (`items` and `abroad` empty) and `total`, `previousTotal` are `null`. For a project whose records are located at the monitoring point and give the origin as an answer: the place of a record is then not the other end of the flow.
 - `scaleMax`: the largest pair over **every period** of the step (whole series), so that arc widths keep one fixed scale while the time slider moves.
 - Filters: `validatedOnly`, `states`, `siteIds` (restricts the points), `fields`, `formId` as for `/query`. Session and `data:read` on the project are required (`404` otherwise).
 `state` of a choropleth item is `validated` when no record is provisional and `provisional` otherwise; `alertSeverity` is the highest of the live alerts of the unit (R-MP-4).
 
-Map configuration of a project: `settings.analytics.map = { abroadUnits?: [{ code, label?: {fr,en}, anchor?: [lon, lat] }] }` (see `/map/flows`) and `settings.analytics.sitePages.sites[code].symbol` (see `/map/symbols`). The geographic context drawn around the country (neighbouring land, main cities) is a static file declared by the boundary meta file (`contextUrl`), not an API: `docs/runbooks/carte-contexte.md`.
+Map configuration of a project: `settings.analytics.map = { abroadUnits?: [{ code, label?: {fr,en}, anchor?: [lon, lat] }], flows?: "none" }` (see `/map/flows`) and `settings.analytics.sitePages.sites[code].symbol` (see `/map/symbols`). The geographic context drawn around the country (neighbouring land, main cities) is a static file declared by the boundary meta file (`contextUrl`), not an API: `docs/runbooks/carte-contexte.md`.
 
 ## Monitoring points (design 02) and survey (design 03)
 
@@ -157,6 +173,8 @@ These screens are driven by project configuration `projects.settings.analytics`,
 | `GET /survey?projectId=` | `{ items: [{ formId, name }] }`: forms that have `breakdown` indicators |
 | `GET /survey/:formId/summary` | `{ form: {name}, description?: {fr,en}, respondentCount, asOf, provisionalShare, minCount }`. `description` is `projects.settings.analytics.survey.description` (omitted when not configured) |
 | `GET /survey/:formId/questions?siteId=&from&to&validatedOnly` | `{ items: [{ questionKey (= indicator code), label, type: single\|multiple\|yesno, base, yesShare?, choices: [{ choiceKey, label, count, share, suppressed? }], favourable?, suppressed, asOf, provisionalShare }] }`. Shares are on the base of the question (answering records), missing is not a choice, unless the indicator `display` says otherwise: `choiceOrder: [keys]` (answers in the order of the form, answers nobody gave are returned with `count: 0, share: 0`), `shareRounding: "round"` (each share and `yesShare` rounded on its own to an integer, the sum may differ from 100), `shareBase: "respondents"` (shares and `base` count all respondents of the form, unanswered included). `type: "multiple"` questions (select_multiple) give shares of respondents whose sum exceeds 100. `?siteIds=` filters by point |
+
+`sexShare` comes from the indicator of the `sex` role when the project has one. Without it, it is the sum of the `ageBands` (a register that counts men, women, boys and girls per group has no "sex" question); it is then `null` as soon as one band is hidden for a small cell, since the total would reveal it by subtraction.
 
 `GET /context?projectId=` -> `{ project: {id,name}, asOf, lastDataAt, indicators: n }` for the page sub-title (`lastDataAt` = last time the aggregates actually changed).
 

@@ -250,6 +250,9 @@ describeDb("front-end contract (query, map, dashboards, sites, survey, providers
     const profile = await siteProfile(c, w.projectId, w.sites.s1, f());
     expect(profile.directionShare).toEqual({ entries: 60, exits: 40 });
     expect(profile.femaleShareByAgeBand[0]).toMatchObject({ key: "u30", label: "Moins de 30 ans", base: 10 });
+    // No "sex" indicator is configured: the overall split is the sum of the bands.
+    expect(profile.sexShare).toMatchObject({ base: 10 });
+    expect((profile.sexShare?.female ?? 0) + (profile.sexShare?.male ?? 0)).toBe(100);
     expect(profile.transportModes.length).toBe(2);
     const meta = await siteMeta(c, w.projectId, w.sites.s1);
     expect(meta.forms.map((x) => x.name).sort()).toEqual(["frm", "survey"]);

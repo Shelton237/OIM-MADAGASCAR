@@ -484,6 +484,11 @@ export async function mapSymbols(c: ContractContext, ind: IndicatorRecord, f: Re
 /** Map settings of a project (`settings.analytics.map`): units standing for other countries and where their arcs start. */
 export interface MapSettings {
   abroadUnits?: { code: string; label?: LocalizedText; anchor?: [number, number] }[];
+  /**
+   * `none`: no origin-destination flow is drawn. For a project whose records are located at the monitoring point and
+   * give the origin as an answer: the place of a record is then not the other end of the flow.
+   */
+  flows?: "none";
 }
 
 export async function mapSettings(db: Executor, projectId: string): Promise<MapSettings | null> {
@@ -546,6 +551,8 @@ export async function mapFlows(
     provisionalShare: 0,
   };
   if (!ind || ind.kind === "breakdown" || ind.kind === "ratio") return empty;
+  // Totals are unknown rather than zero: the screen then falls back on the figures of the points.
+  if (settings?.flows === "none") return { ...empty, total: null, previousTotal: null };
 
   const grain: Grain = opts.day ? opts.step : "day";
   const siteIds = f.siteIds.length ? f.siteIds : null;
@@ -895,6 +902,9 @@ export async function siteProfile(c: ContractContext, projectId: string, siteId:
     direction = { entries: a as number, exits: b as number };
   }
   const bands = [];
+  let bandFemale = 0;
+  let bandMale = 0;
+  let bandHidden = false;
   for (const band of cfg?.ageBands ?? []) {
     const fi = await indicatorByCode(c.db, projectId, band.female);
     const mi = await indicatorByCode(c.db, projectId, band.male);
@@ -904,6 +914,9 @@ export async function siteProfile(c: ContractContext, projectId: string, siteId:
     const base = fv + mv;
     const low = min > 0 && base > 0 && base < min;
     const [pf, pm] = base ? sitePct([fv, mv], base) : [0, 0];
+    bandFemale += fv;
+    bandMale += mv;
+    bandHidden ||= low;
     bands.push({ key: band.key, label: pick(band.label, c.locale) ?? band.key, female: low ? 0 : (pf as number), male: low ? 0 : (pm as number), base: low ? 0 : base });
   }
   const transport = await shareTable(c, projectId, siteId, cfg?.transport, f, "transport");
@@ -917,6 +930,12 @@ export async function siteProfile(c: ContractContext, projectId: string, siteId:
       const [pf, pm] = sitePct([fc, mc], fc + mc);
       sexShare = { female: pf as number, male: pm as number, base: fc + mc };
     }
+  }
+  // Without a "sex" question (a register counts men, women, boys and girls per group), the overall split is the sum of
+  // the bands. Not given when a band is hidden: the total would reveal it by subtraction.
+  if (!cfg?.sex && bands.length && !bandHidden && bandFemale + bandMale > 0) {
+    const [pf, pm] = sitePct([bandFemale, bandMale], bandFemale + bandMale);
+    sexShare = { female: pf as number, male: pm as number, base: bandFemale + bandMale };
   }
   return {
     asOf: k.asOf ?? transport.asOf,
