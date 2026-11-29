@@ -7,6 +7,7 @@ export * from "./compute";
 export * from "./facts";
 export * from "./classify";
 export * from "./geo";
+export * from "./boundaries";
 export * from "./indicators";
 export * from "./packs";
 export * from "./read";

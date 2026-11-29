@@ -85,7 +85,7 @@ export interface MapPanelProps {
   onModeChange?: (mode: MapMode) => void;
   /** "svg" (default) draws the flow map of the mockup; "maplibre" uses the WebGL map with vector tiles. */
   renderer?: "svg" | "maplibre";
-  /** Administrative level shown at first; defaults to the regions (capture of the mockup). */
+  /** Administrative level shown at first; defaults to the districts (R-MP-1), or the first level that has boundaries. */
   initialLevel?: AdminLevel;
   /** Name of the hub where the monitoring points are grouped (label, inset, legend caption); defaults to the message "map.hubName". */
   hubName?: string;
@@ -155,7 +155,7 @@ function MapPanelContent({
   mode: modeProp = "origin",
   onModeChange,
   renderer = "svg",
-  initialLevel = "region",
+  initialLevel = "district",
   hubName,
   summary,
 }: MapPanelProps) {

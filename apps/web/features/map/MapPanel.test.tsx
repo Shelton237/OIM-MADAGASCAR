@@ -345,7 +345,7 @@ describe("MapPanel, appearance of the mockup", { timeout: 20000 }, () => {
   it("shows the flow caption, priority note, hub inset with the four sites and the play bar summary", async () => {
     const u = userEvent.setup();
     server.use(...mapHandlers);
-    renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} country="Madagascar" />);
+    renderWithProviders(<MapPanel geoProvider={geo} canvas={StubCanvas} country="Madagascar" initialLevel="region" />);
     expect(await screen.findByText("Flux d'origine vers Mahajanga")).toBeInTheDocument();
     expect(screen.getByText(/Régions prioritaires en pointillé/)).toBeInTheDocument();
     expect(screen.getByText(/découpage indicatif/)).toBeInTheDocument();

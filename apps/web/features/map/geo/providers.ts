@@ -3,8 +3,8 @@ import type { AdminLevel, GeoMeta, GeoProvider, GeoSourceSpec, UnitInfo } from "
 import { unitsFromFeatures } from "../lib/geo";
 
 /**
- * Boundary providers. The map only talks to the GeoProvider interface, so the demonstration GeoJSON can be replaced
- * by the authoritative boundary tiles (source and vintage recorded per R-GEO-4, question Q15) without touching the components.
+ * Boundary providers. The map only talks to the GeoProvider interface: imported boundaries from the reference data,
+ * self-hosted vector tiles, or the demonstration GeoJSON (source and vintage shown per R-GEO-4, question Q15).
  */
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { credentials: "same-origin" });
@@ -117,8 +117,76 @@ export function createPmtilesGeoProvider(options: PmtilesGeoOptions): GeoProvide
   };
 }
 
+interface ReferenceBoundaryMeta {
+  available: boolean;
+  source?: string;
+  vintage?: string;
+  levels?: AdminLevel[];
+}
+
+export interface ReferenceGeoOptions {
+  /** Base URL of the boundary API, default "/api/analytics/map/boundaries". */
+  apiUrl?: string;
+  /** Used when no polygon was imported for the country (and for the geographic context). */
+  fallback?: GeoProvider;
+}
+
 /**
- * Default provider. NEXT_PUBLIC_MAP_PMTILES_URL switches to self-hosted vector tiles; otherwise the demonstration GeoJSON is used.
+ * Boundaries imported into the reference data (POST /api/ingestion/boundaries), served by
+ * GET /api/analytics/map/boundaries[/:level] with the source and vintage of the boundary set (R-GEO-4, R-MP-1).
+ * When nothing was imported, every call goes to the fallback (the demonstration outlines, marked "indicative").
+ * The demonstration coast line is not drawn under imported polygons (it would not match them); the geographic
+ * context (neighbouring land, cities) of the fallback is kept.
+ */
+export function createReferenceGeoProvider({ apiUrl = "/api/analytics/map/boundaries", fallback = createStaticGeoJsonProvider() }: ReferenceGeoOptions = {}): GeoProvider {
+  let reference: Promise<ReferenceBoundaryMeta> | null = null;
+  const collections = new Map<AdminLevel, Promise<GeoJSON.FeatureCollection>>();
+  const readReference = () =>
+    (reference ??= fetchJson<ReferenceBoundaryMeta>(apiUrl).catch(() => {
+      // Boundary API unavailable: demonstration outlines, retried at the next call.
+      reference = null;
+      return { available: false } as ReferenceBoundaryMeta;
+    }));
+  const collection = (level: AdminLevel) => {
+    let p = collections.get(level);
+    if (!p) {
+      p = fetchJson<GeoJSON.FeatureCollection>(`${apiUrl}/${level}`);
+      p.catch(() => collections.delete(level));
+      collections.set(level, p);
+    }
+    return p;
+  };
+  return {
+    async getMeta(): Promise<GeoMeta> {
+      const r = await readReference();
+      if (!r.available) return fallback.getMeta();
+      const context = await fallback
+        .getMeta()
+        .then((m) => m.contextUrl)
+        .catch(() => undefined);
+      return { provisional: false, source: r.source ?? "", vintage: r.vintage ?? "", levels: r.levels ?? [], ...(context ? { contextUrl: context } : {}) };
+    },
+    async getSource(level): Promise<GeoSourceSpec> {
+      if (!(await readReference()).available) return fallback.getSource(level);
+      return { kind: "geojson", data: await collection(level) };
+    },
+    async getUnits(level): Promise<UnitInfo[]> {
+      if (!(await readReference()).available) return fallback.getUnits(level);
+      return unitsFromFeatures(await collection(level));
+    },
+    async getLand() {
+      if ((await readReference()).available) return null;
+      return (await fallback.getLand?.()) ?? null;
+    },
+    async getContext() {
+      return (await fallback.getContext?.()) ?? null;
+    },
+  };
+}
+
+/**
+ * Default provider. NEXT_PUBLIC_MAP_PMTILES_URL switches to self-hosted vector tiles (commune level of a whole
+ * country); otherwise the boundaries imported into the reference data, and the demonstration GeoJSON until then.
  * The layer names below are the ones the tile build is expected to produce (one layer per level).
  */
 export function createDefaultGeoProvider(): GeoProvider {
@@ -131,5 +199,5 @@ export function createDefaultGeoProvider(): GeoProvider {
       metaUrl: "/geo/meta.json",
     });
   }
-  return createStaticGeoJsonProvider();
+  return createReferenceGeoProvider();
 }
