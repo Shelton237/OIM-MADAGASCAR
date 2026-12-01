@@ -41,9 +41,9 @@ describe("Home", () => {
     expect(await screen.findByRole("heading", { level: 1, name: /bienvenue sur MDP/ })).toBeInTheDocument();
     const tile = (label: string) => screen.getByText(label).closest("li") as HTMLElement;
     await waitFor(() => expect(within(tile("Projets accessibles")).getByText("2")).toBeInTheDocument());
-    await waitFor(() => expect(within(tile("Rounds en cours")).getByText("1")).toBeInTheDocument());
+    await waitFor(() => expect(within(tile("Cycles de collecte en cours (rounds)")).getByText("1")).toBeInTheDocument());
     // The second project shares one point with the first: it is counted once.
-    await waitFor(() => expect(within(tile("Points de suivi")).getByText("2")).toBeInTheDocument());
+    await waitFor(() => expect(within(tile("Points de suivi (FMP)")).getByText("2")).toBeInTheDocument());
     await waitFor(() => expect(within(tile("Alertes à examiner")).getByText("6")).toBeInTheDocument());
     expect(await screen.findByText("Round 2")).toBeInTheDocument();
     expect(await screen.findByText("Aucun round")).toBeInTheDocument();

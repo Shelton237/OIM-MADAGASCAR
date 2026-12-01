@@ -166,7 +166,7 @@ test.describe("Reference captures", () => {
     // Project sheet of the first project of the list.
     await page.goto("/projects");
     await page.getByRole("table").getByRole("link").first().click();
-    await expect(page.getByRole("heading", { level: 2, name: "Rounds" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 2, name: "Cycles de collecte (rounds)" })).toBeVisible({ timeout: 30_000 });
     await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => undefined);
     await page.waitForTimeout(1000);
     const sheet = testInfo.outputPath("10-fiche-projet.png");

@@ -249,7 +249,7 @@
     }
   },
   "fmp": {
-    "title": "Points de suivi des flux",
+    "title": "Points de suivi des flux (FMP)",
     "zone": "{hub}, région {region}",
     "subtitle": "{zone} · {count, plural, one {# point actif} other {# points actifs}} · {enumerators, plural, one {# enquêteur} other {# enquêteurs}}, {supervisors, plural, one {# superviseur} other {# superviseurs}}",
     "selector": {
@@ -310,7 +310,7 @@
     "error": "Impossible de charger ce point de suivi."
   },
   "fms": {
-    "title": "Enquête individuelle - profil santé",
+    "title": "Enquête individuelle (FMS) - profil santé",
     "subtitle": "{form} · {count, plural, one {# répondant} other {# répondants}}",
     "form": "Enquête",
     "filter": {

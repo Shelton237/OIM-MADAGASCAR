@@ -57,7 +57,7 @@
       "archivedNote": "Archived project: it is no longer offered as a working project. Its data are kept; restore it to use it again.",
       "nextRound": "Next step: create the first round of the project. A round is a collection period with a start date and an end date.",
       "noRoundYet": "This project has no round yet.",
-      "rounds": "Rounds",
+      "rounds": "Collection cycles (rounds)",
       "noRound": "No round.",
       "forms": "KoBo forms",
       "noForm": "No KoBo form is attached to this project.",

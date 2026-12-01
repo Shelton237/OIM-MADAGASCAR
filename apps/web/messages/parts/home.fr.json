@@ -4,8 +4,8 @@
     "subtitle": "Retrouvez vos projets et vos activités en un coup d'œil.",
     "tiles": {
       "projects": "Projets accessibles",
-      "rounds": "Rounds en cours",
-      "sites": "Points de suivi",
+      "rounds": "Cycles de collecte en cours (rounds)",
+      "sites": "Points de suivi (FMP)",
       "alerts": "Alertes à examiner"
     },
     "partial": "Certains chiffres n'ont pas pu être lus pour tous les projets : les totaux affichés sont partiels.",

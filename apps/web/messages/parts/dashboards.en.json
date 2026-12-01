@@ -249,7 +249,7 @@
     }
   },
   "fmp": {
-    "title": "Flow monitoring points",
+    "title": "Flow monitoring points (FMP)",
     "zone": "{hub}, {region} region",
     "subtitle": "{zone} · {count, plural, one {# active point} other {# active points}} · {enumerators, plural, one {# enumerator} other {# enumerators}}, {supervisors, plural, one {# supervisor} other {# supervisors}}",
     "selector": {
@@ -310,7 +310,7 @@
     "error": "Unable to load this monitoring point."
   },
   "fms": {
-    "title": "Individual survey - health profile",
+    "title": "Individual survey (FMS) - health profile",
     "subtitle": "{form} · {count, plural, one {# respondent} other {# respondents}}",
     "form": "Survey",
     "filter": {

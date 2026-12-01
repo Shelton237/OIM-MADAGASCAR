@@ -4,8 +4,8 @@
     "subtitle": "Your projects and activities at a glance.",
     "tiles": {
       "projects": "Accessible projects",
-      "rounds": "Ongoing rounds",
-      "sites": "Monitoring points",
+      "rounds": "Ongoing collection cycles (rounds)",
+      "sites": "Monitoring points (FMP)",
       "alerts": "Alerts to review"
     },
     "partial": "Some figures could not be read for every project: the totals shown are partial.",

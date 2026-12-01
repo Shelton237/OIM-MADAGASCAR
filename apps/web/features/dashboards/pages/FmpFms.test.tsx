@@ -23,7 +23,7 @@ describe("ProjectFmp (02 Points de suivi)", () => {
   it("lists sites from the API, shows KPIs, share tables and the profile with accessible labels", async () => {
     server.use(...dashboardsHandlers());
     renderWithProviders(<ProjectFmp projectId={PROJECT_ID} />, { user: ANALYST });
-    expect(await screen.findByRole("heading", { level: 1, name: "Points de suivi des flux" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Points de suivi des flux (FMP)" })).toBeInTheDocument();
     const group = await screen.findByRole("group", { name: "Point de suivi" });
     const chips = within(group).getAllByRole("button");
     expect(chips.map((c) => c.textContent)).toEqual(["Aéroport", "Gare"]);
