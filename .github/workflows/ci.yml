@@ -45,18 +45,18 @@ jobs:
       SECRET_KEY: ci-only-placeholder-key-at-least-32-characters
       APP_BASE_URL: http://localhost:3000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # pnpm version is read from the "packageManager" field of package.json.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
 
       - name: Cache Turborepo
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
@@ -78,9 +78,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -100,7 +100,7 @@ jobs:
           node scripts/audit-check.mjs audit.json security/audit-exceptions.json
       - name: Upload license report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: license-report
           path: |
@@ -122,7 +122,7 @@ jobs:
       # sha256 of gitleaks_8.21.2_linux_x64.tar.gz, from gitleaks_8.21.2_checksums.txt of the GitHub release.
       GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Full history: a secret removed by a later commit is still exposed in the repository.
           fetch-depth: 0
@@ -180,8 +180,8 @@ jobs:
             dockerfile: web
             target: tools
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Registry image name
         id: image
         env:
@@ -191,7 +191,7 @@ jobs:
       # pinned container image. Fixable CRITICAL vulnerabilities block; fixable HIGH ones are listed in the job summary.
       # Accepted exceptions: security/trivyignore (one CVE per line, with reason and review date).
       - name: Build image for the vulnerability scan
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/docker/${{ matrix.dockerfile }}.Dockerfile
@@ -216,7 +216,7 @@ jobs:
           echo "SBOM: $(jq '.components | length' "sbom/mdp-${{ matrix.image }}.cdx.json") components (artifact sbom-${{ matrix.image }})" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the SBOM
         if: always() && steps.sbom.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ matrix.image }}
           path: sbom/mdp-${{ matrix.image }}.cdx.json
@@ -249,13 +249,13 @@ jobs:
           trivy --severity CRITICAL --exit-code 1 --quiet --skip-db-update
       - name: Log in to GHCR
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and publish validated main images
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/docker/${{ matrix.dockerfile }}.Dockerfile
@@ -302,14 +302,14 @@ jobs:
       LOGIN_RATE_LIMIT_MAX: "1000"
       DEMO_USERS_FILE: ${{ github.workspace }}/.e2e-accounts.tsv
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - name: Cache Turborepo
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .turbo
           key: turbo-e2e-${{ runner.os }}-${{ github.sha }}
@@ -367,7 +367,7 @@ jobs:
         run: tail -n 200 "$RUNNER_TEMP/logs/web.log" "$RUNNER_TEMP/logs/worker.log" || true
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: |
@@ -390,8 +390,8 @@ jobs:
       MDP_PUBLIC_URL: https://mdp.example.org
       POSTGRES_DB: mdp
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Static checks (ports, limits, pinned images, annotations, start-up scripts)

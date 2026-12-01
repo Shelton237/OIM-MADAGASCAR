@@ -64,7 +64,7 @@ jobs:
       LAB_OUT: ${{ github.workspace }}/lab-out
       DHIS2_LAB_EVIDENCE_FILE: ${{ github.workspace }}/lab-out/evidence.json
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Laboratory passwords (random, masked, this run only)
         run: |
@@ -94,8 +94,8 @@ jobs:
           docker compose -f deploy/lab/dhis2/docker-compose.yml up -d
 
       # Installed while DHIS2 runs its first-start database migrations.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -133,7 +133,7 @@ jobs:
 
       - name: Upload the evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dhis2-lab-evidence-${{ github.run_id }}
           path: lab-out/
