@@ -27,7 +27,7 @@
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^8.0.2",
     "eslint": "^9.0.0",
-    "tsup": "^8.5.0",
+    "tsup": "^9.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "typescript-eslint": "^8.72.1",
