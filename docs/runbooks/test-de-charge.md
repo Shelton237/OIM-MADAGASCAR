@@ -49,6 +49,39 @@ node scripts/loadtest/loadtest.mjs
 
 Scénarios (un « tour » = un écran) : **dashboard** (indicateurs, chiffres clés avec évolution sur 7 jours, séries hebdomadaires des indicateurs KPI), **map** (couches, frise, choroplèthe des districts, symboles des sites), **fmp** (points de suivi : synthèse, liste, puis KPI, origines et profil d'un site), **filters** (requête filtrée sur un champ de formulaire, servie depuis les observations : le chemin coûteux). La période est celle des 90 derniers jours qui contiennent des données (frise de la carte).
 
+## 2 bis. Éprouver la chaîne de réception
+
+Le test du § 2 mesure la lecture des écrans. `scripts/loadtest/inject-fmr.mjs` mesure l'autre moitié : il envoie des fiches fictives du registre des flux par la même entrée que KoboToolbox (`POST /api/ingestion/webhook`), puis attend le worker et donne le débit. Toute la chaîne travaille : réception, exclusion des champs personnels, normalisation, résolution du lieu, qualité, lots.
+
+Il n'écrit que dans un **formulaire hors ligne**, c'est-à-dire importé depuis son fichier XLSForm et non rattaché à KoBo : ce formulaire est ignoré par le rattrapage et par la réconciliation, donc les fiches injectées ne sont jamais comparées à KoBo. Le script refuse un formulaire alimenté par KoBo.
+
+1. Dans la console, créer un projet « Essai de charge » (il sera **archivé** à la fin, jamais supprimé).
+2. Formulaires › Importer un XLSForm : le fichier `scripts/loadtest/essai-charge-fmr.xlsx` (le registre synthétique des tests, avec son propre `id_string` : `essai-charge-fmr` ; enquêteurs fictifs `enum_01`…). Le préréglage du registre s'applique à la création. Rattacher le formulaire au projet « Essai de charge ».
+3. Lancer, depuis un poste avec Node.js 22 :
+
+   ```bash
+   LOADTEST_BASE_URL=https://mdp-test.example LOADTEST_CONFIRM_HOST=mdp-test.example \
+   LOADTEST_EMAIL=admin@demo.mdp.test LOADTEST_PASSWORD='…' LOADTEST_WEBHOOK_SECRET='…' \
+   LOADTEST_FORM=xlsform-essai-charge-fmr LOADTEST_COUNT=5000 LOADTEST_OUT=injection-5000.json \
+   node scripts/loadtest/inject-fmr.mjs
+   ```
+
+| Variable | Rôle (défaut) |
+|---|---|
+| `LOADTEST_BASE_URL`, `LOADTEST_CONFIRM_HOST` | Cible ; l'hôte doit être répété |
+| `LOADTEST_EMAIL`, `LOADTEST_PASSWORD` | Administrateur de l'instance de test, sans MFA : lit le formulaire et compte les fiches reçues |
+| `LOADTEST_WEBHOOK_SECRET` | Secret du récepteur (console, connecteur KoBo). Jamais affiché ni écrit dans le rapport |
+| `LOADTEST_FORM` | Identifiant ou `assetUid` du formulaire hors ligne (`xlsform-<id_string>`) |
+| `LOADTEST_COUNT`, `LOADTEST_SEED` | Nombre de fiches (5000, 200 000 au plus), graine (42) |
+| `LOADTEST_DAYS`, `LOADTEST_FROM` | Étalement en jours (56) à partir d'une date (défaut : les `LOADTEST_DAYS` derniers jours) |
+| `LOADTEST_SITES` | Codes de points de suivi, séparés par des virgules (défaut : la liste `nom_fmp` du formulaire) |
+| `LOADTEST_RATE_PER_MIN`, `LOADTEST_CONCURRENCY` | Débit maximal (500 par minute : le récepteur en accepte 600 par adresse, `WEBHOOK_RATE_LIMIT_MAX`), envois simultanés (8) |
+| `LOADTEST_WAIT_S`, `LOADTEST_OUT` | Attente maximale du worker (1800 s), rapport JSON |
+
+La même graine redonne les mêmes fiches avec les mêmes identifiants, et la réception est idempotente : lancer 5 000, puis 20 000, puis 50 000 avec la même graine aboutit à 50 000 fiches, pas à 75 000. À 500 fiches par minute, compter 10 minutes pour 5 000 et 1 h 40 pour 50 000.
+
+Le rapport donne : fiches acceptées, relances après `429` ou `503`, temps de réponse du récepteur (p50, p95, max), fiches stockées et débit de bout en bout, fiches à vérifier, lieux non résolus, échecs au journal d'ingestion. Code de sortie 1 si une fiche n'a pas pu être remise. Le modèle d'indicateurs (« Créer les indicateurs ») ne s'applique pas à un formulaire hors ligne : les écrans d'analyse se mesurent avec le § 2.
+
 ## 3. Lire le résultat
 
 Le script affiche, par requête et par scénario : nombre, erreurs, p50, p95, p99, max (ms) et codes HTTP, puis le débit et le taux d'erreur. Code de sortie 1 si un scénario dépasse le budget p95 ou si le taux d'erreur dépasse le seuil.
@@ -63,4 +96,4 @@ Dans ClickUp (liste `06 — S5 · Recette, sécurité & déploiement`) : date, c
 
 ## 5. Nettoyer
 
-`scale=1` retire les copies ; ou supprimer la base de test. Ne jamais copier une base amplifiée vers la production.
+`scale=1` retire les copies ; ou supprimer la base de test. Le projet « Essai de charge » du § 2 bis est archivé. Ne jamais copier une base amplifiée vers la production.
