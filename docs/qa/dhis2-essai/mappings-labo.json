@@ -1,0 +1,44 @@
+{
+  "mappings": [
+    {
+      "indicatorCode": "observed",
+      "targetElement": "LAICNLgvmH7",
+      "targetOptions": {},
+      "transform": {
+        "scale": 1,
+        "integer": true
+      },
+      "enabled": true
+    },
+    {
+      "indicatorCode": "entries",
+      "targetElement": "LJETceHkrYR",
+      "targetOptions": {},
+      "transform": {
+        "scale": 1,
+        "integer": true
+      },
+      "enabled": true
+    },
+    {
+      "indicatorCode": "exits",
+      "targetElement": "LVhGUrCJyqc",
+      "targetOptions": {},
+      "transform": {
+        "scale": 1,
+        "integer": true
+      },
+      "enabled": true
+    },
+    {
+      "indicatorCode": "interviews",
+      "targetElement": "LXBpu2aPXTX",
+      "targetOptions": {},
+      "transform": {
+        "scale": 1,
+        "integer": true
+      },
+      "enabled": true
+    }
+  ]
+}

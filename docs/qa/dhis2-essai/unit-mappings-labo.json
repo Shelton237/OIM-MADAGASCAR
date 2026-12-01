@@ -1,0 +1,148 @@
+{
+  "unitMappings": [
+    {
+      "unitCode": "MG-DIANA",
+      "targetUnit": "LPVxuiT8WvF"
+    },
+    {
+      "unitCode": "MG-SAVA",
+      "targetUnit": "Lv898wnh7H7"
+    },
+    {
+      "unitCode": "MG-ANALANJIROFO",
+      "targetUnit": "LfI8JVdODT7"
+    },
+    {
+      "unitCode": "MG-SOFIA",
+      "targetUnit": "LaH3tRRLINg"
+    },
+    {
+      "unitCode": "MG-BOENY",
+      "targetUnit": "LFQMv4uHGhi"
+    },
+    {
+      "unitCode": "MG-MELAKY",
+      "targetUnit": "LANVJgHxFSS"
+    },
+    {
+      "unitCode": "MG-BETSIBOKA",
+      "targetUnit": "LHIO7MLmmry"
+    },
+    {
+      "unitCode": "MG-ALAOTRA-MANGORO",
+      "targetUnit": "LCbGqCLzsMC"
+    },
+    {
+      "unitCode": "MG-ANALAMANGA",
+      "targetUnit": "LgiRDOS7TBK"
+    },
+    {
+      "unitCode": "MG-ATSINANANA",
+      "targetUnit": "LztGPmmT3tb"
+    },
+    {
+      "unitCode": "MG-BONGOLAVA",
+      "targetUnit": "LKKpfn9NNkH"
+    },
+    {
+      "unitCode": "MG-ITASY",
+      "targetUnit": "LNnwIL3EPRP"
+    },
+    {
+      "unitCode": "MG-VAKINANKARATRA",
+      "targetUnit": "LFYkJdNMWxJ"
+    },
+    {
+      "unitCode": "MG-MENABE",
+      "targetUnit": "Lu74UXGOrbn"
+    },
+    {
+      "unitCode": "MG-AMORON-I-MANIA",
+      "targetUnit": "L3edZQsnk6k"
+    },
+    {
+      "unitCode": "MG-VATOVAVY",
+      "targetUnit": "Lrroq6OSnP0"
+    },
+    {
+      "unitCode": "MG-HAUTE-MATSIATRA",
+      "targetUnit": "LcCjPAjK370"
+    },
+    {
+      "unitCode": "MG-ATSIMO-ATSINANANA",
+      "targetUnit": "LF9lidXun1A"
+    },
+    {
+      "unitCode": "MG-IHOROMBE",
+      "targetUnit": "L1zZPVvihm6"
+    },
+    {
+      "unitCode": "MG-ATSIMO-ANDREFANA",
+      "targetUnit": "LaYAZjwlTCn"
+    },
+    {
+      "unitCode": "MG-ANOSY",
+      "targetUnit": "LLM0pKBFOiY"
+    },
+    {
+      "unitCode": "MG-ANDROY",
+      "targetUnit": "LlKC4SWzLx8"
+    },
+    {
+      "unitCode": "MG-AUTRES-PAYS",
+      "targetUnit": "LqE1jJQ2lWc"
+    },
+    {
+      "unitCode": "MG-MAHAJANGA-I",
+      "targetUnit": "LULFmS5VCDJ"
+    },
+    {
+      "unitCode": "MG-MAHAJANGA-II",
+      "targetUnit": "LsT4cehvK25"
+    },
+    {
+      "unitCode": "MG-MAROVOAY",
+      "targetUnit": "LN5BxU8uYNp"
+    },
+    {
+      "unitCode": "MG-MITSINJO",
+      "targetUnit": "LHTBMuWn9Ao"
+    },
+    {
+      "unitCode": "MG-SOALALA",
+      "targetUnit": "L0OJ2FQKA5d"
+    },
+    {
+      "unitCode": "MG-AMBATO-BOENY",
+      "targetUnit": "LzKxAShsIeH"
+    },
+    {
+      "unitCode": "MG-ANTANANARIVO-RENIVOHITRA",
+      "targetUnit": "LBNe92NJtQn"
+    },
+    {
+      "unitCode": "MG-ANTSIRANANA-I",
+      "targetUnit": "LZextYEV7BE"
+    },
+    {
+      "unitCode": "MG-NOSY-BE",
+      "targetUnit": "LjCmgD7Qg1p"
+    },
+    {
+      "unitCode": "DEMO-MGJ-AEROPORT",
+      "targetUnit": "LLGS23TJGnh"
+    },
+    {
+      "unitCode": "DEMO-MGJ-ARANTA",
+      "targetUnit": "LHCyDFeKbQJ"
+    },
+    {
+      "unitCode": "DEMO-MGJ-PORTBE",
+      "targetUnit": "LFsSGdEbVMS"
+    },
+    {
+      "unitCode": "DEMO-MGJ-QUAIORANGE",
+      "targetUnit": "LA7TmNbCPU5"
+    }
+  ]
+}
