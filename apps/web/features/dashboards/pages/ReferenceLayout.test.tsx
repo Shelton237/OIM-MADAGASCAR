@@ -48,6 +48,38 @@ function setupMoved(locale: "fr" | "en" = "fr", extra: RequestHandler[] = []) {
   );
 }
 
+describe("situation brief above the default dashboard", () => {
+  it("states the alerts first, then the headline figure with its weekly trend, then freshness and validation", async () => {
+    setup();
+    const brief = await screen.findByRole("region", { name: "La situation en bref" });
+    const lines = await waitFor(() => {
+      const items = within(brief).getAllByRole("listitem");
+      expect(items).toHaveLength(3);
+      return items;
+    });
+    expect(lines[0]).toHaveTextContent("2 alertes ouvertes, dont 1 critique.");
+    expect(lines[0]).toHaveAttribute("data-level", "critical");
+    expect(lines[1]).toHaveTextContent(/Voyageurs observés : 34[\s\u202f\u00a0]546 sur la période\./);
+    expect(lines[1]).toHaveTextContent(/Sur les 7 derniers jours, en baisse de 2[\s\u202f\u00a0]% par rapport aux 7 jours précédents\./);
+    expect(lines[2]).toHaveTextContent(/Données à jour au .+, validées à 82[\s\u202f\u00a0]%\./);
+  });
+
+  it("is written in English too", async () => {
+    setup(undefined, "en");
+    const brief = await screen.findByRole("region", { name: "The situation at a glance" });
+    expect(await within(brief).findByText("2 open alerts, of which 1 critical.")).toBeInTheDocument();
+    expect(await within(brief).findByText(/Travellers observed: 34,546 over the period\./)).toBeInTheDocument();
+  });
+
+  it("leaves the screen while the dashboard is being edited", async () => {
+    const u = userEvent.setup();
+    setup();
+    await screen.findByRole("region", { name: "La situation en bref" });
+    await u.click(await screen.findByRole("button", { name: "Modifier" }));
+    expect(screen.queryByRole("region", { name: "La situation en bref" })).not.toBeInTheDocument();
+  });
+});
+
 describe("reference layout of the default dashboard", () => {
   it("keeps the four essential key figures, with their sub-titles and a pictogram", async () => {
     setup();

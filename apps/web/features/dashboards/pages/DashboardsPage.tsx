@@ -25,6 +25,7 @@ import { formatIsoDay } from "../lib/format";
 import { resolvePeriod, roundScope, scopePeriod } from "../lib/filters";
 import { ScreenFilters } from "@/features/shell/context/FilterSlotContext";
 import { RoundScopeNote } from "../ui/RoundScopeNote";
+import { SituationBrief } from "../ui/SituationBrief";
 import type { RoundSummary } from "@/features/shell/lib/context-api";
 import { parseZone } from "../lib/zone";
 import { useIndicators, useSiteSummary } from "../api/hooks";
@@ -340,6 +341,7 @@ export function ProjectDashboards({ projectId, projectName, roundLabel, round, r
         </EmptyState>
       ) : (
         <DashboardProvider projectId={projectId} filters={providerFilters} scope={scope} renderMap={renderMap} map={mapContext} reportState={provisional.report}>
+          {config?.isDefault && !draft ? <SituationBrief /> : null}
           {arrangement ? (
             <ReferenceLayout a={arrangement} hubName={zone?.hub} indicators={indicators.data ?? []} />
           ) : (

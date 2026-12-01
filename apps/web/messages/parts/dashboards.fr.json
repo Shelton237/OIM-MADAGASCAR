@@ -65,6 +65,17 @@
         "quality": "Qualité des données et collecte",
         "qualityText": "Complétude, promptitude, doublons, lieux non résolus, journal de collecte.",
         "movedTitle": "Origines et profil des voyageurs (projet)"
+      },
+      "brief": {
+        "title": "La situation en bref",
+        "noAlerts": "Aucune alerte ouverte.",
+        "alerts": "{count, plural, one {# alerte ouverte} other {# alertes ouvertes}}, dont {critical, plural, one {# critique} other {# critiques}}.",
+        "alertsPlain": "{count, plural, one {# alerte ouverte} other {# alertes ouvertes}}, aucune critique.",
+        "headline": "{name} : {value} sur la période.",
+        "trendUp": "Sur les {days} derniers jours, en hausse de {pct} par rapport aux {days} jours précédents.",
+        "trendDown": "Sur les {days} derniers jours, en baisse de {pct} par rapport aux {days} jours précédents.",
+        "trendFlat": "Sur les {days} derniers jours, stable par rapport aux {days} jours précédents.",
+        "freshness": "Données à jour au {date}, validées à {percent}."
       }
     },
     "frame": {

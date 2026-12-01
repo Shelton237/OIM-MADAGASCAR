@@ -65,6 +65,17 @@
         "quality": "Data quality and collection",
         "qualityText": "Completeness, timeliness, duplicates, unresolved places, collection log.",
         "movedTitle": "Origins and traveller profile (project)"
+      },
+      "brief": {
+        "title": "The situation at a glance",
+        "noAlerts": "No open alert.",
+        "alerts": "{count, plural, one {# open alert} other {# open alerts}}, of which {critical, plural, one {# critical} other {# critical}}.",
+        "alertsPlain": "{count, plural, one {# open alert} other {# open alerts}}, none critical.",
+        "headline": "{name}: {value} over the period.",
+        "trendUp": "Over the last {days} days, up {pct} on the {days} days before.",
+        "trendDown": "Over the last {days} days, down {pct} on the {days} days before.",
+        "trendFlat": "Over the last {days} days, stable against the {days} days before.",
+        "freshness": "Data as of {date}, {percent} validated."
       }
     },
     "frame": {

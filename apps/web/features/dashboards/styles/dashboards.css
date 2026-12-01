@@ -853,3 +853,55 @@
   margin: 0;
   font-size: 18px;
 }
+
+/* Situation in three sentences, above the default dashboard. */
+.dsb-brief {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  border-left: 4px solid var(--brand);
+}
+.dsb-brief h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: 18px;
+}
+.dsb-brief ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.dsb-brief li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--sp-3);
+  align-items: baseline;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.dsb-brief-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dsb-brief li[data-level="critical"] {
+  font-weight: 600;
+}
+.dsb-brief li[data-level="critical"] .dsb-brief-mark {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+.dsb-brief li[data-level="open"] .dsb-brief-mark {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.dsb-brief li[data-level="none"] .dsb-brief-mark {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
