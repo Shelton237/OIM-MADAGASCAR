@@ -30,7 +30,9 @@
       "provisional": "{percent} de données provisoires",
       "download": "Télécharger {name}",
       "format": "{format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}",
-      "error": "Impossible de charger l'historique des versions."
+      "error": "Impossible de charger l'historique des versions.",
+      "all": "Tous les rapports générés",
+      "allPartial": "Les {shown} versions les plus récentes, sur {total}."
     },
     "params": {
       "title": "Paramètres",

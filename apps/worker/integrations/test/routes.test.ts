@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { auditEvents, login, reportRuns } from "@mdp/db";
-import { makeUser, strongPassword } from "../../../../packages/db/test/helpers";
+import { reportParametersSchema } from "@mdp/shared";
+import { makeProject, makeUser, strongPassword } from "../../../../packages/db/test/helpers";
 import { describeDb, useWorld } from "./db-helpers";
 import { docxText, makeDocx, PERIOD } from "./fixtures";
-import { createReport, processNextReportRun, reportLinkUrl, uploadTemplate } from "../src";
+import { createReport, processNextReportRun, reportLinkUrl, requestRun, uploadTemplate } from "../src";
 
 const ORIGIN = "http://localhost:3000";
 const LOGIN_OPTS = { rateLimitMax: 100, rateLimitWindowSeconds: 60 };
@@ -81,6 +82,51 @@ describeDb("integrations HTTP routes: session, permissions, secrets", () => {
     const bad = await call(jobs.POST!, "POST", analyst.cookie, { targetId: id, projectId: w.projectId, period: PERIOD, mode: "dry_run", states: ["provisional"] });
     expect(bad.status).toBe(422);
     expect((await bad.json()).error.code).toBe("state_not_exportable");
+  });
+
+  it("lists the versions of every report, all projects together, limited to the projects whose data the caller reads", async () => {
+    const w = world();
+    const other = await makeProject(w.db, w.countryId);
+    const tpl = await uploadTemplate(w.db, w.admin, { name: `All ${Math.random()}`, fileName: "all.docx", content: makeDocx(["{report.title}"]) });
+    const parameters = reportParametersSchema.parse({ period: PERIOD });
+    const mine = await createReport(w.db, w.admin, { projectId: w.projectId, templateId: tpl.id, title: "Mine", parameters });
+    const theirs = await createReport(w.db, w.admin, { projectId: other.id, templateId: tpl.id, title: "Theirs", parameters });
+    const mineRun = await requestRun(w.db, w.admin, mine.id, {});
+    const theirsRun = await requestRun(w.db, w.admin, theirs.id, {});
+    while (await processNextReportRun(w.db)) {
+      // every queued version gets its file
+    }
+
+    const all = (await import("../../../web/app/api/(integrations)/integrations/report-runs/route")) as unknown as Record<string, Handler>;
+    expect((await call(all.GET!, "GET", null)).status).toBe(401);
+
+    type Item = { id: string; projectId: string; projectName: string; reportTitle: string; author: string | null; files: { format: string; name: string }[]; parameters: { templateName?: string } };
+    const admin = await cookieFor([{ role: "administrator" }]);
+    const seenByAdmin = (await (await call(all.GET!, "GET", admin.cookie, undefined, {}, "?limit=200")).json()) as { items: Item[]; total: number };
+    const a = seenByAdmin.items.find((i) => i.id === mineRun.id)!;
+    const b = seenByAdmin.items.find((i) => i.id === theirsRun.id)!;
+    expect(a).toMatchObject({ projectId: w.projectId, reportTitle: "Mine", parameters: { templateName: tpl.name }, files: [{ format: "docx", name: expect.stringMatching(/\.docx$/) }] });
+    expect(b).toMatchObject({ projectId: other.id, projectName: other.name, reportTitle: "Theirs" });
+    expect(a.author).toEqual(expect.any(String));
+    // Most recent first; the files themselves never travel in the list.
+    expect(seenByAdmin.items.findIndex((i) => i.id === theirsRun.id)).toBeLessThan(seenByAdmin.items.findIndex((i) => i.id === mineRun.id));
+    expect(a).not.toHaveProperty("file");
+    expect(a).not.toHaveProperty("pdfFile");
+    expect(seenByAdmin.total).toBeGreaterThanOrEqual(2);
+
+    const paged = (await (await call(all.GET!, "GET", admin.cookie, undefined, {}, "?limit=1")).json()) as { items: Item[]; total: number };
+    expect(paged.items).toHaveLength(1);
+    expect(paged.total).toBe(seenByAdmin.total);
+
+    // An analyst of one project sees that project only; a user without any project sees nothing.
+    const analyst = await cookieFor([{ role: "country_analyst", projectId: w.projectId }]);
+    const seenByAnalyst = (await (await call(all.GET!, "GET", analyst.cookie, undefined, {}, "?limit=200")).json()) as { items: Item[]; total: number };
+    expect(seenByAnalyst.items.map((i) => i.id)).toContain(mineRun.id);
+    expect(seenByAnalyst.items.every((i) => i.projectId === w.projectId)).toBe(true);
+    const outsider = await cookieFor([{ role: "country_analyst", projectId: other.id }]);
+    const seenByOutsider = (await (await call(all.GET!, "GET", outsider.cookie, undefined, {}, "?limit=200")).json()) as { items: Item[]; total: number };
+    expect(seenByOutsider.items.map((i) => i.id)).toEqual([theirsRun.id]);
+    expect(seenByOutsider.total).toBe(1);
   });
 
   it("serves the Reports screen: templates, create, generate (runs), history, sections and download by version id", async () => {

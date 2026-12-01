@@ -30,7 +30,9 @@
       "provisional": "{percent} provisional data",
       "download": "Download {name}",
       "format": "{format, select, docx {Word} xlsx {Excel} pptx {PowerPoint} other {-}}",
-      "error": "Unable to load the version history."
+      "error": "Unable to load the version history.",
+      "all": "All generated reports",
+      "allPartial": "The {shown} most recent versions, out of {total}."
     },
     "params": {
       "title": "Parameters",

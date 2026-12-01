@@ -23,6 +23,7 @@ import { provisionalShare } from "@/features/workflow/PipelineCard";
 import {
   createReport,
   downloadUrl,
+  fetchAllRuns,
   fetchReportSettings,
   fetchReports,
   fetchRuns,
@@ -58,12 +59,17 @@ interface ExportJob {
 const isActive = (r: Pick<ReportRun, "status"> | undefined | null) => Boolean(r && (r.status === "queued" || r.status === "running"));
 
 function VersionHistory({
+  title,
+  note,
   runs,
   loading,
   failed,
   onRetry,
   onClose,
 }: {
+  title: string;
+  /** Said above the list when it does not show everything. */
+  note?: string | null;
   runs: HistoryRun[];
   loading: boolean;
   failed: boolean;
@@ -74,7 +80,7 @@ function VersionHistory({
   const ts = useTranslations("state");
   const format = useFormatter();
   return (
-    <Dialog title={t("versions.title")} onClose={onClose}>
+    <Dialog title={title} onClose={onClose}>
       {loading ? (
         <LoadingState rows={2} />
       ) : failed ? (
@@ -83,8 +89,16 @@ function VersionHistory({
         <p>{t("versions.none")}</p>
       ) : (
         <ul className="rep-versions">
+          {note ? <li className="small">{note}</li> : null}
           {runs.map((r) => (
             <li key={r.id} className="ui-card">
+              {r.projectName ? (
+                <p>
+                  <strong>{r.projectName}</strong>
+                  {" · "}
+                  {r.reportTitle}
+                </p>
+              ) : null}
               <p>
                 <strong>{format.dateTime(new Date(r.createdAt), { dateStyle: "medium", timeStyle: "short" })}</strong>
                 {r.author ? ` · ${r.author}` : ""}
@@ -141,6 +155,7 @@ export function ReportsPage() {
   // "Complete preview": every section of the template one under the other, instead of the section in focus.
   const [full, setFull] = useState(false);
   const [history, setHistory] = useState(false);
+  const [allRuns, setAllRuns] = useState(false);
   const [distribution, setDistribution] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -243,6 +258,13 @@ export function ReportsPage() {
     enabled: Boolean(history && projectId && parameters && list.length > 0),
     staleTime: 0,
     refetchInterval: (q) => (q.state.data?.some((r) => isActive(r)) ? 2000 : false),
+  });
+
+  // Every generated version, all projects together (a query key under "history": refreshed with it).
+  const everyRun = useQuery({
+    queryKey: ["reports", "history", "all"],
+    queryFn: ({ signal }) => fetchAllRuns(signal),
+    enabled: allRuns,
   });
 
   // Once the version settles, the history is refreshed so it lists the new file.
@@ -357,6 +379,7 @@ export function ReportsPage() {
         <Button disabled={!projectId || !parameters} onClick={() => setHistory(true)}>
           {t("versions.open")}
         </Button>
+        <Button onClick={() => setAllRuns(true)}>{t("versions.all")}</Button>
       </div>
       <p id="rep-why" className="small rep-why" role="status">
         {generating ? "" : (whyNot ?? "")}
@@ -543,8 +566,20 @@ export function ReportsPage() {
         <DistributionDialog reportId={previewReport} templates={list} canPublish={canPublish} onClose={() => setDistribution(false)} />
       ) : null}
       {catalogOpen && projectId ? <CatalogDialog projectId={projectId} locale={reportLocale} onClose={() => setCatalogOpen(false)} /> : null}
+      {allRuns ? (
+        <VersionHistory
+          title={t("versions.all")}
+          note={everyRun.data && everyRun.data.total > everyRun.data.items.length ? t("versions.allPartial", { shown: everyRun.data.items.length, total: everyRun.data.total }) : null}
+          runs={(everyRun.data?.items ?? []).map((r) => ({ ...r, format: r.files[0]?.format ?? null }))}
+          loading={everyRun.isPending}
+          failed={everyRun.isError}
+          onRetry={() => everyRun.refetch()}
+          onClose={() => setAllRuns(false)}
+        />
+      ) : null}
       {history ? (
         <VersionHistory
+          title={t("versions.title")}
           runs={versions.data ?? []}
           loading={versions.isPending}
           failed={versions.isError}

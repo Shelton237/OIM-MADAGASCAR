@@ -204,6 +204,39 @@ describe("ReportsPage", () => {
     expect(within(dialog).queryByText("Aucune version générée.")).not.toBeInTheDocument();
   });
 
+  it("lists the versions of every project, each with its project and report", async () => {
+    mockReports();
+    server.use(
+      http.get("*/api/integrations/report-runs", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "run9",
+              reportId: "rep9",
+              status: "succeeded",
+              createdAt: "2026-03-02T10:00:00Z",
+              author: "Alice Admin",
+              parameters: { period: { start: "2026-02-01", end: "2026-02-28", label: "Round 2", type: "custom" }, states: ["validated"], locale: "fr", templateName: "Bulletin" },
+              provisionalShare: null,
+              files: [{ format: "docx", name: "bulletin.docx" }],
+              error: null,
+              reportTitle: "Bulletin mensuel",
+              projectName: "Autre projet",
+            },
+          ],
+          total: 3,
+        }),
+      ),
+    );
+    renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });
+    await userEvent.click(await screen.findByRole("button", { name: "Tous les rapports générés" }));
+    const dialog = await screen.findByRole("dialog", { name: "Tous les rapports générés" });
+    expect(await within(dialog).findByText("Autre projet")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Bulletin mensuel/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Les 1 versions les plus récentes, sur 3.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Télécharger bulletin.docx" })).toHaveAttribute("href", expect.stringContaining("/report-runs/run9/download"));
+  });
+
   it("states the data basis including provisional batches when they are included", async () => {
     mockReports();
     renderWithProviders(<ReportsPage />, { user: analyst, withContext: true });

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import {
   aiPayloadLogs,
   auditActor,
@@ -175,7 +175,7 @@ export function reportView(r: ReportRow) {
   return { id: r.id, projectId: r.projectId, templateId: r.templateId, title: r.title, parameters: r.parameters, createdBy: r.createdBy, createdAt: r.createdAt, updatedAt: r.updatedAt };
 }
 
-export function runView(r: Omit<ReportRunRow, "file">) {
+export function runView(r: Omit<ReportRunRow, "file" | "pdfFile">) {
   return {
     id: r.id,
     reportId: r.reportId,
@@ -335,6 +335,33 @@ export async function requestRun(
 export async function listRuns(db: Db, reportId: string) {
   const rows = await db.select().from(reportRuns).where(eq(reportRuns.reportId, reportId)).orderBy(desc(reportRuns.versionNo));
   return rows.map(({ file: _f, ...r }) => runView(r));
+}
+
+/**
+ * Versions of every report of the given projects, most recent first, each with the report and the project it belongs
+ * to. The files are not read: they stay behind the audited download route.
+ */
+export async function listAllRuns(db: Db, countryId: string, projectIds: string[] | "all", page: { limit: number; offset: number }) {
+  const conds = [eq(reports.countryId, countryId)];
+  if (projectIds !== "all") conds.push(projectIds.length ? inArray(reports.projectId, projectIds) : sql`false`);
+  const where = and(...conds);
+  const { file: _f, pdfFile: _p, ...run } = getTableColumns(reportRuns);
+  const rows = await db
+    .select({ run, reportTitle: reports.title, projectId: reports.projectId, projectName: projects.name, templateName: reportTemplates.name })
+    .from(reportRuns)
+    .innerJoin(reports, eq(reports.id, reportRuns.reportId))
+    .innerJoin(projects, eq(projects.id, reports.projectId))
+    .innerJoin(reportTemplates, eq(reportTemplates.id, reportRuns.templateId))
+    .where(where)
+    .orderBy(desc(reportRuns.createdAt), desc(reportRuns.id))
+    .limit(page.limit)
+    .offset(page.offset);
+  const [count] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(reportRuns)
+    .innerJoin(reports, eq(reports.id, reportRuns.reportId))
+    .where(where);
+  return { items: rows.map((r) => ({ ...r, run: runView(r.run) })), total: count?.n ?? 0 };
 }
 
 /** A version by its id alone (download links of the Reports screen carry only the version id). */

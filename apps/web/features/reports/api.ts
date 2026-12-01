@@ -99,6 +99,9 @@ export interface ReportRun {
   provisionalShare: number | null;
   files: { format: FileFormat; name: string }[];
   error: string | null;
+  /** Only in the list of all projects (`GET /report-runs`). */
+  reportTitle?: string;
+  projectName?: string;
 }
 
 /** What the platform can do with reports: PDF copies (conversion service) and e-mail distribution (SMTP). */
@@ -262,6 +265,11 @@ export function reviewAiDraft(reportId: string, section: string, body: DraftRevi
 }
 
 /** Plain link: the browser downloads the file with its session cookie. */
+/** Versions of every report of the projects the user can read, most recent first. */
+export function fetchAllRuns(signal?: AbortSignal) {
+  return apiFetch<{ items: ReportRun[]; total: number }>("/report-runs", { zone: "integrations", query: { limit: 100 }, signal });
+}
+
 export function downloadUrl(runId: string, format: FileFormat): string {
   return apiUrl(`/report-runs/${runId}/download`, { format }, "integrations");
 }

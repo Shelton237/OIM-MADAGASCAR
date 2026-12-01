@@ -85,6 +85,7 @@ ReportsPage
 - **Assistance IA (R-RP-4 à R-RP-7)** : bascule désactivée par défaut, activable seulement si l'administrateur l'a autorisée pour le projet. Au clic, dialogue de confirmation qui affiche **ce qui sera envoyé** : uniquement des agrégats (liste des indicateurs et valeurs), le fournisseur et le modèle configurés, aucune donnée individuelle ; bouton « Voir la charge utile » (JSON lisible) ; l'envoi est journalisé. Résultat : un brouillon par section, étiqueté « Brouillon IA - à relire », qui doit être accepté, modifié ou rejeté par l'utilisateur avant d'entrer dans l'export (jamais d'insertion automatique finale). L'export contient la mention de brouillon tant que la section n'a pas été validée par un humain.
 - **Export** : « Exporter en Word » : génère le DOCX depuis le modèle (déterministe, R-RP-3) ; « Exporter en Excel » : XLSX depuis un modèle Excel (annexes de données). L'export est asynchrone (worker) ; notification à la fin ; téléchargement depuis l'historique. L'export DOCX ne publie rien : la publication reste l'action de la validation (04).
 - **Historique des versions (R-RP-8)** : tiroir listant version, date, auteur, paramètres (round, états inclus, modèle), part provisoire, liens de téléchargement ; bouton « Comparer les paramètres ».
+- **Tous les rapports générés** (1er déc. 2026) : même tiroir, ouvert par un second bouton, listant les versions de tous les projets lisibles par l'utilisateur (projet et rapport en tête de chaque ligne), les 100 plus récentes.
 - **PDF** : la maquette propose « Exporter en PDF ». Le SRS ne le demande pas (voir écarts). Mis en œuvre comme conversion du DOCX par un service optionnel (ADR-0020, `docs/runbooks/configurer-pdf.md`) ; sans ce service, le bouton imprime l'aperçu.
 - **Graphiques** : les courbes et barres de l'aperçu sont écrites dans le fichier Word comme de vrais graphiques Word, modifiables (« Modifier les données ») ; si un graphique ne peut pas être construit, ses valeurs sont écrites sous forme de petit tableau (R-RP-2).
 - **Programmer / Diffuser** (bulletins, ADR-0020) : dialogue avec calendrier (jour, semaine, mois, heure UTC) et/ou envoi à la publication d'un lot, formats (Word, Excel, PDF si disponible), destinataires, case « Autoriser la diffusion de données provisoires » avec avertissement (visible seulement si le rapport en inclut), historique des envois avec statut et motif. Droit `report:publish`. Rien n'est envoyé si un brouillon IA de la période attend sa relecture.
@@ -121,6 +122,7 @@ Espace `rep`. Les titres de sections viennent des placeholders et titres du mod�
 | `rep.export.done` | Fichier prêt : {name} | File ready: {name} |
 | `rep.export.error` | La génération a échoué : {reason} | Generation failed: {reason} |
 | `rep.versions.open` | Historique des versions | Version history |
+| `rep.versions.all` | Tous les rapports générés | All generated reports |
 | `rep.versions.title` | Versions générées | Generated versions |
 | `rep.versions.params` | Paramètres : {template} · {period} · {states} | Parameters: {template} · {period} · {states} |
 | `rep.params.template` | Modèle | Template |
