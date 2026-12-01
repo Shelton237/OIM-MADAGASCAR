@@ -100,6 +100,7 @@ flowchart TD
 | `core.notifications.dispatch` | chaque minute | Passerelle de notifications (ADR-0021) : escalade des alertes critiques non prises en charge, puis envoi de l'outbox unique (e-mail, Teams, webhook, SMS, WhatsApp) en deux phases, sans verrou pendant l'appel réseau ; heures calmes, résumés, plafonds, repli |
 | `notifications.email` | à la demande | Alertes d'échec KoBo écrites par l'ingestion, déposées dans l'outbox par le worker core |
 | `core.datasets.batch` | toutes les 15 min (`DATASET_BATCHING_CRON`) | Regroupement automatique en lots |
+| `ingestion.quarantine-watch` | chaque heure, minute 12 (`QUARANTINE_WATCH_CRON`) | Lieux non résolus en attente : notification, rappel à 24 h, remontée à 48 h (`QUARANTINE_REMINDER_HOURS`, `QUARANTINE_ESCALATION_HOURS`) |
 | `report_runs` (integrations) | interrogée toutes les 5 s | Génération des rapports Word/Excel |
 | `core.retention.purge` | 03:23 UTC (`RETENTION_PURGE_CRON`) | Conservation et minimisation des données personnelles, événement d'audit `retention.purge` (ADR-0022) |
 | `core.audit.export` | 00:47 UTC, si `AUDIT_EXPORT_DIR` | Copie NDJSON du journal d'audit, un fichier par jour avec empreinte SHA-256 |

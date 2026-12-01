@@ -27,7 +27,8 @@ beforeAll(async () => {
   boss = new PgBoss({ connectionString: TEST_URL, schema: "pgboss_ingestion_test" });
   boss.on("error", () => undefined);
   await boss.start();
-  await registerIngestionJobs(boss, db, () => undefined);
+  // The quarantine watch is exercised in quarantine-watch.test.ts; here it must not fire in the middle of a test.
+  await registerIngestionJobs(boss, db, () => undefined, { ...process.env, QUARANTINE_WATCH_CRON: "off" });
 });
 afterAll(async () => {
   await boss?.stop({ graceful: false, timeout: 2000 });

@@ -24,6 +24,8 @@ export const INGESTION_QUEUES = {
   partitions: "ingestion.partitions",
   /** Hourly sweep of the webhook inbox rows past their fallback life (cron, ADR-0027). */
   inboxPurge: "ingestion.inbox-purge",
+  /** Hourly watch over the quarantine of unresolved places: notification, reminder, escalation (cron). */
+  quarantineWatch: "ingestion.quarantine-watch",
   /** E-mail alert request consumed by the notification worker. Data: IngestionAlertJob. */
   notification: "notifications.email",
 } as const;

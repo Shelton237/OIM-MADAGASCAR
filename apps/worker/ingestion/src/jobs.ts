@@ -8,6 +8,7 @@ import { logIngestion, type AlertSink } from "./failures";
 import { discoverForms, syncFormSchema } from "./forms";
 import { dropInbox, purgeExpiredInbox, readInbox } from "./inbox";
 import { ingestSubmission } from "./ingest";
+import { quarantineWatchConfig, quarantineWatchCron, runQuarantineWatch } from "./quarantine-watch";
 import { ensureQueues, SUBMISSION_RETRY_LIMIT } from "./queue";
 import { reprocessForm } from "./reprocess";
 import { forms } from "@mdp/db";
@@ -69,7 +70,7 @@ export async function processSubmissionJob(
 }
 
 /** Registers every ingestion queue consumer and cron schedule on the worker's pg-boss instance. */
-export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Promise<void> {
+export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log, env: Record<string, string | undefined> = process.env): Promise<void> {
   await ensureQueues(boss);
   const alert = queueAlertSink(boss);
   const deps = { db, alert };
@@ -153,6 +154,15 @@ export async function registerIngestionJobs(boss: PgBoss, db: Db, log: Log): Pro
     const r = await purgeExpiredInbox(db);
     if (r.deleted) log("warn", "expired webhook bodies deleted from the inbox; the catch-up recovers them", { ...r });
   });
+
+  // Unresolved places waiting in the quarantine: who is told, reminded, then escalated to (quarantine-watch.ts).
+  await boss.work(INGESTION_QUEUES.quarantineWatch, async () => {
+    const r = await runQuarantineWatch(db, { config: quarantineWatchConfig(env) });
+    if (r.queued) log("info", "quarantine notices queued", { ...r });
+  });
+  const watchCron = quarantineWatchCron(env);
+  if (watchCron) await boss.schedule(INGESTION_QUEUES.quarantineWatch, watchCron);
+  else await boss.unschedule(INGESTION_QUEUES.quarantineWatch);
 
   await boss.schedule(INGESTION_QUEUES.catchUpTick, "* * * * *");
   await boss.schedule(INGESTION_QUEUES.partitions, "17 2 * * *");

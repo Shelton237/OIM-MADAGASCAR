@@ -205,6 +205,18 @@ Unresolved places are held, never deleted nor guessed. `Entry`: `{ id, label, lo
 | `POST /quarantine/:id/resolve` `{ unitId, createAlias? (default true) }` | `{ id, unitId, reintegrated, aliasCreated }`; held submissions are re-integrated and later occurrences resolve automatically |
 | `POST /quarantine/resolve-bulk` `{ ids[] (max 100), unitId, createAlias? }` | `{ results[], reintegrated }` |
 
+### Notification, reminder, escalation
+
+The worker job `ingestion.quarantine-watch` (hourly at minute 12, `QUARANTINE_WATCH_CRON`; `off` disables it) tells people that submissions are waiting on unresolved places. For each project with open entries:
+
+| Step | When | Recipients |
+|---|---|---|
+| `new` | an entry appeared | administrators, `country_analyst` of the project |
+| `reminder` | an entry is still open after `QUARANTINE_REMINDER_HOURS` (24) | the same |
+| `escalation` | still open after `QUARANTINE_ESCALATION_HOURS` (48) | the same and `project_manager` of the project; priority `critical` (not held by a digest) |
+
+Messages go through the notification gateway as `ingestion_failure` events (source `ingestion`), so each user's preferences and channels for that event apply. They carry counts and a link to `/admin/geo`, never a label: a label is typed by an enumerator. Nothing is stored: the step comes from the age of the entry (`first_seen_at`), and the dedupe key of the gateway (`quarantine:<step>:<project>:<newest entry of the step>`) makes repeated runs silent. A resolved entry is never mentioned again. Entries that no project claims are reported to the administrators only. An entry that is resolved and later reopened keeps its first date: it re-enters the escalation step without a new message.
+
 ## Submission normalisation (SRS 5.1)
 
 Each stored submission carries: `eventAt`/`eventDate` (local date in the form time zone), `locationStatus` (`resolved|quarantined|missing`), `unitId`/`unitLevel`/`siteId`/`locationLabel`, `subjectKind`/`subjectCount`/`subject` (aggregates only), `qualityFlags[]`, `delayHours`, `completeness`, `duplicateOf` (migration 0075, see "Data quality"), `normalisationStatus` (`ok|error`). `analytics_observations.data` carries the metrics as `_delay_hours`, `_completeness`, `_complete` (`yes`/`no`, null when unknown), `_duplicate` (`yes`/`no`) and `_flags` (array, usable with the `contains` filter) for the indicators. Consumers (analytics) read the `submissions` table; only resolved rows with `normalisationStatus = 'ok'` carry a unit.

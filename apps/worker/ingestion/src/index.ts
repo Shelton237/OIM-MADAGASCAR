@@ -8,6 +8,7 @@ export * from "./forms";
 export * from "./connector";
 export * from "./failures";
 export * from "./quarantine";
+export * from "./quarantine-watch";
 export * from "./ingest";
 export * from "./catchup";
 export * from "./reprocess";

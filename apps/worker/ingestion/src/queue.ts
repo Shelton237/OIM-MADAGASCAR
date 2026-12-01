@@ -27,6 +27,8 @@ export interface JobSender {
 const QUEUE_OPTIONS: Record<string, { retryLimit: number; retryDelay: number; retryBackoff: boolean; expireInSeconds?: number }> = {
   [INGESTION_QUEUES.submission]: { retryLimit: SUBMISSION_RETRY_LIMIT, retryDelay: 30, retryBackoff: true },
   [INGESTION_QUEUES.inboxPurge]: { retryLimit: 0, retryDelay: 0, retryBackoff: false },
+  // The next hourly run sends what a failed run did not: no retry, no duplicate (dedupe keys of the gateway).
+  [INGESTION_QUEUES.quarantineWatch]: { retryLimit: 0, retryDelay: 0, retryBackoff: false },
   [INGESTION_QUEUES.catchUp]: { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: KOBO_PULL_EXPIRE_SECONDS },
   // Failures are journaled and counted by the run itself; the next periodic tick retries.
   [INGESTION_QUEUES.reconcile]: { retryLimit: 0, retryDelay: 0, retryBackoff: false, expireInSeconds: KOBO_PULL_EXPIRE_SECONDS },
