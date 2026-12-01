@@ -1,3 +1,10 @@
 # Vulnerabilities accepted in the Docker images (Trivy, CI job "Image (...)"), docs/runbooks/dependances-et-vulnerabilites.md.
 # One identifier per line, preceded by a comment: package, why it is not exploitable or not fixable here, who decided,
 # and the date of the next review. An exception without reason is refused in review.
+
+# cross-spawn 7.0.6 (transitive dependency). CVE-2026-137199, published 1 Dec 2026: command injection on Windows when
+# spawning a process, as titled by the advisory Trivy reports. The three images run on Linux. Fixed in cross-spawn
+# 7.1.0: the lockfile update needs registry access and is tracked in ClickUp ("Mettre à jour cross-spawn"). Temporary
+# exception so that deliveries are not blocked before the 10 December demonstration; proposed by the development
+# agent, to be confirmed by Fabrice (merge) and reviewed by Saturin. Remove with the update. Next review: 2026-12-15.
+CVE-2026-137199
